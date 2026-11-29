@@ -52,6 +52,7 @@ ops:
     id: fetch_indicator_ip                  # optional; defaults to op
     params: {indicator_type: IP, limit: 5}
     expect: ok                              # ok | error
+    config: "Lab bad secret"                # optional: this operation runs under another configuration
     retry_seconds: 0
     note: "IP indicators, first pull"
     requires: [SOME_ENV]                    # env names that must be set
@@ -84,7 +85,8 @@ prints secret values.
 
 ## Not covered
 
-The harness does not chain one operation's output into a later one, and it has no hook for runtime setup or
-teardown. Repos that need that (flagging a scratch user before an approval branch, or creating and then deleting
-an object) keep that logic in a small repo script and declare the rest in `live.yaml`. The
+The harness does not chain one operation's output into a later one. Setup and teardown go in a branch's
+`before:` and `after:` lists (`after` runs even when the branch fails). An operation can name its own
+`config:` (for example a configuration with a wrong secret, to capture a 401); otherwise it uses the run's.
+Anything else (an object created per run whose id feeds later calls) stays in a small repo script. The
 `not_live_testable` list must name each such gap.

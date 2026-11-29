@@ -36,6 +36,7 @@ Usage, from a connector repo root::
         id: fetch_indicator_ips               # optional; defaults to op
         params: {region: Worldwide}
         expect: ok                            # ok | error (an expected refusal)
+        config: "Office 365 Feed Bad Secret"  # optional: this operation's own configuration
         retry_seconds: 0                      # keep retrying a not-yet-visible object
         delay_seconds: 0                      # wait before the call (Graph replication lag)
         note: "IP feed"
@@ -217,15 +218,26 @@ class Run:
         self.local_details: list[dict[str, Any]] = []
         self.config_missing = False
         self.playbook_uuids: dict[tuple[str, str], str] = {}
+        self._config_found: dict[str, bool] = {}
 
     def next_ref(self, kind: str) -> str:
         self._seq[kind] += 1
         return f"{kind}:{self._seq[kind]}"
 
+    def config_available(self, name: str | None) -> bool:
+        """Whether a configuration name is on the box. The run's own configuration is checked once, up front."""
+        if not name or name == self.config_name:
+            return not self.config_missing
+        if name not in self._config_found:
+            self._config_found[name] = bool(self.client.connectors.resolve_config(self.connector, name))
+        return self._config_found[name]
 
-def _attempt(run: Run, op: str, params: dict[str, Any]) -> tuple[bool, Any, str | None]:
+
+def _attempt(run: Run, op: str, params: dict[str, Any], config_name: str | None = None) -> tuple[bool, Any, str | None]:
+    """One execute call. ``config_name`` (an operation's own ``config:``) overrides the run's configuration."""
+    config = run.config if config_name is None else config_name
     try:
-        out = run.client.connectors.execute(run.connector, op, version=run.version, config=run.config, params=params)
+        out = run.client.connectors.execute(run.connector, op, version=run.version, config=config, params=params)
     except Exception as exc:  # noqa: BLE001 - connector and transport errors are data here
         return False, None, f"{type(exc).__name__}: {str(exc)[:200]}"
     status = getattr(out, "status", None)
@@ -247,22 +259,27 @@ def run_op(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
     }
     if oid != op:
         row["id"] = oid
-    values, missing = resolve({"params": spec.get("params") or {}}, run.env, run.seed)
+    declared = {"params": spec.get("params") or {}}
+    if spec.get("config") is not None:
+        declared["config"] = spec["config"]  # a configuration other than the run's own (for example a bad secret)
+    values, missing = resolve(declared, run.env, run.seed)
     missing = sorted(set(missing) | set(_missing_requires(spec.get("requires") or [], run.env)))
     if missing:
         row.update(status=NEEDS, reason="missing: " + ", ".join(missing))
         return row
-    if run.config_missing:
-        row.update(status=NEEDS, reason=f"configuration {run.config_name!r} is not on the box")
+    op_config = values.get("config") or None
+    if not run.config_available(op_config):
+        name = op_config or run.config_name
+        row.update(status=NEEDS, reason=f"configuration {name!r} is not on the box")
         return row
     if spec.get("delay_seconds"):
         run.sleep(float(spec["delay_seconds"]))  # Graph replicas lag a state change
-    ok, _data, detail = _attempt(run, op, values["params"])
+    ok, _data, detail = _attempt(run, op, values["params"], op_config)
     retry = int(spec.get("retry_seconds") or 0)
     deadline = time.time() + retry
     while not ok and retry and time.time() < deadline:
         run.sleep(5)
-        ok, _data, detail = _attempt(run, op, values["params"])
+        ok, _data, detail = _attempt(run, op, values["params"], op_config)
     row["status"] = classify_op(ok, spec.get("expect", "ok"))
     run.local_details.append(
         {"kind": "op", "id": oid, "ref": row["ref"], "status": row["status"], "detail": None if ok else detail}

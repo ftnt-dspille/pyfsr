@@ -102,6 +102,62 @@ def test_run_op_missing_placeholder_is_needs_provisioning_not_a_call():
     assert fake.calls == []
 
 
+class _ConfigFakeClient(SimpleNamespace):
+    """A client whose connector knows only the named configurations."""
+
+    def __init__(self, known, outcomes):
+        super().__init__(connectors=_FakeConnectors(outcomes))
+        self.known = set(known)
+        self.resolved = []
+
+        def resolve_config(connector, name):
+            self.resolved.append(name)
+            return "id-" + name if name in self.known else None
+
+        self.connectors.resolve_config = resolve_config
+
+
+def test_run_op_own_config_overrides_the_run_configuration():
+    client = _ConfigFakeClient({"Lab", "Bad Secret"}, [SimpleNamespace(status="Failure", message="401")])
+    run = _run(client, config="Lab")
+    row = cl.run_op(run, {"op": "list_users", "config": "Bad Secret", "expect": "error"})
+    assert row["status"] == "expected-error"
+    assert client.connectors.calls[0][2]["config"] == "Bad Secret"
+
+
+def test_run_op_without_config_uses_the_run_configuration():
+    client = _ConfigFakeClient({"Lab"}, [SimpleNamespace(status="Success", data={})])
+    run = _run(client, config="Lab")
+    assert cl.run_op(run, {"op": "list_users"})["status"] == "ok"
+    assert client.connectors.calls[0][2]["config"] == "Lab"
+    assert client.resolved == []  # the run's own configuration is not looked up again per operation
+
+
+def test_run_op_unknown_own_config_is_needs_provisioning_not_a_call():
+    client = _ConfigFakeClient({"Lab"}, [])
+    run = _run(client, config="Lab")
+    row = cl.run_op(run, {"op": "list_users", "config": "Device Code"})
+    assert row["status"] == cl.NEEDS
+    assert "Device Code" in row["reason"]
+    assert client.connectors.calls == []
+
+
+def test_run_op_config_placeholder_resolves_from_seed():
+    client = _ConfigFakeClient({"Lab", "Bad Secret"}, [SimpleNamespace(status="Success", data={})])
+    run = _run(client, config="Lab", seed={"bad_config": "Bad Secret"})
+    assert cl.run_op(run, {"op": "list_users", "config": "${seed:bad_config}"})["status"] == "ok"
+    assert client.connectors.calls[0][2]["config"] == "Bad Secret"
+
+
+def test_run_op_missing_run_configuration_still_needs_provisioning():
+    client = _ConfigFakeClient(set(), [])
+    run = _run(client, config="Lab")
+    run.config_missing = True
+    row = cl.run_op(run, {"op": "list_users"})
+    assert row["status"] == cl.NEEDS
+    assert client.connectors.calls == []
+
+
 def test_run_branch_pass_and_expected_step_check():
     steps = [SimpleNamespace(name="Route", status="finished"), SimpleNamespace(name="Done", status="finished")]
     res = SimpleNamespace(status="finished", steps=steps, failure=None, pk="9", task_id="t")
