@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from pyfsr import connector_live as cl
+from pyfsr.exceptions import ConnectorConfigNotFoundError
 
 
 def _spec(tmp_path, text):
@@ -111,8 +112,11 @@ class _ConfigFakeClient(SimpleNamespace):
         self.resolved = []
 
         def resolve_config(connector, name):
+            # the real client raises for an unknown name (returns None only when there are no configurations)
             self.resolved.append(name)
-            return "id-" + name if name in self.known else None
+            if name not in self.known:
+                raise ConnectorConfigNotFoundError(connector, name, sorted(self.known))
+            return "id-" + name
 
         self.connectors.resolve_config = resolve_config
 
@@ -280,3 +284,23 @@ def test_playbook_uuid_missing_collection_or_playbook_is_a_lookup_error():
         cl._playbook_uuid(run, "Nope", "P")
     with pytest.raises(LookupError, match="not in collection"):
         cl._playbook_uuid(run, "Col", "P")
+
+
+def test_config_on_box_treats_an_unknown_name_as_absent():
+    client = SimpleNamespace(connectors=SimpleNamespace(resolve_config=lambda c, n: None))
+    assert cl.config_on_box(client, "c", "Lab") is False
+    client = _ConfigFakeClient({"Lab"}, [])
+    assert cl.config_on_box(client, "c", "Lab") is True
+    assert cl.config_on_box(client, "c", "Nope") is False
+
+
+def test_run_op_expected_error_must_carry_the_declared_text():
+    fake = _FakeConnectors(
+        [RuntimeError("GET /v1.0/users/x returned HTTP 404 Request_ResourceNotFound"), RuntimeError("INTEGRATION-13")]
+    )
+    run = _run(SimpleNamespace(connectors=fake))
+    ok_row = cl.run_op(run, {"op": "get_user", "expect": "error", "expect_error": "404"})
+    assert ok_row["status"] == "expected-error"
+    wrong = cl.run_op(run, {"op": "get_user", "expect": "error", "expect_error": "404"})
+    assert wrong["status"] == "error"
+    assert "404" not in json.dumps(wrong)  # the refusal text never reaches the row

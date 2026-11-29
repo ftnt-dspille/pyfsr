@@ -36,6 +36,7 @@ Usage, from a connector repo root::
         id: fetch_indicator_ips               # optional; defaults to op
         params: {region: Worldwide}
         expect: ok                            # ok | error (an expected refusal)
+        expect_error: "404"                   # optional: with expect: error, the refusal must carry this text
         config: "Office 365 Feed Bad Secret"  # optional: this operation's own configuration
         retry_seconds: 0                      # keep retrying a not-yet-visible object
         delay_seconds: 0                      # wait before the call (Graph replication lag)
@@ -193,6 +194,20 @@ def classify_op(ok: bool, expect: str) -> str:
     return "ok" if ok else "error"
 
 
+def config_on_box(client: Any, connector: str, name: str) -> bool:
+    """Whether the box has a configuration of ``connector`` with this name.
+
+    ``resolve_config`` raises ConnectorConfigNotFoundError for an unknown name (it returns None only when
+    the connector has no configuration at all). Both mean "not on the box" here.
+    """
+    from pyfsr.exceptions import ConnectorConfigNotFoundError
+
+    try:
+        return bool(client.connectors.resolve_config(connector, name))
+    except ConnectorConfigNotFoundError:
+        return False
+
+
 class Run:
     """State for one harness run: the client, the connector version, counters."""
 
@@ -229,7 +244,7 @@ class Run:
         if not name or name == self.config_name:
             return not self.config_missing
         if name not in self._config_found:
-            self._config_found[name] = bool(self.client.connectors.resolve_config(self.connector, name))
+            self._config_found[name] = config_on_box(self.client, self.connector, name)
         return self._config_found[name]
 
 
@@ -281,6 +296,12 @@ def run_op(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
         run.sleep(5)
         ok, _data, detail = _attempt(run, op, values["params"], op_config)
     row["status"] = classify_op(ok, spec.get("expect", "ok"))
+    want_text = spec.get("expect_error")
+    if row["status"] == "expected-error" and want_text and str(want_text).lower() not in (detail or "").lower():
+        # a refusal of another kind (a configuration fault, a 500) is not the refusal the test declares.
+        # The text stays out of the tracked record: it can carry tenant values.
+        row["status"] = "error"
+        row["reason"] = "refused, but not with the declared text"
     run.local_details.append(
         {"kind": "op", "id": oid, "ref": row["ref"], "status": row["status"], "detail": None if ok else detail}
     )
@@ -643,9 +664,9 @@ def main(argv: list[str] | None = None) -> int:
         version = info_version
         if not args.no_install:
             version = install_repo(client, repo, scratch, connector, info_version)
-        config_id = client.connectors.resolve_config(connector, config_name) if config_name else None
-        run = Run(client, connector, version, config_name if config_id else None, env, seed)
-        run.config_missing = bool(config_name) and not config_id
+        config_found = bool(config_name) and config_on_box(client, connector, config_name)
+        run = Run(client, connector, version, config_name if config_found else None, env, seed)
+        run.config_missing = bool(config_name) and not config_found
         run.config_name = config_name
         ops: list[dict[str, Any]] = []
         branches: list[dict[str, Any]] = []

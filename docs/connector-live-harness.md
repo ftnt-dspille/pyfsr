@@ -53,6 +53,7 @@ ops:
     params: {indicator_type: IP, limit: 5}
     expect: ok                              # ok | error
     config: "Lab bad secret"                # optional: this operation runs under another configuration
+    expect_error: "404"                     # optional: with expect: error, the refusal must carry this text
     retry_seconds: 0
     note: "IP indicators, first pull"
     requires: [SOME_ENV]                    # env names that must be set
