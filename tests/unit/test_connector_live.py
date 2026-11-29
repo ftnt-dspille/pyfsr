@@ -304,3 +304,14 @@ def test_run_op_expected_error_must_carry_the_declared_text():
     wrong = cl.run_op(run, {"op": "get_user", "expect": "error", "expect_error": "404"})
     assert wrong["status"] == "error"
     assert "404" not in json.dumps(wrong)  # the refusal text never reaches the row
+
+
+def test_run_op_expected_error_matches_text_beyond_the_first_200_characters():
+    long_text = "x" * 300 + " AuthorizationFailed"
+    fake = _FakeConnectors([RuntimeError(long_text)])
+    run = _run(SimpleNamespace(connectors=fake))
+    assert (
+        cl.run_op(run, {"op": "put_thing", "expect": "error", "expect_error": "AuthorizationFailed"})["status"]
+        == "expected-error"
+    )
+    assert run.local_details[-1]["detail"].startswith("RuntimeError: xxx")

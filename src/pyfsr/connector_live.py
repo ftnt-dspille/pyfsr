@@ -254,10 +254,10 @@ def _attempt(run: Run, op: str, params: dict[str, Any], config_name: str | None 
     try:
         out = run.client.connectors.execute(run.connector, op, version=run.version, config=config, params=params)
     except Exception as exc:  # noqa: BLE001 - connector and transport errors are data here
-        return False, None, f"{type(exc).__name__}: {str(exc)[:200]}"
+        return False, None, f"{type(exc).__name__}: {exc}"  # full text: expect_error matches it
     status = getattr(out, "status", None)
     if str(status or "Success").lower() != "success":
-        return False, None, str(getattr(out, "message", None) or status)[:200]
+        return False, None, str(getattr(out, "message", None) or status)
     return True, getattr(out, "data", out), None
 
 
@@ -303,7 +303,13 @@ def run_op(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
         row["status"] = "error"
         row["reason"] = "refused, but not with the declared text"
     run.local_details.append(
-        {"kind": "op", "id": oid, "ref": row["ref"], "status": row["status"], "detail": None if ok else detail}
+        {
+            "kind": "op",
+            "id": oid,
+            "ref": row["ref"],
+            "status": row["status"],
+            "detail": None if ok else str(detail)[:400],
+        }
     )
     return row
 
@@ -480,6 +486,7 @@ def compile_playbooks(repo: Path, pb: dict[str, Any], scratch: Path, fsrpb: str 
     if not exe:
         raise HarnessError("fsrpb is not on PATH; pass --fsrpb or install fsr-playbook-framework")
     src = repo / pb["source"]
+    scratch.mkdir(parents=True, exist_ok=True)  # a fresh checkout has no scratch/ yet
     out = scratch / "compiled-playbooks.json"
     cmd = [exe]
     if pb.get("fsrpb_db"):
