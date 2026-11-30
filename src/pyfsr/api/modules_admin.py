@@ -69,7 +69,16 @@ from typing import TYPE_CHECKING, Any, Literal
 import requests
 
 from ..exceptions import FortiSOARException, describe_migrate_failure, is_migrate_transient
-from ..models import NO_LENGTH_LIMIT, AttributeMetadata, NavItem, NavRequire, NavState, length_limit_problem
+from ..models import (
+    NO_LENGTH_LIMIT,
+    AttributeMetadata,
+    NavItem,
+    NavRequire,
+    NavState,
+    PublishedModelMetadata,
+    StagingModelMetadata,
+    length_limit_problem,
+)
 from ..pagination import extract_members
 from ..utils.validation import is_uuid
 from .base import BaseAPI
@@ -78,8 +87,6 @@ if TYPE_CHECKING:
     from ..models import (
         InvalidDraft,
         PendingChange,
-        PublishedModelMetadata,
-        StagingModelMetadata,
     )
     from ..query import Query
 
@@ -272,7 +279,7 @@ class ModulesAdminAPI(BaseAPI):
     """Create modules, add/alter fields, and publish schema changes."""
 
     # --------------------------------------------------------------- read
-    def _staging_lite(self, module: str) -> dict[str, Any] | None:
+    def _staging_lite(self, module: str) -> None:
         """Return the lightweight staging row for ``module`` (by type), or None."""
         want = module.strip().lower()
         data = self.client.get(_STAGING, params=_ALL)
@@ -281,12 +288,12 @@ class ModulesAdminAPI(BaseAPI):
                 return m
         return None
 
-    def get_staging(self, module: str, *, typed: bool = False) -> dict[str, Any] | StagingModelMetadata | None:
+    def get_staging(self, module: str) -> StagingModelMetadata | None:
         """Return the full staging metadata record (incl. ``attributes``) for ``module``.
 
         ``module`` is the module ``type`` (or plural ``module`` name). Returns None if no
-        staging record exists. Pass ``typed=True`` for a
-        :class:`~pyfsr.models.StagingModelMetadata`.
+        staging record exists.
+        Returns a :class:`~pyfsr.models.StagingModelMetadata` (dict-compatible).
 
         Example::
 
@@ -294,21 +301,21 @@ class ModulesAdminAPI(BaseAPI):
             if staging is not None:
                 print(len(staging["attributes"]))
         """
+        raw = self._get_staging_raw(module)
+        return StagingModelMetadata(**raw) if raw else None
+
+    def _get_staging_raw(self, module: str) -> dict[str, Any] | None:
+        """Raw staging metadata dict for ``module`` (internal write paths mutate it)."""
         lite = self._staging_lite(module)
         if not lite:
             return None
-        raw = self.client.get(f"{_STAGING}/{lite['uuid']}", params=_REL)
-        if typed and raw:
-            from ..models import StagingModelMetadata
+        return self.client.get(f"{_STAGING}/{lite['uuid']}", params=_REL) or None
 
-            return StagingModelMetadata(**raw)
-        return raw
-
-    def get_published(self, module: str, *, typed: bool = False) -> dict[str, Any] | PublishedModelMetadata | None:
+    def get_published(self, module: str) -> PublishedModelMetadata | None:
         """Return the full *published* metadata record for ``module``, or None.
 
         None means the module has never been published (it may still exist in staging).
-        Pass ``typed=True`` for a :class:`~pyfsr.models.PublishedModelMetadata`.
+        Returns a :class:`~pyfsr.models.PublishedModelMetadata` (dict-compatible).
 
         Example::
 
@@ -316,6 +323,11 @@ class ModulesAdminAPI(BaseAPI):
             if published is None:
                 print("never published")
         """
+        raw = self._get_published_raw(module)
+        return PublishedModelMetadata(**raw) if raw else None
+
+    def _get_published_raw(self, module: str) -> dict[str, Any] | None:
+        """Raw published metadata dict for ``module`` (internal)."""
         want = module.strip().lower()
         data = self.client.get(_PUBLISHED, params=_ALL)
         lite = next(
@@ -328,12 +340,7 @@ class ModulesAdminAPI(BaseAPI):
         )
         if not lite:
             return None
-        raw = self.client.get(f"{_PUBLISHED}/{lite['uuid']}", params=_REL)
-        if typed and raw:
-            from ..models import PublishedModelMetadata
-
-            return PublishedModelMetadata(**raw)
-        return raw
+        return self.client.get(f"{_PUBLISHED}/{lite['uuid']}", params=_REL) or None
 
     def is_published(self, module: str) -> bool:
         """True if ``module`` exists in the published schema (``model_metadatas``).
@@ -348,29 +355,29 @@ class ModulesAdminAPI(BaseAPI):
             if not client.modules_admin.is_published("ticket"):
                 print("ticket is not in the live schema yet")
         """
-        return self.get_published(module) is not None
+        return self._get_published_raw(module) is not None
 
-    def get_field(self, module: str, field: str, *, typed: bool = False) -> dict[str, Any] | AttributeMetadata | None:
+    def get_field(self, module: str, field: str) -> AttributeMetadata | None:
         """Return one staged attribute (field) dict by ``name``, or None.
 
-        Pass ``typed=True`` for an :class:`~pyfsr.models.AttributeMetadata`.
+        Returns an :class:`~pyfsr.models.AttributeMetadata` (dict-compatible).
 
         Example::
 
             severity = client.modules_admin.get_field("alerts", "severity")
             print(severity["type"], severity["formType"])
         """
-        mod = self.get_staging(module)
+        raw = self._get_field_raw(module, field)
+        return AttributeMetadata(**raw) if raw else None
+
+    def _get_field_raw(self, module: str, field: str) -> dict[str, Any] | None:
+        """Raw attribute dict for ``field`` on the staging ``module`` (internal)."""
+        mod = self._get_staging_raw(module)
         if not mod:
             return None
-        raw = next((a for a in mod.get("attributes", []) if a.get("name") == field), None)
-        if typed and raw:
-            from ..models import AttributeMetadata
+        return next((a for a in mod.get("attributes", []) if a.get("name") == field), None)
 
-            return AttributeMetadata(**raw)
-        return raw
-
-    def reverse_field(self, source_module: str, source_field: str, *, published: bool = False) -> dict[str, Any] | None:
+    def reverse_field(self, source_module: str, source_field: str, *, published: bool = False) -> None:
         """Resolve the reverse (inverse) attribute on the *target* of a relationship.
 
         Given ``source_field`` on ``source_module`` (a ``manyToMany`` / ``oneToMany`` /
@@ -389,8 +396,8 @@ class ModulesAdminAPI(BaseAPI):
             reverse = client.modules_admin.reverse_field("<source-module>", "<relationship-field>")
             print("reverse field exists" if reverse else "no reverse field was created")
         """
-        getter = self.get_published if published else self.get_staging
-        src = self.get_field(source_module, source_field)
+        getter = self._get_published_raw if published else self._get_staging_raw
+        src = self._get_field_raw(source_module, source_field)
         if not src:
             return None
         target = src.get("type")
@@ -541,7 +548,7 @@ class ModulesAdminAPI(BaseAPI):
             >>> "Module: Alert" in out and "severity" in out
             True
         """
-        record = (self.get_staging if staging else self.get_published)(module)
+        record = (self._get_staging_raw if staging else self._get_published_raw)(module)
         if not record:
             where = "staging" if staging else "published"
             return f"module {module!r} not found in {where}"
@@ -594,7 +601,7 @@ class ModulesAdminAPI(BaseAPI):
 
     # ------------------------------------------------------------- helpers
     @staticmethod
-    def _as_condition(value: bool | dict[str, Any] | Any) -> bool | dict[str, Any]:
+    def _as_condition(value: bool | dict[str, Any] | Any) -> bool:
         """Normalize a ``required``/``visibility`` value to the wire shape.
 
         Accepts a plain bool, an already-built FortiSOAR condition dict, or a
@@ -1632,7 +1639,7 @@ class ModulesAdminAPI(BaseAPI):
             raise ValueError(f"module name {module!r} exceeds {_MAX_NAME_LEN} characters")
         if facts is not None:
             self._guard_orphan_table_collision(module, facts)
-        if self.get_staging(module) is None and self.get_published(module) is not None:
+        if self._get_staging_raw(module) is None and self._get_published_raw(module) is not None:
             # A delete whose publish has not landed: staging a new module of this type
             # gets a new uuid, and the next publish fails for EVERY module with a
             # "field_model_uniques" duplicate key on the type until the draft is dropped.
@@ -1730,7 +1737,7 @@ class ModulesAdminAPI(BaseAPI):
                 grant_to=["Security Administrator"],
             )
         """
-        existing = self.get_published(module) or self.get_staging(module)
+        existing = self._get_published_raw(module) or self._get_staging_raw(module)
         if existing is not None:
             return existing, False
 
@@ -1738,7 +1745,7 @@ class ModulesAdminAPI(BaseAPI):
         if publish:
             self.publish(**(publish_kwargs or {}))
 
-        meta = (self.get_published(module) if publish else None) or self.get_staging(module)
+        meta = (self._get_published_raw(module) if publish else None) or self._get_staging_raw(module)
         return meta or {}, True
 
     def get_or_create_module_from_metadata(
@@ -1814,7 +1821,7 @@ class ModulesAdminAPI(BaseAPI):
         if not module:
             raise ValueError("mmd has no 'type'/'tableName' — not a module metadata doc")
 
-        existing = self.get_published(module) or self.get_staging(module)
+        existing = self._get_published_raw(module) or self._get_staging_raw(module)
         if existing is not None:
             return existing, False
 
@@ -1843,7 +1850,7 @@ class ModulesAdminAPI(BaseAPI):
                 for role in [grant_to] if isinstance(grant_to, str) else grant_to:
                     self._grant_with_retry(role, module)
 
-        meta = (self.get_published(module) if publish else None) or self.get_staging(module)
+        meta = (self._get_published_raw(module) if publish else None) or self._get_staging_raw(module)
         return meta or {}, True
 
     def reset_publish_log(self, appliance: Any, *, backup: bool = True) -> bool:
@@ -2005,7 +2012,7 @@ class ModulesAdminAPI(BaseAPI):
             staging = client.modules_admin.get_staging_typed("alerts")
             print(staging is not None)
         """
-        return self.get_staging(module, typed=True)  # type: ignore[return-value]
+        return self.get_staging(module)
 
     def get_published_typed(self, module: str) -> PublishedModelMetadata | None:
         """Typed convenience wrapper for :meth:`get_published` — always returns
@@ -2016,7 +2023,7 @@ class ModulesAdminAPI(BaseAPI):
             published = client.modules_admin.get_published_typed("alerts")
             print(published is not None)
         """
-        return self.get_published(module, typed=True)  # type: ignore[return-value]
+        return self.get_published(module)
 
     @staticmethod
     def _unique_constraint(module: str, fields: list[str] | None) -> list[dict[str, Any]]:
@@ -2083,7 +2090,7 @@ class ModulesAdminAPI(BaseAPI):
                 record_uniqueness=["ticket_id"],
             )
         """
-        mod = self.get_staging(module)
+        mod = self._get_staging_raw(module)
         if not mod:
             raise ValueError(f"module {module!r} not found in staging")
         payload: dict[str, Any] = {}
@@ -2103,7 +2110,7 @@ class ModulesAdminAPI(BaseAPI):
             self.client.put(f"{_STAGING}/{mod['uuid']}", data=payload, params=_REL)
         except FortiSOARException:
             pass  # tolerate the staging->published auto-sync error; verify by re-read
-        updated = self.get_staging(module) or {}
+        updated = self._get_staging_raw(module) or {}
         not_applied = {k: v for k, v in payload.items() if updated.get(k) != v}
         if not_applied:
             raise FortiSOARException(f"module settings did not apply for {module!r}: {sorted(not_applied)}")
@@ -2162,7 +2169,7 @@ class ModulesAdminAPI(BaseAPI):
         Only fires when the module is not currently live (a live module legitimately owns
         its tables). Needs an appliance ``Facts`` context (the API can't see physical tables).
         """
-        if self.get_published(module) or self.get_staging(module):
+        if self._get_published_raw(module) or self._get_staging_raw(module):
             return  # the module is live/staged — its tables belong to it, no collision
         from ..cli.appliance import db as _appliance_db
 
@@ -2240,7 +2247,7 @@ class ModulesAdminAPI(BaseAPI):
         """
         field = self._to_field_dict(field)
         self._guard_team_scope([field])
-        mod = self.get_staging(module)
+        mod = self._get_staging_raw(module)
         if not mod:
             raise ValueError(f"module {module!r} not found in staging")
         attrs = mod.get("attributes", []) + [field]
@@ -2257,7 +2264,7 @@ class ModulesAdminAPI(BaseAPI):
         field: dict[str, Any] | AttributeMetadata,
         *,
         create_reverse: bool = True,
-    ) -> dict[str, Any] | None:
+    ) -> None:
         """Append ``field`` to ``module`` in staging if it isn't there yet.
 
         Idempotent wrapper around :meth:`add_field`: if a field with the same
@@ -2279,7 +2286,7 @@ class ModulesAdminAPI(BaseAPI):
         name = field.get("name")
         if not name:
             raise ValueError("field dict has no 'name' — cannot ensure presence")
-        mod = self.get_staging(module) or self.get_published(module)
+        mod = self._get_staging_raw(module) or self._get_published_raw(module)
         if mod is None:
             raise ValueError(f"module {module!r} not found in staging or published")
         existing = next((a for a in mod.get("attributes", []) if a.get("name") == name), None)
@@ -2296,7 +2303,7 @@ class ModulesAdminAPI(BaseAPI):
         source_field: dict[str, Any],
     ) -> None:
         """Add ``reverse_attr`` to ``target_module`` in staging, idempotently."""
-        target = self.get_staging(target_module) or self.get_published(target_module)
+        target = self._get_staging_raw(target_module) or self._get_published_raw(target_module)
         if not target:
             raise ValueError(
                 f"cannot create the reverse field {reverse_attr['name']!r}: target module "
@@ -2327,7 +2334,7 @@ class ModulesAdminAPI(BaseAPI):
 
             client.modules_admin.set_field_type("ticket", "score", db_type="integer")  # staged until publish()
         """
-        mod = self.get_staging(module)
+        mod = self._get_staging_raw(module)
         if not mod:
             raise ValueError(f"module {module!r} not found in staging")
         attr = next((a for a in mod.get("attributes", []) if a.get("name") == field), None)
@@ -2352,7 +2359,7 @@ class ModulesAdminAPI(BaseAPI):
             # Staged until publish(). Removing a relationship also drops its join on publish.
             client.modules_admin.remove_field("ticket", "score", missing_ok=True)
         """
-        mod = self.get_staging(module)
+        mod = self._get_staging_raw(module)
         if not mod:
             raise ValueError(f"module {module!r} not found in staging")
         attrs = mod.get("attributes", [])
@@ -2491,8 +2498,8 @@ class ModulesAdminAPI(BaseAPI):
             result = client.modules_admin.delete_module("ticket", detach_relationships=True)
             print(result["orphan_table"])  # the physical table is left behind for a DROP TABLE
         """
-        pub = self.get_published(module)
-        stg = self.get_staging(module)
+        pub = self._get_published_raw(module)
+        stg = self._get_staging_raw(module)
         if not pub and not stg:
             raise ValueError(f"module {module!r} not found in staging or published")
         source = pub or stg
@@ -2612,7 +2619,7 @@ class ModulesAdminAPI(BaseAPI):
 
     _is_publish_transient = staticmethod(is_migrate_transient)
 
-    def _publish_status(self) -> dict[str, Any] | None:
+    def _publish_status(self) -> None:
         """Parse ``/api/publish/error`` regardless of HTTP status.
 
         ``/api/publish/error`` returns **HTTP 400** (not 200) whenever the appliance has a

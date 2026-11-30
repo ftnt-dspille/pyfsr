@@ -32,7 +32,7 @@ import datetime as _dt
 import re
 import time
 from pathlib import Path
-from typing import Any, Literal, overload
+from typing import Any, Literal
 
 import requests
 
@@ -97,42 +97,6 @@ class ManualInputAPI(BaseAPI):
     # author sets a real title. Titles are also not unique across runs, so
     # prefer :meth:`pending_for_run` (a run-scoped join) when you hold a
     # ``task_id``; :meth:`answer` (``by_title=``) is the best-effort shortcut.
-    @overload
-    def list(
-        self,
-        *,
-        assigned_to: AssignedTo = ...,
-        is_approval: bool | None = ...,
-        unauthenticated_input: bool = ...,
-        ordering: str = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-        typed: Literal[True] = ...,
-    ) -> builtins.list[ManualInput]: ...
-    @overload
-    def list(
-        self,
-        *,
-        assigned_to: AssignedTo = ...,
-        is_approval: bool | None = ...,
-        unauthenticated_input: bool = ...,
-        ordering: str = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-        typed: Literal[False],
-    ) -> builtins.list[dict[str, Any]]: ...
-    @overload
-    def list(
-        self,
-        *,
-        assigned_to: AssignedTo = ...,
-        is_approval: bool | None = ...,
-        unauthenticated_input: bool = ...,
-        ordering: str = ...,
-        limit: int | None = ...,
-        offset: int = ...,
-        typed: bool = ...,
-    ) -> builtins.list[ManualInput] | builtins.list[dict[str, Any]]: ...
     def list(
         self,
         *,
@@ -142,8 +106,7 @@ class ManualInputAPI(BaseAPI):
         ordering: str = "-id",
         limit: int | None = None,
         offset: int = 0,
-        typed: bool = True,
-    ) -> builtins.list[ManualInput] | builtins.list[dict[str, Any]]:
+    ) -> builtins.list[ManualInput]:
         """Return pending manual inputs in the given assignment scope.
 
         This is the *inbox* query (``POST list_wfinput/``): the only place
@@ -168,8 +131,6 @@ class ManualInputAPI(BaseAPI):
             limit: page size. ``None`` (default) fetches every page (following
                 ``hydra:nextPage``); pass an int for a single page.
             offset: starting offset for a single-page fetch.
-            typed: parse rows into :class:`~pyfsr.models.ManualInput` (default);
-                pass ``False`` for raw dicts.
 
         Example:
             >>> client = demo_client()
@@ -198,9 +159,7 @@ class ManualInputAPI(BaseAPI):
                 offset=offset,
             )
 
-        if typed:
-            return [ManualInput.model_validate(m) for m in members]
-        return members
+        return [ManualInput.model_validate(m) for m in members]
 
     def find(
         self,
@@ -212,8 +171,7 @@ class ManualInputAPI(BaseAPI):
         ordering: str = "-id",
         limit: int | None = None,
         offset: int = 0,
-        typed: bool = True,
-    ) -> builtins.list[ManualInput] | builtins.list[dict[str, Any]]:
+    ) -> builtins.list[ManualInput]:
         """Filter pending manual inputs server-side with a ``GET`` (full rows).
 
         The ``GET /api/wf/api/manual-wf-input/`` view is a real DRF filterset --
@@ -243,7 +201,6 @@ class ManualInputAPI(BaseAPI):
                 for the same reason (the SearchFilter's ``$name`` 500s on 8.0.0).
             limit: page size (``None`` fetches every page).
             offset: starting offset for a single-page fetch.
-            typed: parse into :class:`~pyfsr.models.ManualInput` (default).
 
         Example:
             >>> client = demo_client()  # doctest: +SKIP
@@ -284,9 +241,7 @@ class ManualInputAPI(BaseAPI):
         if is_approval is not None:
             members = [m for m in members if bool(m.get("is_approval")) is is_approval]
 
-        if typed:
-            return [ManualInput.model_validate(m) for m in members]
-        return members
+        return [ManualInput.model_validate(m) for m in members]
 
     def pending_for_record(
         self,
@@ -296,8 +251,7 @@ class ManualInputAPI(BaseAPI):
         ordering: str = "-id",
         limit: int | None = None,
         offset: int = 0,
-        typed: bool = True,
-    ) -> builtins.list[ManualInput] | builtins.list[dict[str, Any]]:
+    ) -> builtins.list[ManualInput]:
         """Pending manual inputs linked to one record -- ``find(record=...)``.
 
         The reliable "what is this alert/incident waiting on a human for?" join:
@@ -315,7 +269,6 @@ class ManualInputAPI(BaseAPI):
             ordering=ordering,
             limit=limit,
             offset=offset,
-            typed=typed,
         )
 
     def pending_for_run(
@@ -327,8 +280,7 @@ class ManualInputAPI(BaseAPI):
         ordering: str = "-id",
         limit: int | None = None,
         offset: int = 0,
-        typed: bool = True,
-    ) -> builtins.list[ManualInput] | builtins.list[dict[str, Any]]:
+    ) -> builtins.list[ManualInput]:
         """Pending manual inputs for one playbook run, keyed by its ``task_id``.
 
         Resolves ``task_id`` -> the run's primary key, then lists the
@@ -381,8 +333,6 @@ class ManualInputAPI(BaseAPI):
             limit: page size. ``None`` (default) fetches every page (following
                 ``hydra:nextPage``); pass an int for a single page.
             offset: starting offset for a single-page fetch.
-            typed: parse rows into :class:`~pyfsr.models.ManualInput` (default);
-                pass ``False`` for raw dicts.
 
         Returns:
             The run's pending inputs. Empty when the run has none (it already
@@ -429,9 +379,7 @@ class ManualInputAPI(BaseAPI):
                 return []
             time.sleep(2.0)
 
-        return self._pending_rows(
-            rpk, is_approval=is_approval, ordering=ordering, limit=limit, offset=offset, typed=typed
-        )
+        return self._pending_rows(rpk, is_approval=is_approval, ordering=ordering, limit=limit, offset=offset)
 
     def pending_for_pk(
         self,
@@ -441,8 +389,7 @@ class ManualInputAPI(BaseAPI):
         ordering: str = "-id",
         limit: int | None = None,
         offset: int = 0,
-        typed: bool = True,
-    ) -> builtins.list[ManualInput] | builtins.list[dict[str, Any]]:
+    ) -> builtins.list[ManualInput]:
         """Pending manual inputs for one run, by its primary key.
 
         :meth:`pending_for_run` resolves a ``task_id`` to the top-level run, so a
@@ -455,9 +402,7 @@ class ManualInputAPI(BaseAPI):
 
             pending = client.manual_input.pending_for_pk("<run-pk>")  # a sub-playbook run's pk
         """
-        return self._pending_rows(
-            str(run_pk), is_approval=is_approval, ordering=ordering, limit=limit, offset=offset, typed=typed
-        )
+        return self._pending_rows(str(run_pk), is_approval=is_approval, ordering=ordering, limit=limit, offset=offset)
 
     def _pending_rows(
         self,
@@ -467,8 +412,7 @@ class ManualInputAPI(BaseAPI):
         ordering: str,
         limit: int | None,
         offset: int,
-        typed: bool,
-    ) -> builtins.list[ManualInput] | builtins.list[dict[str, Any]]:
+    ) -> builtins.list[ManualInput]:
         params: dict[str, Any] = {
             "format": "json",
             "workflow": rpk,
@@ -487,9 +431,7 @@ class ManualInputAPI(BaseAPI):
         if is_approval is not None:
             page = [m for m in page if bool(m.get("is_approval")) is is_approval]
 
-        if typed:
-            return [ManualInput.model_validate(m) for m in page]
-        return page
+        return [ManualInput.model_validate(m) for m in page]
 
     def count(
         self,
@@ -520,41 +462,13 @@ class ManualInputAPI(BaseAPI):
             return int(resp.get("hydra:totalItems") or 0)
         return 0
 
-    @overload
-    def retrieve(
-        self,
-        input_id: int | str,
-        *,
-        owners: str | builtins.list[str] | None = ...,
-        unauthenticated_input: bool = ...,
-        typed: Literal[True] = ...,
-    ) -> ManualInput: ...
-    @overload
-    def retrieve(
-        self,
-        input_id: int | str,
-        *,
-        owners: str | builtins.list[str] | None = ...,
-        unauthenticated_input: bool = ...,
-        typed: Literal[False],
-    ) -> dict[str, Any]: ...
-    @overload
-    def retrieve(
-        self,
-        input_id: int | str,
-        *,
-        owners: str | builtins.list[str] | None = ...,
-        unauthenticated_input: bool = ...,
-        typed: bool = ...,
-    ) -> ManualInput | dict[str, Any]: ...
     def retrieve(
         self,
         input_id: int | str,
         *,
         owners: str | builtins.list[str] | None = None,
         unauthenticated_input: bool = False,
-        typed: bool = True,
-    ) -> ManualInput | dict[str, Any]:
+    ) -> ManualInput:
         """Open one manual input (``POST .../<id>/retrieve_wfinput/``).
 
         Returns the full prompt the UI renders when a user opens the item: the
@@ -569,8 +483,6 @@ class ManualInputAPI(BaseAPI):
                 ``/api/3/people/<uuid>`` or ``/api/3/teams/<uuid>`` IRI, or a list
                 (sent as repeated ``owners`` query params, as the UI does).
             unauthenticated_input: pass ``True`` for an unauthenticated-input item.
-            typed: return a :class:`~pyfsr.models.ManualInput` (default); pass
-                ``False`` for the raw dict.
 
         Example:
             >>> client = demo_client()
@@ -589,9 +501,7 @@ class ManualInputAPI(BaseAPI):
         if owners is not None:
             params["owners"] = owners  # requests serializes a list as repeated keys
         resp = self.client.post(f"{_BASE}{input_id}/retrieve_wfinput/", params=params)
-        if typed:
-            return ManualInput.model_validate(resp)
-        return resp
+        return ManualInput.model_validate(resp)
 
     def resume(
         self,
@@ -726,7 +636,7 @@ class ManualInputAPI(BaseAPI):
         false all-clear.
         """
         try:
-            rows = self.list(assigned_to="all", typed=False)
+            rows = self.list(assigned_to="all")
         except Exception:
             return True
         return any(int(r.get("id", -1)) == int(manual_input_id) for r in rows)
@@ -1003,7 +913,7 @@ class ManualInputAPI(BaseAPI):
         options: builtins.list[dict[str, Any]] | builtins.list[ManualInputOption],
         *,
         approve: bool,
-    ) -> dict[str, Any] | ManualInputOption:
+    ) -> ManualInputOption:
         """Pick the Approve or Reject button -- safely.
 
         Never lets ``approve`` and ``reject`` resolve to the *same* option: it
@@ -1097,7 +1007,7 @@ class ManualInputAPI(BaseAPI):
     def _pick_option(
         options: builtins.list[dict[str, Any]] | builtins.list[ManualInputOption],
         option: int | str,
-    ) -> dict[str, Any] | ManualInputOption:
+    ) -> ManualInputOption:
         if isinstance(option, int):
             if not -len(options) <= option < len(options):
                 raise IndexError(f"option index {option} out of range (input has {len(options)} option(s))")

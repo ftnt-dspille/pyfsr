@@ -55,14 +55,10 @@ class ActorsAPI(BaseAPI):
             admin = client.actors.get("Admin")
     """
 
-    def list(self, *, typed: bool = True) -> list[Actor] | list[dict[str, Any]]:
+    def list(self) -> list[Actor]:
         """List every actor — people, appliances, and API keys together.
 
         Args:
-            typed: when ``True`` (default) parse each record into its concrete
-                model (:class:`~pyfsr.models.User` / :class:`~pyfsr.models.Appliance`
-                / :class:`~pyfsr.models.ApiKey`) per its ``@type``; when ``False``
-                return raw dicts.
 
         Example::
 
@@ -70,11 +66,9 @@ class ActorsAPI(BaseAPI):
                 print(actor.record_type, actor.uuid)  # Person, Appliance or ApiKey
         """
         members = [m for m in extract_members(self.client.get(_BASE)) if isinstance(m, dict)]
-        if not typed:
-            return members
         return [_as_actor(m) for m in members]
 
-    def find_by_title(self, title: str, *, typed: bool = True) -> list[Actor] | list[dict[str, Any]]:
+    def find_by_title(self, title: str) -> list[Actor]:
         """Return **every** actor whose ``title`` matches exactly.
 
         Titles are **not unique** — an appliance can carry several distinct actors
@@ -88,7 +82,6 @@ class ActorsAPI(BaseAPI):
 
         Args:
             title: the exact, case-sensitive ``title`` to match.
-            typed: parse into concrete actor models (default) or return dicts.
 
         Example::
 
@@ -101,11 +94,9 @@ class ActorsAPI(BaseAPI):
             for record in extract_members(self.client.get(_BASE))
             if isinstance(record, dict) and record.get("title") == title
         ]
-        if not typed:
-            return matches
         return [_as_actor(m) for m in matches]
 
-    def get(self, title: str, *, typed: bool = True) -> Actor | dict[str, Any]:
+    def get(self, title: str) -> Actor:
         """Resolve a single actor by its exact ``title``.
 
         ``/api/3/actors`` is an aggregate and takes no ``title`` server filter, so
@@ -121,7 +112,6 @@ class ActorsAPI(BaseAPI):
 
         Args:
             title: the actor's ``title`` (e.g. ``"Admin"``).
-            typed: parse into the concrete actor model (default) or return a dict.
 
         Raises:
             ValueError: if no actor carries that title.
@@ -133,5 +123,5 @@ class ActorsAPI(BaseAPI):
         """
         for record in extract_members(self.client.get(_BASE)):
             if isinstance(record, dict) and record.get("title") == title:
-                return _as_actor(record) if typed else record
+                return _as_actor(record)
         raise ValueError(f"actor {title!r} not found")

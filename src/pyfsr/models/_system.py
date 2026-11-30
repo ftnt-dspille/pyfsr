@@ -119,7 +119,7 @@ class WorkflowRun(BaseRecord):
     """A playbook *run* record from ``/api/wf/api/(historical-)workflows/``.
 
     The raw run entity. ``PlaybooksAPI`` also exposes a flattened shape via its
-    default (dict) return; pass ``typed=True`` there to get this model instead.
+    flattened shape via its ``run_and_wait`` / ``run_summary`` helpers; ``RunSummary`` is the typed view.
     """
 
     name: str | None = None

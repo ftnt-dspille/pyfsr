@@ -4005,9 +4005,8 @@ class ConnectorsAPI(BaseAPI):
                 timezone=timezone,
                 enabled=enabled,
                 exit_if_running=exit_if_running,
-                typed=False,
             )
-            result.schedule_id = str(task.get("id")) if isinstance(task, dict) else None
+            result.schedule_id = str(task.get("id")) if task is not None else None
             result.scheduled = bool(enabled)
 
         self.save_ingestion_metadata(

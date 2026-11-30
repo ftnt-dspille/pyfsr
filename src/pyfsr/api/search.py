@@ -3,7 +3,7 @@
 Cross-module Elasticsearch text search and execution of saved queries. Accessed
 as ``client.search`` -- the instance is callable, so ``client.search("term",
 index=["alerts"])`` works directly. Hits are hydrated into typed records by
-default; pass ``hydrate=False`` for the raw Elasticsearch hits. (Ad-hoc
+default; use :meth:`search_raw` for the raw Elasticsearch hits. (Ad-hoc
 per-module queries are built with :class:`~pyfsr.query.Query` and run via
 ``client.query``/record sets.)
 
@@ -97,7 +97,7 @@ class SearchAPI(BaseAPI):
     is shorthand for ``client.search.search(...)``.
     """
 
-    def __call__(self, *args: Any, **kwargs: Any) -> GlobalSearchResult | dict[str, Any]:
+    def __call__(self, *args: Any, **kwargs: Any) -> GlobalSearchResult:
         """Alias for :meth:`search` -- ``client.search(...)``.
 
         Example:
@@ -118,8 +118,7 @@ class SearchAPI(BaseAPI):
         search_type: str | None = None,
         modify_date_gte: int | None = None,
         modify_date_lte: int | None = None,
-        hydrate: bool = True,
-    ) -> GlobalSearchResult | dict[str, Any]:
+    ) -> GlobalSearchResult:
         """Cross-module text search (``POST /api/search``), Elasticsearch-backed.
 
         ``q`` is one term or a list of terms -- the server requires an ARRAY
@@ -175,10 +174,7 @@ class SearchAPI(BaseAPI):
         (measured 0.55s vs 1.58s serial). Note the FIRST picklist-resolving
         read in a process (hydration included) warms pyfsr's picklist
         catalog once (~5s on the 8.0.0 probe box); later reads are warm.
-        Pass ``hydrate=False`` to skip hydration and get the raw measured
-        wire dict ``{totalItems, results, context_code}`` where each
-        ``results`` entry is the raw ES hit (``_index``, ``_id``, ``_score``,
-        ``_source``, ``highlight``).
+        Use :meth:`search_raw` for the unhydrated wire dict.
 
         Example:
             >>> client = demo_client()
@@ -187,9 +183,42 @@ class SearchAPI(BaseAPI):
             1
             >>> results[0].name
             'Response Capture Test Alert'
-            >>> raw = client.search("8.8.8.8", index=["alerts"], hydrate=False)
-            >>> (raw["totalItems"], raw["results"][0]["_source"]["severity"])
-            (1, 'Low')
+        """
+        raw = self.search_raw(
+            q,
+            index=index,
+            size=size,
+            offset=offset,
+            sort=sort,
+            search_type=search_type,
+            modify_date_gte=modify_date_gte,
+            modify_date_lte=modify_date_lte,
+        )
+
+        records, skipped = self._hydrate_hits(raw.get("results") or [])
+        return GlobalSearchResult.from_response(raw, records, skipped)
+
+    def search_raw(
+        self,
+        q: str | list[str],
+        *,
+        index: list[str] | None = None,
+        size: int | None = None,
+        offset: int | None = None,
+        sort: str | None = None,
+        search_type: str | None = None,
+        modify_date_gte: int | None = None,
+        modify_date_lte: int | None = None,
+    ) -> dict[str, Any]:
+        """Raw Elasticsearch envelope for a search: ``{totalItems, results, context_code}``.
+
+        Same arguments as :meth:`search`, no hydration: each ``results`` entry is the raw ES hit
+        (``_index``, ``_id``, ``_score``, ``_source``, ``highlight``).
+
+        Example::
+
+            raw = client.search.search_raw("8.8.8.8", index=["alerts"])
+            print(raw["totalItems"], raw["results"][0]["_source"]["severity"])
         """
         terms = [q] if isinstance(q, str) else list(q)
         if not terms or not all(isinstance(t, str) and t.strip() for t in terms):
@@ -211,11 +240,7 @@ class SearchAPI(BaseAPI):
         ):
             if val is not None:
                 body[key] = val
-        raw = self.client.post("/api/search", data=body)
-        if not hydrate:
-            return raw
-        records, skipped = self._hydrate_hits(raw.get("results") or [])
-        return GlobalSearchResult.from_response(raw, records, skipped)
+        return self.client.post("/api/search", data=body)
 
     def _hydrate_hits(self, hits: list[dict[str, Any]]) -> tuple[list[Any], int]:
         """Fetch the full record behind each ES hit, grouped per module.

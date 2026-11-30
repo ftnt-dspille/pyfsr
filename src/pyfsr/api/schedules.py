@@ -148,12 +148,10 @@ class SchedulesAPI(BaseAPI):
             members = resp["results"]
         return members
 
-    def list(self, *, typed: bool = True) -> list[ScheduledTask] | list[dict[str, Any]]:
+    def list(self) -> list[ScheduledTask]:
         """Return all scheduled periodic tasks.
 
         Args:
-            typed: parse rows into :class:`~pyfsr.models.ScheduledTask`
-                (default); pass ``False`` for raw dicts.
 
         Example::
 
@@ -161,16 +159,12 @@ class SchedulesAPI(BaseAPI):
                 print(task.name, task.task)
         """
         raw = self._list_raw()
-        if typed:
-            return [ScheduledTask.model_validate(t) for t in raw]
-        return raw
+        return [ScheduledTask.model_validate(t) for t in raw]
 
-    def get(self, name: str, *, typed: bool = True) -> ScheduledTask | dict[str, Any] | None:
+    def get(self, name: str) -> ScheduledTask | None:
         """Return one scheduled task by exact ``name`` (``None`` if absent).
 
         Args:
-            typed: parse the result into a :class:`~pyfsr.models.ScheduledTask`
-                (default); pass ``False`` for the raw dict.
 
         Example::
 
@@ -180,7 +174,17 @@ class SchedulesAPI(BaseAPI):
         """
         for task in self._list_raw():
             if task.get("name") == name:
-                return ScheduledTask.model_validate(task) if typed else task
+                return ScheduledTask.model_validate(task)
+        return None
+
+    def _get_raw(self, name: str) -> dict[str, Any] | None:
+        """Return one scheduled task by exact ``name`` as the raw dict (``None`` if absent).
+
+        Internal: the write paths mutate the raw record and PUT it back.
+        """
+        for task in self._list_raw():
+            if task.get("name") == name:
+                return task
         return None
 
     def set_enabled(self, name: str, enabled: bool) -> dict[str, Any]:
@@ -193,7 +197,7 @@ class SchedulesAPI(BaseAPI):
 
             client.schedules.set_enabled("Nightly ingest", False)  # pauses without deleting
         """
-        task = self.get(name, typed=False)
+        task = self._get_raw(name)
         if task is None:
             raise ValueError(f"No scheduled task named {name!r}")
         body = copy.deepcopy(task)
@@ -232,7 +236,7 @@ class SchedulesAPI(BaseAPI):
         Example:
             >>> client.schedules.delete("nightly-recon")
         """
-        task = self.get(name, typed=False)
+        task = self._get_raw(name)
         if task is None:
             raise ValueError(f"No scheduled task named {name!r}")
         self.client.delete(f"{_ENDPOINT}{task['id']}/", params={"format": "json"})
@@ -248,8 +252,7 @@ class SchedulesAPI(BaseAPI):
         exit_if_running: bool = True,
         create_user: str | None = None,
         priority: dict[str, Any] | None = None,
-        typed: bool = True,
-    ) -> ScheduledTask | dict[str, Any]:
+    ) -> ScheduledTask:
         """Create a periodic task that runs ``workflow_iri`` on a cron schedule.
 
         Mirrors what FortiSOAR's scheduler UI sends to
@@ -276,8 +279,6 @@ class SchedulesAPI(BaseAPI):
             priority: optional task-priority picklist object; omitted by
                 default (the server applies its own default -- the UI's Medium
                 picklist is instance-specific and not assumed).
-            typed: parse the result into a :class:`~pyfsr.models.ScheduledTask`
-                (default); pass ``False`` for the raw dict.
 
         Returns:
             The created periodic-task record, with the server-generated
@@ -310,7 +311,7 @@ class SchedulesAPI(BaseAPI):
             "enabled": enabled,
         }
         resp = self.client.post(_ENDPOINT, data=body, params={"format": "json"})
-        return ScheduledTask.model_validate(resp) if typed else resp
+        return ScheduledTask.model_validate(resp)
 
     def get_or_create(
         self,
@@ -324,8 +325,7 @@ class SchedulesAPI(BaseAPI):
         create_user: str | None = None,
         priority: dict[str, Any] | None = None,
         update_if_exists: bool = False,
-        typed: bool = True,
-    ) -> tuple[ScheduledTask | dict[str, Any], bool]:
+    ) -> tuple[ScheduledTask, bool]:
         """Idempotently ensure a schedule named ``name`` exists; return ``(task, created)``.
 
         If a schedule with that name already exists, it is returned unchanged
@@ -349,7 +349,6 @@ class SchedulesAPI(BaseAPI):
             update_if_exists: when ``True`` and the schedule exists, replace its
                 cron/workflow/timezone with the new values. Default ``False``
                 (leave the existing schedule untouched).
-            typed: parse the result into a :class:`~pyfsr.models.ScheduledTask`.
 
         Returns:
             ``(ScheduledTask, created)`` -- the existing task with
@@ -365,7 +364,7 @@ class SchedulesAPI(BaseAPI):
             )
             # An existing schedule is returned unchanged unless update_if_exists=True.
         """
-        existing = self.get(name, typed=False)
+        existing = self._get_raw(name)
         if existing is not None:
             if update_if_exists:
                 body = copy.deepcopy(existing)
@@ -376,8 +375,8 @@ class SchedulesAPI(BaseAPI):
                 body["kwargs"]["timezone"] = timezone
                 body["enabled"] = enabled
                 updated = self.client.put(f"{_ENDPOINT}{existing['id']}/", data=body, params={"format": "json"})
-                return (ScheduledTask.model_validate(updated) if typed else updated), False
-            return (ScheduledTask.model_validate(existing) if typed else existing), False
+                return ScheduledTask.model_validate(updated), False
+            return ScheduledTask.model_validate(existing), False
         return self.create(
             name,
             workflow_iri,
@@ -387,7 +386,6 @@ class SchedulesAPI(BaseAPI):
             exit_if_running=exit_if_running,
             create_user=create_user,
             priority=priority,
-            typed=typed,
         ), True
 
     def trigger_now(self, *, name: str | None = None, task_id: str | None = None) -> dict[str, Any]:
@@ -418,7 +416,7 @@ class SchedulesAPI(BaseAPI):
         if task_id is None and name is None:
             raise ValueError("trigger_now requires name or task_id")
         if task_id is None:
-            task = self.get(name, typed=False)
+            task = self._get_raw(name)
             if task is None:
                 raise ValueError(f"No scheduled task named {name!r}")
             task_id = task["id"]
@@ -454,7 +452,7 @@ class SchedulesAPI(BaseAPI):
             >>> client.schedules.audit("nightly-recon")["problems"]
             []
         """
-        row = self.get(name, typed=False)
+        row = self._get_raw(name)
         if row is None:
             raise ValueError(f"No scheduled task named {name!r}")
         kwargs = row.get("kwargs") or {}

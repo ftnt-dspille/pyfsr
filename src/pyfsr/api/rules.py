@@ -97,11 +97,10 @@ class RulesAPI(BaseAPI):
             return self.rule_engine_get(subpath)
         raise RuntimeError(f"rule-engine app not reachable at {' or '.join(_RULE_ROOTS)} ({last_exc})")
 
-    def list_delivery_rules(self, *, typed: bool = True) -> list[DeliveryRule] | list[dict[str, Any]]:
+    def list_delivery_rules(self) -> list[DeliveryRule]:
         """List every delivery rule (``GET <rule-engine>/rules/``).
 
         Args:
-            typed: parse into :class:`~pyfsr.models.DeliveryRule` (default) or return dicts.
 
         Example::
 
@@ -109,11 +108,9 @@ class RulesAPI(BaseAPI):
                 print(rule.name)
         """
         members = [m for m in extract_members(self.rule_engine_get("rules/")) if isinstance(m, dict)]
-        if not typed:
-            return members
         return [DeliveryRule.model_validate(m) for m in members]
 
-    def get_delivery_rule(self, name: str, *, typed: bool = True) -> DeliveryRule | dict[str, Any]:
+    def get_delivery_rule(self, name: str) -> DeliveryRule:
         """Resolve a delivery rule by exact ``name`` (matched client-side).
 
         Raises:
@@ -124,9 +121,9 @@ class RulesAPI(BaseAPI):
             rule = client.rules.get_delivery_rule("Notify SOC on Critical")
             print(rule.name)
         """
-        return self._by_name(self.list_delivery_rules(typed=typed), name, "delivery rule")
+        return self._by_name(self.list_delivery_rules(), name, "delivery rule")
 
-    def list_channels(self, *, typed: bool = True) -> list[RuleChannel] | list[dict[str, Any]]:
+    def list_channels(self) -> list[RuleChannel]:
         """List every rule channel (``GET <rule-engine>/channel/``).
 
         Note the collection is singular (``channel/``), unlike ``rules/``.
@@ -142,11 +139,9 @@ class RulesAPI(BaseAPI):
                 print(channel.name)  # e.g. Email, Slack, Microsoft Teams
         """
         members = [m for m in extract_members(self.rule_engine_get("channel/")) if isinstance(m, dict)]
-        if not typed:
-            return members
         return [RuleChannel.model_validate(m) for m in members]
 
-    def get_channel(self, name: str, *, typed: bool = True) -> RuleChannel | dict[str, Any]:
+    def get_channel(self, name: str) -> RuleChannel:
         """Resolve a rule channel by exact ``name`` (matched client-side).
 
         Raises:
@@ -157,11 +152,9 @@ class RulesAPI(BaseAPI):
             slack = client.rules.get_channel("Slack")
             print(slack.config)
         """
-        return self._by_name(self.list_channels(typed=typed), name, "rule channel")
+        return self._by_name(self.list_channels(), name, "rule channel")
 
-    def list_preprocessing_rules(
-        self, params: dict[str, Any] | None = None, *, typed: bool = True
-    ) -> list[PreprocessingRule] | list[dict[str, Any]]:
+    def list_preprocessing_rules(self, params: dict[str, Any] | None = None) -> list[PreprocessingRule]:
         """List preprocessing rules (``GET /api/3/preprocessing_rules``).
 
         Doctest:
@@ -175,11 +168,9 @@ class RulesAPI(BaseAPI):
             'Enforcing File Attachments for File Indicators'
         """
         members = [m for m in extract_members(self.client.get(_PREPROCESSING, params=params)) if isinstance(m, dict)]
-        if not typed:
-            return members
         return [PreprocessingRule.model_validate(m) for m in members]
 
-    def get_preprocessing_rule(self, name: str, *, typed: bool = True) -> PreprocessingRule | dict[str, Any]:
+    def get_preprocessing_rule(self, name: str) -> PreprocessingRule:
         """Resolve a preprocessing rule by exact ``name``.
 
         Unlike the rule-engine collections this one filters server-side.
@@ -194,7 +185,7 @@ class RulesAPI(BaseAPI):
         """
         for record in extract_members(self.client.get(_PREPROCESSING, params={"name": name})):
             if isinstance(record, dict):
-                return PreprocessingRule.model_validate(record) if typed else record
+                return PreprocessingRule.model_validate(record)
         raise ValueError(f"preprocessing rule {name!r} not found")
 
     @staticmethod

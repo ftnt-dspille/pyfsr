@@ -31,6 +31,7 @@ from collections.abc import Callable
 from typing import Any
 from uuid import uuid4 as _uuid4
 
+import requests
 from pydantic import ValidationError
 
 from ..exceptions import ResourceNotFoundError
@@ -69,7 +70,7 @@ from .base import BaseAPI
 def _pick_approval_option(
     options: list[dict[str, Any]] | list[ManualInputOption],
     decision: str,
-) -> dict[str, Any] | ManualInputOption:
+) -> ManualInputOption:
     """Map an approval ``decision`` to a ``response_mapping`` option dict.
 
     ``"approve"`` selects the primary option (``primary: true``, else the first);
@@ -612,7 +613,7 @@ class PlaybooksAPI(BaseAPI):
         playbook: str,
         *,
         collection: str | None = None,
-    ) -> dict[str, Any] | None:
+    ) -> None:
         """Resolve a playbook by name, optionally scoped to a collection name.
 
         The preferred lookup when you know the playbook's (and optionally its
@@ -1778,7 +1779,7 @@ class PlaybooksAPI(BaseAPI):
         shell["uuid"] = wf_uuid
         self.client.post(_WORKFLOWS, data=shell)
 
-    def _live_or_restored(self, wf_uuid: str) -> dict[str, Any] | None:
+    def _live_or_restored(self, wf_uuid: str) -> None:
         """The live workflow row, restoring it first if it is in the recycle bin.
 
         A soft-deleted playbook 404s on a plain GET but still owns its uuid, so
@@ -3847,7 +3848,7 @@ class PlaybooksAPI(BaseAPI):
         # assigned_to='all' preserves the old behaviour exactly: this method posted a
         # bare `{}` body, and the server treats a missing `assigned_to` as 'all' (live-
         # verified: {} and 'all' both returned the full queue; 'me' returned none).
-        return self.client.manual_input.list(assigned_to="all", typed=False)
+        return self.client.manual_input.list(assigned_to="all")
 
     def retrieve_manual_input(self, pk: str) -> dict[str, Any]:
         """Fetch one manual-input record with its buttons/options.
@@ -3874,7 +3875,7 @@ class PlaybooksAPI(BaseAPI):
             stacklevel=2,
         )
         # Live-verified payload-identical to the old bare-`{}` POST.
-        return self.client.manual_input.retrieve(_pk(pk), typed=False)
+        return self.client.manual_input.retrieve(_pk(pk))
 
     def update_manual_input(self, pk: str, **fields: Any) -> dict[str, Any]:
         """Update a manual-input record (``PUT .../manual-wf-input/{pk}/``).
@@ -3897,9 +3898,8 @@ class PlaybooksAPI(BaseAPI):
         *,
         body: dict[str, Any] | None = None,
         deferred: bool = False,
-        raise_on_status: bool = True,
         request_timeout: float | None = None,
-    ) -> TriggerResponse | Any:
+    ) -> TriggerResponse:
         """Fire a playbook by its trigger's endpoint name.
 
         ``POST /api/triggers/1/{name}`` (or ``/api/triggers/1/deferred/{name}``
@@ -3909,10 +3909,8 @@ class PlaybooksAPI(BaseAPI):
         uses the manual-execute (``notrigger``) route by playbook uuid. Returns
         the trigger response (typically ``{"task_id": ...}``).
 
-        With ``raise_on_status=False`` returns the raw
-        :class:`requests.Response` (``.status_code`` / ``.json()``) instead of a
-        :class:`~pyfsr.models.TriggerResponse` -- for access-control probes that need to
-        distinguish a permit (200) from a denial (401/403) without catching.
+        Use :meth:`trigger_by_name_probe` for an access-control probe that needs the
+        raw :class:`requests.Response` (status code on a denial) instead of raising.
 
         ``request_timeout`` bounds the POST itself (default ``None`` = the client's
         configured timeout) -- set it to fail fast on a stalled submit.
@@ -3924,6 +3922,43 @@ class PlaybooksAPI(BaseAPI):
             >>> client.playbooks.trigger_by_name("my-hook", deferred=True).task_id
             'c0afba58-9dbe-44dd-a6e6-7227e33990dd'
         """
+        resp = self._trigger_by_name_post(
+            name, body=body, deferred=deferred, request_timeout=request_timeout, raise_on_status=True
+        )
+        return TriggerResponse(**resp)
+
+    def trigger_by_name_probe(
+        self,
+        name: str,
+        *,
+        body: dict[str, Any] | None = None,
+        deferred: bool = False,
+        request_timeout: float | None = None,
+    ) -> requests.Response:
+        """Fire a named trigger and return the raw :class:`requests.Response`, never raising on status.
+
+        For access-control probes that need to tell a permit (200) from a denial (401/403)
+        without catching an exception. Use :meth:`trigger_by_name` to fire and get the
+        typed :class:`~pyfsr.models.TriggerResponse`.
+
+        Example::
+
+            probe = client.playbooks.trigger_by_name_probe("my-hook")
+            allowed = probe.status_code == 200
+        """
+        return self._trigger_by_name_post(
+            name, body=body, deferred=deferred, request_timeout=request_timeout, raise_on_status=False
+        )
+
+    def _trigger_by_name_post(
+        self,
+        name: str,
+        *,
+        body: dict[str, Any] | None,
+        deferred: bool,
+        request_timeout: float | None,
+        raise_on_status: bool,
+    ) -> Any:
         if not isinstance(name, str) or not name.strip():
             raise ValueError("trigger_by_name() requires a non-empty name")
         prefix = "/api/triggers/1/deferred/" if deferred else "/api/triggers/1/"
@@ -3943,9 +3978,7 @@ class PlaybooksAPI(BaseAPI):
                     exc.response,
                 ) from exc
             raise
-        if not raise_on_status:
-            return resp
-        return TriggerResponse(**resp) if isinstance(resp, dict) else resp
+        return resp
 
     def trigger_action(
         self,
@@ -3956,7 +3989,7 @@ class PlaybooksAPI(BaseAPI):
         playbook_uuid: str | None = None,
         env: dict[str, Any] | None = None,
         request_timeout: float | None = None,
-    ) -> TriggerResponse | Any:
+    ) -> TriggerResponse:
         """Fire a record-context action trigger (``POST /api/triggers/1/action/{route_uuid}``).
 
         This is the route FortiSOAR uses for playbooks with a *record-action*
@@ -4010,7 +4043,7 @@ class PlaybooksAPI(BaseAPI):
         )
         post_kwargs: dict[str, Any] = {} if request_timeout is None else {"timeout": request_timeout}
         resp = self.client.post(f"/api/triggers/1/action/{route_uuid.strip()}", data=req.to_body(), **post_kwargs)
-        return TriggerResponse(**resp) if isinstance(resp, dict) else resp
+        return TriggerResponse(**resp)
 
     # --------------------------------------------------------- step diagnostics
     def historical_steps(

@@ -104,7 +104,7 @@ class ViewsAPI(BaseAPI):
         """
         return self.resolve(module, "form")
 
-    def app(self, *, typed: bool = True) -> NavigationView | dict[str, Any]:
+    def app(self) -> NavigationView:
         """Return the **"app" navigation view** (``GET /api/views/1/app``).
 
         Not a module layout: this is the single view record describing the
@@ -112,8 +112,6 @@ class ViewsAPI(BaseAPI):
         sections, whose titles are what the ``views`` export category ships.
 
         Args:
-            typed: parse into :class:`~pyfsr.models.NavigationView` (default) or
-                return the raw dict.
 
         Example::
 
@@ -122,7 +120,7 @@ class ViewsAPI(BaseAPI):
         """
         result = self.client.get(f"/api/views/{_VIEWSET}/app")
         assert isinstance(result, dict)
-        return NavigationView.model_validate(result) if typed else result
+        return NavigationView.model_validate(result)
 
     def navigation_sections(self) -> list[str]:
         """Return the top-level navigation section titles, in display order.

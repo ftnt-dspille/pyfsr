@@ -231,8 +231,7 @@ class UsersAPI(BaseAPI):
         # legacy parameter names kept for backwards compatibility
         role_uuids: list[str] | None = None,
         team_uuids: list[str] | None = None,
-        typed: bool = True,
-    ) -> User | dict[str, Any]:
+    ) -> User:
         """
         Create a FortiSOAR user (People record + auth credentials).
 
@@ -259,8 +258,6 @@ class UsersAPI(BaseAPI):
                 before the POST, with the tenant's team names listed.
             role_uuids: Deprecated alias for ``roles``.
             team_uuids: Deprecated alias for ``teams``.
-            typed: parse the result into a :class:`~pyfsr.models.User` (default);
-                pass ``False`` for the raw dict.
 
         Returns:
             The created People record.
@@ -365,9 +362,9 @@ class UsersAPI(BaseAPI):
                     f"resets its password (POST /api/3/resetpassword)."
                 ) from exc
 
-        return User.model_validate(resp) if typed else resp
+        return User.model_validate(resp)
 
-    def find_by_email(self, email: str, *, typed: bool = True) -> User | None:
+    def find_by_email(self, email: str) -> User | None:
         """Find a user by email address (``GET /api/3/people?email=``).
 
         Returns ``None`` if no user has that email. ``email`` is the filterable
@@ -376,8 +373,6 @@ class UsersAPI(BaseAPI):
 
         Args:
             email: the email address to look up.
-            typed: parse the result into a :class:`~pyfsr.models.User` (default);
-                pass ``False`` for the raw dict.
 
         Returns:
             The matching :class:`~pyfsr.models.User`, or ``None``.
@@ -391,7 +386,7 @@ class UsersAPI(BaseAPI):
         members = extract_members(self.client.get("/api/3/people", params={"email": email}))
         if not members:
             return None
-        return User.model_validate(members[0]) if typed else members[0]
+        return User.model_validate(members[0])
 
     def get_or_create(
         self,
@@ -455,19 +450,15 @@ class UsersAPI(BaseAPI):
             **kwargs,
         ), True
 
-    def list(self, params: dict | None = None, *, typed: bool = True) -> list[User] | dict[str, Any]:
+    def list(self, params: dict | None = None) -> list[User]:
         """
         List People records.
 
         Args:
             params: Optional query parameters (e.g. ``{"csActive": True}``).
-            typed: parse rows into :class:`~pyfsr.models.User` (default); pass
-                ``False`` for the raw Hydra collection dict.
 
         Returns:
-            Typed :class:`~pyfsr.models.User` records, or the raw Hydra
-            collection dict (``hydra:member`` list of People records) when
-            ``typed=False``.
+            Typed :class:`~pyfsr.models.User` records (dict-compatible).
 
         Doctest:
 
@@ -482,18 +473,14 @@ class UsersAPI(BaseAPI):
             'Admin'
         """
         resp = self.client.get("/api/3/people", params=params)
-        if typed:
-            return [User.model_validate(m) for m in extract_members(resp)]
-        return resp
+        return [User.model_validate(m) for m in extract_members(resp)]
 
-    def get(self, person_uuid: str, *, typed: bool = True) -> User | dict[str, Any]:
+    def get(self, person_uuid: str) -> User:
         """
         Get a single People record by UUID.
 
         Args:
             person_uuid: The UUID of the person.
-            typed: parse the result into a :class:`~pyfsr.models.User` (default);
-                pass ``False`` for the raw dict.
 
         Returns:
             The People record.
@@ -504,16 +491,14 @@ class UsersAPI(BaseAPI):
             print(person.firstname, person.email)
         """
         resp = self.client.get(f"/api/3/people/{person_uuid}")
-        return User.model_validate(resp) if typed else resp
+        return User.model_validate(resp)
 
-    def update(self, person_uuid: str, *, typed: bool = True, **data: Any) -> User | dict[str, Any]:
+    def update(self, person_uuid: str, **data: Any) -> User:
         """
         Update a People record.
 
         Args:
             person_uuid: UUID of the person to update.
-            typed: parse the result into a :class:`~pyfsr.models.User` (default);
-                pass ``False`` for the raw dict.
             **data: Fields to update (e.g. ``department="SOC"``, ``csActive=False``).
 
         Returns:
@@ -529,7 +514,7 @@ class UsersAPI(BaseAPI):
             )
         """
         resp = self.client.put(f"/api/3/people/{person_uuid}", data=data)
-        return User.model_validate(resp) if typed else resp
+        return User.model_validate(resp)
 
     def _das_users(self, **params: str) -> builtins.list[dict[str, Any]]:
         """``GET /api/auth/users`` filtered by ``loginid`` or ``uuid``.
@@ -547,7 +532,7 @@ class UsersAPI(BaseAPI):
             handle_api_error(resp)
         return resp.json().get("usersresp") or []
 
-    def _set_active(self, user: str, active: bool, typed: bool) -> User | dict[str, Any]:
+    def _set_active(self, user: str, active: bool) -> User:
         """Activate/deactivate ``user`` (login ID or People UUID) the way the UI does.
 
         1. ``PUT /api/auth/users`` with ``{"update": {uuid, status, user_type,
@@ -580,9 +565,9 @@ class UsersAPI(BaseAPI):
                 }
             },
         )
-        return self.update(person_uuid, csActive=active, typed=typed)
+        return self.update(person_uuid, csActive=active)
 
-    def deactivate(self, user: str, *, typed: bool = True) -> User | dict[str, Any]:
+    def deactivate(self, user: str) -> User:
         """
         Deactivate a user account, as the UI does.
 
@@ -593,8 +578,6 @@ class UsersAPI(BaseAPI):
 
         Args:
             user: the login ID (username) or the People UUID.
-            typed: parse the result into a :class:`~pyfsr.models.User` (default);
-                pass ``False`` for the raw dict.
 
         Returns:
             The updated People record.
@@ -609,16 +592,14 @@ class UsersAPI(BaseAPI):
             # Blocks new logins and kills existing tokens. Reverse with activate().
             client.users.deactivate("jsmith")
         """
-        return self._set_active(user, False, typed)
+        return self._set_active(user, False)
 
-    def activate(self, user: str, *, typed: bool = True) -> User | dict[str, Any]:
+    def activate(self, user: str) -> User:
         """
         Reactivate a user account; the reverse of :meth:`deactivate`.
 
         Args:
             user: the login ID (username) or the People UUID.
-            typed: parse the result into a :class:`~pyfsr.models.User` (default);
-                pass ``False`` for the raw dict.
 
         Returns:
             The updated People record.
@@ -631,7 +612,7 @@ class UsersAPI(BaseAPI):
             # Re-enables a login previously blocked by deactivate().
             client.users.activate("jsmith")
         """
-        return self._set_active(user, True, typed)
+        return self._set_active(user, True)
 
     def lookup(self, loginid: str) -> dict[str, Any]:
         """Resolve a login ID to its das user UUID and People UUID.

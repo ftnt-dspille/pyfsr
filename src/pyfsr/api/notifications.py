@@ -50,8 +50,7 @@ class NotificationsAPI(BaseAPI):
         search: str | None = None,
         limit: int | None = None,
         offset: int = 0,
-        typed: bool = True,
-    ) -> list[Notification] | list[dict[str, Any]]:
+    ) -> list[Notification]:
         """Return the caller's notifications, newest first.
 
         Args:
@@ -66,8 +65,6 @@ class NotificationsAPI(BaseAPI):
                 ``hydra:nextPage`` until exhausted); pass an int for a single page.
             offset: starting offset for a single-page fetch (ignored when
                 ``limit`` is ``None`` and all pages are pulled).
-            typed: parse rows into :class:`~pyfsr.models.Notification` (default);
-                pass ``False`` for raw dicts.
 
         Example:
             >>> client.notifications.list(read=False, entity_type="comments")
@@ -102,9 +99,7 @@ class NotificationsAPI(BaseAPI):
                 offset=offset,
             )
 
-        if typed:
-            return [Notification.model_validate(m) for m in members]
-        return members
+        return [Notification.model_validate(m) for m in members]
 
     def count(
         self,
