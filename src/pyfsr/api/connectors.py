@@ -54,6 +54,7 @@ import tarfile
 import tempfile
 import time
 import warnings
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -226,6 +227,52 @@ _INFO_REQUIRED_KEYS: tuple[str, ...] = ("name", "version", "label")
 #: The importer requires three numeric version parts. ``1.0``, ``banana`` and
 #: the integer ``1`` are each rejected.
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+")
+
+
+@dataclass(frozen=True)
+class DefaultFlag:
+    """One configuration flagged default: the installed version it belongs to and its identity."""
+
+    connector: str
+    version: str
+    config_id: str
+    name: str | None = None
+
+
+@dataclass(frozen=True)
+class DefaultConflict:
+    """A connector with two or more configurations flagged default (``INTEGRATION-13``).
+
+    ``flags`` lists every default-flagged configuration of the connector across
+    its installed versions. ``versions`` and ``config_ids`` are the same data
+    unzipped, for quick reads.
+    """
+
+    connector: str
+    flags: tuple[DefaultFlag, ...]
+
+    @property
+    def versions(self) -> tuple[str, ...]:
+        return tuple(f.version for f in self.flags)
+
+    @property
+    def config_ids(self) -> tuple[str, ...]:
+        return tuple(f.config_id for f in self.flags)
+
+
+@dataclass(frozen=True)
+class DefaultConflictPlan:
+    """What :meth:`ConnectorsAPI.resolve_default_conflict` will do (or did, when ``applied``).
+
+    ``keep`` stays the default; ``set_keep`` is True when it is not one yet and
+    must be promoted; ``clear`` are the other default-flagged configurations to unset.
+    """
+
+    connector: str
+    keep: DefaultFlag
+    set_keep: bool
+    clear: tuple[DefaultFlag, ...]
+    applied: bool = False
 
 
 class ConnectorPackageError(ValueError):
@@ -2317,12 +2364,174 @@ class ConnectorsAPI(BaseAPI):
         # this (coerced to None) -- see its validator in models/_integration.py.
         return ConnectorConfig.model_validate(raw)
 
+    def _default_candidates(self, connector: str, version: str | None = None) -> list[tuple[str, Any]]:
+        """``(installed version, configuration summary)`` for every configuration
+        of ``connector`` across its installed versions, or only ``version``.
+
+        Each entry comes from that install's own ``configuration[]``, so the
+        version is known for every row even when two installed versions carry
+        a configuration of the same name.
+        """
+        installs = [i for i in self.list_configured() if i.name == connector]
+        if version is not None:
+            installs = [i for i in installs if i.version == version]
+            if not installs:
+                raise ValueError(f"{connector!r} version {version!r} is not installed on this appliance")
+        return [(i.version or "", c) for i in installs for c in i.configurations]
+
+    def _install_versions(self, connector: str) -> dict[int, str]:
+        """Map each installed version's install id to its version string."""
+        return {i.id: i.version or "" for i in self.list_configured() if i.name == connector and i.id is not None}
+
+    @staticmethod
+    def _describe_default_rows(connector: str, rows: list[tuple[str, Any]]) -> str:
+        return ", ".join(f"{c.name or '?'!r} on {v or '?'} ({c.config_id})" for v, c in rows)
+
+    def _resolve_config_id(
+        self,
+        connector: str,
+        config_id: str | None,
+        name: str | None,
+        version: str | None,
+    ) -> str:
+        """The uuid of the configuration a default-flag call targets.
+
+        ``config_id`` may also carry a configuration *name* (it is positional),
+        which is matched before the identifier is sent as-is. Anything that
+        matches no listed configuration is returned unchanged so the
+        single-record read in :meth:`_set_default_flag` decides: an unknown
+        identifier answers with an empty record, which is refused there.
+        """
+        if config_id is not None and name is not None:
+            raise ValueError("pass config_id or name, not both")
+        rows = self._default_candidates(connector, version)
+        scope = f" on version {version!r}" if version is not None else ""
+        if config_id is None:
+            hits = [(v, c) for v, c in rows if name is None or c.name == name]
+            if not hits:
+                if name is not None:
+                    raise ValueError(f"{connector!r} has no configuration named {name!r}{scope}")
+                raise ValueError(f"{connector!r} has no configurations{scope} to choose from")
+            if len(hits) > 1:
+                raise ValueError(
+                    f"{connector!r} has {len(hits)} matching configurations "
+                    f"({self._describe_default_rows(connector, hits)}); pass config_id= or version= to choose one"
+                )
+            return hits[0][1].config_id
+
+        hits = [(v, c) for v, c in rows if c.config_id == config_id]
+        if not hits:
+            hits = [(v, c) for v, c in rows if c.name == config_id]
+        if len(hits) > 1:
+            raise ValueError(
+                f"{connector!r} has {len(hits)} configurations named {config_id!r} "
+                f"({self._describe_default_rows(connector, hits)}); pass the config_id"
+            )
+        if hits:
+            return hits[0][1].config_id
+        try:
+            resolved = self.resolve_config(connector, config_id)
+        except ConnectorConfigNotFoundError:
+            resolved = None
+        return resolved or config_id
+
+    def _set_default_flag(
+        self,
+        connector: str,
+        config_id: str,
+        *,
+        default: bool,
+        version: str | None = None,
+        refresh: bool = True,
+    ) -> ConnectorConfig:
+        """Read one configuration and re-send it verbatim with ``default`` changed.
+
+        The shared read-then-PUT behind :meth:`set_default_configuration` and
+        :meth:`clear_default_configuration`. Every field of the stored record is
+        echoed back exactly as the appliance holds it; ``default`` is the only
+        value that differs. ``version`` refuses a configuration that belongs to
+        another installed version of ``connector``.
+
+        Clearing a configuration that is already not the default sends nothing.
+        """
+        cur = self.client.get(f"/api/integration/configuration/{config_id}/")
+        if not isinstance(cur, dict) or "config" not in cur:
+            raise ValueError(f"configuration {config_id!r} not found on this appliance")
+        action = "promote" if default else "clear"
+
+        # An identifier the endpoint does not recognise is answered with 200 and
+        # an EMPTY record rather than a 404 -- `name` is '', `config` is empty,
+        # and the `id` key is absent. Live-verified on two 8.0.0 appliances,
+        # including for an identifier that matches nothing at all.
+        #
+        # `"config" not in cur` above does not catch that: the shell carries the
+        # key. Re-sending the shell PUTs `name: ""` and an empty `config` over a
+        # live configuration -- the credential wipe this method exists to
+        # prevent -- so the emptiness itself has to be the check.
+        if cur.get("id") is None or not cur.get("name"):
+            raise ValueError(
+                f"refusing to {action} {config_id!r}: the appliance returned an empty "
+                f"configuration record for it. The endpoint keys on the configuration "
+                f"uuid or numeric id and answers an unknown identifier with an empty "
+                f"200 rather than a 404 -- pass name= for a lookup by name."
+            )
+
+        installed = self._install_versions(connector).get(cur.get("connector"))
+        if version is not None and installed != version:
+            raise ValueError(
+                f"configuration {config_id!r} belongs to {connector!r} version {installed!r}, not {version!r}"
+            )
+        if not default and not cur.get("default"):
+            return ConnectorConfig.model_validate(cur)
+
+        stored = cur.get("config") or {}
+        # Some responses substitute the literal string "NULL" for a stored
+        # secret rather than echoing it -- create_configuration's POST response
+        # always does. Re-sending that sentinel would write the four characters
+        # N-U-L-L over a live credential: the exact wipe this method exists to
+        # prevent. The single-record GET returns the real encrypted value on
+        # 8.0.0, so this is a guard on an unexpected shape, not the normal path.
+        masked = sorted(k for k, v in stored.items() if v == "NULL")
+        if masked:
+            raise ValueError(
+                f"refusing to {action} {config_id!r}: the appliance returned the "
+                f"'NULL' secret sentinel for {', '.join(masked)}, so re-sending this "
+                f"config would overwrite the stored credential. Set the default in "
+                f"the UI, or re-send the real values via update_configuration(default={default})."
+            )
+
+        body: dict[str, Any] = {
+            "connector": cur.get("connector"),
+            "connector_name": connector,
+            # The record's own version first; the install it points at next. The
+            # newest installed version is only a last resort: with two versions
+            # side by side it would mislabel an older version's configuration.
+            "connector_version": cur.get("connector_version") or installed or self.resolve_version(connector),
+            "name": cur.get("name"),
+            "default": default,
+            "config_id": config_id,
+            "config": cur.get("config"),
+        }
+        if cur.get("teams"):
+            # Same trap as agent: re-send the owners (as IRIs) so the PUT cannot reset them.
+            body["teams"] = self._team_iris(list(cur["teams"]))
+        if cur.get("agent"):
+            # A connector bound to a remote agent loses that binding if the PUT
+            # omits it, which silently moves execution back to the self-agent.
+            body["agent"] = cur["agent"]
+        resp = self.client.put(f"/api/integration/configuration/{config_id}/", data=body)
+        if refresh:
+            self.clear_cache()
+        raw = resp if isinstance(resp, dict) else {"result": resp}
+        return ConnectorConfig.model_validate(raw)
+
     def set_default_configuration(
         self,
         connector: str,
         config_id: str | None = None,
         *,
         name: str | None = None,
+        version: str | None = None,
         refresh: bool = True,
     ) -> ConnectorConfig:
         """Mark an existing configuration the connector's default, changing nothing else.
@@ -2348,111 +2557,183 @@ class ConnectorsAPI(BaseAPI):
         get_default_config or the default configuration``) reported
         ``Available`` afterwards, with the upstream still reachable.
 
+        Setting a default does not clear the default on other configurations of
+        the same connector. If two end up flagged, the connector fails with
+        ``INTEGRATION-13``; see :meth:`find_default_conflicts` and
+        :meth:`resolve_default_conflict`.
+
         Args:
             connector: connector machine name, e.g. ``"fortigate-firewall"``.
             config_id: the configuration to promote. Omit when the connector has
-                exactly one configuration and it should be the default.
+                exactly one configuration and it should be the default. A
+                configuration name is also accepted here, as it is positional.
             name: select the configuration by its label instead of ``config_id``.
+            version: restrict the choice to one installed version of
+                ``connector``. Needed when two versions have a configuration of
+                the same name. With ``config_id``, the configuration must belong
+                to that version.
             refresh: drop the cached configured-connector listing afterwards.
 
         Returns:
             The updated :class:`~pyfsr.models.ConnectorConfig`.
 
         Raises:
-            ValueError: if the connector isn't installed, if neither
-                ``config_id`` nor ``name`` is given and the connector has zero or
-                more than one configuration, if ``name`` matches no
-                configuration, or if the appliance answers the lookup with an
-                empty configuration record. That last case is why the check
-                exists: the endpoint keys on the configuration uuid or numeric
-                id, and answers an identifier it does not recognise -- a
-                configuration *name*, or a string matching nothing at all --
-                with ``200`` and a blank record rather than a ``404``.
-                Re-sending that record would write an empty ``name`` and
-                ``config`` over live credentials.
+            ValueError: if the connector isn't installed (or ``version`` isn't),
+                if neither ``config_id`` nor ``name`` is given and the connector
+                has zero or more than one configuration in scope, if ``name``
+                matches no configuration or more than one, or if the appliance
+                answers the lookup with an empty configuration record. That last
+                case is why the check exists: the endpoint keys on the
+                configuration uuid or numeric id, and answers an identifier it
+                does not recognise -- a configuration *name*, or a string
+                matching nothing at all -- with ``200`` and a blank record rather
+                than a ``404``. Re-sending that record would write an empty
+                ``name`` and ``config`` over live credentials.
         """
-        if config_id is None:
-            configs = self.list_configurations(connector=connector)
-            if name is not None:
-                configs = [c for c in configs if getattr(c, "name", None) == name]
-                if not configs:
-                    raise ValueError(f"{connector!r} has no configuration named {name!r}")
-            if not configs:
-                raise ValueError(f"{connector!r} has no configurations to make default")
-            if len(configs) > 1:
-                labels = ", ".join(repr(getattr(c, "name", "?")) for c in configs)
+        target = self._resolve_config_id(connector, config_id, name, version)
+        return self._set_default_flag(connector, target, default=True, version=version, refresh=refresh)
+
+    def clear_default_configuration(
+        self,
+        connector: str,
+        config_id: str | None = None,
+        *,
+        name: str | None = None,
+        version: str | None = None,
+        refresh: bool = True,
+    ) -> ConnectorConfig:
+        """Unset a configuration's default flag, changing nothing else.
+
+        The inverse of :meth:`set_default_configuration`, with the same
+        read-then-re-send: the record is read and PUT back verbatim with
+        ``default=False``, so credentials, teams and the agent binding are kept.
+        A configuration that is not the default already is returned unchanged
+        without a write.
+
+        Args:
+            connector: connector machine name.
+            config_id: the configuration to unset. A configuration name is also
+                accepted, as it is positional.
+            name: select the configuration by its label instead of ``config_id``.
+            version: restrict the choice to one installed version of
+                ``connector``; with ``config_id``, the configuration must belong
+                to that version.
+            refresh: drop the cached configured-connector listing afterwards.
+
+        Returns:
+            The updated :class:`~pyfsr.models.ConnectorConfig`.
+
+        Raises:
+            ValueError: for the same selection and empty-record reasons as
+                :meth:`set_default_configuration`.
+        """
+        target = self._resolve_config_id(connector, config_id, name, version)
+        return self._set_default_flag(connector, target, default=False, version=version, refresh=refresh)
+
+    def find_default_conflicts(self, connector: str | None = None) -> list[DefaultConflict]:
+        """Connectors with more than one configuration flagged default. Read-only.
+
+        Two defaults for one connector name are the ``INTEGRATION-13`` precondition:
+        the runtime cannot choose which configuration an operation with no
+        explicit config should use, so every such operation fails. The flags
+        can sit on two installed versions of the same connector, or on two
+        configurations of one version. Both are reported.
+
+        Scope: the hub's own installs (each install's ``configuration[]`` from the
+        connector listing). Configurations bound to a remote agent are not listed
+        here; see :meth:`configurations_by_location`.
+
+        Args:
+            connector: check only this connector name. ``None`` checks every
+                installed connector.
+
+        Returns:
+            One :class:`DefaultConflict` per connector with two or more defaults,
+            sorted by connector name. Empty when there is no conflict.
+        """
+        flags: dict[str, list[DefaultFlag]] = {}
+        for inst in self.list_configured(refresh=True):
+            if not inst.name or (connector is not None and inst.name != connector):
+                continue
+            for cfg in inst.configurations:
+                if cfg.default:
+                    flags.setdefault(inst.name, []).append(
+                        DefaultFlag(inst.name, inst.version or "", cfg.config_id or "", cfg.name)
+                    )
+        return [DefaultConflict(name, tuple(found)) for name, found in sorted(flags.items()) if len(found) > 1]
+
+    def resolve_default_conflict(
+        self,
+        connector: str,
+        keep_version: str,
+        *,
+        keep_config: str | None = None,
+        dry_run: bool = True,
+    ) -> DefaultConflictPlan:
+        """Leave one configuration as the connector's default and unset every other.
+
+        The configuration to keep is the single default on ``keep_version``, or
+        the one ``keep_config`` names (a uuid or a name on that version). Every
+        other default-flagged configuration of ``connector``, on any version, is
+        cleared with :meth:`clear_default_configuration`'s read-then-re-send. If
+        ``keep_config`` is not the default yet it is promoted first, so the
+        connector is never left with no default in between.
+
+        Args:
+            connector: connector machine name.
+            keep_version: the installed version whose default stays.
+            keep_config: the configuration on ``keep_version`` to keep. Needed
+                when that version has more than one default.
+            dry_run: ``True`` (the default) only builds and returns the plan;
+                ``False`` applies it.
+
+        Returns:
+            The :class:`DefaultConflictPlan`. Its ``applied`` flag is set when the
+            writes were sent.
+
+        Raises:
+            ValueError: if ``keep_version`` is not installed, if it has no default
+                or several and ``keep_config`` does not pick one, or if
+                ``keep_config`` matches no configuration on that version.
+        """
+        installs = [i for i in self.list_configured(refresh=True) if i.name == connector]
+        keep_installs = [i for i in installs if i.version == keep_version]
+        if not keep_installs:
+            raise ValueError(f"{connector!r} version {keep_version!r} is not installed on this appliance")
+        on_keep = [
+            DefaultFlag(connector, keep_version, c.config_id or "", c.name) for c in keep_installs[0].configurations
+        ]
+        all_defaults = [
+            DefaultFlag(connector, i.version or "", c.config_id or "", c.name)
+            for i in installs
+            for c in i.configurations
+            if c.default
+        ]
+        if keep_config is None:
+            kept_defaults = [f for f in all_defaults if f.version == keep_version]
+            if len(kept_defaults) != 1:
                 raise ValueError(
-                    f"{connector!r} has {len(configs)} configurations ({labels}); "
-                    f"pass config_id= or name= to choose one"
+                    f"{connector!r} version {keep_version!r} has {len(kept_defaults)} default configurations; "
+                    f"pass keep_config= to choose which one stays the default"
                 )
-            config_id = configs[0].config_id
+            keep = kept_defaults[0]
         else:
-            # A caller who passes a configuration *name* positionally lands here
-            # with a name in `config_id`. The endpoint keys on the uuid or the
-            # numeric id and does not accept a name, so resolve it first rather
-            # than letting the lookup below fall into the empty-shell case.
-            resolved = self.resolve_config(connector, config_id)
-            if resolved:
-                config_id = resolved
+            matches = [f for f in on_keep if keep_config in (f.config_id, f.name)]
+            if len(matches) != 1:
+                raise ValueError(f"{connector!r} version {keep_version!r} has no configuration {keep_config!r}")
+            keep = matches[0]
 
-        cur = self.client.get(f"/api/integration/configuration/{config_id}/")
-        if not isinstance(cur, dict) or "config" not in cur:
-            raise ValueError(f"configuration {config_id!r} not found on this appliance")
-
-        # An identifier the endpoint does not recognise is answered with 200 and
-        # an EMPTY record rather than a 404 -- `name` is '', `config` is empty,
-        # and the `id` key is absent. Live-verified on two 8.0.0 appliances,
-        # including for an identifier that matches nothing at all.
-        #
-        # `"config" not in cur` above does not catch that: the shell carries the
-        # key. Re-sending the shell PUTs `name: ""` and an empty `config` over a
-        # live configuration -- the credential wipe this method exists to
-        # prevent -- so the emptiness itself has to be the check.
-        if cur.get("id") is None or not cur.get("name"):
-            raise ValueError(
-                f"refusing to promote {config_id!r}: the appliance returned an empty "
-                f"configuration record for it. The endpoint keys on the configuration "
-                f"uuid or numeric id and answers an unknown identifier with an empty "
-                f"200 rather than a 404 -- pass name= for a lookup by name."
-            )
-
-        stored = cur.get("config") or {}
-        # Some responses substitute the literal string "NULL" for a stored
-        # secret rather than echoing it -- create_configuration's POST response
-        # always does. Re-sending that sentinel would write the four characters
-        # N-U-L-L over a live credential: the exact wipe this method exists to
-        # prevent. The single-record GET returns the real encrypted value on
-        # 8.0.0, so this is a guard on an unexpected shape, not the normal path.
-        masked = sorted(k for k, v in stored.items() if v == "NULL")
-        if masked:
-            raise ValueError(
-                f"refusing to promote {config_id!r}: the appliance returned the "
-                f"'NULL' secret sentinel for {', '.join(masked)}, so re-sending this "
-                f"config would overwrite the stored credential. Set the default in "
-                f"the UI, or re-send the real values via update_configuration(default=True)."
-            )
-
-        body: dict[str, Any] = {
-            "connector": cur.get("connector"),
-            "connector_name": connector,
-            "connector_version": cur.get("connector_version") or self.resolve_version(connector),
-            "name": cur.get("name"),
-            "default": True,
-            "config_id": config_id,
-            "config": cur.get("config"),
-        }
-        if cur.get("teams"):
-            # Same trap as agent: re-send the owners (as IRIs) so the PUT cannot reset them.
-            body["teams"] = self._team_iris(list(cur["teams"]))
-        if cur.get("agent"):
-            # A connector bound to a remote agent loses that binding if the PUT
-            # omits it, which silently moves execution back to the self-agent.
-            body["agent"] = cur["agent"]
-        resp = self.client.put(f"/api/integration/configuration/{config_id}/", data=body)
-        if refresh:
-            self.clear_cache()
-        raw = resp if isinstance(resp, dict) else {"result": resp}
-        return ConnectorConfig.model_validate(raw)
+        set_keep = all(f.config_id != keep.config_id for f in all_defaults)
+        clear = tuple(f for f in all_defaults if f.config_id != keep.config_id)
+        plan = DefaultConflictPlan(connector=connector, keep=keep, set_keep=set_keep, clear=clear)
+        if dry_run or (not set_keep and not clear):
+            return plan
+        if set_keep:
+            self._set_default_flag(connector, keep.config_id, default=True, version=keep.version, refresh=False)
+        for flag in clear:
+            self._set_default_flag(connector, flag.config_id, default=False, version=flag.version, refresh=False)
+        self.clear_cache()
+        return replace(plan, applied=True)
 
     def delete_configuration(self, config_id: str, *, refresh: bool = True) -> None:
         """Delete a connector configuration by id

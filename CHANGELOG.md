@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `connectors.clear_default_configuration(connector, config_id=None, *, name=None, version=None, refresh=True)` unsets a configuration's default flag with the same read-then-re-send as `set_default_configuration`: only `default` changes on the PUT. Clearing a configuration that is not the default sends nothing.
+- `connectors.find_default_conflicts(connector=None)` (read-only) lists connectors with two or more default-flagged configurations, across installed versions or within one. Those are the `INTEGRATION-13` precondition.
+- `connectors.resolve_default_conflict(connector, keep_version, *, keep_config=None, dry_run=True)` keeps one configuration as the default and clears the others. It returns a `DefaultConflictPlan` and applies it only with `dry_run=False`.
+- `set_default_configuration()` and `clear_default_configuration()` take `version=` to select within one installed version, since two versions can carry a configuration of the same name.
+
+### Fixed
+- `set_default_configuration(connector, config_id)` with a configuration UUID raised `ConnectorConfigNotFoundError` on any connector that already had configurations, because the positional id was resolved as a name. It now matches the id against the connector's configurations first.
+- The configuration PUT's `connector_version` comes from the install the record belongs to. It used to fall back to the newest installed version, which mislabels an older version's configuration when two versions are installed.
+
 ## [0.36.1] - 2026-11-28
 
 ### Fixed

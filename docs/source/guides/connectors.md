@@ -292,6 +292,44 @@ HMAC fingerprint`, which reads like a permissions or auth problem rather than a
 URL typo.
 ```
 
+### Two defaults: `INTEGRATION-13`
+
+The default flag is per configuration, not per connector, so nothing stops two
+configurations from carrying it. That happens when two installed versions of
+the same connector each have a default configuration, for example
+`microsoft-graph-generic-v2` 3.0.0 and 3.0.1 side by side after an upgrade by
+package import. Every operation that runs against the connector's default then
+fails with `INTEGRATION-13`.
+
+Find the conflicts (read-only) and see which configurations are involved:
+
+```python
+for conflict in client.connectors.find_default_conflicts():
+    print(conflict.connector, conflict.versions, conflict.config_ids)
+```
+
+Pick the version whose default should stay and let
+`resolve_default_conflict` clear the rest. It dry-runs unless you pass
+`dry_run=False`:
+
+```python
+plan = client.connectors.resolve_default_conflict("microsoft-graph-generic-v2", "3.0.1")
+print(plan.keep, plan.clear)                       # what would change
+client.connectors.resolve_default_conflict("microsoft-graph-generic-v2", "3.0.1", dry_run=False)
+```
+
+If the kept version has two defaults of its own, pass `keep_config=` (a uuid or
+name on that version). Clearing goes through the same read-then-re-send as
+`set_default_configuration`, so credentials, teams and the agent binding are
+kept. To unset one configuration by hand use `clear_default_configuration`, and
+pass `version=` when two installed versions share a configuration name.
+
+Live note: on a live 8.0.1 appliance, promoting a configuration with
+`set_default_configuration` cleared the other default on the same install. Two
+defaults on one install therefore come from elsewhere (an import, the UI, or
+installs on different versions). Cross-version behaviour of that clear was not
+tested.
+
 ## Data ingestion
 
 Connectors that support data ingestion (the *Data Ingestion* page's connector
