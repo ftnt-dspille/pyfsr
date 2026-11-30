@@ -499,8 +499,28 @@ def compile_playbooks(repo: Path, pb: dict[str, Any], scratch: Path, fsrpb: str 
     if info_path.is_file():
         info = json.loads(info_path.read_text(encoding="utf-8"))
         pin_own_connector(data, info["name"], info["version"])
-        out.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    strip_box_config_ids(data)
+    out.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return data
+
+
+def strip_box_config_ids(data: dict[str, Any]) -> int:
+    """Replace every connector step's configuration UUID with ``""`` (the box default).
+
+    A configuration UUID exists on one box only, so a compiled playbook that carries one fails
+    elsewhere (and on the same box once that configuration is gone). Applies to every connector,
+    not just the repo's own. A Jinja expression in ``config`` is the playbook's choice and is kept.
+    Returns the number of steps changed.
+    """
+    changed = 0
+    for coll in data.get("data", []):
+        for wf in coll.get("workflows", []):
+            for step in wf.get("steps", []):
+                args = step.get("arguments")
+                if isinstance(args, dict) and isinstance(args.get("config"), str) and _CONFIG_UUID.match(args["config"]):
+                    args["config"] = ""
+                    changed += 1
+    return changed
 
 
 _CONFIG_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")

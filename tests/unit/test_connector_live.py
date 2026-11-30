@@ -343,3 +343,17 @@ def test_check_branch_collections_refuses_an_undeployed_collection():
     check_branch_collections([{"name": "a", "collection": "SOC Use Cases - Acme v2"}, {"name": "b"}], data)
     with pytest.raises(SpecError, match=r"\(lab\)"):
         check_branch_collections([{"name": "a", "collection": "SOC Use Cases - Acme v2 (lab)"}], data)
+
+
+def test_strip_box_config_ids_covers_every_connector():
+    from pyfsr.connector_live import strip_box_config_ids
+
+    uid = "8ea7ce56-40e8-45ad-b4f9-caee92bad18a"
+    data = {"data": [{"workflows": [{"steps": [
+        {"arguments": {"connector": "smtp", "config": uid}},
+        {"arguments": {"connector": "acme-v2", "config": uid}},
+        {"arguments": {"connector": "acme-v2", "config": "{{ vars.cfg }}"}},
+    ]}]}]}
+    assert strip_box_config_ids(data) == 2
+    cfgs = [s["arguments"]["config"] for s in data["data"][0]["workflows"][0]["steps"]]
+    assert cfgs == ["", "", "{{ vars.cfg }}"]
