@@ -164,7 +164,9 @@ expect_error: {status: 404, code: Request_ResourceNotFound}   # every key given 
 expect_error: {contains: AuthorizationFailed}
 ```
 
-- `status` is the HTTP status code. It matches the status of the error, or the code as a whole number in the error text.
+- `status` is the HTTP status code of the error, from the error the call raised. A number in the message does not
+  count: `status: 404` against a 500 whose text says "404" is a mismatch. A connector that reports a failure as a
+  `Failure` result (no HTTP status) can match `code` or `contains`, never `status`.
 - `code` is a case-insensitive substring of the error text, for example a Graph or ARM error code.
 - `contains` is a case-insensitive substring of the error text.
 
@@ -208,9 +210,17 @@ expect_not_steps: ["Revoke exposures"]
 ## Transport retries
 
 An operation is retried on the same client when the call raises a `ConnectionError` or a `ReadTimeout`. It
-retries at most `transport_retries` times (default 2), with a 2 s and then a 5 s pause. A server error, a
-`Failure` result and any other exception are not retried. A `ReadTimeout` does not prove the call did not run,
-so an operation that creates or changes state should set `transport_retries: 0`.
+retries at most `transport_retries` times, with a 2 s and then a 5 s pause. A server error, a `Failure` result
+and any other exception are not retried. A `ReadTimeout` does not prove the call did not run, so the default
+depends on the operation's name:
+
+- an operation whose first name token is a write verb (`create_`, `update_`, `delete_`, `add_`, `remove_`, `set_`,
+  `send_`, `start_`, `run_`, `block_`, `isolate_`, `execute_`… see `WRITE_VERBS` in the module) defaults to `0`;
+- any other operation defaults to `2`.
+
+An explicit `transport_retries:` in `live.yaml` always wins. A read that should not be retried sets `0`; a write
+that is known to be idempotent sets `2`. The operation's `info.json` category is not used: connector categories
+name the product area (Firewall, Analytics and SIEM…), not read or write.
 
 ## Setup and teardown
 

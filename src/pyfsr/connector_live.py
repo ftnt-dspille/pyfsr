@@ -112,6 +112,87 @@ TRANSPORT_BACKOFF = (2.0, 5.0)  # seconds before the first and second retry
 SAVE_NAME = re.compile(r"^[A-Za-z0-9_.\-]+$")
 PLAIN_PATH = re.compile(r"^[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+|\[\d+\])*$")
 _REFUSAL_KEYS = ("status", "code", "contains")
+# Operations whose first name token is one of these change state, so a transport retry could repeat
+# the change. They default to no transport retries (an explicit transport_retries still wins).
+WRITE_VERBS = frozenset(
+    {
+        "add",
+        "approve",
+        "assign",
+        "block",
+        "cancel",
+        "clone",
+        "close",
+        "create",
+        "deploy",
+        "delete",
+        "disable",
+        "enable",
+        "enroll",
+        "execute",
+        "import",
+        "install",
+        "invite",
+        "isolate",
+        "lock",
+        "mark",
+        "move",
+        "patch",
+        "post",
+        "publish",
+        "purge",
+        "put",
+        "quarantine",
+        "reboot",
+        "reject",
+        "remediate",
+        "remove",
+        "rename",
+        "reset",
+        "resume",
+        "restart",
+        "restore",
+        "restrict",
+        "retire",
+        "revoke",
+        "rollback",
+        "run",
+        "send",
+        "set",
+        "shutdown",
+        "start",
+        "stop",
+        "submit",
+        "subscribe",
+        "sync",
+        "trigger",
+        "unassign",
+        "unblock",
+        "unisolate",
+        "unlock",
+        "unrestrict",
+        "unsubscribe",
+        "update",
+        "upload",
+        "wipe",
+    }
+)
+
+
+def is_write_op(op: str) -> bool:
+    """Whether an operation name marks it as a write: its first underscore-separated token is a write verb."""
+    first = re.split(r"[_\-]", op.strip().lower(), maxsplit=1)[0]
+    return first in WRITE_VERBS
+
+
+def transport_retries_for(spec: dict[str, Any]) -> int:
+    """The transport retry count for one operation: its explicit ``transport_retries``, else 0 for a
+    write (see :data:`WRITE_VERBS`), else :data:`TRANSPORT_RETRIES`."""
+    if spec.get("transport_retries") is not None:
+        return int(spec["transport_retries"])
+    return 0 if is_write_op(str(spec["op"])) else TRANSPORT_RETRIES
+
+
 SAVED_ONLY = re.compile(r"^\$\{saved:([A-Za-z0-9_.\-]+)\}$")
 
 
@@ -407,8 +488,9 @@ def refusal_mismatch(want: Any, detail: str | None, http_status: int | None) -> 
     """The declared parts of an expected refusal that the error does not show. Empty when it matches.
 
     ``want`` is ``None`` or ``True`` (any refusal), a text (legacy: the text must appear), or a mapping
-    whose ``status``, ``code`` and ``contains`` must each match. Returns the names of the mismatched keys
-    only, never the error text, which can carry tenant values.
+    whose ``status``, ``code`` and ``contains`` must each match. ``status`` is compared with the
+    HTTP status of the error (``http_status``) only: a "404" in the message does not match it.
+    Returns the names of the mismatched keys, never the error text, which can carry tenant values.
     """
     text = detail or ""
     if want is None or want is True:
@@ -416,10 +498,9 @@ def refusal_mismatch(want: Any, detail: str | None, http_status: int | None) -> 
     if not isinstance(want, dict):
         return [] if str(want).lower() in text.lower() else ["text"]
     bad: list[str] = []
-    if "status" in want:
-        code = int(want["status"])
-        if http_status != code and not re.search(rf"(?<!\d){code}(?!\d)", text):
-            bad.append("status")
+    if "status" in want and http_status != int(want["status"]):
+        # the HTTP status of the error only, never a number in its text
+        bad.append("status")
     if "code" in want and str(want["code"]).lower() not in text.lower():
         bad.append("code")
     if "contains" in want and str(want["contains"]).lower() not in text.lower():
@@ -504,7 +585,7 @@ def run_op(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
         return row
     if spec.get("delay_seconds"):
         run.sleep(float(spec["delay_seconds"]))  # Graph replicas lag a state change
-    retries = int(spec["transport_retries"]) if spec.get("transport_retries") is not None else TRANSPORT_RETRIES
+    retries = transport_retries_for(spec)
     ok, data, detail, http_status = _attempt(run, op, values["params"], op_config, retries=retries)
     retry = int(spec.get("retry_seconds") or 0)
     deadline = time.time() + retry

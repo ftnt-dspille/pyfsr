@@ -13,10 +13,10 @@ All notable changes to this project will be documented in this file.
   - Chained values: an operation's `save:` takes values from its result (a dotted path, or JMESPath when the optional `jmespath` package is installed), read back by later operations and branches as `${saved:name}`. A step whose saved value was never set is `skipped`, not run.
   - `setup:` and `teardown:` top-level operation lists. Setup runs once first and skips the rest of the run when it does not finish; teardown runs last and every step runs even after a failure.
   - Per-operation `config:` and `auth_failure: 401|403` (a typed refusal under a bad-secret configuration). A branch's `config:` is inherited by its before/after operations and passed to the playbook as the `config` input. The preflight refuses a run that names a configuration flagged default alongside another default (`INTEGRATION-13`).
-  - Typed refusals: `expect_error` may be a mapping of `status`, `code` and/or `contains`, all of which must match. The older string and `true` forms still pass and are reported as untyped (`error_match: "untyped"`, listed in the output).
+  - Typed refusals: `expect_error` may be a mapping of `status`, `code` and/or `contains`, all of which must match; `status` is the HTTP status of the error only, never a number in its message. The older string and `true` forms still pass and are reported as untyped (`error_match: "untyped"`, listed in the output).
   - `answers:` keys may be `"re:<pattern>"` to match a prompt title by regular expression.
   - `expect_not_steps:` on a branch fails when one of the named steps ran in the run or its child runs.
-  - Transport retries: a `ConnectionError` or `ReadTimeout` on an operation is retried on the same client, at most `transport_retries` times (default 2) with a short backoff. Other errors are not retried.
+  - Transport retries: a `ConnectionError` or `ReadTimeout` on an operation is retried on the same client with a short backoff, at most `transport_retries` times. The default is 2, or 0 for an operation whose name starts with a write verb (`create_`, `delete_`, `run_`…). Other errors are not retried.
 - `ManualInputAPI.pending_for_pk(run_pk)` lists the prompts one run is paused on, by its primary key.
 
 ### Fixed

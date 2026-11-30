@@ -851,3 +851,54 @@ def test_teardown_row_gets_a_generated_id(monkeypatch, tmp_path, capsys):
     )
     assert code == 0
     assert "teardown.1" in capsys.readouterr().out
+
+
+# ---- status matches the HTTP status only; write operations default to no transport retries
+
+
+def test_typed_status_is_not_matched_by_a_number_in_the_message():
+    # the text says 404, the HTTP status is 500: a mismatch, not a match
+    fake = _FakeConnectors([_HttpError("HTTP 404 Request_ResourceNotFound", status_code=500)])
+    run = _run(SimpleNamespace(connectors=fake))
+    row = cl.run_op(run, {"op": "get_user", "expect": "error", "expect_error": {"status": 404}})
+    assert row["status"] == "error"
+    assert row["reason"] == "refused, but not as declared (status)"
+
+
+def test_typed_status_needs_a_real_http_status_even_when_the_text_has_it():
+    # a plain exception has no HTTP status; "404" in its text does not stand in for one
+    fake = _FakeConnectors([RuntimeError("returned 404")])
+    run = _run(SimpleNamespace(connectors=fake))
+    row = cl.run_op(run, {"op": "get_user", "expect": "error", "expect_error": {"status": 404}})
+    assert row["status"] == "error"
+
+
+def test_write_verbs_are_recognised_by_the_first_name_token():
+    assert cl.is_write_op("create_vm")
+    assert cl.is_write_op("run-av-scan")
+    assert cl.is_write_op("Delete_user")
+    assert not cl.is_write_op("get_user")
+    assert not cl.is_write_op("list_runs")  # "run" is not the first token
+    assert not cl.is_write_op("check_run_status")
+
+
+def test_transport_retries_default_to_zero_for_writes_and_two_for_reads():
+    assert cl.transport_retries_for({"op": "create_vm"}) == 0
+    assert cl.transport_retries_for({"op": "get_vm"}) == cl.TRANSPORT_RETRIES == 2
+    # an explicit value in live.yaml wins either way
+    assert cl.transport_retries_for({"op": "create_vm", "transport_retries": 2}) == 2
+    assert cl.transport_retries_for({"op": "get_vm", "transport_retries": 0}) == 0
+
+
+def test_a_write_operation_is_not_retried_on_a_transport_error_by_default():
+    fake = _FakeConnectors([requests.ReadTimeout("slow")])
+    run = _run(SimpleNamespace(connectors=fake), sleep=lambda s: None)
+    assert cl.run_op(run, {"op": "delete_user"})["status"] == "error"
+    assert len(fake.calls) == 1
+
+
+def test_a_read_operation_keeps_the_transport_retries():
+    fake = _FakeConnectors([requests.ConnectionError("reset"), _outcome({})])
+    run = _run(SimpleNamespace(connectors=fake), sleep=lambda s: None)
+    assert cl.run_op(run, {"op": "get_user"})["status"] == "ok"
+    assert len(fake.calls) == 2
