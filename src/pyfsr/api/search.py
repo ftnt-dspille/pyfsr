@@ -3,7 +3,8 @@
 Cross-module Elasticsearch text search and execution of saved queries. Accessed
 as ``client.search`` -- the instance is callable, so ``client.search("term",
 index=["alerts"])`` works directly. Hits are hydrated into typed records by
-default; use :meth:`~pyfsr.api.search.SearchAPI.search_raw` for the raw Elasticsearch hits. (Ad-hoc
+default; pass ``hydrate=False`` to skip the per-hit fetch and read the raw Elasticsearch hits
+from :attr:`GlobalSearchResult.hits` (or the full envelope from :attr:`GlobalSearchResult.raw`). Ad-hoc
 per-module queries are built with :class:`~pyfsr.query.Query` and run via
 ``client.query``/record sets.)
 
@@ -38,6 +39,8 @@ class GlobalSearchResult:
     indexing go over the hydrated :attr:`records`; the raw Elasticsearch hits
     stay available on :attr:`hits` (same order as the wire response), and
     :attr:`total` is the match count across ALL pages, not just this one.
+    With ``hydrate=False`` :attr:`records` is empty and :attr:`skipped` is 0,
+    while :attr:`hits`, :attr:`total` and :attr:`raw` are filled as usual.
 
     >>> result = GlobalSearchResult.from_response(
     ...     {"totalItems": 1, "results": [{"_index": "cyops_alerts"}], "context_code": 200},
@@ -118,14 +121,15 @@ class SearchAPI(BaseAPI):
         search_type: str | None = None,
         modify_date_gte: int | None = None,
         modify_date_lte: int | None = None,
+        hydrate: bool = True,
     ) -> GlobalSearchResult:
         """Cross-module text search (``POST /api/search``), Elasticsearch-backed.
 
-        ``q`` is one term or a list of terms -- the server requires an ARRAY
-        (a bare string in the body crashes the search controller with
-        ``400 TypeError``, so this method always sends ``["<term>", ...]``).
-        There is NO min-length rule despite the server's 400 message: 2-char
-        terms answer 200.
+        Always returns a :class:`GlobalSearchResult`. ``q`` is one term or a list of
+        terms -- the server requires an ARRAY (a bare string in the body crashes the
+        search controller with ``400 TypeError``, so this method always sends
+        ``["<term>", ...]``). There is NO min-length rule despite the server's 400
+        message: 2-char terms answer 200.
 
         ``index`` is a non-empty list of module *api names* to search across
         -- the same names ``client.records`` takes (``["alerts"]``,
@@ -159,66 +163,31 @@ class SearchAPI(BaseAPI):
         ``sort`` (default ``_score``), and ``modify_date_gte``/
         ``modify_date_lte`` (epoch).
 
-        By default the hits are HYDRATED into typed records: each hit's
-        ``_source['@id']`` (e.g. ``/api/3/alerts/<uuid>`` -- the one reliable
-        handle, since the ``_source`` projection otherwise varies between
-        calls) is fetched concurrently via :meth:`~pyfsr.records.RecordSet.get_many`,
-        and the response becomes a :class:`GlobalSearchResult` -- iterate it
-        for the records, ``.total`` for the match count across ALL pages,
-        ``.hits`` for the raw hits. A hit whose record no longer resolves
-        (deleted since indexing, or not permission-visible) is skipped from
-        ``.records`` (``.skipped`` counts it) rather than failing the search.
-        Hydration costs one GET per hit (the server's default page size is
-        30) and reuses :meth:`~pyfsr.records.RecordSet.get_many`'s bounded
-        thread pool -- a warm page of 6 hydrates in well under a second
-        (measured 0.55s vs 1.58s serial). Note the FIRST picklist-resolving
-        read in a process (hydration included) warms pyfsr's picklist
-        catalog once (~5s on the 8.0.0 probe box); later reads are warm.
-        Use :meth:`~pyfsr.api.search.SearchAPI.search_raw` for the unhydrated wire dict.
-
-        Example:
-            >>> client = demo_client()
-            >>> results = client.search("8.8.8.8", index=["alerts"])
-            >>> results.total
-            1
-            >>> results[0].name
-            'Response Capture Test Alert'
-        """
-        raw = self.search_raw(
-            q,
-            index=index,
-            size=size,
-            offset=offset,
-            sort=sort,
-            search_type=search_type,
-            modify_date_gte=modify_date_gte,
-            modify_date_lte=modify_date_lte,
-        )
-
-        records, skipped = self._hydrate_hits(raw.get("results") or [])
-        return GlobalSearchResult.from_response(raw, records, skipped)
-
-    def search_raw(
-        self,
-        q: str | list[str],
-        *,
-        index: list[str] | None = None,
-        size: int | None = None,
-        offset: int | None = None,
-        sort: str | None = None,
-        search_type: str | None = None,
-        modify_date_gte: int | None = None,
-        modify_date_lte: int | None = None,
-    ) -> dict[str, Any]:
-        """Raw Elasticsearch envelope for a search: ``{totalItems, results, context_code}``.
-
-        Same arguments as :meth:`search`, no hydration: each ``results`` entry is the raw ES hit
-        (``_index``, ``_id``, ``_score``, ``_source``, ``highlight``).
+        ``hydrate`` (default ``True``) controls the per-hit fetch only. By default each
+        hit's ``_source['@id']`` (e.g. ``/api/3/alerts/<uuid>`` -- the one reliable
+        handle, since the ``_source`` projection otherwise varies between calls) is
+        fetched concurrently via :meth:`~pyfsr.records.RecordSet.get_many`, and the
+        hits become :attr:`GlobalSearchResult.records`. A hit whose record no longer
+        resolves (deleted since indexing, or not permission-visible) is skipped from
+        ``.records`` (``.skipped`` counts it) rather than failing the search. Hydration
+        costs one GET per hit (the server's default page size is 30) and reuses
+        :meth:`~pyfsr.records.RecordSet.get_many`'s bounded thread pool. The first
+        picklist-resolving read in a process (hydration included) warms pyfsr's
+        picklist catalog once (~5s on the 8.0.0 probe box). With ``hydrate=False`` no
+        GET is made, ``.records`` is empty, and ``.hits``, ``.total`` and ``.raw`` are
+        still filled -- the same return type either way.
 
         Example::
 
-            raw = client.search.search_raw("8.8.8.8", index=["alerts"])
-            print(raw["totalItems"], raw["results"][0]["_source"]["severity"])
+            result = client.search("8.8.8.8", index=["alerts", "incidents"])
+            print(result.total, len(result.records), result.skipped)
+            for record in result:
+                print(record.name)
+
+            # No per-hit fetch: raw Elasticsearch hits and the full envelope.
+            raw = client.search("8.8.8.8", index=["alerts"], hydrate=False)
+            severity = raw.hits[0]["_source"].get("severity")
+            envelope = raw.raw  # {"totalItems": ..., "results": [...], "context_code": ...}
         """
         terms = [q] if isinstance(q, str) else list(q)
         if not terms or not all(isinstance(t, str) and t.strip() for t in terms):
@@ -240,7 +209,11 @@ class SearchAPI(BaseAPI):
         ):
             if val is not None:
                 body[key] = val
-        return self.client.post("/api/search", data=body)
+        raw = self.client.post("/api/search", data=body)
+        if not hydrate:
+            return GlobalSearchResult.from_response(raw, [], 0)
+        records, skipped = self._hydrate_hits(raw.get("results") or [])
+        return GlobalSearchResult.from_response(raw, records, skipped)
 
     def _hydrate_hits(self, hits: list[dict[str, Any]]) -> tuple[list[Any], int]:
         """Fetch the full record behind each ES hit, grouped per module.

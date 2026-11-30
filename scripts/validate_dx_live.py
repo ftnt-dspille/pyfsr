@@ -14,9 +14,10 @@ Optional:
 What it checks:
 
 1. ``raise_on_status=False`` (fire-and-observe-status) — a real 4xx returns the
-   raw ``requests.Response`` with the right ``.status_code`` instead of raising,
-   on both ``client.get`` and ``playbooks.trigger_by_name``. Also confirms the
-   default path still raises a typed exception.
+   raw ``requests.Response`` with the right ``.status_code`` instead of raising
+   on ``client.get``, and ``playbooks.trigger_by_name`` returns ``ok=False`` for the
+   same 4xx (``raise_for_status()`` raises it). Also confirms the default path still
+   raises a typed exception.
 2. ``client.api_keys.ensure_usable(name, teams=)`` — validates the wire shapes
    the coordination logic depends on: ``GET /api/3/api_keys`` (list), the
    ``GET /api/auth/users?show_api_key=true`` plaintext-recovery shape, and the
@@ -52,7 +53,7 @@ TEAM = os.environ.get("DX_TEAM") or ""
 KEY_NAME = f"pyfsr-dx-validate-{int(time.time())}"
 
 from pyfsr import FortiSOAR  # noqa: E402
-from pyfsr.exceptions import APIError, ResourceNotFoundError  # noqa: E402
+from pyfsr.exceptions import APIError, FortiSOARException, ResourceNotFoundError  # noqa: E402
 
 
 def line(m: str) -> None:
@@ -84,15 +85,15 @@ def validate_raise_on_status(client: FortiSOAR) -> None:
         f"body keys={sorted(body.keys())[:6]}"
     )
 
-    # (c) trigger_by_name on a non-existent route — raw 4xx, not a raise.
-    trig = client.playbooks.trigger_by_name(
-        "pyfsr-dx-no-such-route-xyz",
-        body={},
-        raise_on_status=False,
-    )
-    assert isinstance(trig, requests.Response), type(trig)
-    assert 400 <= trig.status_code < 500, trig.status_code
-    line(f"trigger_by_name(raise_on_status=False) -> status={trig.status_code} (4xx, no raise)")
+    # (c) trigger_by_name on a non-existent route -- an error status comes back, not a raise.
+    trig = client.playbooks.trigger_by_name("pyfsr-dx-no-such-route-xyz", body={})
+    assert not trig.ok, "expected trigger_by_name to report the 4xx as not ok"
+    try:
+        trig.raise_for_status()
+        raise AssertionError("raise_for_status() should raise on the 4xx")
+    except FortiSOARException as e:
+        assert 400 <= (e.status_code or 0) < 500, e.status_code
+        line(f"trigger_by_name -> ok=False, raise_for_status() raised {type(e).__name__} (status {e.status_code})")
     line("DX#1 OK")
 
 

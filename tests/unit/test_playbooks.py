@@ -854,10 +854,59 @@ def test_trigger_by_name_deferred_404_says_use_the_plain_route():
         def post(self, *a, **k):
             raise ResourceNotFoundError("Not Found")
 
+    deferred = PlaybooksAPI(_Missing()).trigger_by_name("my-hook", deferred=True)
+    assert deferred.ok is False
     with pytest.raises(ResourceNotFoundError, match="without deferred=True"):
-        PlaybooksAPI(_Missing()).trigger_by_name("my-hook", deferred=True)
+        deferred.raise_for_status()
+    plain = PlaybooksAPI(_Missing()).trigger_by_name("my-hook")
+    assert plain.ok is False
     with pytest.raises(ResourceNotFoundError, match="^Not Found$"):
-        PlaybooksAPI(_Missing()).trigger_by_name("my-hook")
+        plain.raise_for_status()
+
+
+def test_trigger_by_name_error_status_is_a_response_not_a_raise():
+    from pyfsr.exceptions import APIError
+    from pyfsr.models import TriggerResponse
+
+    class _Bad(_Rec):
+        def post(self, *a, **k):
+            raise APIError("bad body")
+
+    trig = PlaybooksAPI(_Bad()).trigger_by_name("my-hook")
+    assert isinstance(trig, TriggerResponse)
+    assert trig.ok is False
+    assert trig.task_id is None
+    with pytest.raises(APIError, match="^bad body$"):
+        trig.raise_for_status()
+
+
+def test_trigger_by_name_success_is_ok_and_raise_for_status_is_a_no_op():
+    from pyfsr.models import TriggerResponse
+
+    trig = PlaybooksAPI(_Rec(resp={"task_id": "t1"})).trigger_by_name("my-hook")
+    assert isinstance(trig, TriggerResponse)
+    assert trig.ok is True
+    assert trig.task_id == "t1"
+    assert trig.raise_for_status() is None
+
+
+def test_trigger_by_name_still_raises_on_auth_and_transport_errors():
+    from pyfsr.exceptions import AuthenticationError, PermissionError
+
+    class _Denied(_Rec):
+        def __init__(self, exc):
+            super().__init__()
+            self._exc = exc
+
+        def post(self, *a, **k):
+            raise self._exc
+
+    with pytest.raises(AuthenticationError):
+        PlaybooksAPI(_Denied(AuthenticationError("expired"))).trigger_by_name("my-hook")
+    with pytest.raises(PermissionError):
+        PlaybooksAPI(_Denied(PermissionError("denied"))).trigger_by_name("my-hook")
+    with pytest.raises(ConnectionError):
+        PlaybooksAPI(_Denied(ConnectionError("reset"))).trigger_by_name("my-hook")
 
 
 def test_trigger_by_name_rejects_blank():

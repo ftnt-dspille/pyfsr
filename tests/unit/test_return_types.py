@@ -256,7 +256,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "schedules.py:SchedulesAPI.trigger_now",
         "search.py:SearchAPI.query_related",
         "search.py:SearchAPI.run_persisted",
-        "search.py:SearchAPI.search_raw",
         "system.py:SystemAPI.cluster_health",
         "system.py:SystemAPI.deploy_flex_license",
         "system.py:SystemAPI.deploy_license",

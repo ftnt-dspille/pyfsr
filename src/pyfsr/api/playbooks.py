@@ -31,10 +31,14 @@ from collections.abc import Callable
 from typing import Any
 from uuid import uuid4 as _uuid4
 
-import requests
 from pydantic import ValidationError
 
-from ..exceptions import ResourceNotFoundError
+from ..exceptions import (
+    AuthenticationError,
+    FortiSOARException,
+    PermissionError,
+    ResourceNotFoundError,
+)
 from ..models import (
     CreatePlaybookRequest,
     CreateVersionRequest,
@@ -3906,79 +3910,46 @@ class PlaybooksAPI(BaseAPI):
         when ``deferred=True``, which always 202s and runs on a worker -- but
         on 8.0.0 that route 404s for every name, live-verified; the error says so). This is
         the named-webhook trigger route -- distinct from :meth:`trigger`, which
-        uses the manual-execute (``notrigger``) route by playbook uuid. Returns
-        the trigger response (typically ``{"task_id": ...}``).
+        uses the manual-execute (``notrigger``) route by playbook uuid.
 
-        Use :meth:`~pyfsr.api.playbooks.PlaybooksAPI.trigger_by_name_probe` for an access-control probe that needs the
-        raw :class:`requests.Response` (status code on a denial) instead of raising.
+        Always returns a :class:`~pyfsr.models.TriggerResponse`. A server error
+        status (a missing route, a 400, a 5xx) does not raise here: it comes back
+        with :attr:`~pyfsr.models.TriggerResponse.ok` ``False``, and
+        :meth:`~pyfsr.models.TriggerResponse.raise_for_status` raises the error.
+        Authentication and permission errors (401/403) and transport failures
+        (connection, timeout) still raise from this call.
 
         ``request_timeout`` bounds the POST itself (default ``None`` = the client's
         configured timeout) -- set it to fail fast on a stalled submit.
 
-        Example:
-            >>> client = demo_client()
-            >>> client.playbooks.trigger_by_name("my-hook").task_id
-            'c0afba58-9dbe-44dd-a6e6-7227e33990dd'
-            >>> client.playbooks.trigger_by_name("my-hook", deferred=True).task_id
-            'c0afba58-9dbe-44dd-a6e6-7227e33990dd'
-        """
-        resp = self._trigger_by_name_post(
-            name, body=body, deferred=deferred, request_timeout=request_timeout, raise_on_status=True
-        )
-        return TriggerResponse(**resp)
-
-    def trigger_by_name_probe(
-        self,
-        name: str,
-        *,
-        body: dict[str, Any] | None = None,
-        deferred: bool = False,
-        request_timeout: float | None = None,
-    ) -> requests.Response:
-        """Fire a named trigger and return the raw :class:`requests.Response`, never raising on status.
-
-        For access-control probes that need to tell a permit (200) from a denial (401/403)
-        without catching an exception. Use :meth:`trigger_by_name` to fire and get the
-        typed :class:`~pyfsr.models.TriggerResponse`.
-
         Example::
 
-            probe = client.playbooks.trigger_by_name_probe("my-hook")
-            allowed = probe.status_code == 200
-        """
-        return self._trigger_by_name_post(
-            name, body=body, deferred=deferred, request_timeout=request_timeout, raise_on_status=False
-        )
+            trig = client.playbooks.trigger_by_name("my-hook", body={"a": 1})
+            trig.raise_for_status()       # raises if the route answered an error status
+            run_id = trig.task_id
 
-    def _trigger_by_name_post(
-        self,
-        name: str,
-        *,
-        body: dict[str, Any] | None,
-        deferred: bool,
-        request_timeout: float | None,
-        raise_on_status: bool,
-    ) -> Any:
+            # Probe without raising on a 4xx, e.g. a route that may not exist:
+            probe = client.playbooks.trigger_by_name("maybe-missing")
+            if not probe.ok:
+                print("route unavailable")
+        """
         if not isinstance(name, str) or not name.strip():
             raise ValueError("trigger_by_name() requires a non-empty name")
         prefix = "/api/triggers/1/deferred/" if deferred else "/api/triggers/1/"
         post_kwargs: dict[str, Any] = {} if request_timeout is None else {"timeout": request_timeout}
         try:
-            resp = self.client.post(
-                f"{prefix}{name.strip('/ ')}",
-                data=body or {},
-                raise_on_status=raise_on_status,
-                **post_kwargs,
-            )
-        except ResourceNotFoundError as exc:
-            if deferred:
-                raise ResourceNotFoundError(
+            resp = self.client.post(f"{prefix}{name.strip('/ ')}", data=body or {}, **post_kwargs)
+        except (AuthenticationError, PermissionError):
+            raise
+        except FortiSOARException as exc:
+            if deferred and isinstance(exc, ResourceNotFoundError):
+                exc = ResourceNotFoundError(
                     f"{prefix}{name} not found. On 8.0.0 the deferred route 404s for every endpoint name "
                     "(before authentication); call trigger_by_name(name) without deferred=True.",
                     exc.response,
-                ) from exc
-            raise
-        return resp
+                )
+            return TriggerResponse._from_failure(exc)
+        return TriggerResponse(**resp)
 
     def trigger_action(
         self,

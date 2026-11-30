@@ -887,11 +887,16 @@ def test_search_hydration_falls_back_to_index_and_id():
     assert c.get_many_calls == [("incidents", ("/api/3/incidents/i-9",))]
 
 
-def test_search_raw_returns_wire_dict_without_fan_out():
-    # search_raw is the unhydrated opt-out: exactly the measured wire shape, no fan-out.
+def test_search_hydrate_false_returns_the_same_type_without_fan_out():
+    # hydrate=False is the no-fan-out opt-out: same GlobalSearchResult type, raw hits and envelope kept.
     c = FakeClient(post_resp=_SEARCH_HITS, get_many_resp=object())
-    result = SearchAPI(c).search_raw("malware", index=["alerts"])
-    assert result is _SEARCH_HITS
+    result = SearchAPI(c).search("malware", index=["alerts"], hydrate=False)
+    assert isinstance(result, GlobalSearchResult)
+    assert result.records == []
+    assert result.skipped == 0
+    assert result.total == 2
+    assert result.hits == _SEARCH_HITS["results"]
+    assert result.raw is _SEARCH_HITS
     assert c.get_many_calls == []
 
 

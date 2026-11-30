@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from ._integration import ApiResult
 
@@ -235,6 +235,14 @@ class TriggerResponse(ApiResult):
     """
 
     task_id: str | list[str] | None = None
+    _failure: Exception | None = PrivateAttr(default=None)
+
+    @classmethod
+    def _from_failure(cls, exc: Exception) -> TriggerResponse:
+        """A response for a trigger the server answered with an error status."""
+        response = cls()
+        response._failure = exc
+        return response
 
     @model_validator(mode="before")
     @classmethod
@@ -250,6 +258,34 @@ class TriggerResponse(ApiResult):
         if self.task_id is None:
             return []
         return list(self.task_id) if isinstance(self.task_id, list) else [self.task_id]
+
+    @property
+    def ok(self) -> bool:
+        """``True`` when the trigger was accepted (a 2xx answer); ``False`` when the server answered an error status.
+
+        Example::
+
+            trig = client.playbooks.trigger_by_name("my-hook")
+            if trig.ok:
+                run_ids = trig.task_ids
+        """
+        return self._failure is None
+
+    def raise_for_status(self) -> None:
+        """Raise the error the server answered, if any; do nothing when :attr:`ok` is ``True``.
+
+        Raises the same :class:`~pyfsr.exceptions.FortiSOARException` subclass, with the same
+        message and ``response``, that :meth:`~pyfsr.api.playbooks.PlaybooksAPI.trigger_by_name`
+        raised before it stopped raising on status.
+
+        Example::
+
+            trig = client.playbooks.trigger_by_name("my-hook", body={"a": 1})
+            trig.raise_for_status()  # ResourceNotFoundError / APIError / ... on a 4xx or 5xx
+            print(trig.task_id)
+        """
+        if self._failure is not None:
+            raise self._failure
 
 
 # ------------------------------------------------------------- input requests
