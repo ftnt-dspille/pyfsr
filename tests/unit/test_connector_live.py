@@ -333,3 +333,13 @@ def test_pin_own_connector_overrides_catalog_version_and_box_config():
     assert steps[2]["arguments"]["version"] == "9.9.9"  # other connectors keep their pins
     assert steps[2]["arguments"]["config"].startswith("8ea7")
     assert steps[3]["arguments"]["config"].startswith("{{")  # a Jinja config is the playbook's choice
+
+
+def test_check_branch_collections_refuses_an_undeployed_collection():
+    import pytest
+    from pyfsr.connector_live import SpecError, check_branch_collections
+
+    data = {"data": [{"name": "SOC Use Cases - Acme v2", "workflows": []}]}
+    check_branch_collections([{"name": "a", "collection": "SOC Use Cases - Acme v2"}, {"name": "b"}], data)
+    with pytest.raises(SpecError, match=r"\(lab\)"):
+        check_branch_collections([{"name": "a", "collection": "SOC Use Cases - Acme v2 (lab)"}], data)

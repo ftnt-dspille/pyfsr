@@ -530,6 +530,21 @@ def pin_own_connector(data: dict[str, Any], name: str, version: str) -> int:
     return changed
 
 
+def check_branch_collections(branches: list[dict[str, Any]], data: dict[str, Any]) -> None:
+    """Refuse a branch whose ``collection`` is not one this run deploys.
+
+    Otherwise the branch runs an older copy of the playbook left on the box (for example a
+    renamed "(lab)" collection) and tests stale steps while the fresh deploy goes unused.
+    """
+    deployed = {coll.get("name") for coll in data.get("data", [])}
+    stale = sorted({b["collection"] for b in branches if b.get("collection") and b["collection"] not in deployed})
+    if stale:
+        raise SpecError(
+            f"branch collection(s) {stale} are not deployed by this run (deployed: {sorted(n for n in deployed if n)}); "
+            "point the branches at the deployed collection"
+        )
+
+
 def deploy_playbooks(client: Any, data: dict[str, Any]) -> dict[str, Any]:
     """Dry-run the collection deploy, then deploy it non-destructively (prune=False)."""
     plan = client.workflow_collections.deploy(data, dry_run=True, prune=False)
@@ -719,6 +734,7 @@ def main(argv: list[str] | None = None) -> int:
             todo = [b for b in spec.get("branches") or [] if _selected(b["name"], only)]
             if todo and not args.no_deploy and spec.get("playbooks"):
                 data = compile_playbooks(repo, spec["playbooks"], scratch, args.fsrpb)
+                check_branch_collections(todo, data)
                 deploy_playbooks(client, data)
             for br in todo:
                 for step in _branch_steps(br, "before"):
