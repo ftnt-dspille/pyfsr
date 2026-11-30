@@ -976,3 +976,10 @@ def test_build_record_keeps_the_error_field_of_failed_rows():
     ops = [{"op": "a", "version": "1", "status": "error", "ref": "op:1", "error": "HTTP 500 Boom"}]
     record = cl.build_record({"connector": "c"}, "1", ops, [])
     assert record["ops"][0]["error"] == "HTTP 500 Boom"
+
+
+def test_sanitize_error_drops_resource_names_quoted_after_their_kind():
+    text = "The Resource 'x/y' under resource group 'rg-lab-prod' was not found; vault 'kv-lab' is missing"
+    out = cl.sanitize_error(text, 404)
+    assert "rg-lab-prod" not in out and "kv-lab" not in out
+    assert "resource group '<name>'" in out and "vault '<name>'" in out

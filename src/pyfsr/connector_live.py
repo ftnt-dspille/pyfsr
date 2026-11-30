@@ -517,6 +517,14 @@ _ERROR_SCRUBS = (
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "<email>"),
     (re.compile(r"\b(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b"), "<host>"),
     (re.compile(r"\b[A-Za-z0-9+/_=-]{32,}\b"), "<token>"),
+    # Azure quotes a resource name after its kind: keep the kind, drop the name.
+    (
+        re.compile(
+            r"(?i)\b(resource group|vault|subscription|workspace|secret|key|certificate|network security group|"
+            r"tenant|application|account|namespace|site|list|group|user)\s+'[^']*'"
+        ),
+        r"\1 '<name>'",
+    ),
 )
 _ERROR_CODE = re.compile(r'"code"\s*:\s*"([^"]+)"|\b([A-Z][A-Za-z]+(?:_[A-Za-z0-9]+)+)\b')
 
