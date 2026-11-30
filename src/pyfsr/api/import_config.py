@@ -212,6 +212,10 @@ class ImportConfigAPI(BaseAPI):
         the per-section ``options``. The response is a progress log -- the options
         themselves land on the job record, so follow this with
         :meth:`wait_for_options`.
+
+        Example::
+
+            client.import_config.generate_options("<job-uuid>")  # async; then wait_for_options()
         """
         self.client.get(f"/api/import/{job_uuid}")
 
@@ -228,7 +232,14 @@ class ImportConfigAPI(BaseAPI):
         return ImportJobResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
 
     def set_options(self, job_uuid: str, options: dict[str, Any]) -> dict[str, Any]:
-        """Overwrite an import job's ``options`` (``PUT /api/3/import_jobs/<job>``)."""
+        """Overwrite an import job's ``options`` (``PUT /api/3/import_jobs/<job>``).
+
+        Example::
+
+            options = client.import_config.wait_for_options("<job-uuid>")
+            # edit options here, then write them back
+            client.import_config.set_options("<job-uuid>", options)
+        """
         return self.client.put(f"/api/3/import_jobs/{job_uuid}", data={"options": options})
 
     def wait_for_options(self, job_uuid: str, *, interval: float = 2.0, timeout: float = 120.0) -> dict[str, Any]:
@@ -238,6 +249,10 @@ class ImportConfigAPI(BaseAPI):
         options never appear within ``timeout`` seconds. Migrate-cycle outages
         (5xx / "System Backup" / "Clearing Cache" / "Schema Update") are ridden
         through as "still working" rather than surfaced.
+
+        Example::
+
+            options = client.import_config.wait_for_options("<job-uuid>", timeout=120)
         """
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -258,7 +273,12 @@ class ImportConfigAPI(BaseAPI):
         BaseAuth.OPERATION_CONFIG_IMPORT, "an API key's import job is created but its options are never generated"
     )
     def trigger(self, job_uuid: str) -> dict[str, Any]:
-        """Start the import run (``PUT /api/import/<job>``; async)."""
+        """Start the import run (``PUT /api/import/<job>``; async).
+
+        Example::
+
+            client.import_config.trigger("<job-uuid>")  # starts the import; wait_for_import() follows
+        """
         return self.client.put(f"/api/import/{job_uuid}")
 
     def wait_for_import(self, job_uuid: str, *, interval: float = 3.0, timeout: float = 600.0) -> ImportJobResult:
@@ -277,6 +297,11 @@ class ImportConfigAPI(BaseAPI):
         such transient failure is treated as "still importing, keep waiting" --
         only a cleanly fetched job record is allowed to decide the outcome, so a
         mid-migrate outage never aborts a healthy import.
+
+        Example::
+
+            job = client.import_config.wait_for_import("<job-uuid>", timeout=600)
+            print(job.status, job.errorMessage)
         """
         deadline = time.monotonic() + timeout
         job: ImportJobResult | None = None
@@ -314,6 +339,11 @@ class ImportConfigAPI(BaseAPI):
         Returns ``True`` when the schema layer is responsive, ``False`` if it was
         still settling when ``timeout`` elapsed (callers can retry their own
         verification with that in mind rather than crashing).
+
+        Example::
+
+            if not client.import_config.wait_until_ready(timeout=300):
+                print("schema cache is still settling; retry the query later")
         """
         deadline = time.monotonic() + timeout
         while True:
@@ -519,6 +549,12 @@ class ImportConfigAPI(BaseAPI):
             FortiSOARException: if ``verify`` is set and the underlying schema
                 migrate failed (carries the appliance's error, with remediation
                 guidance for the half-applied-migration wedge).
+
+        Example::
+
+            # resolve="skip_schema" imports records and views but skips risky schema changes
+            job = client.import_config.import_file("./bundle.zip", resolve="skip_schema")
+            print(job["status"])
         """
         if resolve is not None and resolve not in _RESOLVERS:
             raise ValueError(
@@ -632,6 +668,12 @@ class ImportConfigAPI(BaseAPI):
 
         See ``bump_existing`` on :meth:`import_file`. Returns ``(path, bumps)``;
         ``path`` is ``zip_path`` itself when nothing needed a bump.
+
+        Example::
+
+            path, bumps = client.import_config.bump_bundled_installers("./bundle.zip")
+            for bump in bumps:
+                print(bump)  # what was re-versioned; the source zip is left unchanged
         """
         from ..widget_dev import next_free_version, rebundle_widget_with_version, widget_info_from_tgz
         from .connectors import _rebundle_with_version, _tgz_identity
@@ -720,6 +762,10 @@ class ImportConfigAPI(BaseAPI):
         upload) or :class:`~pyfsr.exceptions.WidgetWontBootstrap` (box accepts it
         but it renders as raw template text). The Import Wizard swallows both and
         still reports "Import Complete", so they are caught here instead.
+
+        Example::
+
+            client.import_config.check_bundled_widgets("./bundle.zip")  # raises before any upload
         """
         from ..widget_dev import widget_bootstrap_problems_from_tgz, widget_info_from_tgz
 

@@ -101,6 +101,11 @@ class WidgetsAPI(BaseAPI):
             name: filter to this widget name client-side.
 
         Returns one :class:`~pyfsr.models.WidgetRecord` per widget *version* on the box.
+
+        Example::
+
+            for widget in client.widgets.list(installed=True):
+                print(widget.name, widget.version)
         """
         resp = self.client.get("/api/3/widgets")
         records = [WidgetRecord.model_validate(m) for m in extract_members(resp)]
@@ -111,7 +116,14 @@ class WidgetsAPI(BaseAPI):
         return records
 
     def get(self, name: str) -> WidgetRecord | None:
-        """The newest record for widget ``name`` (highest ``version``), or ``None``."""
+        """The newest record for widget ``name`` (highest ``version``), or ``None``.
+
+        Example::
+
+            widget = client.widgets.get("<widget-name>")  # newest installed version
+            if widget is not None:
+                print(widget.uuid, widget.version)
+        """
         records = self.list(name=name)
         if not records:
             return None
@@ -124,6 +136,10 @@ class WidgetsAPI(BaseAPI):
         Same rule as the appliance's upload check (see
         :func:`pyfsr.widget_dev.widget_compatibility_error`). A box whose version
         cannot be read is not judged.
+
+        Example::
+
+            client.widgets.check_compatible("./my-widget.tgz")  # raises WidgetIncompatible
         """
         version_tuple = getattr(self.client, "version_tuple", None)
         vt = version_tuple() if callable(version_tuple) else None
@@ -275,6 +291,10 @@ class WidgetsAPI(BaseAPI):
 
         Returns:
             The published :class:`~pyfsr.models.WidgetRecord`.
+
+        Example::
+
+            client.widgets.publish("<widget-uuid>")  # step 2 after upload(); go_live=True by default
         """
         dev_resp = self.client.get(f"/api/3/widgets/development/{uuid}")
         manifest = extract_members(dev_resp)
@@ -327,6 +347,11 @@ class WidgetsAPI(BaseAPI):
         Raises:
             WidgetUploadConflict: upload collided with an existing staged version.
             WidgetPublishError: ``wait=True`` and the widget never settled live.
+
+        Example::
+
+            record = client.widgets.deploy("./my-widget.tgz")  # upload, publish and wait
+            print(record.version)
         """
         uploaded = self.upload(path, replace=replace)
         if uploaded.published:
@@ -389,6 +414,10 @@ class WidgetsAPI(BaseAPI):
         Returns:
             The settled :class:`~pyfsr.models.WidgetRecord` (existing or newly
             deployed).
+
+        Example::
+
+            client.widgets.ensure_deployed("./my-widget.tgz")  # no-op when this version is live
         """
         import tarfile
 
@@ -421,6 +450,10 @@ class WidgetsAPI(BaseAPI):
 
         Returns:
             ``dest``.
+
+        Example::
+
+            path = client.widgets.export("<widget-uuid>", "./my-widget.tgz")
         """
         response = self.client.request(
             "POST",
@@ -467,6 +500,11 @@ class WidgetsAPI(BaseAPI):
 
         Returns:
             a :class:`DashboardExport`.
+
+        Example::
+
+            result = client.widgets.export_dashboard("<dashboard-uuid>", "./exports")
+            print(result.unresolved_components)
         """
         from ..widget_dev import dashboard_widget_refs, widget_code_refs
 
@@ -581,7 +619,12 @@ class WidgetsAPI(BaseAPI):
 
     # ---------------------------------------------------------------- remove
     def remove(self, uuid: str) -> None:
-        """Delete a widget record — ``DELETE /api/3/delete/widgets`` with ``{"ids": [uuid]}``."""
+        """Delete a widget record — ``DELETE /api/3/delete/widgets`` with ``{"ids": [uuid]}``.
+
+        Example::
+
+            client.widgets.remove("<widget-uuid>")  # deletes the widget record
+        """
         self.client.request("DELETE", "/api/3/delete/widgets", data={"ids": [uuid]})
 
 

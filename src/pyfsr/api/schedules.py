@@ -154,6 +154,11 @@ class SchedulesAPI(BaseAPI):
         Args:
             typed: parse rows into :class:`~pyfsr.models.ScheduledTask`
                 (default); pass ``False`` for raw dicts.
+
+        Example::
+
+            for task in client.schedules.list():
+                print(task.name, task.task)
         """
         raw = self._list_raw()
         if typed:
@@ -166,6 +171,12 @@ class SchedulesAPI(BaseAPI):
         Args:
             typed: parse the result into a :class:`~pyfsr.models.ScheduledTask`
                 (default); pass ``False`` for the raw dict.
+
+        Example::
+
+            task = client.schedules.get("Nightly ingest")
+            if task is None:
+                print("no such schedule")
         """
         for task in self._list_raw():
             if task.get("name") == name:
@@ -177,6 +188,10 @@ class SchedulesAPI(BaseAPI):
 
         The wf API only accepts a full-record ``PUT`` (no PATCH), so this reads
         the current row, flips ``enabled``, and PUTs it back.
+
+        Example::
+
+            client.schedules.set_enabled("Nightly ingest", False)  # pauses without deleting
         """
         task = self.get(name, typed=False)
         if task is None:
@@ -186,11 +201,21 @@ class SchedulesAPI(BaseAPI):
         return self.client.put(f"{_ENDPOINT}{task['id']}/", data=body, params={"format": "json"})
 
     def disable(self, name: str) -> dict[str, Any]:
-        """Disable the task named ``name``."""
+        """Disable the task named ``name``.
+
+        Example::
+
+            client.schedules.disable("Nightly ingest")
+        """
         return self.set_enabled(name, False)
 
     def enable(self, name: str) -> dict[str, Any]:
-        """Enable the task named ``name``."""
+        """Enable the task named ``name``.
+
+        Example::
+
+            client.schedules.enable("Nightly ingest")
+        """
         return self.set_enabled(name, True)
 
     def delete(self, name: str) -> None:
@@ -329,6 +354,16 @@ class SchedulesAPI(BaseAPI):
         Returns:
             ``(ScheduledTask, created)`` -- the existing task with
             ``created=False``, or the newly-created task with ``created=True``.
+
+        Example::
+
+            task, created = client.schedules.get_or_create(
+                "Nightly ingest",
+                "/api/3/workflows/<workflow-uuid>",
+                "0 2 * * *",
+                timezone="Europe/London",
+            )
+            # An existing schedule is returned unchanged unless update_if_exists=True.
         """
         existing = self.get(name, typed=False)
         if existing is not None:

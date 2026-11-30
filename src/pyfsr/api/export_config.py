@@ -973,7 +973,13 @@ class ExportConfigAPI(BaseAPI):
     def create_export_template(
         self, name: str, options: dict[str, Any], metadata: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """Create the actual export template - internal method"""
+        """Create the actual export template - internal method
+
+        Example::
+
+            # Internal building block; use create_template() for a named, ready-to-run template.
+            tmpl = client.export_config.create_export_template("Nightly", {"modules": ["alerts"]})
+        """
         template_data = {
             "name": name,
             "options": options,
@@ -1336,7 +1342,12 @@ class ExportConfigAPI(BaseAPI):
                     pass
 
     def delete_template(self, template_uuid: str) -> None:
-        """Delete an export template by uuid (``DELETE /api/3/export_templates/<uuid>``)."""
+        """Delete an export template by uuid (``DELETE /api/3/export_templates/<uuid>``).
+
+        Example::
+
+            client.export_config.delete_template("<template-uuid>")  # the template, not its exports
+        """
         self.client.delete(f"/api/3/export_templates/{template_uuid}")
 
     @requires_jwt(BaseAuth.OPERATION_CONFIG_EXPORT, "an API key's export job is created but never runs")
@@ -1375,6 +1386,11 @@ class ExportConfigAPI(BaseAPI):
 
         Raises:
             ValueError: if ``connector_name`` is not installed.
+
+        Example::
+
+            path = client.export_config.export_connector("code-snippet", output_path="./backups")
+            # Restore later with client.import_config.import_file(path)
         """
 
         resp = self.client.get("/api/integration/connectors/", params={"name": connector_name})

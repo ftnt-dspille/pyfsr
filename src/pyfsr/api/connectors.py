@@ -736,7 +736,12 @@ class ConnectorsAPI(BaseAPI):
         self._configured: list[InstalledConnector] | None = None
 
     def clear_cache(self) -> None:
-        """Drop the cached configured-connector listing."""
+        """Drop the cached configured-connector listing.
+
+        Example::
+
+            client.connectors.clear_cache()  # next lookup re-reads the installed connectors
+        """
         self._configured = None
 
     # ------------------------------------------------------------- install
@@ -775,6 +780,10 @@ class ConnectorsAPI(BaseAPI):
             id). With ``wait=True``, the final :meth:`install_status` payload --
             check its ``status`` (``"Import Complete"`` means success). The
             configured-connector cache is dropped on a successful wait.
+
+        Example::
+
+            client.connectors.install("fortinet-fortisiem", "6.1.0", wait=True)
         """
         resp = self.client.post("/api/3/solutionpacks/install", data={"name": name, "version": version})
         resp = resp if isinstance(resp, dict) else {"result": resp}
@@ -934,6 +943,10 @@ class ConnectorsAPI(BaseAPI):
 
         Args mirror :meth:`install_from_file` plus ``source_dir`` (the connector
         folder containing ``info.json``). Returns the install response.
+
+        Example::
+
+            result = client.connectors.install_from_dir("./my-connector", wait=True)  # build-test loop
         """
         with tempfile.TemporaryDirectory() as tmp:
             tgz = pack_connector(source_dir, output=str(Path(tmp) / "bundle.tgz"))
@@ -951,6 +964,11 @@ class ConnectorsAPI(BaseAPI):
 
         ``GET /api/3/import_jobs/{job_id}`` (selecting just the progress fields).
         ``status == "Import Complete"`` means the install finished.
+
+        Example::
+
+            status = client.connectors.install_status("<job-id>")
+            print(status.status)  # "Import Complete" when finished
         """
         resp = self.client.get(f"/api/3/import_jobs/{job_id}", params={"__selectFields": _INSTALL_FIELDS})
         return InstallJobStatus.model_validate(resp if isinstance(resp, dict) else {"result": resp})
@@ -960,6 +978,11 @@ class ConnectorsAPI(BaseAPI):
 
         Returns the latest :meth:`install_status` payload. On timeout, returns
         the last poll with a non-terminal ``status`` rather than raising.
+
+        Example::
+
+            status = client.connectors.wait_for_install("<job-id>", timeout=600)
+            print(status.status, status.errorMessage)
         """
         deadline = time.monotonic() + timeout
         status = self.install_status(job_id)
@@ -1069,6 +1092,12 @@ class ConnectorsAPI(BaseAPI):
                  "from": <old version or None>, "to": <resolved version>,
                  "target": version, "backup": <path or None>,
                  "configs_before": N, "configs_after": M}
+
+        Example::
+
+            # Keeps configurations across the change; exports a backup zip first.
+            summary = client.connectors.ensure_version("code-snippet", "2.1.5", backup_dir="./backups")
+            print(summary["action"], summary["configs_before"], summary["configs_after"])
         """
         import os
 
@@ -1338,6 +1367,11 @@ class ConnectorsAPI(BaseAPI):
         :meth:`resolve_version` and friends require the exact ``name``, while the
         human-facing label differs (``"Fortinet FortiGate"`` vs
         ``"fortigate-firewall"``).
+
+        Example::
+
+            for connector in client.connectors.find_installed_connectors("fortigate"):
+                print(connector.name, connector.label, connector.version)
         """
 
         def norm(s: str | None) -> str:
@@ -1351,7 +1385,13 @@ class ConnectorsAPI(BaseAPI):
         return hits
 
     def configurations(self, connector: str) -> list[ConnectorConfigSummary]:
-        """List a connector's configurations (``[{config_id, name, default}]``)."""
+        """List a connector's configurations (``[{config_id, name, default}]``).
+
+        Example::
+
+            for cfg in client.connectors.configurations("fortinet-fortisiem"):
+                print(cfg.name, cfg.config_id, cfg.default)
+        """
         hit = self._find_configured(connector)
         return hit.configurations if hit else []
 
@@ -1367,6 +1407,11 @@ class ConnectorsAPI(BaseAPI):
 
         Returns ``[{"name", "config_id", "default", "agent"}]``; ``agent`` is the
         hex agentId, ``""`` for the hub.
+
+        Example::
+
+            for cfg in client.connectors.configurations_by_location("fortinet-fortisiem"):
+                print(cfg["name"], cfg["agent"] or "hub")  # agent is "" for the hub
         """
         catalog = self.client.get("/api/integration/connectors/", params={"name": connector, "format": "json"})
         rows = catalog.get("data") if isinstance(catalog, dict) else catalog
@@ -1402,7 +1447,14 @@ class ConnectorsAPI(BaseAPI):
         return out
 
     def resolve_version(self, connector: str) -> str | None:
-        """The configured version of ``connector`` (``None`` if not configured)."""
+        """The configured version of ``connector`` (``None`` if not configured).
+
+        Example::
+
+            version = client.connectors.resolve_version("fortinet-fortisiem")
+            if version is None:
+                print("not configured")
+        """
         hit = self._find_configured(connector)
         return hit.version if hit else None
 
@@ -1412,6 +1464,10 @@ class ConnectorsAPI(BaseAPI):
         Required by :meth:`create_configuration` -- the
         ``/api/integration/configuration/`` endpoint 500s on a name-only body
         and needs this numeric id.
+
+        Example::
+
+            install_id = client.connectors.resolve_connector_id("fortinet-fortisiem")  # integer id
         """
         hit = self._find_configured(connector)
         return hit.id if hit else None
@@ -1464,6 +1520,10 @@ class ConnectorsAPI(BaseAPI):
         Raises:
             ConnectorConfigNotFoundError: ``config_name`` was given and no
                 configuration of ``connector`` carries that name.
+
+        Example::
+
+            config_id = client.connectors.resolve_config("fortinet-fortisiem", "prod")  # unknown name raises
         """
         configs = self.configurations(connector)
         if not configs:
@@ -1611,6 +1671,12 @@ class ConnectorsAPI(BaseAPI):
         check raises lands as a ``status="error"``
         :class:`~pyfsr.models._integration.HealthcheckResult` so
         one failure never sinks the whole sweep.
+
+        Example::
+
+            results = client.connectors.healthcheck_all(["fortinet-fortisiem", "code-snippet"])
+            for name, result in results.items():
+                print(name, result.status, result.message)
         """
         from .._concurrency import map_threaded
 
@@ -1640,6 +1706,11 @@ class ConnectorsAPI(BaseAPI):
         ``defn["operations"][0]["operation"]`` still works.
 
         Raises ``ValueError`` if the version can't be resolved.
+
+        Example::
+
+            defn = client.connectors.definition("fortinet-fortisiem")
+            print(defn.config_schema[0]["name"], len(defn.operations))
         """
         version = version or self.resolve_version(connector)
         if not version:
@@ -1655,6 +1726,11 @@ class ConnectorsAPI(BaseAPI):
         ``operation`` (the api name), ``title``, ``description``, typed
         ``parameters`` (:class:`~pyfsr.models._integration.OperationParam`), and
         ``output_schema``.
+
+        Example::
+
+            for op in client.connectors.operations("fortinet-fortisiem"):
+                print(op.operation, op.title)
         """
         defn = self.definition(connector, version=version)
         return defn.operations
@@ -1687,6 +1763,16 @@ class ConnectorsAPI(BaseAPI):
         :meth:`~pyfsr.models.Operation.ui_params` for the reveal
         semantics. Raises :class:`ValueError` if the operation is not found on
         the connector.
+
+        Example::
+
+            params = client.connectors.action_ui_schema(
+                "fortinet-fortisiem",
+                "<operation>",
+                required_only=True,
+            )
+            for param in params:
+                print(param.name, param.type, param.required)
         """
         for op in self.operations(connector, version=version):
             if op.operation == operation:
@@ -1703,6 +1789,11 @@ class ConnectorsAPI(BaseAPI):
         chosen (e.g. FortiSIEM's ``fsm_type`` reveals ``server``/``username``/
         ``password`` only when set to ``"FortiSIEM"``). Feed the same shape to
         :meth:`validate_config` to check a config before saving.
+
+        Example::
+
+            for field in client.connectors.config_schema("fortinet-fortisiem"):
+                print(field["name"], field["type"], field["required"])
         """
         defn = self.definition(connector, version=version)
         schema = defn.get("config_schema") or {}
@@ -1779,6 +1870,13 @@ class ConnectorsAPI(BaseAPI):
         you get ``server``/``username``/``password``, and for ``code-snippet`` with
         ``allow_imports=False`` you get ``restrict_imports``). Use it to know which
         fields a user must supply.
+
+        Example::
+
+            needed = client.connectors.required_config_fields(
+                "fortinet-fortisiem",
+                {"fsm_type": "FortiSIEM"},  # reveals the sub-fields for this choice
+            )
         """
         required: list[str] = []
 
@@ -1811,6 +1909,12 @@ class ConnectorsAPI(BaseAPI):
 
         ``valid`` is ``True`` only when ``missing`` and ``invalid`` are empty.
         ``unknown`` keys are reported but don't make the config invalid.
+
+        Example::
+
+            result = client.connectors.validate_config("fortinet-fortisiem", {"server": "siem.example.com"})
+            if not result.valid:
+                print("missing:", result.missing, "invalid:", result.invalid)
         """
         missing: list[str] = []
         invalid: list[str] = []
@@ -2166,6 +2270,16 @@ class ConnectorsAPI(BaseAPI):
             ConfigurationExistsError: when ``exist_ok=False`` (the default) and
                 the server rejects the write with a unique constraint violation
                 on ``(name, connector, agent)``.
+
+        Example::
+
+            cfg = client.connectors.create_configuration(
+                "fortinet-fortisiem",
+                {"server": "siem.example.com", "username": "api-user", "password": "<password>"},
+                name="prod",
+                default=True,
+            )
+            print(cfg.config_id)
         """
         version = version or self.resolve_version(connector)
         if not version:
@@ -2305,6 +2419,17 @@ class ConnectorsAPI(BaseAPI):
             ValueError: if the connector isn't installed or version can't be resolved.
             ConfigValidationError: when ``validate=True`` and the configuration
                 fails structural validation.
+
+        Example::
+
+            # Send every field: config is written whole. Re-send secrets as read; do not blank them.
+            current = client.connectors.configurations("fortinet-fortisiem")[0]
+            client.connectors.update_configuration(
+                "fortinet-fortisiem",
+                current.config_id,
+                {"server": "siem.example.com", "username": "api-user", "password": "<password>"},
+                name="prod",
+            )
         """
         version = version or self.resolve_version(connector)
         if not version:
@@ -2589,6 +2714,11 @@ class ConnectorsAPI(BaseAPI):
                 matching nothing at all -- with ``200`` and a blank record rather
                 than a ``404``. Re-sending that record would write an empty
                 ``name`` and ``config`` over live credentials.
+
+        Example::
+
+            # Reads the record first and re-sends it with default=True; nothing else changes.
+            client.connectors.set_default_configuration("fortinet-fortisiem", name="prod")
         """
         target = self._resolve_config_id(connector, config_id, name, version)
         return self._set_default_flag(connector, target, default=True, version=version, refresh=refresh)
@@ -2626,6 +2756,10 @@ class ConnectorsAPI(BaseAPI):
         Raises:
             ValueError: for the same selection and empty-record reasons as
                 :meth:`set_default_configuration`.
+
+        Example::
+
+            client.connectors.clear_default_configuration("fortinet-fortisiem", name="prod")
         """
         target = self._resolve_config_id(connector, config_id, name, version)
         return self._set_default_flag(connector, target, default=False, version=version, refresh=refresh)
@@ -2650,6 +2784,11 @@ class ConnectorsAPI(BaseAPI):
         Returns:
             One :class:`DefaultConflict` per connector with two or more defaults,
             sorted by connector name. Empty when there is no conflict.
+
+        Example::
+
+            for conflict in client.connectors.find_default_conflicts():
+                print(conflict)  # two defaults make INTEGRATION-13 fail every operation
         """
         flags: dict[str, list[DefaultFlag]] = {}
         for inst in self.list_configured(refresh=True):
@@ -2695,6 +2834,12 @@ class ConnectorsAPI(BaseAPI):
             ValueError: if ``keep_version`` is not installed, if it has no default
                 or several and ``keep_config`` does not pick one, or if
                 ``keep_config`` matches no configuration on that version.
+
+        Example::
+
+            plan = client.connectors.resolve_default_conflict("fortinet-fortisiem", "6.1.0")  # dry run
+            if plan.applied is False:
+                client.connectors.resolve_default_conflict("fortinet-fortisiem", "6.1.0", dry_run=False)
         """
         installs = [i for i in self.list_configured(refresh=True) if i.name == connector]
         keep_installs = [i for i in installs if i.version == keep_version]
@@ -2741,6 +2886,11 @@ class ConnectorsAPI(BaseAPI):
 
         The trailing slash is mandatory -- without it the gateway rejects the
         call with ``403 Could not validate HMAC fingerprint``.
+
+        Example::
+
+            # Destructive: removes the configuration and its stored credentials.
+            client.connectors.delete_configuration("<config-uuid>")
         """
         self.client.delete(f"/api/integration/configuration/{config_id}/")
         if refresh:
@@ -2758,6 +2908,11 @@ class ConnectorsAPI(BaseAPI):
 
         ``GET /api/integration/connector/development/entity/`` -- the same set
         shown in the Studio's left-hand tree. Returns the ``data[]`` entries.
+
+        Example::
+
+            for entity in client.connectors.dev_list():
+                print(entity["id"], entity.get("name"))
         """
         resp = self.client.get(f"{self._DEV_BASE}/") or {}
         if isinstance(resp, dict) and resp.get("data"):
@@ -2770,6 +2925,10 @@ class ConnectorsAPI(BaseAPI):
         ``POST .../entity/{id}/`` with ``{"edit_repo_connector": true}``. Returns
         the entity's full operations + configuration schema + file tree. Follow
         with :meth:`dev_read_file`/:meth:`dev_write_file`, then :meth:`dev_publish`.
+
+        Example::
+
+            workspace = client.connectors.dev_edit("<entity-id>")  # operations, schema and file tree
         """
         resp = self.client.post(f"{self._DEV_BASE}/{entity_id}/", data={"edit_repo_connector": True})
         return resp if isinstance(resp, dict) else {"result": resp}
@@ -2780,6 +2939,10 @@ class ConnectorsAPI(BaseAPI):
         ``POST .../entity/{id}/files/`` with ``{"xpath": ...}``. ``xpath`` is
         relative to the connector's dev-workspace root and starts with
         ``/<name>_<vtag>_dev/...``. Returns the file payload.
+
+        Example::
+
+            file = client.connectors.dev_read_file("<entity-id>", "/<name>_<vtag>_dev/connector.py")
         """
         resp = self.client.post(f"{self._DEV_BASE}/{entity_id}/files/", data={"xpath": xpath})
         return resp if isinstance(resp, dict) else {"result": resp}
@@ -2791,6 +2954,13 @@ class ConnectorsAPI(BaseAPI):
         is the editor's file object (path + contents). Saved changes are staged
         in the workspace and do **not** affect playbook execution until
         :meth:`dev_publish` is called.
+
+        Example::
+
+            client.connectors.dev_write_file(
+                "<entity-id>",
+                {"path": "/<name>_<vtag>_dev/connector.py", "contents": "<new source>"},
+            )  # staged only; see dev_publish()
         """
         resp = self.client.put(f"{self._DEV_BASE}/{entity_id}/files/", data={"fileData": file_data})
         return resp if isinstance(resp, dict) else {"result": resp}
@@ -2813,6 +2983,11 @@ class ConnectorsAPI(BaseAPI):
         edits are published). This is also the supported escape hatch when a
         same-version tgz upload left stale code cached in the integrations
         service (the standard ``$replace=true`` install path does not refresh it).
+
+        Example::
+
+            # Publishes onto the live appliance; playbook runs pick up the new code.
+            client.connectors.dev_publish("<entity-id>", replace=True)
         """
         resp = self.client.post(
             f"{self._DEV_BASE}/{entity_id}/publish/",
@@ -2828,6 +3003,10 @@ class ConnectorsAPI(BaseAPI):
         ``DELETE .../entity/{id}/``. Use to tear down an orphaned ``_dev``
         workspace left by a failed :meth:`dev_publish` -- an unreadable file in
         an orphaned ``_dev`` dir can wedge DAS's HA file-sync, so cleanup matters.
+
+        Example::
+
+            client.connectors.dev_delete("<entity-id>")  # discards an orphaned _dev workspace
         """
         self.client.delete(f"{self._DEV_BASE}/{entity_id}/")
         if refresh:
@@ -2859,6 +3038,11 @@ class ConnectorsAPI(BaseAPI):
 
         Raises:
             ValueError: ``connector`` is not installed on the appliance.
+
+        Example::
+
+            path = client.connectors.export("fortinet-fortiguard-outbreak", dest="./bundles")
+            print(path)
         """
         connector_id = self.resolve_connector_id(connector)
         if connector_id is None:
@@ -2899,6 +3083,11 @@ class ConnectorsAPI(BaseAPI):
 
         Raises ``ValueError`` if ``connector`` isn't installed, or re-raises the
         publish error (after cleaning up the twin) if the publish itself fails.
+
+        Example::
+
+            # Recycles integrations workers after a same-version tgz install
+            client.connectors.republish("code-snippet", replace=True)
         """
         connector_id = self.resolve_connector_id(connector)
         if connector_id is None:
@@ -3042,6 +3231,15 @@ class ConnectorsAPI(BaseAPI):
             ValueError: if the connector isn't installed or version can't be resolved.
             ConfigValidationError: when ``validate=True`` and the configuration
                 fails structural validation.
+
+        Example::
+
+            cfg = client.connectors.upsert_configuration(
+                "fortinet-fortisiem",
+                {"server": "siem.example.com", "username": "api-user", "password": "<password>"},
+                name="prod",
+                default=True,
+            )  # safe to re-run: updates the "prod" configuration in place
         """
         version = version or self.resolve_version(connector)
         agent = self._agent_id(agent)
@@ -3259,6 +3457,10 @@ class ConnectorsAPI(BaseAPI):
         ``POST`` to the same URL :meth:`dependencies_status` reads -- the
         *Retry* button next to a failed *Requirements* badge. Pass ``agent`` to
         install the dependencies on a remote agent instead of the appliance.
+
+        Example::
+
+            client.connectors.install_dependencies("fortinet-fortisiem", agent="<agent-name>")
         """
         version = version or self.resolve_version(connector)
         if not version:
@@ -3279,6 +3481,11 @@ class ConnectorsAPI(BaseAPI):
         ``POST /api/integration/connector_details/?ingestion_supported=true`` --
         the list backing the *Data Ingestion* page's connector picker. These are
         the connectors :meth:`data_ingest_wizard` can meaningfully target.
+
+        Example::
+
+            for connector in client.connectors.ingestion_sources():
+                print(connector.name)
         """
         resp = self.client.post(
             "/api/integration/connector_details/",
@@ -3307,6 +3514,10 @@ class ConnectorsAPI(BaseAPI):
         what the playbook editor calls to populate step-output pickers. Note the
         UI resolves this endpoint's *failures* as successes too (it returns
         whatever body came back), so check the payload rather than trusting a 2xx.
+
+        Example::
+
+            schema = client.connectors.output_schema("fortinet-fortisiem", "<operation>", config="prod")
         """
         version = version or self.resolve_version(connector)
         if not version:
@@ -3341,6 +3552,14 @@ class ConnectorsAPI(BaseAPI):
             roles: role uuids allowed to run the operation.
             replace: ``True`` (default) sends ``PUT``; ``False`` sends ``POST``
                 for an operation that currently has no roles.
+
+        Example::
+
+            client.connectors.set_operation_roles(
+                "<operation-id>",
+                ["<role-uuid>"],
+                replace=True,  # PUT: replace the roles the operation already has
+            )
         """
         path = f"/api/integration/connectors/operations/{operation_id}/roles/"
         body = {"roles": list(roles)}
@@ -3399,6 +3618,15 @@ class ConnectorsAPI(BaseAPI):
             actor: ``people`` uuid to stamp as creator/modifier; resolved from
                 the current actor when omitted.
             created: include ``created_by`` (the UI only sets it on first write).
+
+        Example::
+
+            client.connectors.save_ingestion_metadata(
+                "<config-id>",
+                connector="fortinet-fortisiem",
+                version="6.1.0",
+                name="prod ingestion",
+            )
         """
         if actor is None:
             actor = self._current_actor_uuid()
@@ -3518,6 +3746,12 @@ class ConnectorsAPI(BaseAPI):
         deliberate reason the companion collection is without them). Only when
         no candidate has them does the first name match win, preserving the
         pre-companion behaviour.
+
+        Example::
+
+            uuid = client.connectors.find_sample_ingestion_collection("fortinet-fortisiem")
+            if uuid is None:
+                print("connector ships no sample ingestion playbooks")
         """
         version = version or self.resolve_version(connector)
         resp = self.client.get(
@@ -3664,12 +3898,15 @@ class ConnectorsAPI(BaseAPI):
             ValueError: the connector isn't installed, the configuration can't
                 be resolved, health isn't ``Available`` (with ``require_health``),
                 or the connector ships no ``ingest``-tagged playbook.
-
-        Example (needs a live appliance)::
+        Example::
 
             result = client.connectors.data_ingest_wizard(
-                "fortinet-fortisiem", config="prod", cron="*/15 * * * *")
-            result.scheduled        # True
+                "fortinet-fortisiem",
+                config="prod",
+                cron="*/15 * * * *",
+                dry_run=True,  # report what would be written; drop for a real run
+            )
+            print(result.scheduled)
         """
         version = version or self.resolve_version(connector)
         if not version:
@@ -3823,14 +4060,14 @@ class ConnectorsAPI(BaseAPI):
         Returns:
             :class:`~pyfsr.models.IngestionSetupResult`; ``existed`` distinguishes
             the "get" path (already configured) from the "make" path.
+        Example::
 
-        Example (needs a live appliance)::
-
-            first = client.connectors.ensure_ingestion(
-                "fortinet-fortisiem", config="prod", cron="*/15 * * * *")
-            first.existed        # False -- the wizard built it
-            again = client.connectors.ensure_ingestion("fortinet-fortisiem", config="prod")
-            again.existed        # True -- returned as-is, no writes
+            result = client.connectors.ensure_ingestion(
+                "fortinet-fortisiem",
+                config="prod",
+                cron="*/15 * * * *",
+            )
+            print("already configured" if result.existed else "created")
         """
         status = self.ingestion_status(connector, config=config)
         if not status.configured:
@@ -3916,9 +4153,10 @@ class ConnectorsAPI(BaseAPI):
         Raises:
             ValueError: the configuration can't be resolved.
 
-        Example (needs a live appliance)::
+        Example::
 
-            client.connectors.remove_ingestion("fortinet-fortisiem", config="prod")
+            # Tears down the schedule, metadata and per-config playbooks; dry_run previews it.
+            client.connectors.remove_ingestion("fortinet-fortisiem", config="prod", dry_run=True)
         """
         config_id = self.resolve_config(connector, config)
         if not config_id:

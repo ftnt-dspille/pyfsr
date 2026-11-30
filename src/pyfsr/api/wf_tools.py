@@ -37,6 +37,11 @@ class WfToolsAPI(BaseAPI):
 
         Returns the unwrapped ``result`` (a scalar, list, or dict). Use
         :meth:`render_raw` for the full response envelope.
+
+        Example::
+
+            text = client.wf_tools.render("{{ vars.name | upper }}", {"vars": {"name": "soc"}})
+            print(text)  # SOC
         """
         resp = self.render_raw(template, values)
         if isinstance(resp, dict) and "result" in resp:
@@ -44,7 +49,13 @@ class WfToolsAPI(BaseAPI):
         return resp
 
     def render_raw(self, template: str, values: dict[str, Any] | None = None) -> Any:
-        """Render a template and return the raw server response (``{"result": ...}``)."""
+        """Render a template and return the raw server response (``{"result": ...}``).
+
+        Example::
+
+            raw = client.wf_tools.render_raw("{{ 1 + 2 }}")
+            print(raw["result"])
+        """
         return self.client.post(
             "/api/wf/api/jinja-editor/",
             data={"template": template, "values": values or {}},
@@ -67,7 +78,12 @@ class WfToolsAPI(BaseAPI):
         return extract_members(resp)
 
     def dynamic_variable(self, name: str) -> str | None:
-        """Return the value of one global variable by ``name`` (``None`` if absent)."""
+        """Return the value of one global variable by ``name`` (``None`` if absent).
+
+        Example::
+
+            value = client.wf_tools.dynamic_variable("<variable-name>")
+        """
         for v in self.dynamic_variables():
             if v.get("name") == name:
                 return v.get("value")

@@ -54,11 +54,10 @@ class SolutionPackAPI(BaseAPI):
         Returns:
             Path where the exported file was saved
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                export_path = client.solution_packs.export_pack("SOAR Framework")
-                print(f"Exported to: {export_path}")
+            path = client.solution_packs.export_pack("SOAR Framework", output_path="./soar-framework.zip")
+            print(path)
         """
         pack = self.content_hub.find_installed_pack(pack_identifier)
 
@@ -169,6 +168,11 @@ class SolutionPackAPI(BaseAPI):
         (the UI treats an ``import_jobs`` 503 the same way). That transient is
         reported as a non-terminal ``"Importing"`` status so :meth:`wait_for_install`
         keeps polling instead of aborting the wait.
+
+        Example::
+
+            status = client.solution_packs.install_status("<job-id>")
+            print(status.status, status.progressPercent)  # "Import Complete" when finished
         """
         try:
             resp = self.client.get(f"/api/3/import_jobs/{job_id}", params={"__selectFields": _INSTALL_FIELDS})
@@ -198,6 +202,12 @@ class SolutionPackAPI(BaseAPI):
 
         Returns the latest :class:`~pyfsr.models.InstallJobStatus`. On timeout,
         returns the last poll with a non-terminal ``status`` rather than raising.
+
+        Example::
+
+            status = client.solution_packs.wait_for_install("<job-id>", timeout=600)
+            if status.status != "Import Complete":
+                print("not finished:", status.status, status.errorMessage)
         """
         start = time.monotonic()
         deadline = start + timeout
@@ -239,10 +249,10 @@ class SolutionPackAPI(BaseAPI):
         Raises:
             ValueError: if no installed pack matching ``name`` is found.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                client.solution_packs.uninstall("SOAR Framework")
+            # Destructive: removes the pack's import/export jobs and templates from the appliance.
+            client.solution_packs.uninstall("SOAR Framework")
         """
         pack = self.content_hub.find_installed_pack(name)
         if not pack:
@@ -273,19 +283,18 @@ class SolutionPackAPI(BaseAPI):
             :class:`~pyfsr.models.SolutionPackInstallResponse` - the created pack
             record (``.uuid``, ``.name``, ``.version``).
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                from pyfsr.api.export_config import SolutionPackBuilder
+            from pyfsr.api.export_config import SolutionPackBuilder
 
-                pack = (
-                    SolutionPackBuilder("My SOC Pack", version="1.0.0")
-                    .add_module("alerts")
-                    .add_playbook_collection("Incident Response")
-                    .post_install_widget("AI Assistant", "5.0.0", auto_launch=True)
-                    .tags("Agentic AI")
-                )
-                created = client.solution_packs.create(pack, publish=True)
+            pack = (
+                SolutionPackBuilder("My SOC Pack", version="1.0.0")
+                .add_module("alerts")
+                .add_playbook_collection("Incident Response")
+                .tags("Agentic AI")
+            )
+            created = client.solution_packs.create(pack, publish=True)
+            print(created.uuid)
         """
         options = self.export_config._resolve_template_options(builder)
         body: dict[str, Any] = {
@@ -352,10 +361,9 @@ class SolutionPackAPI(BaseAPI):
             for polling) when ``wait=False``; :class:`~pyfsr.models.InstallJobStatus`
             when ``wait=True`` - check ``status == "Import Complete"``.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                client.solution_packs.install_from_file("MyPack-1.0.0.zip", wait=True)
+            client.solution_packs.install_from_file("./MyPack-1.0.0.zip", wait=True)
         """
         if not force:
             _refuse_bundled_installers(path)
@@ -395,6 +403,11 @@ class SolutionPackAPI(BaseAPI):
             :class:`~pyfsr.models.SolutionPackInstallResponse` when already
             installed (``.version`` confirms the match); the install response or
             final :class:`~pyfsr.models.InstallJobStatus` when newly installed.
+
+        Example::
+
+            pack = client.solution_packs.ensure_installed("SOAR Framework", "2.2.1")
+            print(pack.version)  # no reinstall when that version is already present
         """
         existing = self.content_hub.find_installed_pack(name)
         if existing is not None and existing.version == version:

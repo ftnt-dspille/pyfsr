@@ -101,6 +101,11 @@ class WorkflowCollectionsAPI(BaseAPI):
         ``relationships=True`` adds ``$relationships=true`` so each collection's nested
         ``workflows`` come back inline (heavier; off by default). Returns typed,
         dict-compatible :class:`~pyfsr.models.WorkflowCollection` records.
+
+        Example::
+
+            for collection in client.workflow_collections.list():
+                print(collection.name)
         """
         params: dict[str, Any] = {"$limit": limit}
         if relationships:
@@ -114,6 +119,11 @@ class WorkflowCollectionsAPI(BaseAPI):
         Configuration Export wizard's *Playbook Blocks* category work with. Returns
         typed, dict-compatible :class:`~pyfsr.models.ReusableBlock` records from
         ``GET /api/3/workflow_groups?reusable=true`` (live-verified 8.0).
+
+        Example::
+
+            for block in client.workflow_collections.list_reusable_blocks():
+                print(block.name)
         """
         params = {"reusable": "true", "$limit": limit}
         return [
@@ -125,6 +135,11 @@ class WorkflowCollectionsAPI(BaseAPI):
         ``workflows`` -- the usual reason to fetch a single collection.
 
         Returns a typed, dict-compatible :class:`~pyfsr.models.WorkflowCollection`.
+
+        Example::
+
+            collection = client.workflow_collections.get("<collection-uuid>")  # workflows inline
+            print(collection.name)
         """
         uuid = _require_uuid(uuid, "get")
         params = {"$relationships": "true"} if relationships else None
@@ -149,6 +164,12 @@ class WorkflowCollectionsAPI(BaseAPI):
         pre-warmed catalog instead.
 
         Requires the compiler extra (``pip install "pyfsr[playbooks]"``).
+
+        Example::
+
+            source = client.workflow_collections.export_to_yaml("Incident Response")
+            with open("incident_response.yaml", "w") as fh:  # decompile needs pyfsr[playbooks]
+                fh.write(source)
         """
         from ..authoring import decompile_playbook_yaml
 
@@ -197,6 +218,14 @@ class WorkflowCollectionsAPI(BaseAPI):
         Nested ``workflows`` (full Workflow objects with ``steps``/``routes``) are accepted
         inline. ``uuid`` is generated if omitted. Returns the created collection record
         as a typed :class:`~pyfsr.models.WorkflowCollection`.
+
+        Example::
+
+            collection = client.workflow_collections.create_collection(
+                "Incident Response",
+                description="Starter playbooks",
+            )
+            print(collection.uuid)
         """
         if not isinstance(name, str) or not name.strip():
             raise ValueError("create_collection() requires a non-empty collection name")
@@ -219,11 +248,25 @@ class WorkflowCollectionsAPI(BaseAPI):
         instead of creating a duplicate. This is the safest write path when a collection
         may already exist in the recycle bin. Returns the persisted
         :class:`~pyfsr.models.WorkflowCollection`.
+
+        Example::
+
+            collection = client.workflow_collections.upsert({
+                "name": "Incident Response",
+                "description": "Starter playbooks",
+            })  # matches the natural key; restores a recycled copy
         """
         return _as_collection(self.client.post("/api/3/upsert/workflow_collections", data=data))
 
     def create_collections(self, rows: list[dict[str, Any]]) -> dict[str, Any]:
-        """Create or re-push many collections (``POST /api/3/bulkupsert/workflow_collections``)."""
+        """Create or re-push many collections (``POST /api/3/bulkupsert/workflow_collections``).
+
+        Example::
+
+            client.workflow_collections.create_collections([
+                {"name": "Incident Response", "description": "Starter playbooks"},
+            ])
+        """
         return self.client.post("/api/3/bulkupsert/workflow_collections", data=rows)
 
     # Keys present in FSR export payloads that must not be forwarded on import.
@@ -286,6 +329,11 @@ class WorkflowCollectionsAPI(BaseAPI):
 
         Returns:
             List of created collection records (one per entry in ``data["data"]``).
+
+        Example::
+
+            envelope = {"type": "workflow_collections", "data": [...]}  # from the UI Export button
+            client.workflow_collections.import_export(envelope, replace=False)
         """
         if not isinstance(data, dict):
             raise ValueError("import_export() expects a dict (the export envelope)")
@@ -340,6 +388,10 @@ class WorkflowCollectionsAPI(BaseAPI):
 
         Returns:
             List of created collection records.
+
+        Example::
+
+            collections = client.workflow_collections.import_from_file("./incident_response.json")
         """
         path = Path(path)
         if not path.exists():
@@ -639,6 +691,14 @@ class WorkflowCollectionsAPI(BaseAPI):
         Requires the optional compiler -- install with ``pip install
         "pyfsr[playbooks]"`` (raises
         :class:`~pyfsr.authoring.PlaybooksExtraNotInstalled` otherwise).
+
+        Example::
+
+            compiled = client.workflow_collections.compile_yaml("./incident_response.yaml")
+            if compiled.ok:
+                print(compiled.fsr_json["type"])
+            else:
+                print(compiled.errors)
         """
         from ..authoring import compile_playbook_yaml
 
@@ -684,6 +744,10 @@ class WorkflowCollectionsAPI(BaseAPI):
 
         Returns:
             List of created collection records (one per compiled collection).
+
+        Example::
+
+            client.workflow_collections.import_from_yaml("./incident_response.yaml")
         """
         result = self.compile_yaml(source, db_path=db_path, refresh_catalog=refresh_catalog, lax_codes=lax_codes)
         blocking = list(result.blocking)
@@ -782,6 +846,16 @@ class WorkflowCollectionsAPI(BaseAPI):
         Raises:
             ValueError: if ``data`` is malformed, or a workflow uuid lives in
                 another collection (ownership conflict).
+
+        Example::
+
+            compiled = client.workflow_collections.compile_yaml("./incident_response.yaml")
+            report = client.workflow_collections.deploy(
+                compiled.fsr_json,
+                backup_dir="./backups",
+                dry_run=True,  # plan only; drop for the real, non-destructive deploy
+            )
+            print(report["created"], report["updated"])
         """
         if not isinstance(data, dict) or not data.get("data"):
             raise ValueError("deploy() expects an export envelope with a non-empty 'data' list")
@@ -995,6 +1069,10 @@ class WorkflowCollectionsAPI(BaseAPI):
 
         This mirrors :meth:`pyfsr.records.RecordSet.restore` but keeps the collection-specific
         API self-contained. Returns the restored :class:`~pyfsr.models.WorkflowCollection`.
+
+        Example::
+
+            client.workflow_collections.restore("<collection-uuid>")  # from the recycle bin
         """
         return _as_collection(RecordSet(self.client, "workflow_collections").restore(uuid, raw=True))
 
@@ -1003,6 +1081,11 @@ class WorkflowCollectionsAPI(BaseAPI):
 
         Useful as a pre-flight check before :meth:`import_from_file` to avoid
         re-importing a collection that is already present.
+
+        Example::
+
+            if client.workflow_collections.exists("<collection-uuid>"):
+                print("already on the appliance")
         """
         if not isinstance(uuid, str) or not is_uuid(uuid.strip()):
             raise ValueError(f"exists() requires a valid uuid, got {uuid!r}")
@@ -1017,6 +1100,10 @@ class WorkflowCollectionsAPI(BaseAPI):
         (e.g. ``name=...``, ``visible=False``, ``description=...``).
 
         Returns the updated :class:`~pyfsr.models.WorkflowCollection`.
+
+        Example::
+
+            client.workflow_collections.update("<collection-uuid>", visible=False)
         """
         uuid = _require_uuid(uuid, "update")
         if not fields:
@@ -1053,6 +1140,10 @@ class WorkflowCollectionsAPI(BaseAPI):
         Sends **no request body** -- the appliance silently no-ops a delete with a ``{}``
         body and leaks the collection, so this never passes one. ``hard=False`` does a soft
         (recycle-bin) delete.
+
+        Example::
+
+            client.workflow_collections.delete("<collection-uuid>", hard=False)  # recycle bin
         """
         uuid = _require_uuid(uuid, "delete")
         params = dict(_HARD_DELETE) if hard else None
