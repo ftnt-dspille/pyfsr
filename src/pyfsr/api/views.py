@@ -64,6 +64,11 @@ class ViewsAPI(BaseAPI):
 
         Raises:
             ValueError: if ``kind`` is not one of the three layout kinds.
+
+        Example::
+
+            view = client.views.resolve("alerts", kind="list")
+            print(view["uuid"], view["isDefault"])
         """
         if kind not in _KINDS:
             raise ValueError(f"kind must be one of {_KINDS}, got {kind!r}")
@@ -72,15 +77,31 @@ class ViewsAPI(BaseAPI):
         return result
 
     def detail(self, module: str) -> dict[str, Any]:
-        """Return the active **detail** (View Panel) layout SVT for ``module``."""
+        """Return the active **detail** (View Panel) layout SVT for ``module``.
+
+        Example::
+
+            detail = client.views.detail("alerts")  # the View Panel layout
+            print(detail["config"])
+        """
         return self.resolve(module, "detail")
 
     def listing(self, module: str) -> dict[str, Any]:
-        """Return the active **list** (grid) layout SVT for ``module``."""
+        """Return the active **list** (grid) layout SVT for ``module``.
+
+        Example::
+
+            grid = client.views.listing("alerts")  # the list (grid) layout
+        """
         return self.resolve(module, "list")
 
     def form(self, module: str) -> dict[str, Any]:
-        """Return the active **form** (add/edit) layout SVT for ``module``."""
+        """Return the active **form** (add/edit) layout SVT for ``module``.
+
+        Example::
+
+            form = client.views.form("alerts")  # the add/edit layout (type "form")
+        """
         return self.resolve(module, "form")
 
     def app(self, *, typed: bool = True) -> NavigationView | dict[str, Any]:
@@ -94,11 +115,10 @@ class ViewsAPI(BaseAPI):
             typed: parse into :class:`~pyfsr.models.NavigationView` (default) or
                 return the raw dict.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                nav = client.views.app()
-                print(nav.section_titles)  # ['Dashboard', 'AI', ...]
+            nav = client.views.app()
+            print(nav.section_titles)  # e.g. ['Dashboard', 'AI', ...]
         """
         result = self.client.get(f"/api/views/{_VIEWSET}/app")
         assert isinstance(result, dict)
@@ -109,6 +129,10 @@ class ViewsAPI(BaseAPI):
 
         Convenience over :meth:`app` for the common case — validating or
         enumerating the sections available to the ``views`` export category.
+
+        Example::
+
+            print(client.views.navigation_sections())  # e.g. ['Dashboard', 'AI', ...]
         """
         nav = self.app()
         assert isinstance(nav, NavigationView)

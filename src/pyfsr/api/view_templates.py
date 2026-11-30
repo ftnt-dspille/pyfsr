@@ -134,6 +134,11 @@ class ViewTemplatesAPI(BaseAPI):
 
         Raises:
             FortiSOARException: if the template does not exist (404).
+
+        Example::
+
+            tmpl = client.view_templates.get_template("Custom Detail Layout")
+            print(tmpl.viewOptions, tmpl.isDefault)
         """
         result = self.client.get(f"/api/views/{_VIEWSET}/{name}")
         assert isinstance(result, dict)
@@ -149,6 +154,11 @@ class ViewTemplatesAPI(BaseAPI):
         Returns:
             List of :class:`~pyfsr.models.SystemViewTemplate` (each with ``uuid``,
             ``name``, ``module``, ``type``, ``viewOptions``, ``isDefault``, ``config``).
+
+        Example::
+
+            for tmpl in client.view_templates.list_templates(module="alerts"):
+                print(tmpl.name, tmpl.viewOptions, tmpl.isDefault)
         """
         data = self.client.get(_SYSTEM_TEMPLATES, params=_ALL) or {}
         templates = [SystemViewTemplate.model_validate(t) for t in extract_members(data)]
@@ -176,6 +186,12 @@ class ViewTemplatesAPI(BaseAPI):
 
         Raises:
             ValueError: if ``kind`` is not one of the three layout kinds.
+
+        Example::
+
+            default = client.view_templates.get_default_template("alerts", kind="list")
+            if default is not None:
+                print(default.name)
         """
         if kind not in _KINDS:
             raise ValueError(f"kind must be one of {_KINDS}, got {kind!r}")
@@ -216,6 +232,16 @@ class ViewTemplatesAPI(BaseAPI):
 
         Raises:
             FortiSOARException: on validation errors or API failures.
+
+        Example::
+
+            tmpl = client.view_templates.create_template(
+                "Custom Detail Layout",
+                {"rows": []},  # layout config; copy a real one from get_template(...).config
+                module="alerts",
+                viewOptions="detail",
+            )
+            print(tmpl.uuid)
         """
         body: dict[str, Any] = {
             "@type": "SystemViewTemplate",
@@ -252,6 +278,16 @@ class ViewTemplatesAPI(BaseAPI):
         ``/api/views/{viewset}/{name}`` endpoint). If it already exists, the row is
         returned unchanged (its ``config``/``isDefault``/``extra`` are **not**
         modified). Returns ``created=True`` only when the template was newly created.
+
+        Example::
+
+            tmpl, created = client.view_templates.get_or_create_template(
+                "Custom Detail Layout",
+                {"rows": []},
+                module="alerts",
+                viewOptions="detail",
+            )
+            # An existing template is returned as-is; its config is not changed.
         """
         for existing in self.list_templates(module=module):
             if existing.name == name:
@@ -302,6 +338,11 @@ class ViewTemplatesAPI(BaseAPI):
 
         Raises:
             FortiSOARException: if the template does not exist or validation fails.
+
+        Example::
+
+            # Only the fields passed are changed; the rest keep their stored values.
+            client.view_templates.update_template("Custom Detail Layout", isDefault=True)
         """
         body: dict[str, Any] = {}
 
@@ -344,6 +385,11 @@ class ViewTemplatesAPI(BaseAPI):
 
         Raises:
             FortiSOARException: on validation or API failures.
+
+        Example::
+
+            rows = client.view_templates.list_templates(module="alerts")
+            client.view_templates.bulk_upsert_templates(rows, unique_fields=["uuid"])
         """
         if unique_fields is None:
             unique_fields = ["uuid"]
@@ -389,6 +435,12 @@ class ViewTemplatesAPI(BaseAPI):
             lone default (``isDefault=False`` on the only default 500s on
             ``bulkupsert/system_view_templates``); instead **promote another row**, which
             demotes this one. So to change a module's default, call this on the new row.
+
+        Example::
+
+            # Promotes this row; the previous default for the same module/layout is demoted.
+            row = client.view_templates.get_template("Custom Detail Layout")
+            client.view_templates.set_default_template(row)
         """
         row = _row_to_dict(template)
         if not row.get("uuid"):

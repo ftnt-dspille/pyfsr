@@ -81,6 +81,11 @@ class TagsAPI(BaseAPI):
         Same ``$export=true`` quirk as :meth:`list`. Tolerates both wire shapes:
         a dict member's IRI is its ``@id``; a bare-string member maps to
         ``/api/3/tags/<name>`` (the tag name doubles as its uuid).
+
+        Example::
+
+            tags = client.tags.map_names()
+            print(tags["<tag-name>"])  # IRI to store on a record's tags field
         """
         params: dict[str, object] = {"$export": "true", "$limit": limit}
         members = extract_members(self.client.get(_BASE, params=params))

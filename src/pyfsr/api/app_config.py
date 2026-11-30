@@ -119,6 +119,11 @@ class AppConfigAPI(BaseAPI):
             dict[str, Any]: The full application configuration document
             (``{"id": "app", "type": "app", "config": {"navigation": [...]}}``).
             For just the navigation tree, use :meth:`get_navigation`.
+
+        Example::
+
+            doc = client.app_config.get()
+            print(doc["id"], doc["type"])
         """
         result = self.client.get(_APP_CONFIG)
         assert isinstance(result, dict)
@@ -135,11 +140,10 @@ class AppConfigAPI(BaseAPI):
             List of :class:`~pyfsr.models.NavItem` (top-level entries; groups
             carry their children under ``.items``).
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                for item in client.app_config.get_navigation():
-                    print(item.title, "group" if item.is_group else _item_module(item))
+            for item in client.app_config.get_navigation():
+                print(item.title, "group" if item.is_group else "leaf")
         """
         config = self.get()
         nav = config.get("config", {}).get("navigation", [])
@@ -164,12 +168,11 @@ class AppConfigAPI(BaseAPI):
         Raises:
             ValueError: if both ``module`` and ``title`` are ``None``.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                item = client.app_config.find_navigation_item(module="sla_templates")
-                if item:
-                    print(item.title, item.require)
+            item = client.app_config.find_navigation_item(module="sla_templates")
+            if item:
+                print(item.title, item.require)
         """
         if module is None and title is None:
             raise ValueError("find_navigation_item() requires module or title")
@@ -192,14 +195,13 @@ class AppConfigAPI(BaseAPI):
         Raises:
             ValueError: if ``items`` is empty.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                nav = client.app_config.get_navigation()
-                sla = next((x for x in nav if x.title == "SLA Templates"), None)
-                if sla:
-                    sla.require = []  # make unrestricted
-                client.app_config.update_navigation(nav)
+            nav = client.app_config.get_navigation()
+            sla = next((x for x in nav if x.title == "SLA Templates"), None)
+            if sla:
+                sla.require = []  # make unrestricted
+            client.app_config.update_navigation(nav)  # full replacement of the navigation array
         """
         if not items:
             raise ValueError("items list cannot be empty")
@@ -240,19 +242,18 @@ class AppConfigAPI(BaseAPI):
             ValueError: if ``position`` is invalid, or ``parent`` is given but no
                 matching group is found.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                from pyfsr.models import NavItem, NavRequire, NavState
+            from pyfsr.models import NavItem, NavRequire, NavState
 
-                leaf = NavItem(
-                    title="My Module",
-                    icon="icon icon-bookmark",
-                    state=NavState(name="main.modules.list", parameters={"module": "my_module"}),
-                    require=NavRequire(module="my_module", action="read"),
-                )
-                client.app_config.add_navigation_item(leaf)                       # top-level, bottom
-                client.app_config.add_navigation_item(leaf, parent="Incident Response", position="top")
+            leaf = NavItem(
+                title="My Module",
+                icon="icon icon-bookmark",
+                state=NavState(name="main.modules.list", parameters={"module": "my_module"}),
+                require=NavRequire(module="my_module", action="read"),
+            )
+            client.app_config.add_navigation_item(leaf)  # top-level bar, bottom
+            client.app_config.add_navigation_item(leaf, parent="Incident Response", position="top")
         """
         if position not in ("top", "bottom"):
             raise ValueError("position must be 'top' or 'bottom'")
@@ -299,6 +300,18 @@ class AppConfigAPI(BaseAPI):
         Returns:
             The updated config document when the item was added, or ``None``
             when it was already present.
+
+        Example::
+
+            from pyfsr.models import NavItem, NavRequire, NavState
+
+            leaf = NavItem(
+                title="My Module",
+                icon="icon icon-bookmark",
+                state=NavState(name="main.modules.list", parameters={"module": "my_module"}),
+                require=NavRequire(module="my_module", action="read"),
+            )
+            client.app_config.ensure_navigation_item(leaf)  # safe to re-run: no-op if present
         """
         module = _item_module(item)
         existing = self.find_navigation_item(module=module, title=item.title)
@@ -329,11 +342,11 @@ class AppConfigAPI(BaseAPI):
             ValueError: if both ``module`` and ``title`` are ``None``, or if nothing matched
                 and ``missing_ok`` is False.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                client.app_config.remove_navigation_item(module="navprobe")
-                client.app_config.remove_navigation_item(title="Old Section")
+            # Removes every matching entry; a removed group takes its children with it.
+            client.app_config.remove_navigation_item(module="navprobe")
+            client.app_config.remove_navigation_item(title="Old Section", missing_ok=False)
         """
         if module is None and title is None:
             raise ValueError("remove_navigation_item() requires module or title")
@@ -365,16 +378,10 @@ class AppConfigAPI(BaseAPI):
         Raises:
             ValueError: if no navigation item is found for the module.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                # Make SLA Templates unrestricted
-                client.app_config.set_navigation_visibility("sla_templates", require=[])
-
-                # Gate by canRead permission
-                client.app_config.set_navigation_visibility(
-                    "sla_templates", require=NavRequire(module="sla_templates", action="canRead")
-                )
+            # Make SLA Templates unrestricted
+            client.app_config.set_navigation_visibility("sla_templates", require=[])
         """
         nav = self.get_navigation()
         item = _find(nav, module=module, title=None)

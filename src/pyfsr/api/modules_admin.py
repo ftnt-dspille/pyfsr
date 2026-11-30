@@ -287,6 +287,12 @@ class ModulesAdminAPI(BaseAPI):
         ``module`` is the module ``type`` (or plural ``module`` name). Returns None if no
         staging record exists. Pass ``typed=True`` for a
         :class:`~pyfsr.models.StagingModelMetadata`.
+
+        Example::
+
+            staging = client.modules_admin.get_staging("alerts")  # None if no staging record
+            if staging is not None:
+                print(len(staging["attributes"]))
         """
         lite = self._staging_lite(module)
         if not lite:
@@ -303,6 +309,12 @@ class ModulesAdminAPI(BaseAPI):
 
         None means the module has never been published (it may still exist in staging).
         Pass ``typed=True`` for a :class:`~pyfsr.models.PublishedModelMetadata`.
+
+        Example::
+
+            published = client.modules_admin.get_published("ticket")
+            if published is None:
+                print("never published")
         """
         want = module.strip().lower()
         data = self.client.get(_PUBLISHED, params=_ALL)
@@ -330,6 +342,11 @@ class ModulesAdminAPI(BaseAPI):
         write (e.g. the dev-mode schema toggle), this can read ``True`` for a module you
         have not explicitly :meth:`publish`-ed. Use :meth:`pending_changes` to see what is
         genuinely uncommitted.
+
+        Example::
+
+            if not client.modules_admin.is_published("ticket"):
+                print("ticket is not in the live schema yet")
         """
         return self.get_published(module) is not None
 
@@ -337,6 +354,11 @@ class ModulesAdminAPI(BaseAPI):
         """Return one staged attribute (field) dict by ``name``, or None.
 
         Pass ``typed=True`` for an :class:`~pyfsr.models.AttributeMetadata`.
+
+        Example::
+
+            severity = client.modules_admin.get_field("alerts", "severity")
+            print(severity["type"], severity["formType"])
         """
         mod = self.get_staging(module)
         if not mod:
@@ -361,6 +383,11 @@ class ModulesAdminAPI(BaseAPI):
         Resolution: the source field's ``type`` is the target module; its ``inversedField``
         (or, for an un-customised many-to-many, this module's name) is the expected reverse
         field name.
+
+        Example::
+
+            reverse = client.modules_admin.reverse_field("<source-module>", "<relationship-field>")
+            print("reverse field exists" if reverse else "no reverse field was created")
         """
         getter = self.get_published if published else self.get_staging
         src = self.get_field(source_module, source_field)
@@ -439,6 +466,11 @@ class ModulesAdminAPI(BaseAPI):
         Unlike :meth:`ModulesAPI.format_module <pyfsr.api.modules.ModulesAPI.format_module>`,
         which collapses ``required`` to a bool, this reads the raw
         ``visibility`` payloads, so conditions are visible.
+
+        Example::
+
+            record = client.modules_admin.get_published("alerts")
+            print(client.modules_admin.format_module_record(record, show_visibility=False))
         """
         mod_type = record.get("type") or record.get("module") or "?"
         label = _friendly_label(
@@ -516,7 +548,12 @@ class ModulesAdminAPI(BaseAPI):
         return self.format_module_record(record, show_visibility=show_visibility)
 
     def print_module(self, module: str, *, staging: bool = False, show_visibility: bool = True) -> None:
-        """Print :meth:`format_module` to stdout."""
+        """Print :meth:`format_module` to stdout.
+
+        Example::
+
+            client.modules_admin.print_module("alerts", staging=True)
+        """
         print(self.format_module(module, staging=staging, show_visibility=show_visibility))
 
     def _reverse_attr_for(self, source_module: str, field: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
@@ -635,6 +672,15 @@ class ModulesAdminAPI(BaseAPI):
             ValueError: if ``name`` is not a valid API key, if ``db_type`` is a non-existent
                 storage type (e.g. ``"text"``), or if ``encrypted`` and ``searchable`` are
                 both set — all of which the appliance would only reject at publish time.
+
+        Example::
+
+            ticket_id = client.modules_admin.field(
+                "ticket_id",
+                db_type="string",
+                label="Ticket ID",
+                searchable=True,
+            )
         """
         if not isinstance(name, str) or not _FIELD_NAME_RE.match(name):
             raise ValueError(
@@ -713,6 +759,12 @@ class ModulesAdminAPI(BaseAPI):
 
         Raises ``ValueError`` for an unknown type or a picklist field with no list,
         instead of building a field the platform would refuse at publish or 500 on.
+
+        Example::
+
+            spec_field = client.modules_admin.field_from_spec(
+                {"name": "severity_label", "type": "text", "label": "Severity label"}
+            )
         """
         if not isinstance(spec, dict):
             raise ValueError(f"a field spec must be a dict, got {type(spec).__name__}")
@@ -745,6 +797,13 @@ class ModulesAdminAPI(BaseAPI):
         gets a picklist named ``"<module> <name>"`` (created if absent; missing values are
         added to an existing one) and is bound to it. Everything else follows
         :meth:`field_from_spec`. Every spec is checked before any picklist is created.
+
+        Example::
+
+            fields = client.modules_admin.fields_from_specs(
+                "ticket",
+                [{"name": "status", "type": "picklist", "picklist": ["Open", "Closed"]}],
+            )  # creates the "ticket status" picklist if absent
         """
         prepared: list[tuple[dict[str, Any], list[str] | None]] = []
         for spec in specs or []:
@@ -785,6 +844,11 @@ class ModulesAdminAPI(BaseAPI):
         ``picklist_name`` is the picklist's *list name* (e.g. ``"AlertStatus"``). ``multi``
         switches between ``picklist`` and ``multiselectpicklist`` (a collection). Pass
         through any :meth:`field` option (``required``, ``grid_column``, ...).
+
+        Example::
+
+            status = client.modules_admin.picklist_field("status", "AlertStatus", label="Status")
+            multi = client.modules_admin.picklist_field("tags", "AlertStatus", multi=True)
         """
         attr = cls._field_dict(
             name,
@@ -820,6 +884,10 @@ class ModulesAdminAPI(BaseAPI):
 
         (The argument was formerly named ``form_type``; ``display_type`` is the clearer name,
         and the legacy ``form_type=`` keyword is still accepted.)
+
+        Example::
+
+            opened = client.modules_admin.typed_field("opened_at", "datetime", label="Opened at")
         """
         if display_type is None:
             display_type = opts.pop("form_type", None)
@@ -845,30 +913,55 @@ class ModulesAdminAPI(BaseAPI):
         **opts: Any,
     ) -> AttributeMetadata:
         """Build a string field: single-line (default), ``textarea``, ``richtext`` or
-        ``html``. ``area``/``rich``/``html`` pick the display type (all store ``string``)."""
+        ``html``. ``area``/``rich``/``html`` pick the display type (all store ``string``).
+
+        Example::
+
+            notes = client.modules_admin.text_field("notes", area=True, label="Notes")  # textarea
+        """
         display_type = "html" if html else "richtext" if rich else "textarea" if area else "text"
         return cls.typed_field(name, display_type, label=label, **opts)
 
     @classmethod
     def integer_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build an integer field (stores ``integer``)."""
+        """Build an integer field (stores ``integer``).
+
+        Example::
+
+            score = client.modules_admin.integer_field("score", label="Score")
+        """
         return cls.typed_field(name, "integer", label=label, **opts)
 
     @classmethod
     def decimal_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
         """Build a Decimal field (stores ``float``) for fractional numbers — the
-        floating-point counterpart of :meth:`integer_field`."""
+        floating-point counterpart of :meth:`integer_field`.
+
+        Example::
+
+            cvss = client.modules_admin.decimal_field("cvss", label="CVSS")  # stores float
+        """
         return cls.typed_field(name, "decimal", label=label, **opts)
 
     @classmethod
     def datetime_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
         """Build a date/time field. Stored as an epoch-seconds ``integer`` — that storage
-        type is intentional, not a bug."""
+        type is intentional, not a bug.
+
+        Example::
+
+            detected = client.modules_admin.datetime_field("detected_at", label="Detected at")
+        """
         return cls.typed_field(name, "datetime", label=label, **opts)
 
     @classmethod
     def checkbox_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build a boolean checkbox field (stores ``boolean``)."""
+        """Build a boolean checkbox field (stores ``boolean``).
+
+        Example::
+
+            confirmed = client.modules_admin.checkbox_field("confirmed", label="Confirmed")
+        """
         return cls.typed_field(name, "checkbox", label=label, **opts)
 
     # alias: the editor labels this field "checkbox"; "boolean" reads naturally too
@@ -876,61 +969,116 @@ class ModulesAdminAPI(BaseAPI):
 
     @classmethod
     def email_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build an email field (stores ``string``, with email-format validation)."""
+        """Build an email field (stores ``string``, with email-format validation).
+
+        Example::
+
+            contact = client.modules_admin.email_field("contact_email", label="Contact email")
+        """
         return cls.typed_field(name, "email", label=label, **opts)
 
     @classmethod
     def url_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build a URL field (stores ``string``)."""
+        """Build a URL field (stores ``string``).
+
+        Example::
+
+            link = client.modules_admin.url_field("ticket_url", label="Ticket URL")
+        """
         return cls.typed_field(name, "url", label=label, **opts)
 
     @classmethod
     def phone_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build a phone field (stores ``string``)."""
+        """Build a phone field (stores ``string``).
+
+        Example::
+
+            phone = client.modules_admin.phone_field("contact_phone", label="Contact phone")
+        """
         return cls.typed_field(name, "phone", label=label, **opts)
 
     @classmethod
     def domain_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build a Domain field (stores ``string``)."""
+        """Build a Domain field (stores ``string``).
+
+        Example::
+
+            domain = client.modules_admin.domain_field("domain", label="Domain")
+        """
         return cls.typed_field(name, "domain", label=label, **opts)
 
     @classmethod
     def ipv4_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build an IPv4 field (stores ``string``)."""
+        """Build an IPv4 field (stores ``string``).
+
+        Example::
+
+            src_ip = client.modules_admin.ipv4_field("src_ip", label="Source IP")
+        """
         return cls.typed_field(name, "ipv4", label=label, **opts)
 
     @classmethod
     def ipv6_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build an IPv6 field (stores ``string``)."""
+        """Build an IPv6 field (stores ``string``).
+
+        Example::
+
+            src_ip6 = client.modules_admin.ipv6_field("src_ip6", label="Source IPv6")
+        """
         return cls.typed_field(name, "ipv6", label=label, **opts)
 
     @classmethod
     def filehash_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build a FileHash field (stores ``string``)."""
+        """Build a FileHash field (stores ``string``).
+
+        Example::
+
+            sha256 = client.modules_admin.filehash_field("sha256", label="SHA-256")
+        """
         return cls.typed_field(name, "filehash", label=label, **opts)
 
     @classmethod
     def file_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
-        """Build a file-attachment field (stores ``string``)."""
+        """Build a file-attachment field (stores ``string``).
+
+        Example::
+
+            evidence = client.modules_admin.file_field("evidence", label="Evidence")
+        """
         return cls.typed_field(name, "file", label=label, **opts)
 
     @classmethod
     def password_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
         """Build a masked password field. Pass ``encrypted=True`` to store it encrypted
-        at rest (encrypted fields cannot be ``searchable``)."""
+        at rest (encrypted fields cannot be ``searchable``).
+
+        Example::
+
+            secret = client.modules_admin.password_field("api_secret", label="API secret", encrypted=True)
+        """
         return cls.typed_field(name, "password", label=label, **opts)
 
     @classmethod
     def json_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
         """Build a JSON field (stores ``object``) — the editor's "JSON" type with a JSON
         editor control. See also :meth:`object_field` (the raw ``object`` type): both store
-        ``object`` and differ only in the editor control."""
+        ``object`` and differ only in the editor control.
+
+        Example::
+
+            payload = client.modules_admin.json_field("raw_payload", label="Raw payload")  # JSON editor
+        """
         return cls.typed_field(name, "json", label=label, **opts)
 
     @classmethod
     def object_field(cls, name: str, *, label: str | None = None, **opts: Any) -> AttributeMetadata:
         """Build a raw object field (stores ``object``). For the editor's "JSON" field type
-        (a JSON editor control) use :meth:`json_field` instead."""
+        (a JSON editor control) use :meth:`json_field` instead.
+
+        Example::
+
+            meta = client.modules_admin.object_field("meta", label="Metadata")  # raw object type
+        """
         return cls.typed_field(name, "object", label=label, **opts)
 
     # ---------------------------------------------------- relationship/refs
@@ -968,6 +1116,11 @@ class ModulesAdminAPI(BaseAPI):
         It sets ``dataSourceFilters.showTeams``/``teams``; :meth:`add_field` /
         :meth:`create_module` resolve the team identifiers to IRIs and **refuse to stage it on
         an appliance older than 8.0** (7.6.x has no equivalent). See :meth:`scope_field_to_teams`.
+
+        Example::
+
+            assignee = client.modules_admin.lookup_field("assignee", "people", label="Assignee")
+            # A lookup creates no reverse field on the target module.
         """
         attr = cls._field_dict(name, db_type=target_module, form_type="lookup", label=label, **opts)
         attr["collection"] = False
@@ -1133,6 +1286,16 @@ class ModulesAdminAPI(BaseAPI):
 
         ``owns_relationship`` (default True) marks this as the owning side of the join.
         Pass ``owns_relationship=False`` for the non-owning mirror of an existing relation.
+
+        Example::
+
+            related = client.modules_admin.relationship_field(
+                "related_alerts",
+                "alerts",
+                many=True,  # manyToMany; many=False builds a oneToMany
+                label="Related alerts",
+            )
+            client.modules_admin.add_field("ticket", related)  # also creates the reverse side
         """
         attr = cls._field_dict(
             name,
@@ -1221,13 +1384,24 @@ class ModulesAdminAPI(BaseAPI):
         ]
 
     def get_view_templates(self, module: str) -> list[dict[str, Any]]:
-        """Return the ``system_view_templates`` (list/detail/form layouts) for ``module``."""
+        """Return the ``system_view_templates`` (list/detail/form layouts) for ``module``.
+
+        Example::
+
+            for tmpl in client.modules_admin.get_view_templates("alerts"):
+                print(tmpl["viewOptions"], tmpl["isDefault"])
+        """
         want = module.strip().lower()
         data = self.client.get(_VIEW_TEMPLATES, params=_ALL) or {}
         return [m for m in extract_members(data) if str(m.get("module", "")).lower() == want]
 
     def create_view_templates(self, module: str) -> dict[str, Any]:
-        """Create the default list/detail/form layouts for ``module`` (idempotent upsert)."""
+        """Create the default list/detail/form layouts for ``module`` (idempotent upsert).
+
+        Example::
+
+            client.modules_admin.create_view_templates("ticket")  # list, detail and form layouts
+        """
         return self.client.post(
             _VIEW_TEMPLATES_BULK,
             data={"__data": self._default_view_templates(module), "__unique": ["uuid"]},
@@ -1249,6 +1423,11 @@ class ModulesAdminAPI(BaseAPI):
         An empty list means the appliance is fully published — nothing for
         :meth:`publish` to commit. Use this before a (appliance-wide) publish to see
         exactly what would be promoted.
+
+        Example::
+
+            for change in client.modules_admin.pending_changes():
+                print(change.module, change.change)  # created, modified or deleted
         """
         # ``$relationships=true`` is REQUIRED: without it the list payload omits the
         # ``attributes`` (fields) relationship entirely, so a field-only change — adding /
@@ -1291,6 +1470,11 @@ class ModulesAdminAPI(BaseAPI):
 
         pyfsr's own builders reject these inputs up front, so a hit here is typically a draft
         created in the in-product editor or by another tool.
+
+        Example::
+
+            for problem in client.modules_admin.find_invalid_drafts(deep=True):
+                print(problem.module, problem.field, problem.problem)
         """
         from ..models import InvalidDraft
 
@@ -1614,6 +1798,17 @@ class ModulesAdminAPI(BaseAPI):
 
         Raises:
             ValueError: if ``mmd`` has no ``type``/``tableName``.
+
+        Example::
+
+            import json
+            from pathlib import Path
+
+            mmd = json.loads(Path("modules/ticket/mmd.json").read_text())  # from a UI export zip
+            meta, created = client.modules_admin.get_or_create_module_from_metadata(
+                mmd,
+                grant_to="SOC Analyst",  # without a grant the module is 403 for everyone
+            )
         """
         module = mmd.get("type") or mmd.get("tableName")
         if not module:
@@ -1675,6 +1870,11 @@ class ModulesAdminAPI(BaseAPI):
 
         Returns:
             ``True`` once the log is cleared.
+
+        Example::
+
+            # Needs SSH access to the appliance; pass True to use the client's instance profile.
+            client.modules_admin.reset_publish_log(True)
         """
         from ..appliance import Appliance
 
@@ -1798,12 +1998,24 @@ class ModulesAdminAPI(BaseAPI):
 
     def get_staging_typed(self, module: str) -> StagingModelMetadata | None:
         """Typed convenience wrapper for :meth:`get_staging` — always returns
-        a :class:`~pyfsr.models.StagingModelMetadata` (or None)."""
+        a :class:`~pyfsr.models.StagingModelMetadata` (or None).
+
+        Example::
+
+            staging = client.modules_admin.get_staging_typed("alerts")
+            print(staging is not None)
+        """
         return self.get_staging(module, typed=True)  # type: ignore[return-value]
 
     def get_published_typed(self, module: str) -> PublishedModelMetadata | None:
         """Typed convenience wrapper for :meth:`get_published` — always returns
-        a :class:`~pyfsr.models.PublishedModelMetadata` (or None)."""
+        a :class:`~pyfsr.models.PublishedModelMetadata` (or None).
+
+        Example::
+
+            published = client.modules_admin.get_published_typed("alerts")
+            print(published is not None)
+        """
         return self.get_published(module, typed=True)  # type: ignore[return-value]
 
     @staticmethod
@@ -1861,6 +2073,15 @@ class ModulesAdminAPI(BaseAPI):
         on every write, the PUT's *response* may surface a sync error even though the
         staging row updated. This method therefore confirms the result by **re-reading
         staging** and only raises if a requested value did not actually take.
+
+        Example::
+
+            # Staged until publish().
+            client.modules_admin.set_module_settings(
+                "ticket",
+                recycle_bin=True,
+                record_uniqueness=["ticket_id"],
+            )
         """
         mod = self.get_staging(module)
         if not mod:
@@ -1924,6 +2145,11 @@ class ModulesAdminAPI(BaseAPI):
         Equivalent to passing ``team_scope=`` to :meth:`lookup_field`/:meth:`relationship_field`.
         Version-gating + team→IRI resolution still happen when the field is staged via
         :meth:`add_field`/:meth:`create_module`.
+
+        Example::
+
+            approvers = client.modules_admin.relationship_field("approvers", "people")
+            approvers = client.modules_admin.scope_field_to_teams(approvers, ["SOC Team"])
         """
         attr = self._to_field_dict(field)
         self._apply_team_scope(attr, teams)
@@ -2006,6 +2232,11 @@ class ModulesAdminAPI(BaseAPI):
 
         Raises ``ValueError`` if the reverse is needed but the target module does not
         exist, or already has a *different* field under the reverse name.
+
+        Example::
+
+            ticket_id = client.modules_admin.text_field("ticket_id", label="Ticket ID")
+            client.modules_admin.add_field("ticket", ticket_id)  # staged until publish()
         """
         field = self._to_field_dict(field)
         self._guard_team_scope([field])
@@ -2038,6 +2269,11 @@ class ModulesAdminAPI(BaseAPI):
 
         Returns ``None`` when the field was already present; the staged module
         metadata dict when it was newly added.
+
+        Example::
+
+            ticket_id = client.modules_admin.text_field("ticket_id", label="Ticket ID")
+            client.modules_admin.ensure_field("ticket", ticket_id)  # no-op if it already exists
         """
         field = self._to_field_dict(field)
         name = field.get("name")
@@ -2086,6 +2322,10 @@ class ModulesAdminAPI(BaseAPI):
         Edits go through a PUT of the whole staging record — individual
         ``attribute_metadatas`` are read-only on the platform. Change is staged until
         :meth:`publish`.
+
+        Example::
+
+            client.modules_admin.set_field_type("ticket", "score", db_type="integer")  # staged until publish()
         """
         mod = self.get_staging(module)
         if not mod:
@@ -2106,6 +2346,11 @@ class ModulesAdminAPI(BaseAPI):
         fails the publish validator with "Attribute type '<module>' does not exist").
 
         Raises ``ValueError`` if the field is absent, unless ``missing_ok`` is True.
+
+        Example::
+
+            # Staged until publish(). Removing a relationship also drops its join on publish.
+            client.modules_admin.remove_field("ticket", "score", missing_ok=True)
         """
         mod = self.get_staging(module)
         if not mod:
@@ -2128,6 +2373,11 @@ class ModulesAdminAPI(BaseAPI):
         **before** the module can be deleted — otherwise :meth:`publish` rejects the delete
         synchronously ("Attribute type '<module>' does not exist as core or custom model
         metadata"). Used by :meth:`delete_module`.
+
+        Example::
+
+            for referrer, field_names in client.modules_admin.find_relationship_referrers("ticket"):
+                print(referrer, field_names)
         """
         want = module.strip().lower()
         data = self.client.get(_STAGING, params={**_ALL, **_REL})
@@ -2234,6 +2484,12 @@ class ModulesAdminAPI(BaseAPI):
         Raises:
             ValueError: if the module is not found.
             FortiSOARException: if referrers exist and ``detach_relationships`` is False.
+
+        Example::
+
+            # Destructive. Refuses while other modules still point at it unless detach_relationships=True.
+            result = client.modules_admin.delete_module("ticket", detach_relationships=True)
+            print(result["orphan_table"])  # the physical table is left behind for a DROP TABLE
         """
         pub = self.get_published(module)
         stg = self.get_staging(module)
@@ -2338,6 +2594,11 @@ class ModulesAdminAPI(BaseAPI):
         ``drop_view_templates`` (default True) also deletes the module's
         ``system_view_templates``. The UI's own revert leaves these orphaned; pyfsr cleans
         them so a discarded module leaves nothing behind.
+
+        Example::
+
+            # Undoes unpublished edits. On a published module the next publish() removes it.
+            client.modules_admin.discard_staging_draft("ticket")
         """
         lite = self._staging_lite(module)
         if not lite:
@@ -2387,6 +2648,13 @@ class ModulesAdminAPI(BaseAPI):
         Whatever the outcome, the client's cached schema for this instance is dropped
         afterwards (``client.schema`` and ``client.modules``): a publish is
         appliance-wide, so any cached module may have changed.
+
+        Example::
+
+            # Appliance-wide: commits every staged schema change. Review pending_changes() first.
+            for change in client.modules_admin.pending_changes():
+                print(change.module, change.change)
+            client.modules_admin.publish(timeout=600)
         """
         try:
             return self._publish(
@@ -2624,6 +2892,11 @@ class ModulesAdminAPI(BaseAPI):
         Returns:
             The decoded API response (commonly ``{"status": ...}``), or an empty
             dict if the endpoint returns no body.
+
+        Example::
+
+            # Appliance-wide: discards ALL staged schema changes, not just this module's.
+            client.modules_admin.revert()
         """
         result = self.client.put(_REVERT, data={})
         return result if isinstance(result, dict) else {}

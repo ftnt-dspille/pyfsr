@@ -56,13 +56,12 @@ class CommentsAPI(BaseAPI):
         Returns:
             The created comment object.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                client.comments.create(
-                    "Looks malicious — escalating.",
-                    record="/api/3/incidents/abcd-...",
-                )
+            client.comments.create(
+                "Looks malicious, escalating.",
+                record="/api/3/incidents/<incident-uuid>",
+            )
         """
         payload: dict[str, Any] = {"content": content, **data}
         if record is not None:
@@ -89,13 +88,29 @@ class CommentsAPI(BaseAPI):
         return self.client.get(f"/api/3/{self.module}", params=params)
 
     def get(self, comment_id: str) -> dict[str, Any]:
-        """Get a single comment by ID."""
+        """Get a single comment by ID.
+
+        Example::
+
+            comment = client.comments.get("<comment-uuid>")
+            print(comment["content"])
+        """
         return self.client.get(f"/api/3/{self.module}/{comment_id}")
 
     def update(self, comment_id: str, data: dict[str, Any]) -> dict[str, Any]:
-        """Update a comment (e.g. edit its ``content``)."""
+        """Update a comment (e.g. edit its ``content``).
+
+        Example::
+
+            client.comments.update("<comment-uuid>", {"content": "Edited: false positive."})
+        """
         return self.client.put(f"/api/3/{self.module}/{comment_id}", data=data)
 
     def delete(self, comment_id: str) -> None:
-        """Delete a comment."""
+        """Delete a comment.
+
+        Example::
+
+            client.comments.delete("<comment-uuid>")
+        """
         self.client.delete(f"/api/3/{self.module}/{comment_id}")

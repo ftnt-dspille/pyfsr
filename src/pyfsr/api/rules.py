@@ -75,6 +75,10 @@ class RulesAPI(BaseAPI):
 
         Raises:
             RuntimeError: if neither root yields JSON.
+
+        Example::
+
+            rules = client.rules.rule_engine_get("rules/")  # tries both front-door roots
         """
         roots = (self._root,) if self._root else _RULE_ROOTS
         last_exc: Exception | None = None
@@ -98,6 +102,11 @@ class RulesAPI(BaseAPI):
 
         Args:
             typed: parse into :class:`~pyfsr.models.DeliveryRule` (default) or return dicts.
+
+        Example::
+
+            for rule in client.rules.list_delivery_rules():
+                print(rule.name)
         """
         members = [m for m in extract_members(self.rule_engine_get("rules/")) if isinstance(m, dict)]
         if not typed:
@@ -109,6 +118,11 @@ class RulesAPI(BaseAPI):
 
         Raises:
             ValueError: if no delivery rule carries that name.
+
+        Example::
+
+            rule = client.rules.get_delivery_rule("Notify SOC on Critical")
+            print(rule.name)
         """
         return self._by_name(self.list_delivery_rules(typed=typed), name, "delivery rule")
 
@@ -121,6 +135,11 @@ class RulesAPI(BaseAPI):
         are what a Manual Input step's ``inline_channel_list`` resolves to --
         ``config`` carries the connector + operation the prompt is dispatched
         through (live-verified 8.0.1).
+
+        Example::
+
+            for channel in client.rules.list_channels():
+                print(channel.name)  # e.g. Email, Slack, Microsoft Teams
         """
         members = [m for m in extract_members(self.rule_engine_get("channel/")) if isinstance(m, dict)]
         if not typed:
@@ -132,6 +151,11 @@ class RulesAPI(BaseAPI):
 
         Raises:
             ValueError: if no channel carries that name.
+
+        Example::
+
+            slack = client.rules.get_channel("Slack")
+            print(slack.config)
         """
         return self._by_name(self.list_channels(typed=typed), name, "rule channel")
 
@@ -162,6 +186,11 @@ class RulesAPI(BaseAPI):
 
         Raises:
             ValueError: if no preprocessing rule carries that name.
+
+        Example::
+
+            rule = client.rules.get_preprocessing_rule("Drop test alerts")
+            print(rule.name)
         """
         for record in extract_members(self.client.get(_PREPROCESSING, params={"name": name})):
             if isinstance(record, dict):

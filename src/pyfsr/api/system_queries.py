@@ -196,13 +196,23 @@ class SystemQueriesAPI(BaseAPI):
         return self.create(name=name, module=module, query=query, filters=filters, **fields)
 
     def update(self, uuid: str, **fields: Any) -> SystemQuery:
-        """Partially update a dataset (``PUT``). Pass only the keys to change."""
+        """Partially update a dataset (``PUT``). Pass only the keys to change.
+
+        Example::
+
+            client.system_queries.update("<dataset-uuid>", name="Open alerts (renamed)")
+        """
         if isinstance(fields.get("query"), QueryDefinition):
             fields["query"] = fields["query"].model_dump(exclude_none=True)
         return SystemQuery.model_validate(self.client.put(f"{_BASE}/{uuid}", data=fields))
 
     def delete(self, uuid: str) -> None:
-        """Delete a dataset."""
+        """Delete a dataset.
+
+        Example::
+
+            client.system_queries.delete("<dataset-uuid>")  # deletes the saved dataset
+        """
         self.client.delete(f"{_BASE}/{uuid}")
 
     # -------------------------------------------------------------------- run
@@ -211,6 +221,10 @@ class SystemQueriesAPI(BaseAPI):
 
         Delegates to :meth:`~pyfsr.api.search.SearchAPI.run_persisted`, resolving
         the dataset's own module for you.
+
+        Example::
+
+            result = client.system_queries.run("<dataset-uuid>", limit=50, page=1)
         """
         ds = self.get(uuid)
         module = ds.module

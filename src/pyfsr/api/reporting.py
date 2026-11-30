@@ -63,6 +63,11 @@ class ReportingAPI(BaseAPI):
 
         Raises:
             ValueError: if no report carries that display name.
+
+        Example::
+
+            report = client.reporting.get("SOC Summary Report")
+            print(report.uuid)
         """
         members = extract_members(self.client.get(_BASE, params={"displayName": name}))
         for record in members:

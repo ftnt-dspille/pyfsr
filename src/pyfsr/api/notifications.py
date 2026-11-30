@@ -116,6 +116,11 @@ class NotificationsAPI(BaseAPI):
         """Total notification count (``hydra:totalItems``) for the given filters.
 
         A single-row fetch -- only the envelope total is used, not the members.
+
+        Example::
+
+            unread = client.notifications.count(read=False)
+            print(unread)
         """
         params: dict[str, Any] = {"format": "json", "limit": 1, "offset": 0}
         if read is not None:

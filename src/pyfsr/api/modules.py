@@ -63,7 +63,12 @@ class ModulesAPI(BaseAPI):
         self._described: dict[str, dict[str, Any]] = {}
 
     def clear_cache(self) -> None:
-        """Drop the cached module list and per-module descriptions."""
+        """Drop the cached module list and per-module descriptions.
+
+        Example::
+
+            client.modules.clear_cache()  # next call re-fetches module metadata
+        """
         self._modules = None
         self._described.clear()
 
@@ -80,6 +85,11 @@ class ModulesAPI(BaseAPI):
             may not appear here even though it's published and usable. To check
             whether a *specific* module exists (published), use
             :meth:`client.modules_admin.get_published <pyfsr.api.modules_admin.ModulesAdminAPI.get_published>`.
+
+        Example::
+
+            for mod in client.modules.list(refresh=True):
+                print(mod["type"], mod["plural"])
         """
         if self._modules is not None and not refresh:
             return self._modules
@@ -115,6 +125,11 @@ class ModulesAPI(BaseAPI):
         valid friendly values into ``picklist_values`` — so an AI authoring a
         record knows exactly which friendly strings are accepted (e.g. the
         ``AlertType`` options) before it submits.
+
+        Example::
+
+            info = client.modules.describe("alerts", with_values=True)
+            print(info["field_count"], info["fields"][0]["name"])
         """
         want = module.strip().lower()
         if not refresh and want in self._described:
@@ -214,7 +229,13 @@ class ModulesAPI(BaseAPI):
         ]
 
     def fields(self, module: str, *, refresh: bool = False) -> list[dict[str, Any]]:
-        """Shortcut for ``describe(module)['fields']`` (empty list if not found)."""
+        """Shortcut for ``describe(module)['fields']`` (empty list if not found).
+
+        Example::
+
+            for field in client.modules.fields("alerts"):
+                print(field["name"], field["type"], field["required"])
+        """
         return self.describe(module, refresh=refresh).get("fields", [])
 
     def find_field(
@@ -253,6 +274,11 @@ class ModulesAPI(BaseAPI):
         ``print(client.modules.format_module("alerts"))``. By default it also
         lists the valid friendly values of each picklist field so an AI can see
         what to use.
+
+        Example::
+
+            text = client.modules.format_module("alerts")  # includes picklist values
+            print(text)
         """
         d = self.describe(module, refresh=refresh, with_values=with_values)
         if "error" in d:
@@ -274,5 +300,10 @@ class ModulesAPI(BaseAPI):
         return "\n".join(lines)
 
     def print_module(self, module: str, *, refresh: bool = False) -> None:
-        """Print :meth:`format_module` to stdout."""
+        """Print :meth:`format_module` to stdout.
+
+        Example::
+
+            client.modules.print_module("alerts")
+        """
         print(self.format_module(module, refresh=refresh))

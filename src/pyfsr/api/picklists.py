@@ -77,7 +77,12 @@ class PicklistsAPI(BaseAPI):
 
     # ------------------------------------------------------------------ caches
     def clear_cache(self) -> None:
-        """Drop all in-process picklist caches."""
+        """Drop all in-process picklist caches.
+
+        Example::
+
+            client.picklists.clear_cache()  # next lookup re-fetches the picklist catalog
+        """
         self._names = None
         self._items = None
         self._iri.clear()
@@ -118,7 +123,13 @@ class PicklistsAPI(BaseAPI):
 
     # -------------------------------------------------------------- names/values
     def list(self) -> list[str]:
-        """Return every picklist name on the server (sorted, cached)."""
+        """Return every picklist name on the server (sorted, cached).
+
+        Example::
+
+            for name in client.picklists.list():
+                print(name)
+        """
         self._load_bulk()
         return self._names or []
 
@@ -127,12 +138,23 @@ class PicklistsAPI(BaseAPI):
 
         One bulk fetch backs this and :meth:`list`/:meth:`values`/:meth:`resolve`,
         so warming a whole catalog costs two HTTP calls rather than ``1+N``.
+
+        Example::
+
+            catalog = client.picklists.all()  # two HTTP calls for the whole catalog
+            print(len(catalog["AlertState"]))
         """
         self._load_bulk(refresh=refresh)
         return self._items or {}
 
     def values(self, picklist_name: str) -> list[dict[str, Any]]:
-        """List a picklist's items as ``[{itemValue, uuid, iri, ordinal}, ...]``."""
+        """List a picklist's items as ``[{itemValue, uuid, iri, ordinal}, ...]``.
+
+        Example::
+
+            for item in client.picklists.values("AlertState"):
+                print(item["itemValue"], item["iri"])
+        """
         self._load_bulk()
         return [
             {"itemValue": it.itemValue, "uuid": it.uuid, "iri": it.iri, "ordinal": it.order_index}
@@ -171,7 +193,13 @@ class PicklistsAPI(BaseAPI):
         return fmap
 
     def for_field(self, module: str, field: str) -> str | None:
-        """Return the picklist name a ``(module, field)`` binds to, or ``None``."""
+        """Return the picklist name a ``(module, field)`` binds to, or ``None``.
+
+        Example::
+
+            name = client.picklists.for_field("alerts", "severity")
+            print(name)
+        """
         return self._field_map(module).get(field)
 
     # ----------------------------------------------------------------- resolve
@@ -188,6 +216,12 @@ class PicklistsAPI(BaseAPI):
         Provide either an explicit ``picklist`` name, or ``(module, field)`` to
         auto-discover it. Already-IRI strings pass through unchanged. Returns
         ``None`` if the value isn't found in the resolved picklist.
+
+        Example::
+
+            iri = client.picklists.resolve("High", module="alerts", field="severity")
+            if iri is None:
+                print("not a valid severity")
         """
         if not isinstance(value, str):
             return None
@@ -212,7 +246,12 @@ class PicklistsAPI(BaseAPI):
 
     def options(self, picklist_name: str) -> list[str]:
         """The valid friendly values (itemValues) of a picklist - what an AI
-        should choose from. Cached via :meth:`values`."""
+        should choose from. Cached via :meth:`values`.
+
+        Example::
+
+            print(client.picklists.options("AlertState"))  # friendly values only
+        """
         return [it.get("itemValue") for it in self.values(picklist_name) if it.get("itemValue")]
 
     def reverse_resolve(self, iri: str) -> dict[str, str] | None:
@@ -226,6 +265,12 @@ class PicklistsAPI(BaseAPI):
         Useful for patching exported playbooks that hardcode picklist IRIs
         from a different box - reverse-resolve to the friendly name, then
         emit a Jinja ``picklist`` filter expression that resolves dynamically.
+
+        Example::
+
+            info = client.picklists.reverse_resolve("/api/3/picklists/<picklist-item-uuid>")
+            if info:
+                print(info["picklist"], info["itemValue"])
         """
         if not iri or not iri.startswith("/api/3/picklists/"):
             return None
@@ -250,6 +295,11 @@ class PicklistsAPI(BaseAPI):
 
         Records carrying no picklist values at all return unchanged without
         the module-metadata lookup, so plain records cost nothing to humanize.
+
+        Example::
+
+            record = client.alerts.get("<alert-uuid>", resolve_picklists=False)
+            friendly = client.picklists.reverse_resolve_record_fields("alerts", record)
         """
 
         def _is_iri(value: Any) -> bool:
@@ -300,6 +350,11 @@ class PicklistsAPI(BaseAPI):
             item_value: the option's friendly value (e.g. ``"Indicator Extracted"``).
             key: the key to extract - ``"@id"`` (IRI, default), ``"uuid"``,
                 or ``"itemValue"`` (display name). Omit for the full dict.
+
+        Example::
+
+            expr = client.picklists.jinja_picklist_expr("AlertState", "Indicator Extracted")
+            # use it inside a playbook: the IRI is looked up on whichever box runs it
         """
         return f'{{{{ "{picklist_name}" | picklist("{item_value}", "{key}") }}}}'
 
@@ -322,6 +377,14 @@ class PicklistsAPI(BaseAPI):
           - pass a list as ``report`` to collect misses as
             ``{field, value, picklist, valid_values}`` without raising.
           - by default the original value is left in place (back-compatible).
+
+        Example::
+
+            fields = client.picklists.resolve_record_fields(
+                "alerts",
+                {"severity": "High"},
+                strict=True,  # raise PicklistResolutionError on an unknown value
+            )
         """
         from ..exceptions import PicklistResolutionError
 
@@ -395,6 +458,10 @@ class PicklistsAPI(BaseAPI):
 
         Raises:
             APIError: on a 409 duplicate name (``UniqueConstraintViolationException``).
+
+        Example::
+
+            tiers = client.picklists.create_picklist("SOC Tiers", options=["Tier 1", "Tier 2"])
         """
 
         created = self.client.post(_PICKLIST_NAMES, data={"name": name, "system": system})
@@ -426,6 +493,11 @@ class PicklistsAPI(BaseAPI):
         If the list already exists, its options are **not** modified (only the list
         is ensured) - use :meth:`add_option` to append. Returns ``created=True``
         only when the list was newly created.
+
+        Example::
+
+            tiers, created = client.picklists.get_or_create_picklist("SOC Tiers", options=["Tier 1", "Tier 2"])
+            # An existing list keeps its options; use add_option() to append.
         """
         existing = self.get_picklist(name)
         if existing is not None:
@@ -456,6 +528,10 @@ class PicklistsAPI(BaseAPI):
 
         Raises:
             ValueError: if ``picklist`` can't be resolved to a list IRI.
+
+        Example::
+
+            client.picklists.add_option("SOC Tiers", "Tier 3", color="#FF0000")
         """
         list_iri = self._resolve_list_iri(picklist)
         if list_iri is None:
@@ -494,6 +570,11 @@ class PicklistsAPI(BaseAPI):
         Returns:
             ``(PicklistItem, created)`` - the existing item with ``created=False``,
             or the newly-created item with ``created=True``.
+
+        Example::
+
+            item, created = client.picklists.get_or_create_option("SOC Tiers", "Tier 3")
+            print(item.iri)  # what a record stores for this value
         """
         # Check the cached items for an existing match by itemValue.
         list_name = picklist if picklist in self.list() else None
@@ -530,6 +611,10 @@ class PicklistsAPI(BaseAPI):
             ValueError: if neither ``item`` nor ``value`` is given, or ``value``
                 is given without ``picklist``.
             ResourceNotFoundError: if the item is absent and ``missing_ok=False``.
+
+        Example::
+
+            removed = client.picklists.remove_option("SOC Tiers", value="Tier 3")  # False if absent
         """
         from ..exceptions import ResourceNotFoundError
 
@@ -567,6 +652,11 @@ class PicklistsAPI(BaseAPI):
 
         Raises:
             ResourceNotFoundError: if the list is absent and ``missing_ok=False``.
+
+        Example::
+
+            # Destructive: deletes the list and its options.
+            client.picklists.remove_picklist("SOC Tiers")
         """
         from ..exceptions import ResourceNotFoundError
 
@@ -585,6 +675,12 @@ class PicklistsAPI(BaseAPI):
         With ``relationships=True`` (default) the options are embedded under
         ``picklists`` (so ``.items`` is populated); without it the list is returned
         bare. Resolves a name to its IRI via the bulk name index first.
+
+        Example::
+
+            pl = client.picklists.get_picklist("SOC Tiers")
+            if pl is not None:
+                print(pl.items)
         """
         from ..exceptions import ResourceNotFoundError
 

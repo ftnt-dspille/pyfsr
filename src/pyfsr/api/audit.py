@@ -304,6 +304,12 @@ class AuditAPI(BaseAPI):
         Returns:
             A flat list of audit record dicts, sorted oldest-first by
             ``transactionDate``.
+
+        Example::
+
+            records = client.audit.all_activities(entity_uuid="<record-uuid>")  # every page, oldest first
+            for rec in records:
+                print(rec["transactionDate"])
         """
         all_items: list[dict[str, Any]] = []
         for page in range(max_pages):

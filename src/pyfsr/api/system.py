@@ -125,6 +125,11 @@ class SystemAPI(BaseAPI):
         ``None`` when the license payload omits them). Raises whatever
         :meth:`license` raises when the endpoint is unreachable; callers
         treat identity as advisory.
+
+        Example::
+
+            ident = client.system.license_identity()
+            print(ident.serial_no, ident.fsr_version)
         """
         payload = self.license(param="license_details")
         if not isinstance(payload, dict):
@@ -185,6 +190,11 @@ class SystemAPI(BaseAPI):
         Authenticated renewal/replacement - requires a previously valid license
         to be active. For first-time activation on a fresh appliance use
         :meth:`deploy_license_public`.
+
+        Example::
+
+            # Replaces the active license; needs a currently valid license.
+            client.system.deploy_license("<license-jwt>")
         """
         return self.client.post("/api/auth/license", data={"license_key": license_key})
 
@@ -193,6 +203,11 @@ class SystemAPI(BaseAPI):
 
         Installs a license on a fresh/unlicensed appliance (``action:
         deploy_license``). Public since 7.0.0.
+
+        Example::
+
+            # First-time activation on an unlicensed appliance; no login needed.
+            client.system.deploy_license_public("<license-jwt>")
         """
         body: dict[str, Any] = {"action": "deploy_license", "license_key": license_key}
         if node_id is not None:
@@ -200,7 +215,13 @@ class SystemAPI(BaseAPI):
         return self.client.post("/api/public/license", data=body)
 
     def license_info_public(self, *, node_id: str | None = None) -> dict[str, Any]:
-        """Public license status/info (``POST /api/public/license`` ``get_info``)."""
+        """Public license status/info (``POST /api/public/license`` ``get_info``).
+
+        Example::
+
+            info = client.system.license_info_public()
+            print(info)
+        """
         body: dict[str, Any] = {"action": "get_info"}
         if node_id is not None:
             body["nodeId"] = node_id
@@ -220,6 +241,11 @@ class SystemAPI(BaseAPI):
         :meth:`flex_license_status`, or use :meth:`deploy_flex_license` which
         does both. **FortiFlex tokens are single-use**: a failed redemption
         spends the token; mint a fresh one (from an ACTIVE entitlement) to retry.
+
+        Example::
+
+            # FortiFlex tokens are single-use: a failed redemption spends the token.
+            client.system.install_flex_license("<flex-token>")
         """
         body: dict[str, Any] = {"action": "install_flex_license", "data": {"license_token": license_token}}
         if node_id is not None:
@@ -229,7 +255,13 @@ class SystemAPI(BaseAPI):
     def flex_license_status(self, *, node_id: str | None = None) -> dict[str, Any]:
         """Current FortiFlex deployment status (``POST /api/public/license``
         ``get_status``). Carries ``depl_status`` (``in_progress`` / ``finished``
-        / ``failed``) and ``depl_message``."""
+        / ``failed``) and ``depl_message``.
+
+        Example::
+
+            status = client.system.flex_license_status()
+            print(status["depl_status"], status["depl_message"])
+        """
         body: dict[str, Any] = {"action": "get_status"}
         if node_id is not None:
             body["nodeId"] = node_id

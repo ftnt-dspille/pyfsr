@@ -52,6 +52,15 @@ class RecordModuleAPI(BaseAPI):
             record: Parent record IRI (or list) to link via the parent module's
                 relationship field (derived from the IRI).
             **data: Record fields (e.g. ``name``, ``status``).
+
+        Example::
+
+            incident = client.incidents.create(
+                name="Suspicious login",
+                severity="High",
+                strict_picklists=True,  # raise before the POST if "High" does not resolve
+            )
+            print(incident["uuid"])
         """
         if record is not None:
             iris = [record] if isinstance(record, str) else list(record)
@@ -85,6 +94,12 @@ class RecordModuleAPI(BaseAPI):
             <pyfsr.client.FortiSOAR.records>` surface, which unpacks the envelope,
             returns typed (dict-compatible) records, and offers ``.first()`` /
             ``.list()`` / iteration.
+
+        Example::
+
+            page = client.incidents.list({"$limit": 20})
+            for incident in page["hydra:member"]:
+                print(incident["name"])
         """
         resp = self.client.get(f"/api/3/{self.module}", params=params)
         if resolve_picklists and isinstance(resp, dict):
@@ -94,7 +109,13 @@ class RecordModuleAPI(BaseAPI):
         return resp
 
     def get(self, record_id: str, *, resolve_picklists: bool = True) -> dict[str, Any]:
-        """Get a single record by ID; picklist fields come back as friendly values."""
+        """Get a single record by ID; picklist fields come back as friendly values.
+
+        Example::
+
+            incident = client.incidents.get("00000000-0000-4000-8000-000000000002")
+            print(incident["severity"])  # picklist comes back as its friendly value
+        """
         resp = self.client.get(f"/api/3/{self.module}/{record_id}")
         return self._resolve_response(resp, resolve_picklists=resolve_picklists)
 
@@ -120,6 +141,14 @@ class RecordModuleAPI(BaseAPI):
             validate: When True, run client-side validation (field types, etc.)
                 before PUT. Raises ValidationError on failure.
                 Default False for backward compatibility.
+
+        Example::
+
+            client.incidents.update(
+                "00000000-0000-4000-8000-000000000002",
+                {"status": "Closed"},
+                strict_picklists=True,
+            )
         """
         if validate:
             self._validate_record(data)
@@ -129,7 +158,13 @@ class RecordModuleAPI(BaseAPI):
         return self._resolve_response(resp, resolve_picklists=resolve_picklists)
 
     def delete(self, record_id: str) -> None:
-        """Delete a record."""
+        """Delete a record.
+
+        Example::
+
+            # Removes the record permanently from the module. Returns None.
+            client.incidents.delete("00000000-0000-4000-8000-000000000002")
+        """
         self.client.delete(f"/api/3/{self.module}/{record_id}")
 
     def resolve_bulk(
@@ -153,6 +188,11 @@ class RecordModuleAPI(BaseAPI):
 
         Returns:
             A list of resolved records (dicts), in the same order as input.
+
+        Example::
+
+            rows = client.incidents.list({"$limit": 100}, resolve_picklists=False)["hydra:member"]
+            resolved = client.incidents.resolve_bulk(rows, strict=True)
         """
         out = []
         for record in records:

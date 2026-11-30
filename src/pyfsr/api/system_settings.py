@@ -52,6 +52,11 @@ class SystemSettingsAPI(BaseAPI):
 
         ``GET /api/3/system_settings?$relationships=true`` returns the root plus
         its ``sections`` (TAXII, iframe, …); this picks out the root object.
+
+        Example::
+
+            root = client.system_settings.get_root()
+            print(root["publicValues"].keys())
         """
         resp = self.client.get(self._ENDPOINT, params=_RELATIONSHIPS)
         members = extract_members(resp)
@@ -63,7 +68,12 @@ class SystemSettingsAPI(BaseAPI):
         raise ValueError("No system_settings root record returned")
 
     def get_public_values(self) -> dict[str, Any]:
-        """Return just the root record's ``publicValues`` dict."""
+        """Return just the root record's ``publicValues`` dict.
+
+        Example::
+
+            values = client.system_settings.get_public_values()
+        """
         return self.get_root().get("publicValues") or {}
 
     def get_named(self, name: str) -> dict[str, Any]:
@@ -72,6 +82,10 @@ class SystemSettingsAPI(BaseAPI):
         Some settings live in their own named records rather than the root blob
         (e.g. ``"Advanced Development Settings"``). Raises ``ValueError`` if no
         record with that name is returned.
+
+        Example::
+
+            dev = client.system_settings.get_named("Advanced Development Settings")
         """
         resp = self.client.get(self._ENDPOINT, params=_RELATIONSHIPS)
         for record in extract_members(resp):
@@ -94,6 +108,11 @@ class SystemSettingsAPI(BaseAPI):
         Args:
             public_values_patch: keys to merge into ``publicValues``.
             private_values_patch: keys to merge into ``privateValues``.
+
+        Example::
+
+            # Deep-merged into publicValues; only the keys you pass change.
+            client.system_settings.update({"<key>": "<value>"})
         """
         if not public_values_patch and not private_values_patch:
             raise ValueError("update() needs at least one patch")
@@ -120,6 +139,11 @@ class SystemSettingsAPI(BaseAPI):
 
         Reads the *Advanced Development Settings* record (System Settings →
         Application Editor → *Advanced Development Settings* in the UI).
+
+        Example::
+
+            modes = client.system_settings.get_development_mode()
+            print(modes["connectors"], modes["widgets"], modes["agents"])
         """
         entry = self._dev_entry(self.get_named(self._DEV_SETTINGS_NAME))
         return {arg: bool(entry.get(key)) for arg, key in self._DEV_FLAGS.items()}
@@ -176,6 +200,11 @@ class SystemSettingsAPI(BaseAPI):
         Equivalent to ``set_development_mode(connectors=enabled)``; creates the
         *Advanced Development Settings* record on a fresh appliance where it has
         never been saved. Returns the updated record.
+
+        Example::
+
+            # Security-sensitive: lets code_snippet steps run arbitrary Python on the appliance.
+            client.system_settings.set_custom_code_execution(False)
         """
         return self.set_development_mode(connectors=enabled)
 
@@ -187,11 +216,21 @@ class SystemSettingsAPI(BaseAPI):
         gates the *UI* (the agent import button); fsr-ai's import endpoint does
         not check it, so :meth:`~pyfsr.api.ai.AIApi.import_agent` works over the
         API either way (8.0.1). Returns the updated record.
+
+        Example::
+
+            client.system_settings.allow_agent_upload(True)  # UI agent import button only
         """
         return self.set_development_mode(agents=enabled)
 
     def agent_upload_allowed(self) -> bool:
-        """Whether custom AI agent upload (``allow_ai_agent``) is enabled."""
+        """Whether custom AI agent upload (``allow_ai_agent``) is enabled.
+
+        Example::
+
+            if not client.system_settings.agent_upload_allowed():
+                print("custom AI agent upload is disabled in the UI")
+        """
         return self.get_development_mode()["agents"]
 
     def _dev_settings_record(self) -> dict[str, Any]:
@@ -234,6 +273,10 @@ class SystemSettingsAPI(BaseAPI):
         ``operation`` is ``"exclude"`` or ``"include"``. Note the FortiSOAR key
         is the (misspelled) ``filterOpration`` -- handled here so callers don't
         have to reproduce the typo.
+
+        Example::
+
+            client.system_settings.set_workflow_log_filter(["<tag>"], operation="exclude")
         """
         if operation not in ("exclude", "include"):
             raise ValueError("operation must be 'exclude' or 'include'")
@@ -248,6 +291,10 @@ class SystemSettingsAPI(BaseAPI):
         ``allow_playbook_override=False`` forces individual playbooks to use the
         global setting (they can't opt out). Maps to
         ``publicValues.workflow_log_config``.
+
+        Example::
+
+            client.system_settings.set_playbook_debug_logging(True)  # full debug logs for every run
         """
         return self.update(
             {

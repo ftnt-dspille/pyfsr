@@ -68,6 +68,11 @@ class AttachmentsAPI(BaseAPI):
 
         Wraps ``client.files.upload(path)`` then :meth:`create`. ``name`` defaults
         to the uploaded file's name. Returns a typed :class:`~pyfsr.models.Attachment`.
+
+        Example::
+
+            att = client.attachments.create_from_file("./report.pdf", description="Analyst report")
+            print(att.uuid)
         """
         file_record = self.client.files.upload(path)
         file_iri = file_record["@id"]
@@ -87,6 +92,11 @@ class AttachmentsAPI(BaseAPI):
         return Attachment.model_validate(self.client.get(f"{_BASE}/{uuid}"))
 
     def delete(self, ref: str) -> None:
-        """Delete an attachment record by uuid or IRI."""
+        """Delete an attachment record by uuid or IRI.
+
+        Example::
+
+            client.attachments.delete("<attachment-uuid>")
+        """
         uuid = iri_to_uuid(ref)
         self.client.delete(f"{_BASE}/{uuid}")

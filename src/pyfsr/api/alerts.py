@@ -56,15 +56,14 @@ class AlertsAPI(BaseAPI):
         Returns:
             Dict[str, Any]: The created alert object.
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                # Friendly picklist values are resolved automatically.
-                response = client.alerts.create(
-                    name="Test Alert",
-                    description="This is a test alert",
-                    severity="High",
-                )
+            alert = client.alerts.create(
+                name="Test Alert",
+                description="This is a test alert",
+                severity="High",  # friendly picklist value, resolved to its IRI
+            )
+            print(alert["uuid"])
         """
         if resolve_picklists:
             data = self.client.picklists.resolve_record_fields(self.module, data)
@@ -108,14 +107,10 @@ class AlertsAPI(BaseAPI):
         Returns:
             Dict[str, Any]: List of alerts matching the criteria
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                # List all alerts
-                alerts = client.alerts.list()
-
-                # List with filtering
-                filtered = client.alerts.list({"severity": "High"})
+            alerts = client.alerts.list()["hydra:member"]
+            high = client.alerts.list({"severity": "High"})["hydra:member"]
         """
         resp = self.client.get(f"/api/3/{self.module}", params=params)
         if resolve_picklists and isinstance(resp, dict):
@@ -136,11 +131,10 @@ class AlertsAPI(BaseAPI):
         Returns:
             Dict[str, Any]: The alert object
 
-        Example:
-            .. code-block:: python
+        Example::
 
-                alert = client.alerts.get("alert-123")
-                print(alert['name'])
+            alert = client.alerts.get("<alert-uuid>")
+            print(alert["name"], alert["severity"])
         """
 
         resp = self.client.get(f"/api/3/{self.module}/{alert_id}")
@@ -167,6 +161,10 @@ class AlertsAPI(BaseAPI):
                     "severity": "Critical",
                     "description": "Updated description",
                 })
+
+        Example::
+
+            client.alerts.update("<alert-uuid>", {"severity": "Critical"})
         """
         if resolve_picklists:
             data = self.client.picklists.resolve_record_fields(self.module, data)

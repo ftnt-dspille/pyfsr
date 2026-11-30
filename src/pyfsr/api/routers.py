@@ -43,6 +43,12 @@ class RoutersAPI(BaseAPI):
 
         Raises nothing if none exist — callers that require one (e.g. creating an agent)
         should check for ``None`` and prompt to enable the secure message exchange.
+
+        Example::
+
+            router = client.routers.first()
+            if router is None:
+                print("enable secure message exchange before creating agents")
         """
         members = extract_members(self.client.get(_BASE, params={"$limit": 1, "$orderby": "+name"}))
         return members[0] if members else None
