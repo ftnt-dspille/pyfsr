@@ -208,6 +208,11 @@ valid regular expression fails the branch.
 An answer that raises is retried on a later poll, at most three times, and then fails the branch. Polling runs at
 the usual interval and is bounded by the branch's `timeout`.
 
+The branch row records `answered`: the `answers:` keys that answered a prompt, in order, one per prompt. It keeps the
+key from `live.yaml`, never the prompt text, because prompt text can carry box data. A branch that declares
+`answers:` but answers no prompt fails with "answers declared but no prompt was answered". Without that check, a
+branch whose gate never fired could pass on its terminal step alone.
+
 ## Negative step assertions
 
 `expect_not_steps:` lists step names that must not run. The branch fails when one of them finished (any

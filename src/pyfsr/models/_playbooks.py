@@ -200,6 +200,9 @@ class RunResult(ApiResult):
     steps: list[RunStepSnapshot] = Field(default_factory=list)
     failure: RunFailure | None = None
     children: list[RunResult] = Field(default_factory=list)
+    #: The ``answers`` keys that answered a prompt during the run, in the order they
+    #: were used (one entry per answered prompt; root and child runs alike).
+    answered: list[str] = Field(default_factory=list)
 
     @property
     def succeeded(self) -> bool:

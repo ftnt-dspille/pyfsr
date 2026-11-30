@@ -452,8 +452,10 @@ def test_auto_answer_takes_a_button_and_inputs():
     assert calls == [((), {"input_id": 5, "option": "Approve", "inputs": {"why": "ok"}})]
 
     calls.clear()
-    api._make_auto_answer("t-1", {"Review": "Approve"})(None)
+    log: list[str] = []
+    api._make_auto_answer("t-1", {"Review": "Approve"}, log)(None)
     assert calls == [(("Approve",), {"input_id": 5})]
+    assert log == ["Review"]  # the matched key, not the box's prompt text
 
 
 # ---------------------------------------------------------------------------

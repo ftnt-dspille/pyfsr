@@ -800,9 +800,17 @@ def run_branch(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
             if ran:
                 passed = False
                 not_steps_note = "step ran that must not: " + ", ".join(ran)
+    answers_note = None
+    if values.get("answers"):
+        # Record which answer keys (from live.yaml, so no box data) answered a prompt. A branch
+        # that declares answers but answered nothing proved nothing about its gates.
+        row["answered"] = list(getattr(res, "answered", None) or [])
+        if not row["answered"]:
+            passed = False
+            answers_note = "answers declared but no prompt was answered"
     row.update(status=status, result="live" if passed else "failed")
     if not passed:
-        row["reason"] = not_steps_note or step_note or (f"expected {want}, got {status}")
+        row["reason"] = answers_note or not_steps_note or step_note or (f"expected {want}, got {status}")
     if res.failure:
         row["reason"] = (row.get("reason") or "") + f" failed at: {res.failure.failing_step}"
     run.local_details.append(
@@ -1006,7 +1014,7 @@ def build_record(
             {
                 k: v
                 for k, v in r.items()
-                if k in ("branch", "version", "status", "expected_outcome", "result", "ref", "reason")
+                if k in ("branch", "version", "status", "expected_outcome", "result", "ref", "reason", "answered")
             }
             for r in branches
         ],

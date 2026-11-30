@@ -3297,6 +3297,7 @@ class PlaybooksAPI(BaseAPI):
         self,
         task_id: str,
         answers: dict[str, Any],
+        log: list[str] | None = None,
     ) -> Callable[[WaitProgress], bool | None]:
         """Build an ``on_poll`` callback that auto-answers manual_input gates.
 
@@ -3306,7 +3307,8 @@ class PlaybooksAPI(BaseAPI):
         ``"re:<pattern>"``, which matches the title with :func:`re.search`. The
         first ``re:`` key that matches wins, in dict order. A matched prompt is
         answered through :meth:`~pyfsr.api.manual_input.ManualInputAPI.answer`
-        and logged to stderr. A prompt is answered once; an answer that raises is
+        and logged to stderr (and its matched key appended to ``log`` when one is
+        given). A prompt is answered once; an answer that raises is
         retried on later polls up to ``_ANSWER_ATTEMPTS`` times, then re-raised.
         """
         import sys
@@ -3355,6 +3357,8 @@ class PlaybooksAPI(BaseAPI):
                         raise
                     continue
                 answered.add(mi_id)
+                if log is not None:
+                    log.append(matched_key)
             return None
 
         return _on_poll
@@ -3499,13 +3503,14 @@ class PlaybooksAPI(BaseAPI):
         task_id = resp.task_ids[0]
 
         # --- poll to terminal ---
+        answered_keys: list[str] = []
         if answers:
             tree = self.wait_for_task(
                 task_id,
                 timeout=timeout,
                 poll_interval=poll_interval,
                 steps=step_detail,
-                on_poll=self._make_auto_answer(task_id, answers),
+                on_poll=self._make_auto_answer(task_id, answers, answered_keys),
             )
         else:
             tree = self.wait_for_task(task_id, timeout=timeout, poll_interval=poll_interval, steps=step_detail)
@@ -3569,6 +3574,7 @@ class PlaybooksAPI(BaseAPI):
             steps=steps,
             failure=failure,
             children=children,
+            answered=answered_keys,
         )
 
     # ---------------------------------------------------------------- resume

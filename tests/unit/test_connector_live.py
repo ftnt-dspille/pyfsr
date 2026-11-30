@@ -164,7 +164,7 @@ def test_run_op_missing_run_configuration_still_needs_provisioning():
 
 def test_run_branch_pass_and_expected_step_check():
     steps = [SimpleNamespace(name="Route", status="finished"), SimpleNamespace(name="Done", status="finished")]
-    res = SimpleNamespace(status="finished", steps=steps, failure=None, pk="9", task_id="t")
+    res = SimpleNamespace(status="finished", steps=steps, failure=None, pk="9", task_id="t", answered=["Approve"])
     seen = {}
 
     def run_and_wait(**kwargs):
@@ -179,6 +179,17 @@ def test_run_branch_pass_and_expected_step_check():
     assert row["result"] == "live"
     assert row["expected_outcome"] == "done"
     assert seen["answers"] == {"Approve": 0}
+    assert row["answered"] == ["Approve"]
+
+
+def test_run_branch_with_answers_that_answered_nothing_fails():
+    res = SimpleNamespace(status="finished", steps=[], failure=None, pk="9", task_id="t", answered=[])
+    client = SimpleNamespace(playbooks=SimpleNamespace(run_and_wait=lambda **kw: res))
+    row = cl.run_branch(_run(client), {"name": "b", "playbook": "P", "answers": {"Approve": 0}})
+    assert row["result"] == "failed"
+    assert row["answered"] == []
+    assert row["reason"] == "answers declared but no prompt was answered"
+    assert "answered" in cl.build_record({"connector": "c"}, "1.0.0", [], [row])["branches"][0]
 
 
 def test_run_branch_wrong_terminal_step_fails():
