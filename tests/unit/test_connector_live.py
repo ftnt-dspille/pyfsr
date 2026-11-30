@@ -315,3 +315,21 @@ def test_run_op_expected_error_matches_text_beyond_the_first_200_characters():
         == "expected-error"
     )
     assert run.local_details[-1]["detail"].startswith("RuntimeError: xxx")
+
+
+def test_pin_own_connector_overrides_catalog_version_and_box_config():
+    from pyfsr.connector_live import pin_own_connector
+
+    data = {"data": [{"workflows": [{"steps": [
+        {"arguments": {"connector": "acme-v2", "version": "1.0.0", "config": "8ea7ce56-40e8-45ad-b4f9-caee92bad18a"}},
+        {"arguments": {"connector": "acme-v2", "version": "1.0.1", "config": ""}},
+        {"arguments": {"connector": "other", "version": "9.9.9", "config": "8ea7ce56-40e8-45ad-b4f9-caee92bad18a"}},
+        {"arguments": {"connector": "acme-v2", "version": "1.0.1", "config": "{{ vars.input.params.config }}"}},
+        {"name": "no args"},
+    ]}]}]}
+    assert pin_own_connector(data, "acme-v2", "1.0.1") == 1
+    steps = data["data"][0]["workflows"][0]["steps"]
+    assert steps[0]["arguments"] == {"connector": "acme-v2", "version": "1.0.1", "config": ""}
+    assert steps[2]["arguments"]["version"] == "9.9.9"  # other connectors keep their pins
+    assert steps[2]["arguments"]["config"].startswith("8ea7")
+    assert steps[3]["arguments"]["config"].startswith("{{")  # a Jinja config is the playbook's choice

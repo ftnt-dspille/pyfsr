@@ -494,7 +494,40 @@ def compile_playbooks(repo: Path, pb: dict[str, Any], scratch: Path, fsrpb: str 
     proc = subprocess.run(cmd + ["compile", str(src), "-o", str(out)], capture_output=True, text=True)
     if proc.returncode != 0:
         raise HarnessError("fsrpb compile failed: " + (proc.stderr or proc.stdout)[-400:])
-    return json.loads(out.read_text(encoding="utf-8"))
+    data = json.loads(out.read_text(encoding="utf-8"))
+    info_path = repo / "info.json"
+    if info_path.is_file():
+        info = json.loads(info_path.read_text(encoding="utf-8"))
+        pin_own_connector(data, info["name"], info["version"])
+        out.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    return data
+
+
+_CONFIG_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def pin_own_connector(data: dict[str, Any], name: str, version: str) -> int:
+    """Pin every step of connector ``name`` to ``version`` and to the default configuration.
+
+    fsrpb takes the version and the configuration UUID from its catalog. A stale catalog pins an
+    old version, and a configuration UUID belongs to one box (another box, or the same box after an
+    upgrade, has no such config). The repo's info.json is the truth for its own connector, and
+    ``config: ""`` means the box's default configuration. Returns the number of steps changed.
+    """
+    changed = 0
+    for coll in data.get("data", []):
+        for wf in coll.get("workflows", []):
+            for step in wf.get("steps", []):
+                args = step.get("arguments")
+                if not isinstance(args, dict) or args.get("connector") != name:
+                    continue
+                before = (args.get("version"), args.get("config"))
+                args["version"] = version
+                if isinstance(args.get("config"), str) and _CONFIG_UUID.match(args["config"]):
+                    args["config"] = ""
+                if (args.get("version"), args.get("config")) != before:
+                    changed += 1
+    return changed
 
 
 def deploy_playbooks(client: Any, data: dict[str, Any]) -> dict[str, Any]:
