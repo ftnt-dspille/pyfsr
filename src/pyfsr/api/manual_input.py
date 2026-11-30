@@ -442,7 +442,7 @@ class ManualInputAPI(BaseAPI):
 
         :meth:`pending_for_run` resolves a ``task_id`` to the top-level run, so a
         sub-playbook run (a ``workflow_reference`` child) never shows its own
-        prompts there. This takes the child's pk straight from :meth:`run_tree`
+        prompts there. This takes the child's pk straight from :meth:`~pyfsr.api.playbooks.PlaybooksAPI.run_tree`
         and lists the prompts that run is paused on. Arguments as for
         :meth:`pending_for_run`.
         """

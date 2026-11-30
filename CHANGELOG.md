@@ -9,8 +9,18 @@ All notable changes to this project will be documented in this file.
 - `connectors.find_default_conflicts(connector=None)` (read-only) lists connectors with two or more default-flagged configurations, across installed versions or within one. Those are the `INTEGRATION-13` precondition.
 - `connectors.resolve_default_conflict(connector, keep_version, *, keep_config=None, dry_run=True)` keeps one configuration as the default and clears the others. It returns a `DefaultConflictPlan` and applies it only with `dry_run=False`.
 - `set_default_configuration()` and `clear_default_configuration()` take `version=` to select within one installed version, since two versions can carry a configuration of the same name.
+- Connector live harness (`pyfsr.connector_live`, see `docs/connector-live-harness.md`):
+  - Chained values: an operation's `save:` takes values from its result (a dotted path, or JMESPath when the optional `jmespath` package is installed), read back by later operations and branches as `${saved:name}`. A step whose saved value was never set is `skipped`, not run.
+  - `setup:` and `teardown:` top-level operation lists. Setup runs once first and skips the rest of the run when it does not finish; teardown runs last and every step runs even after a failure.
+  - Per-operation `config:` and `auth_failure: 401|403` (a typed refusal under a bad-secret configuration). A branch's `config:` is inherited by its before/after operations and passed to the playbook as the `config` input. The preflight refuses a run that names a configuration flagged default alongside another default (`INTEGRATION-13`).
+  - Typed refusals: `expect_error` may be a mapping of `status`, `code` and/or `contains`, all of which must match. The older string and `true` forms still pass and are reported as untyped (`error_match: "untyped"`, listed in the output).
+  - `answers:` keys may be `"re:<pattern>"` to match a prompt title by regular expression.
+  - `expect_not_steps:` on a branch fails when one of the named steps ran in the run or its child runs.
+  - Transport retries: a `ConnectionError` or `ReadTimeout` on an operation is retried on the same client, at most `transport_retries` times (default 2) with a short backoff. Other errors are not retried.
+- `ManualInputAPI.pending_for_pk(run_pk)` lists the prompts one run is paused on, by its primary key.
 
 ### Fixed
+- `playbooks.run_and_wait(answers=...)` never answered a prompt raised by a child run: the auto-answer looked up a child through its task id, which a child does not have, and a parent paused on an unlisted prompt hid the child entirely. It now walks the whole run tree.
 - `set_default_configuration(connector, config_id)` with a configuration UUID raised `ConnectorConfigNotFoundError` on any connector that already had configurations, because the positional id was resolved as a name. It now matches the id against the connector's configurations first.
 - The configuration PUT's `connector_version` comes from the install the record belongs to. It used to fall back to the newest installed version, which mislabels an older version's configuration when two versions are installed.
 
