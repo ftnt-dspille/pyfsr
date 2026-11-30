@@ -186,11 +186,23 @@ class UsersAPI(BaseAPI):
     """
 
     def role_map(self) -> dict[str, str]:
-        """Return ``{name: uuid}`` for all roles (delegates to :class:`~pyfsr.api.roles.RolesAPI`)."""
+        """Return ``{name: uuid}`` for all roles (delegates to :class:`~pyfsr.api.roles.RolesAPI`).
+
+        Example::
+
+            roles = client.users.role_map()
+            soc_uuid = roles["SOC Analyst"]
+        """
         return self.client.roles.role_map()
 
     def team_map(self) -> dict[str, str]:
-        """Return ``{name: uuid}`` for all teams (delegates to :class:`~pyfsr.api.teams.TeamsAPI`)."""
+        """Return ``{name: uuid}`` for all teams (delegates to :class:`~pyfsr.api.teams.TeamsAPI`).
+
+        Example::
+
+            teams = client.users.team_map()
+            tier1_uuid = teams["Tier 1 SOC"]
+        """
         return self.client.teams.team_map()
 
     def _resolve_roles(self, roles: list[str]) -> list[str]:
@@ -257,6 +269,19 @@ class UsersAPI(BaseAPI):
             ValueError: If a role or team name cannot be resolved.
             pyfsr.exceptions.APIError: If the payload is invalid or a user with the
                 same ``loginid`` already exists.
+
+        Example::
+
+            person = client.users.create(
+                loginid="j.smith",
+                password="<new-password>",  # needs a capital and a special character
+                firstname="Jane",
+                lastname="Smith",
+                email="jane.smith@fortisoar.example.com",
+                roles=["SOC Analyst"],
+                teams=["Tier 1 SOC"],  # at least one team is required
+            )
+            print(person.uuid)
         """
         effective_roles = role_uuids if role_uuids is not None else roles
         effective_teams = team_uuids if team_uuids is not None else teams
@@ -356,6 +381,12 @@ class UsersAPI(BaseAPI):
 
         Returns:
             The matching :class:`~pyfsr.models.User`, or ``None``.
+
+        Example::
+
+            user = client.users.find_by_email("jane.smith@fortisoar.example.com")
+            if user is None:
+                print("no such user")
         """
         members = extract_members(self.client.get("/api/3/people", params={"email": email}))
         if not members:
@@ -397,6 +428,19 @@ class UsersAPI(BaseAPI):
         Returns:
             ``(User, created)`` -- the existing user with ``created=False``, or
             the newly-created user with ``created=True``.
+
+        Example::
+
+            user, created = client.users.get_or_create(
+                loginid="j.smith",
+                password="<new-password>",
+                firstname="Jane",
+                lastname="Smith",
+                email="jane.smith@fortisoar.example.com",
+                roles=["SOC Analyst"],
+                teams=["Tier 1 SOC"],
+            )
+            print("created" if created else "already existed", user.uuid)
         """
         existing = self.find_by_email(email)
         if existing is not None:
@@ -453,6 +497,11 @@ class UsersAPI(BaseAPI):
 
         Returns:
             The People record.
+
+        Example::
+
+            person = client.users.get("00000000-0000-4000-8000-000000000001")
+            print(person.firstname, person.email)
         """
         resp = self.client.get(f"/api/3/people/{person_uuid}")
         return User.model_validate(resp) if typed else resp
@@ -469,6 +518,15 @@ class UsersAPI(BaseAPI):
 
         Returns:
             The updated People record.
+
+        Example::
+
+            # Changes only the People profile; it does not deactivate the login.
+            client.users.update(
+                "00000000-0000-4000-8000-000000000001",
+                department="SOC",
+                phoneMobile="+1 555 0100",
+            )
         """
         resp = self.client.put(f"/api/3/people/{person_uuid}", data=data)
         return User.model_validate(resp) if typed else resp
@@ -545,6 +603,11 @@ class UsersAPI(BaseAPI):
             LookupError: no such login, or no login linked to the People record.
 
         Usage: ``client.users.deactivate("jsmith")``.
+
+        Example::
+
+            # Blocks new logins and kills existing tokens. Reverse with activate().
+            client.users.deactivate("jsmith")
         """
         return self._set_active(user, False, typed)
 
@@ -562,6 +625,11 @@ class UsersAPI(BaseAPI):
 
         Raises:
             LookupError: no such login, or no login linked to the People record.
+
+        Example::
+
+            # Re-enables a login previously blocked by deactivate().
+            client.users.activate("jsmith")
         """
         return self._set_active(user, True, typed)
 
@@ -576,6 +644,11 @@ class UsersAPI(BaseAPI):
 
         Raises:
             LookupError: no such login, or no People record linked to it.
+
+        Example::
+
+            ids = client.users.lookup("jsmith")
+            print(ids["user_id"], ids["person_uuid"])
         """
         users = self._das_users(loginid=loginid)
         if not users:
@@ -610,6 +683,11 @@ class UsersAPI(BaseAPI):
 
         Returns:
             The response body.
+
+        Example::
+
+            # Admin reset of another login. Does not touch the OS account of the same name.
+            client.users.reset_password("jsmith", "<new-password>", send_email=True)
         """
         ids = self.lookup(loginid)
         return self.client.post(
@@ -641,6 +719,11 @@ class UsersAPI(BaseAPI):
         Returns:
             ``{"loginid", "person_uuid", "user_id", "email", "name"}`` --
             ``person_uuid`` is the People UUID, ``user_id`` the das user UUID.
+
+        Example::
+
+            me = client.users.whoami()
+            print(me["loginid"], me["person_uuid"])
         """
         actor = self.client.get("/api/3/actors/current")
         users = self._das_users(uuid=actor["userId"])
@@ -661,6 +744,14 @@ class UsersAPI(BaseAPI):
         key (where :meth:`whoami` is refused) the key's ``ApiKey`` actor from
         ``GET /api/3/actors/current``: ``{"auth_mode": "api_key", "loginid": None,
         "principal_type", "name", "person_uuid", "user_id", "email": None}``.
+
+        Example::
+
+            who = client.users.identify()
+            if who["auth_mode"] == "api_key":
+                print("API key principal", who["name"])
+            else:
+                print("logged in as", who["loginid"])
         """
         from ..exceptions import UnsupportedAuthOperationError
 
@@ -698,6 +789,12 @@ class UsersAPI(BaseAPI):
 
         Returns:
             The raw response body.
+
+        Example::
+
+            # Changes the calling user's own password. Use a new password that differs
+            # from the old one and passes the password policy.
+            client.users.change_password("<old-password>", "<new-password>")
         """
         if new_password == old_password:
             raise ValueError("new password can not be same as old password")
@@ -721,6 +818,11 @@ class UsersAPI(BaseAPI):
 
         Returns typed :class:`~pyfsr.models.Role` records (dict-compatible:
         ``r["name"]`` / ``r["uuid"]`` still work).
+
+        Example::
+
+            for role in client.users.list_roles():
+                print(role.name, role.uuid)
         """
         return self.client.roles.list(params=params)
 
@@ -729,13 +831,32 @@ class UsersAPI(BaseAPI):
 
         Returns typed :class:`~pyfsr.models.Team` records (dict-compatible:
         ``t["name"]`` / ``t["uuid"]`` still work).
+
+        Example::
+
+            for team in client.users.list_teams():
+                print(team.name, team.uuid)
         """
         return self.client.teams.list(params)
 
     def role_uuid_by_name(self, name: str) -> str | None:
-        """Look up a role UUID by display name (case-sensitive); ``None`` if not found."""
+        """Look up a role UUID by display name (case-sensitive); ``None`` if not found.
+
+        Example::
+
+            uuid = client.users.role_uuid_by_name("SOC Analyst")
+            if uuid is None:
+                print("no role with that name")
+        """
         return self.client.roles.role_uuid_by_name(name)
 
     def team_uuid_by_name(self, name: str) -> str | None:
-        """Look up a team UUID by display name (case-sensitive); ``None`` if not found."""
+        """Look up a team UUID by display name (case-sensitive); ``None`` if not found.
+
+        Example::
+
+            uuid = client.users.team_uuid_by_name("Tier 1 SOC")
+            if uuid is None:
+                print("no team with that name")
+        """
         return self.client.teams.team_uuid_by_name(name)

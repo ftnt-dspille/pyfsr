@@ -63,6 +63,11 @@ class ActorsAPI(BaseAPI):
                 model (:class:`~pyfsr.models.User` / :class:`~pyfsr.models.Appliance`
                 / :class:`~pyfsr.models.ApiKey`) per its ``@type``; when ``False``
                 return raw dicts.
+
+        Example::
+
+            for actor in client.actors.list():
+                print(actor.record_type, actor.uuid)  # Person, Appliance or ApiKey
         """
         members = [m for m in extract_members(self.client.get(_BASE)) if isinstance(m, dict)]
         if not typed:
@@ -84,6 +89,12 @@ class ActorsAPI(BaseAPI):
         Args:
             title: the exact, case-sensitive ``title`` to match.
             typed: parse into concrete actor models (default) or return dicts.
+
+        Example::
+
+            matches = client.actors.find_by_title("Admin")
+            if len(matches) > 1:
+                print("ambiguous title: choose one by uuid")
         """
         matches = [
             record
@@ -114,6 +125,11 @@ class ActorsAPI(BaseAPI):
 
         Raises:
             ValueError: if no actor carries that title.
+
+        Example::
+
+            actor = client.actors.get("Admin")  # ValueError if no actor has this title
+            print(actor.uuid)
         """
         for record in extract_members(self.client.get(_BASE)):
             if isinstance(record, dict) and record.get("title") == title:

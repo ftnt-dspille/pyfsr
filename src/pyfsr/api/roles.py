@@ -90,7 +90,13 @@ class RolesAPI(BaseAPI):
         re-fetches. Call after creating/deleting/re-publishing a module within a
         long-lived client — otherwise a stale module→uuid mapping (e.g. a module
         deleted and recreated with a new uuid) makes grants fail with a
-        ``module_uuid`` foreign-key violation against the fresh registry."""
+        ``module_uuid`` foreign-key violation against the fresh registry.
+
+        Example::
+
+            # After a module is deleted and recreated, grants need the new module uuid.
+            client.roles.invalidate_module_cache()
+        """
         self._module_cache = None
 
     def _resolve_role_uuid(self, role: str) -> str:
@@ -124,11 +130,24 @@ class RolesAPI(BaseAPI):
 
     # ------------------------------------------------------ name/uuid resolution
     def role_map(self) -> dict[str, str]:
-        """Return ``{name: uuid}`` for all roles, cached for the instance lifetime."""
+        """Return ``{name: uuid}`` for all roles, cached for the instance lifetime.
+
+        Example::
+
+            roles = client.roles.role_map()
+            print(roles["Full App Permissions"])
+        """
         return {name: r["uuid"] for name, r in self._role_by_name().items()}
 
     def role_uuid_by_name(self, name: str) -> str | None:
-        """Look up a role UUID by display name (case-sensitive); ``None`` if absent."""
+        """Look up a role UUID by display name (case-sensitive); ``None`` if absent.
+
+        Example::
+
+            uuid = client.roles.role_uuid_by_name("SOC Analyst")
+            if uuid is None:
+                print("no such role")
+        """
         return self.role_map().get(name)
 
     def _resolve_roles(self, roles: list[str]) -> list[str]:
@@ -164,6 +183,11 @@ class RolesAPI(BaseAPI):
         ``relationships=True`` inlines ``modulePermissions`` (parsed into
         :class:`~pyfsr.models.ModulePermission`) — useful for inspecting what
         a role currently has before modifying it.
+
+        Example::
+
+            role = client.roles.get("SOC Analyst", relationships=True)
+            print(role.name, len(role.modulePermissions or []))
         """
         uuid = self._resolve_role_uuid(role)
         params = {"$relationships": "true"} if relationships else None
@@ -175,6 +199,11 @@ class RolesAPI(BaseAPI):
         ``role`` may be a uuid or friendly name. Equivalent to
         ``roles.get(role, relationships=True).modulePermissions`` but returns
         ``[]`` (not ``None``) when the role has none.
+
+        Example::
+
+            for perm in client.roles.module_permissions("SOC Analyst"):
+                print(perm)
         """
         return self.get(role, relationships=True).modulePermissions or []
 
@@ -201,6 +230,11 @@ class RolesAPI(BaseAPI):
         Args:
             name: Role name (must be unique).
             description: Optional role description.
+
+        Example::
+
+            role = client.roles.create("SOC Analyst", description="Triage and close alerts")
+            print(role.uuid)  # starts with no module permissions
         """
         body: dict[str, Any] = {"name": name}
         if description is not None:
@@ -220,6 +254,11 @@ class RolesAPI(BaseAPI):
         If a role with that name already exists, it is returned unchanged (its
         ``description`` is **not** modified — only presence is ensured). Returns
         ``created=True`` only when the role was newly created.
+
+        Example::
+
+            role, created = client.roles.get_or_create("SOC Analyst")
+            # An existing role keeps its description.
         """
         existing = self.role_uuid_by_name(name)
         if existing is not None:
@@ -234,6 +273,10 @@ class RolesAPI(BaseAPI):
         leaves ``modulePermissions`` untouched), and the full updated
         :class:`~pyfsr.models.Role` is returned. To change module grants use
         :meth:`grant_module_permissions` instead.
+
+        Example::
+
+            client.roles.update("SOC Analyst", description="Triage, close and escalate alerts")
         """
         uuid = self._resolve_role_uuid(role)
         body: dict[str, Any] = {}
@@ -248,7 +291,12 @@ class RolesAPI(BaseAPI):
         return updated
 
     def delete(self, role: str) -> None:
-        """Delete a role (``DELETE /api/3/roles/<uuid>``). ``role`` is a uuid or name."""
+        """Delete a role (``DELETE /api/3/roles/<uuid>``). ``role`` is a uuid or name.
+
+        Example::
+
+            client.roles.delete("Old Role")  # destructive: removes the role
+        """
         uuid = self._resolve_role_uuid(role)
         self.client.delete(f"{_BASE}/{uuid}")
         self._role_cache = None
@@ -289,6 +337,15 @@ class RolesAPI(BaseAPI):
             can ``POST``/``DELETE`` on ``/api/3/roles`` -- including
             potentially the role the key itself belongs to. Treat API-key
             custody accordingly.
+
+        Example::
+
+            # Replaces this module's permission record on the role; other modules are untouched.
+            client.roles.grant_module_permissions(
+                "SOC Analyst",
+                module="alerts",
+                can_delete=False,
+            )
         """
         role_uuid = self._resolve_role_uuid(role)
         module_iri = self._resolve_module_iri(module)

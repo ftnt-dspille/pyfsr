@@ -64,12 +64,22 @@ class AuthConfigAPI(BaseAPI):
 
         Each row is parsed into an :class:`AuthConfigRow`
         (``{id, section, key, dataType, value}``).
+
+        Example::
+
+            for row in client.auth_config.get_raw("TOKEN"):
+                print(row.key, row.value, row.dataType)
         """
         resp = self.client.get(_ENDPOINT, params={"section": section})
         return [AuthConfigRow.model_validate(r) for r in extract_members(resp)]
 
     def get(self, section: str) -> dict[str, Any]:
-        """Return a ``{key: value}`` dict for one config ``section``."""
+        """Return a ``{key: value}`` dict for one config ``section``.
+
+        Example::
+
+            print(client.auth_config.get("TOKEN"))  # {key: value} for the TOKEN section
+        """
         return {row.key: row.value for row in self.get_raw(section) if row.key is not None}
 
     def set(self, option: str, value: Any) -> dict[str, Any]:
@@ -78,6 +88,10 @@ class AuthConfigAPI(BaseAPI):
         ``PUT /api/auth/config`` with ``{"option": ..., "value": ...}``. The
         server validates bounds and returns ``{"response": "Success"}`` or an
         HTTP 400 with an ``{"Error": "..."}`` message.
+
+        Example::
+
+            client.auth_config.set("idle_time", 15)  # same as set_idle_timeout(15)
         """
         return self.client.put(_ENDPOINT, data={"option": option, "value": value})
 
@@ -92,21 +106,47 @@ class AuthConfigAPI(BaseAPI):
         ``show_api_key=True`` can recover the plaintext on re-runs. The key
         plaintext is also returned in the create response regardless of this
         setting.
+
+        Example::
+
+            # Affects keys created from now on; existing keys keep their setting.
+            client.auth_config.set_api_key_retrievable(True)
         """
         return self.set("retrievable_mode", bool(enabled))
 
     def is_api_key_retrievable(self) -> bool:
-        """Whether the ``API-KEYS.retrievable_mode`` global flag is on."""
+        """Whether the ``API-KEYS.retrievable_mode`` global flag is on.
+
+        Example::
+
+            if not client.auth_config.is_api_key_retrievable():
+                print("new API keys will not be recoverable")
+        """
         return bool(self.get("API-KEYS").get("retrievable_mode", False))
 
     def set_idle_timeout(self, minutes: int) -> dict[str, Any]:
-        """Idle auto-logout, in minutes (``TOKEN.idle_time``; server cap 360)."""
+        """Idle auto-logout, in minutes (``TOKEN.idle_time``; server cap 360).
+
+        Example::
+
+            client.auth_config.set_idle_timeout(30)  # log idle users out after 30 minutes
+        """
         return self.set("idle_time", minutes)
 
     def set_max_session(self, minutes: int) -> dict[str, Any]:
-        """Absolute session length cap, in minutes (``TOKEN.max_session``)."""
+        """Absolute session length cap, in minutes (``TOKEN.max_session``).
+
+        Example::
+
+            client.auth_config.set_max_session(480)  # hard cap on session length: 8 hours
+        """
         return self.set("max_session", minutes)
 
     def set_token_lifetime(self, seconds: int) -> dict[str, Any]:
-        """JWT lifetime before refresh, in seconds (``TOKEN.token_lifetime``; cap 7200)."""
+        """JWT lifetime before refresh, in seconds (``TOKEN.token_lifetime``; cap 7200).
+
+        Example::
+
+            client.auth_config.set_token_lifetime(3600)  # JWT lifetime before refresh
+        """
         return self.set("token_lifetime", seconds)

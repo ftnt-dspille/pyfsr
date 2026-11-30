@@ -218,15 +218,31 @@ class ApiKeyUsersAPI(BaseAPI):
         return ApiKeyUser.model_validate(members[0] if members else (resp if isinstance(resp, dict) else {}))
 
     def revoke(self, uuid: str, *, key_type: str = "API_KEY") -> ApiKeyUser:
-        """Permanently revoke an API-key user (lifecycle ``REVOKE``)."""
+        """Permanently revoke an API-key user (lifecycle ``REVOKE``).
+
+        Example::
+
+            # Permanent: the key can never authenticate again. Prefer deactivate() to pause it.
+            client.api_users.revoke("<api-key-user-uuid>")
+        """
         return self.lifecycle(uuid, "REVOKE", key_type=key_type)
 
     def activate(self, uuid: str, *, key_type: str = "API_KEY") -> ApiKeyUser:
-        """Activate an API-key user (lifecycle ``ACTIVATE``)."""
+        """Activate an API-key user (lifecycle ``ACTIVATE``).
+
+        Example::
+
+            client.api_users.activate("<api-key-user-uuid>")  # reverse of deactivate()
+        """
         return self.lifecycle(uuid, "ACTIVATE", key_type=key_type)
 
     def deactivate(self, uuid: str, *, key_type: str = "API_KEY") -> ApiKeyUser:
-        """Deactivate an API-key user (lifecycle ``DEACTIVATE``)."""
+        """Deactivate an API-key user (lifecycle ``DEACTIVATE``).
+
+        Example::
+
+            client.api_users.deactivate("<api-key-user-uuid>")  # key stops working until activated
+        """
         return self.lifecycle(uuid, "DEACTIVATE", key_type=key_type)
 
     def regenerate(self, uuid: str, *, api_key_validity: int = 365, key_type: str = "API_KEY") -> ApiKeyUser:
@@ -235,9 +251,19 @@ class ApiKeyUsersAPI(BaseAPI):
         ``api_key_validity`` (days) is **required by the server** for a
         regenerate -- omitting it errors -- so it carries a default here. The
         fresh plaintext is returned under ``api_key.key`` in the response.
+
+        Example::
+
+            user = client.api_users.regenerate("<api-key-user-uuid>", api_key_validity=90)
+            new_key = user.api_key.key  # the previous key value stops working
         """
         return self.lifecycle(uuid, "REGENERATE", key_type=key_type, api_key_validity=api_key_validity)
 
     def reset_validity(self, uuid: str, api_key_validity: int, *, key_type: str = "API_KEY") -> ApiKeyUser:
-        """Reset an API-key user's validity window (lifecycle ``RESET_VALIDITY``)."""
+        """Reset an API-key user's validity window (lifecycle ``RESET_VALIDITY``).
+
+        Example::
+
+            client.api_users.reset_validity("<api-key-user-uuid>", 180)  # new validity window in days
+        """
         return self.lifecycle(uuid, "RESET_VALIDITY", key_type=key_type, api_key_validity=api_key_validity)

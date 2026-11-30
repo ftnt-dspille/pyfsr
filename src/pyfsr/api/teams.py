@@ -79,11 +79,24 @@ class TeamsAPI(BaseAPI):
 
     # ------------------------------------------------------ name/uuid resolution
     def team_map(self) -> dict[str, str]:
-        """Return ``{name: uuid}`` for all teams, cached for the instance lifetime."""
+        """Return ``{name: uuid}`` for all teams, cached for the instance lifetime.
+
+        Example::
+
+            teams = client.teams.team_map()
+            print(teams["Tier 1 SOC"])
+        """
         return {name: t["uuid"] for name, t in self._team_by_name().items()}
 
     def team_uuid_by_name(self, name: str) -> str | None:
-        """Look up a team UUID by display name (case-sensitive); ``None`` if absent."""
+        """Look up a team UUID by display name (case-sensitive); ``None`` if absent.
+
+        Example::
+
+            uuid = client.teams.team_uuid_by_name("Tier 1 SOC")
+            if uuid is None:
+                print("no such team")
+        """
         return self.team_map().get(name)
 
     def _resolve_teams(self, teams: Sequence[Any]) -> list[str]:
@@ -107,7 +120,13 @@ class TeamsAPI(BaseAPI):
         return [Team.model_validate(m) for m in extract_members(self.client.get(_BASE, params=params))]
 
     def get(self, team: str) -> Team:
-        """Fetch one team by uuid or name as a :class:`~pyfsr.models.Team`."""
+        """Fetch one team by uuid or name as a :class:`~pyfsr.models.Team`.
+
+        Example::
+
+            team = client.teams.get("Tier 1 SOC")  # uuid or name
+            print(team.uuid, team.description)
+        """
         uuid = self._resolve_team_uuid(team)
         return Team.model_validate(self.client.get(f"{_BASE}/{uuid}"))
 
@@ -143,6 +162,14 @@ class TeamsAPI(BaseAPI):
         other, and siblings share records both ways. Live-verified on 8.0.0: with
         "SOC Team" as parent of per-student teams, the Playbook appliance (a SOC
         Team member) can update a student's alert, and other students still get 403.
+
+        Example::
+
+            team = client.teams.create(
+                "Student 1",
+                description="Per-student lab team",
+                parents=["SOC Team"],  # SOC Team members can see and edit what this team owns
+            )
         """
         body: dict[str, Any] = {"name": name}
         if description is not None:
@@ -164,6 +191,11 @@ class TeamsAPI(BaseAPI):
         If a team with that name already exists, it is returned unchanged (its
         ``description`` is **not** modified), except that ``parents`` it lacks are
         added. Returns ``created=True`` only when the team was newly created.
+
+        Example::
+
+            team, created = client.teams.get_or_create("Student 1", parents=["SOC Team"])
+            # Adds missing parents to an existing team; the description is not changed.
         """
         existing = self.team_uuid_by_name(name)
         if existing is not None:
@@ -188,6 +220,10 @@ class TeamsAPI(BaseAPI):
         partial update). ``parents``/``children``/``siblings`` REPLACE that list
         (``[]`` clears it; see :meth:`add_parents` to add one); omitted, a list is
         left as it is. Returns the full updated :class:`~pyfsr.models.Team`.
+
+        Example::
+
+            client.teams.update("Tier 1 SOC", description="First-line alert triage")
         """
         uuid = self._resolve_team_uuid(team)
         body: dict[str, Any] = {}
@@ -204,18 +240,34 @@ class TeamsAPI(BaseAPI):
 
     def hierarchy(self, team: str) -> Team:
         """The team read with ``$relationships=true``: its ``parents``/``children``/
-        ``siblings`` as :class:`~pyfsr.models.TeamRef` rows (``parent_names`` etc.)."""
+        ``siblings`` as :class:`~pyfsr.models.TeamRef` rows (``parent_names`` etc.).
+
+        Example::
+
+            team = client.teams.hierarchy("Tier 1 SOC")
+            print(team.parents, team.children)
+        """
         uuid = self._resolve_team_uuid(team)
         return Team.model_validate(self.client.get(f"{_BASE}/{uuid}", params={"$relationships": "true"}))
 
     def add_parents(self, team: str, parents: Sequence[str]) -> Team:
-        """Add ``parents`` to ``team``'s parent teams, keeping the ones it has."""
+        """Add ``parents`` to ``team``'s parent teams, keeping the ones it has.
+
+        Example::
+
+            client.teams.add_parents("Tier 1 SOC", ["SOC Team"])  # keeps existing parents
+        """
         current = self.hierarchy(team)
         have = [t.rsplit("/", 1)[-1] if isinstance(t, str) else (t.uuid or "") for t in current.parents or []]
         return self.update(current.uuid or team, parents=list(dict.fromkeys([*have, *parents])))
 
     def delete(self, team: str) -> None:
-        """Delete a team (``DELETE /api/3/teams/<uuid>``). ``team`` is a uuid or name."""
+        """Delete a team (``DELETE /api/3/teams/<uuid>``). ``team`` is a uuid or name.
+
+        Example::
+
+            client.teams.delete("Old Team")  # destructive: removes the team
+        """
         uuid = self._resolve_team_uuid(team)
         self.client.delete(f"{_BASE}/{uuid}")
         self._team_cache = None

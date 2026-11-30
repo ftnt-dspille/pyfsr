@@ -71,6 +71,10 @@ class UserSettingsAPI(BaseAPI):
 
         Reads ``GET /api/3/actors/current`` and returns its ``@settings`` object
         (an empty dict if the user has no settings yet).
+
+        Example::
+
+            settings = client.user_settings.all()  # {} if the user has no settings yet
         """
         actor = self.client.get(self._ACTOR)
         return (actor or {}).get("@settings") or {}
@@ -81,6 +85,10 @@ class UserSettingsAPI(BaseAPI):
         ``key`` is a ``/``-separated path into the settings object, e.g.
         ``"grid/alerts"`` reads ``@settings["grid"]["alerts"]``. Returns
         ``default`` if any segment is missing.
+
+        Example::
+
+            page_size = client.user_settings.get("grid/alerts/pageSize", default=25)
         """
         settings = self.all()
         if key is None:
@@ -102,6 +110,10 @@ class UserSettingsAPI(BaseAPI):
 
         Note: do **not** try to persist user settings by PUTing ``@settings`` on
         ``actors/current`` — that returns 200 but silently drops the write.
+
+        Example::
+
+            client.user_settings.set("grid/alerts/pageSize", 50)  # deep-merged at that path
         """
         if not key:
             raise ValueError("set() requires a non-empty key")
@@ -115,6 +127,13 @@ class UserSettingsAPI(BaseAPI):
         when reading more than one key. Raises
         :class:`~pyfsr.exceptions.ResourceNotFoundError` (404) if ``key``
         doesn't exist rather than returning a default.
+
+        Example::
+
+            try:
+                value = client.user_settings.get_direct("grid/alerts")
+            except ResourceNotFoundError:
+                value = None  # one HTTP call per key; raises instead of returning a default
         """
         if not key:
             raise ValueError("get_direct() requires a non-empty key")
@@ -126,6 +145,11 @@ class UserSettingsAPI(BaseAPI):
         Raises :class:`~pyfsr.exceptions.ResourceNotFoundError` (404) if
         ``key`` doesn't exist. Deleting an intermediate node also removes its
         sibling keys — delete the most specific key you can.
+
+        Example::
+
+            # Removes only this key; deleting a parent such as "grid" also drops its siblings.
+            client.user_settings.delete("grid/alerts/pageSize")
         """
         if not key:
             raise ValueError("delete() requires a non-empty key")
@@ -138,6 +162,10 @@ class UserSettingsAPI(BaseAPI):
         UI writes when you pick a non-default view template on an alert's
         detail page. Returns ``default`` if none is set. See
         :meth:`get_view_template_name` for the human-readable name instead.
+
+        Example::
+
+            uuid = client.user_settings.get_view_template("alerts")  # None if no override is set
         """
         return self.get(f"user/view/details/{module}/viewTemplate", default=default)
 
@@ -149,6 +177,11 @@ class UserSettingsAPI(BaseAPI):
         <pyfsr.api.view_templates.ViewTemplatesAPI.list_templates>` for
         ``module``. Returns ``default`` if no template is set, or if the
         stored uuid no longer matches any template (e.g. it was deleted).
+
+        Example::
+
+            name = client.user_settings.get_view_template_name("alerts", default="(module default)")
+            print(name)
         """
         uuid = self.get_view_template(module)
         if not uuid:
@@ -176,6 +209,10 @@ class UserSettingsAPI(BaseAPI):
         Raises:
             ValueError: if ``template`` isn't a uuid and no template named
                 ``template`` exists for ``(module, kind)``.
+
+        Example::
+
+            uuid = client.user_settings.resolve_view_template("alerts", "My Custom Layout")
         """
         if _UUID_RE.match(template):
             return template
@@ -191,10 +228,19 @@ class UserSettingsAPI(BaseAPI):
         ``template`` may be a template **name** (e.g. ``"My Custom Layout"``,
         resolved via :meth:`resolve_view_template`) or a uuid — pass whichever
         is convenient; names are usually easier to work with than uuids.
+
+        Example::
+
+            client.user_settings.set_view_template("alerts", "My Custom Layout")  # name or uuid
         """
         uuid = self.resolve_view_template(module, template)
         return self.set(f"user/view/details/{module}/viewTemplate", uuid)
 
     def clear_view_template(self, module: str) -> Any:
-        """Clear the saved detail-page view-template for ``module`` (reverts to default)."""
+        """Clear the saved detail-page view-template for ``module`` (reverts to default).
+
+        Example::
+
+            client.user_settings.clear_view_template("alerts")  # back to the module default
+        """
         return self.delete(f"user/view/details/{module}/viewTemplate")

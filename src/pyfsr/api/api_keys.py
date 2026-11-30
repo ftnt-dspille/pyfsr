@@ -206,6 +206,11 @@ class ApiKeysAPI(BaseAPI):
         -- revoke it via
         :meth:`~pyfsr.api.api_users.ApiKeyUsersAPI.revoke` if it should no longer
         authenticate.
+
+        Example::
+
+            # Removes only the binding; revoke the API-key user too to stop it authenticating.
+            client.api_keys.delete("<binding-uuid>")
         """
         self.client.delete(f"{_BASE}/{uuid}")
 
@@ -218,6 +223,12 @@ class ApiKeysAPI(BaseAPI):
         but useless, so ``None`` signals "regenerate it" rather than "no key". Toggling
         ``retrievable_mode`` on does **not** retroactively unmask existing keys, so a
         ``None`` here means :meth:`~pyfsr.api.api_users.ApiKeyUsersAPI.regenerate`.
+
+        Example::
+
+            key = client.api_keys.get_plaintext("<api-key-user-uuid>")
+            if key is None:
+                print("key is masked: call regenerate() instead")
         """
         return _api_key_plaintext(self.client, user_uuid)
 
@@ -240,6 +251,15 @@ class ApiKeysAPI(BaseAPI):
         NB: this matches on ``name`` only; a pre-existing binding bound to a
         *different* user or teams is returned as-is. Call :meth:`update` to
         reconcile teams/roles if a stale binding must be repaired.
+
+        Example::
+
+            binding, created = client.api_keys.get_or_create(
+                name="automation",
+                user_uuid="<api-key-user-uuid>",
+                roles=["Full App Permissions"],
+                teams=["SOC Team"],
+            )
         """
         for k in self.list():
             if k.get("name") == name:
@@ -296,6 +316,12 @@ class ApiKeysAPI(BaseAPI):
 
         Raises:
             RuntimeError: if the create/regenerate response carries no plaintext.
+
+        Example::
+
+            binding, key = client.api_keys.ensure_usable(name="automation", teams=["SOC Team"])
+            # Keep the plaintext secret out of logs; it is the only copy you get.
+            bot = FortiSOAR("https://fortisoar.example.com", api_key=key)
         """
         client = self.client
 
@@ -416,6 +442,11 @@ class ApiKeysAPI(BaseAPI):
         Raises:
             LookupError: the key does not exist.
             ValueError: ``team`` does not exist on this instance.
+
+        Example::
+
+            grants = client.api_keys.ensure_team("automation", team="Tier 1 SOC")
+            print(grants["teams"])
         """
         g = self.grants(name)
         if g is None:

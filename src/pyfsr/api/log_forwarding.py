@@ -64,12 +64,25 @@ class LogForwardingAPI(BaseAPI):
     _ENDPOINT = "/api/gateway/config/syslog"
 
     def list(self) -> list[dict[str, Any]]:
-        """Return every forwarding config (``[]`` when none exist)."""
+        """Return every forwarding config (``[]`` when none exist).
+
+        Example::
+
+            for cfg in client.log_forwarding.list():
+                print(cfg["config_name"], cfg["server"], cfg["protocol"])
+        """
         resp = self.client.get(self._ENDPOINT)
         return resp if isinstance(resp, list) else []
 
     def get(self, config_uuid: str) -> dict[str, Any] | None:
-        """Return the config with ``config_uuid``, or ``None``."""
+        """Return the config with ``config_uuid``, or ``None``.
+
+        Example::
+
+            cfg = client.log_forwarding.get("00000000-0000-4000-8000-000000000004")
+            if cfg is None:
+                print("no such forwarding config")
+        """
         return next((c for c in self.list() if c.get("uuid") == config_uuid), None)
 
     def create(
@@ -106,6 +119,17 @@ class LogForwardingAPI(BaseAPI):
 
         Returns:
             The created config as stored by the appliance.
+
+        Example::
+
+            cfg = client.log_forwarding.create(
+                "syslog.example.com",
+                514,
+                config_name="lab",  # letters and digits only
+                protocol="tcp",
+                filters=["application", "audit"],
+            )
+            print(cfg["uuid"])
         """
         if not _CONFIG_NAME_RE.match(config_name or ""):
             raise ValueError(f"config_name must be non-empty letters/digits only, got {config_name!r}")
@@ -146,6 +170,13 @@ class LogForwardingAPI(BaseAPI):
 
         Raises:
             KeyError: no config has ``config_uuid``.
+
+        Example::
+
+            client.log_forwarding.update(
+                "00000000-0000-4000-8000-000000000004",
+                enabled=False,  # stops forwarding; the config is kept
+            )
         """
         current = self.get(config_uuid)
         if current is None:
@@ -156,5 +187,10 @@ class LogForwardingAPI(BaseAPI):
         return self.client.put(self._ENDPOINT, data=body)
 
     def delete(self, config_uuid: str) -> Any:
-        """Remove a forwarding config."""
+        """Remove a forwarding config.
+
+        Example::
+
+            client.log_forwarding.delete("00000000-0000-4000-8000-000000000004")  # removes the destination
+        """
         return self.client.delete(f"{self._ENDPOINT}/{config_uuid}")
