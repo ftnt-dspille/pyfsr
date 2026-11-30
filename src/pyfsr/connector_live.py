@@ -31,15 +31,20 @@ Usage, from a connector repo root::
     playbooks:
       source: playbooks/playbooks.yaml        # compiled with fsrpb
       fsrpb_db: .cache/fsr_reference.db       # optional catalog copy for fsrpb
+    setup: [ {op: create_scratch_user, save: {user_id: id}} ]   # runs once, first
+    teardown: [ {op: delete_scratch_user, params: {user_id: "${saved:user_id}"}} ]  # runs once, last, always
     ops:
       - op: fetch_indicator
         id: fetch_indicator_ips               # optional; defaults to op
         params: {region: Worldwide}
         expect: ok                            # ok | error (an expected refusal)
-        expect_error: "404"                   # optional: with expect: error, the refusal must carry this text
+        expect_error: {status: 404}           # typed refusal: status, code and/or contains (all given must match)
         config: "Office 365 Feed Bad Secret"  # optional: this operation's own configuration
+        auth_failure: 401                     # shorthand: config required, expect error with status 401
+        save: {feed_id: "value[0].id"}        # values from the result, for later ${saved:feed_id}
         retry_seconds: 0                      # keep retrying a not-yet-visible object
         delay_seconds: 0                      # wait before the call (Graph replication lag)
+        transport_retries: 2                  # ConnectionError / ReadTimeout retries (0 disables)
         note: "IP feed"
         requires: [SOME_ENV]                  # extra env names that must be set
     branches:
@@ -48,11 +53,15 @@ Usage, from a connector repo root::
         collection: "SOC Use Cases (lab)"     # optional, disambiguates the name
         inputs: {}
         env: {}
-        answers: {"Approve": 0}               # exact prompt title or input name -> answer
+        config: "Office 365 Feed Lab"         # optional: run's configuration for the playbook and before/after ops
+        answers:                              # exact prompt title or input name -> answer
+          "Approve": 0
+          "re:^Review export of case .*": "Approve"   # regex on the title (key prefix re:)
         before: [ {op: ..., params: {...}} ]  # operations run before the branch
         after: [ {op: ..., params: {...}} ]   # operations run after it, even on failure
         expect_status: finished               # default finished
         expect_step: "Fetch"                  # optional step that must finish
+        expect_not_steps: ["Notify Analyst"]  # optional steps that must not finish (skipped or absent is fine)
         expect_outcome: "indicators_fetched"  # informational label in the record
         timeout: 300
     not_live_testable:
@@ -81,6 +90,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import requests
 import yaml
 
 SPEC_NAME = "live.yaml"
@@ -90,8 +100,19 @@ SEED_FILE = Path("scratch") / "seed.json"
 PLACEHOLDER = re.compile(r"\$\{([A-Za-z0-9_.:\-]+)\}")
 
 NEEDS = "needs-provisioning"
+SKIPPED = "skipped"  # a chained value an earlier step did not produce; the step did not run
+NOT_RUN = {NEEDS, SKIPPED}
 FAILING_OP = {"error", "unexpected-success"}
 FAILING_BRANCH = {"failed"}
+# step statuses that mean "did not run" for expect_not_steps
+_STEP_NOT_RAN = {None, "", "skipped", "not_run", "pending"}
+
+TRANSPORT_RETRIES = 2  # per operation; ConnectionError and ReadTimeout only, never a server error
+TRANSPORT_BACKOFF = (2.0, 5.0)  # seconds before the first and second retry
+SAVE_NAME = re.compile(r"^[A-Za-z0-9_.\-]+$")
+PLAIN_PATH = re.compile(r"^[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+|\[\d+\])*$")
+_REFUSAL_KEYS = ("status", "code", "contains")
+SAVED_ONLY = re.compile(r"^\$\{saved:([A-Za-z0-9_.\-]+)\}$")
 
 
 class SpecError(ValueError):
@@ -118,27 +139,103 @@ def load_spec(path: Path) -> dict[str, Any]:
     if not spec.get("connector"):
         raise SpecError(f"{path.name} needs a 'connector' key")
     ids: set[str] = set()
+    for key in ("setup", "teardown"):
+        for i, op in enumerate(spec.get(key) or []):
+            if not isinstance(op, dict) or not op.get("op"):
+                raise SpecError(f"{key}[{i}] needs an 'op' key")
+            _check_op(op, f"{key}[{i}]")
+            oid = str(op.get("id") or f"{key}.{i + 1}")
+            if oid in ids:
+                raise SpecError(f"duplicate op id {oid!r}")
+            ids.add(oid)
     for i, op in enumerate(spec.get("ops") or []):
         if not isinstance(op, dict) or not op.get("op"):
             raise SpecError(f"ops[{i}] needs an 'op' key")
+        _check_op(op, f"ops[{i}]")
         oid = str(op.get("id") or op["op"])
         if oid in ids:
             raise SpecError(f"duplicate op id {oid!r}")
         ids.add(oid)
-        if op.get("expect", "ok") not in ("ok", "error"):
-            raise SpecError(f"op {oid!r}: expect must be 'ok' or 'error'")
     names: set[str] = set()
     for i, br in enumerate(spec.get("branches") or []):
         if not isinstance(br, dict) or not br.get("name") or not br.get("playbook"):
             raise SpecError(f"branches[{i}] needs 'name' and 'playbook'")
+        if br.get("config") is not None and not isinstance(br["config"], str):
+            raise SpecError(f"branch {br['name']!r}: config must be a configuration name")
+        not_steps = br.get("expect_not_steps")
+        if not_steps is not None and (
+            not isinstance(not_steps, list) or not all(isinstance(x, str) for x in not_steps)
+        ):
+            raise SpecError(f"branch {br['name']!r}: expect_not_steps must be a list of step names")
         for phase in ("before", "after"):
             for step in br.get(phase) or []:
                 if not isinstance(step, dict) or not step.get("op"):
                     raise SpecError(f"branch {br['name']!r}: {phase} entries need an 'op' key")
+                _check_op(step, f"branch {br['name']!r} {phase}")
         if br["name"] in names or br["name"] in ids:
             raise SpecError(f"duplicate name {br['name']!r}")
         names.add(br["name"])
     return spec
+
+
+def _jmespath() -> Any:
+    """The ``jmespath`` module when it is installed, else None. It is optional: dotted paths need nothing."""
+    try:
+        import jmespath  # noqa: PLC0415 - optional dependency, checked at use
+
+        return jmespath
+    except ImportError:
+        return None
+
+
+def _check_op(op: dict[str, Any], where: str) -> None:
+    """Validate one operation's new keys (save, config, expect_error, auth_failure, transport_retries)."""
+    oid = str(op.get("id") or op.get("op"))
+    expect = op.get("expect", "ok")
+    if expect not in ("ok", "error"):
+        raise SpecError(f"op {oid!r}: expect must be 'ok' or 'error'")
+    if op.get("config") is not None and not isinstance(op["config"], str):
+        raise SpecError(f"op {oid!r}: config must be a configuration name")
+    want = op.get("expect_error")
+    if isinstance(want, dict):
+        unknown = sorted(set(want) - set(_REFUSAL_KEYS))
+        if unknown or not want:
+            raise SpecError(f"op {oid!r}: expect_error takes status, code and/or contains (got {unknown or 'nothing'})")
+        if "status" in want:
+            try:
+                code = int(want["status"])
+            except (TypeError, ValueError) as exc:
+                raise SpecError(f"op {oid!r}: expect_error.status must be an HTTP status code") from exc
+            if not 100 <= code <= 599:
+                raise SpecError(f"op {oid!r}: expect_error.status must be an HTTP status code")
+        for key in ("code", "contains"):
+            if key in want and not str(want[key]).strip():
+                raise SpecError(f"op {oid!r}: expect_error.{key} must not be empty")
+        if expect != "error":
+            raise SpecError(f"op {oid!r}: a typed expect_error needs expect: error")
+    elif want is not None and not isinstance(want, str) and want is not True:
+        raise SpecError(f"op {oid!r}: expect_error must be a string, true, or a mapping of status/code/contains")
+    auth = op.get("auth_failure")
+    if auth:
+        if auth not in (True, 401, 403):
+            raise SpecError(f"op {oid!r}: auth_failure must be true (401), 401 or 403")
+        if not op.get("config"):
+            raise SpecError(f"op {oid!r}: auth_failure needs config: the configuration with the bad secret")
+        if "expect" in op and expect != "error":
+            raise SpecError(f"op {oid!r}: auth_failure expects an error; drop expect: ok")
+    for name, path in (op.get("save") or {}).items():
+        if not isinstance(name, str) or not SAVE_NAME.match(name):
+            raise SpecError(f"op {oid!r}: save name {name!r} may hold letters, digits, '_', '.' and '-'")
+        if not isinstance(path, str) or not path.strip():
+            raise SpecError(f"op {oid!r}: save {name!r} needs a path")
+        if not PLAIN_PATH.match(path) and _jmespath() is None:
+            raise SpecError(
+                f"op {oid!r}: save {name!r} uses a JMESPath expression, which needs the optional jmespath "
+                "package; use a dotted path (items[0].id) or install jmespath"
+            )
+    retries = op.get("transport_retries")
+    if retries is not None and (not isinstance(retries, int) or isinstance(retries, bool) or retries < 0):
+        raise SpecError(f"op {oid!r}: transport_retries must be a whole number, 0 or more")
 
 
 def load_seed(path: Path | None) -> dict[str, Any]:
@@ -150,14 +247,29 @@ def load_seed(path: Path | None) -> dict[str, Any]:
     return data
 
 
-def resolve(value: Any, env: dict[str, str], seed: dict[str, Any]) -> tuple[Any, list[str]]:
-    """Substitute placeholders through a nested value. Returns (value, missing names)."""
+def resolve(
+    value: Any,
+    env: dict[str, str],
+    seed: dict[str, Any],
+    saved: dict[str, Any] | None = None,
+) -> tuple[Any, list[str]]:
+    """Substitute placeholders through a nested value. Returns (value, missing names).
+
+    ``${saved:name}`` reads a value an earlier operation saved. A string that is exactly one such
+    placeholder takes the saved object itself (a list stays a list); inside a larger string it is
+    stringified. A saved name that is not set is reported as ``saved:name`` among the missing.
+    """
     missing: list[str] = []
+    saved = saved or {}
 
     def sub(text: str) -> str:
         def repl(match: re.Match[str]) -> str:
             key = match.group(1)
-            if key.startswith("seed:"):
+            if key.startswith("saved:"):
+                found = saved.get(key[len("saved:") :])
+                if found is not None:
+                    return str(found)
+            elif key.startswith("seed:"):
                 found = seed.get(key[len("seed:") :])
                 if found not in (None, ""):
                     return str(found)
@@ -170,6 +282,9 @@ def resolve(value: Any, env: dict[str, str], seed: dict[str, Any]) -> tuple[Any,
 
     def walk(node: Any) -> Any:
         if isinstance(node, str):
+            whole = SAVED_ONLY.match(node)
+            if whole and saved.get(whole.group(1)) is not None:
+                return saved[whole.group(1)]
             return sub(node)
         if isinstance(node, dict):
             return {(sub(k) if isinstance(k, str) else k): walk(v) for k, v in node.items()}
@@ -234,6 +349,7 @@ class Run:
         self.config_missing = False
         self.playbook_uuids: dict[tuple[str, str], str] = {}
         self._config_found: dict[str, bool] = {}
+        self.saved: dict[str, Any] = {}  # values from ``save:``, read back by ${saved:name}
 
     def next_ref(self, kind: str) -> str:
         self._seq[kind] += 1
@@ -248,23 +364,116 @@ class Run:
         return self._config_found[name]
 
 
-def _attempt(run: Run, op: str, params: dict[str, Any], config_name: str | None = None) -> tuple[bool, Any, str | None]:
-    """One execute call. ``config_name`` (an operation's own ``config:``) overrides the run's configuration."""
+def _attempt(
+    run: Run,
+    op: str,
+    params: dict[str, Any],
+    config_name: str | None = None,
+    retries: int = TRANSPORT_RETRIES,
+) -> tuple[bool, Any, str | None, int | None]:
+    """One execute call; returns (ok, data, detail, http_status).
+
+    ``config_name`` (an operation's own ``config:``) overrides the run's configuration. The same client
+    is reused for every retry. Only a ConnectionError or ReadTimeout is retried, at most ``retries``
+    times with a short backoff. A ReadTimeout does not prove the call did not run, so an operation that
+    creates or changes state sets ``transport_retries: 0``.
+    """
     config = run.config if config_name is None else config_name
-    try:
-        out = run.client.connectors.execute(run.connector, op, version=run.version, config=config, params=params)
-    except Exception as exc:  # noqa: BLE001 - connector and transport errors are data here
-        return False, None, f"{type(exc).__name__}: {exc}"  # full text: expect_error matches it
+    attempt = 0
+    while True:
+        try:
+            out = run.client.connectors.execute(run.connector, op, version=run.version, config=config, params=params)
+            break
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            if attempt >= retries:
+                return False, None, f"{type(exc).__name__}: {exc}", None
+            run.sleep(TRANSPORT_BACKOFF[min(attempt, len(TRANSPORT_BACKOFF) - 1)])
+            attempt += 1
+        except Exception as exc:  # noqa: BLE001 - connector and server errors are data here
+            # full text: expect_error matches it. The HTTP status rides on FortiSOARException.
+            return False, None, f"{type(exc).__name__}: {exc}", getattr(exc, "status_code", None)
     status = getattr(out, "status", None)
     if str(status or "Success").lower() != "success":
-        return False, None, str(getattr(out, "message", None) or status)
-    return True, getattr(out, "data", out), None
+        return False, None, str(getattr(out, "message", None) or status), None
+    return True, getattr(out, "data", out), None, None
+
+
+def error_mode(expect_error: Any) -> str:
+    """``typed`` for a mapping of status/code/contains; ``untyped`` for true, text, or no declaration."""
+    return "typed" if isinstance(expect_error, dict) else "untyped"
+
+
+def refusal_mismatch(want: Any, detail: str | None, http_status: int | None) -> list[str]:
+    """The declared parts of an expected refusal that the error does not show. Empty when it matches.
+
+    ``want`` is ``None`` or ``True`` (any refusal), a text (legacy: the text must appear), or a mapping
+    whose ``status``, ``code`` and ``contains`` must each match. Returns the names of the mismatched keys
+    only, never the error text, which can carry tenant values.
+    """
+    text = detail or ""
+    if want is None or want is True:
+        return []
+    if not isinstance(want, dict):
+        return [] if str(want).lower() in text.lower() else ["text"]
+    bad: list[str] = []
+    if "status" in want:
+        code = int(want["status"])
+        if http_status != code and not re.search(rf"(?<!\d){code}(?!\d)", text):
+            bad.append("status")
+    if "code" in want and str(want["code"]).lower() not in text.lower():
+        bad.append("code")
+    if "contains" in want and str(want["contains"]).lower() not in text.lower():
+        bad.append("contains")
+    return bad
+
+
+def _effective_expect(spec: dict[str, Any]) -> tuple[str, Any]:
+    """(expect, expect_error). ``auth_failure`` is shorthand for a typed refusal with status 401 or 403."""
+    expect = spec.get("expect", "ok")
+    want = spec.get("expect_error")
+    auth = spec.get("auth_failure")
+    if auth:
+        expect = "error"
+        if want is None:
+            want = {"status": 401 if auth is True else int(auth)}
+    return expect, want
+
+
+_PATH_TOKEN = re.compile(r"\[(\d+)\]|([^.\[\]]+)")
+
+
+def extract_path(data: Any, path: str) -> Any:
+    """The value at ``path`` in an operation's data, or None when the path is absent.
+
+    A dotted path (``value[0].id``, ``properties.0.name``) needs nothing. Any other expression is
+    JMESPath and needs the optional ``jmespath`` package (checked at load time).
+    """
+    if not PLAIN_PATH.match(path):
+        jm = _jmespath()
+        if jm is None:  # pragma: no cover - load_spec refuses this earlier
+            raise HarnessError(f"save path {path!r} needs the jmespath package")
+        return jm.search(path, data)
+    cur = data
+    for index, key in _PATH_TOKEN.findall(path):
+        if cur is None:
+            return None
+        if index or (key.isdigit() and isinstance(cur, list)):
+            i = int(index or key)
+            if not isinstance(cur, list) or i >= len(cur):
+                return None
+            cur = cur[i]
+        elif isinstance(cur, dict):
+            cur = cur.get(key)
+        else:
+            cur = getattr(cur, key, None)
+    return cur
 
 
 def run_op(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
     """Execute one declared operation and return its record row."""
     op = spec["op"]
     oid = str(spec.get("id") or op)
+    expect, want = _effective_expect(spec)
     row: dict[str, Any] = {
         "op": op,
         "version": run.version,
@@ -277,10 +486,16 @@ def run_op(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
     declared = {"params": spec.get("params") or {}}
     if spec.get("config") is not None:
         declared["config"] = spec["config"]  # a configuration other than the run's own (for example a bad secret)
-    values, missing = resolve(declared, run.env, run.seed)
+    values, missing = resolve(declared, run.env, run.seed, run.saved)
     missing = sorted(set(missing) | set(_missing_requires(spec.get("requires") or [], run.env)))
-    if missing:
-        row.update(status=NEEDS, reason="missing: " + ", ".join(missing))
+    provision = [m for m in missing if not m.startswith("saved:")]
+    not_set = [m[len("saved:") :] for m in missing if m.startswith("saved:")]
+    if provision:
+        row.update(status=NEEDS, reason="missing: " + ", ".join(provision))
+        return row
+    if not_set:
+        row.update(status=SKIPPED, reason="saved value not set: " + ", ".join(not_set))
+        run.local_details.append({"kind": "op", "id": oid, "ref": row["ref"], "status": SKIPPED, "detail": None})
         return row
     op_config = values.get("config") or None
     if not run.config_available(op_config):
@@ -289,19 +504,35 @@ def run_op(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
         return row
     if spec.get("delay_seconds"):
         run.sleep(float(spec["delay_seconds"]))  # Graph replicas lag a state change
-    ok, _data, detail = _attempt(run, op, values["params"], op_config)
+    retries = int(spec["transport_retries"]) if spec.get("transport_retries") is not None else TRANSPORT_RETRIES
+    ok, data, detail, http_status = _attempt(run, op, values["params"], op_config, retries=retries)
     retry = int(spec.get("retry_seconds") or 0)
     deadline = time.time() + retry
     while not ok and retry and time.time() < deadline:
         run.sleep(5)
-        ok, _data, detail = _attempt(run, op, values["params"], op_config)
-    row["status"] = classify_op(ok, spec.get("expect", "ok"))
-    want_text = spec.get("expect_error")
-    if row["status"] == "expected-error" and want_text and str(want_text).lower() not in (detail or "").lower():
-        # a refusal of another kind (a configuration fault, a 500) is not the refusal the test declares.
-        # The text stays out of the tracked record: it can carry tenant values.
-        row["status"] = "error"
-        row["reason"] = "refused, but not with the declared text"
+        ok, data, detail, http_status = _attempt(run, op, values["params"], op_config, retries=retries)
+    row["status"] = classify_op(ok, expect)
+    if expect == "error":
+        row["error_match"] = error_mode(want)  # "untyped" rows are reported so the spec can be upgraded
+    if row["status"] == "expected-error" and want is not None:
+        mismatched = refusal_mismatch(want, detail, http_status)
+        if mismatched:
+            row["status"] = "error"
+            # The text stays out of the tracked record: it can carry tenant values.
+            if isinstance(want, dict):
+                row["reason"] = "refused, but not as declared (" + ", ".join(mismatched) + ")"
+            else:
+                row["reason"] = "refused, but not with the declared text"
+    if ok and spec.get("save"):
+        unset = []
+        for name, path in spec["save"].items():
+            found = extract_path(data, path)
+            if found is None:
+                unset.append(name)
+            else:
+                run.saved[name] = found
+        if unset:
+            row["reason"] = "save found no value for: " + ", ".join(unset)
     run.local_details.append(
         {
             "kind": "op",
@@ -353,6 +584,23 @@ def _run_branch_playbook(run: Run, spec: dict[str, Any], values: dict[str, Any])
     )
 
 
+def _steps_that_ran(res: Any, names: list[str]) -> list[str]:
+    """Named steps that ran (any status but not-run) on the root run or any child run."""
+    wanted = set(names)
+    runs = [res] + list(getattr(res, "children", None) or [])
+    found = []
+    for node in runs:
+        for step in getattr(node, "steps", None) or []:
+            if step.name in wanted and step.status not in _STEP_NOT_RAN:
+                found.append(f"{step.name} ({step.status})")
+    return found
+
+
+def _has_step_detail(res: Any) -> bool:
+    runs = [res] + list(getattr(res, "children", None) or [])
+    return any(getattr(node, "steps", None) for node in runs)
+
+
 def run_branch(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
     """Run one declared playbook branch and return its record row."""
     name = spec["name"]
@@ -364,14 +612,30 @@ def run_branch(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
         "result": None,
         "ref": run.next_ref("run"),
     }
-    values, missing = resolve({k: spec.get(k) or {} for k in ("inputs", "env", "answers")}, run.env, run.seed)
-    missing = sorted(set(missing) | set(_missing_requires(spec.get("requires") or [], run.env)))
-    if missing:
-        row.update(result=NEEDS, reason="missing: " + ", ".join(missing))
+    values, missing = resolve(
+        {k: spec.get(k) or {} for k in ("inputs", "env", "answers")}, run.env, run.seed, run.saved
+    )
+    branch_config, cfg_missing = resolve(spec.get("config") or None, run.env, run.seed, run.saved)
+    missing = sorted(set(missing) | set(cfg_missing) | set(_missing_requires(spec.get("requires") or [], run.env)))
+    provision = [m for m in missing if not m.startswith("saved:")]
+    not_set = [m[len("saved:") :] for m in missing if m.startswith("saved:")]
+    if provision:
+        row.update(result=NEEDS, reason="missing: " + ", ".join(provision))
+        return row
+    if not_set:
+        row.update(result=SKIPPED, reason="saved value not set: " + ", ".join(not_set))
         return row
     if run.config_missing:
         row.update(result=NEEDS, reason=f"configuration {run.config_name!r} is not on the box")
         return row
+    if branch_config and not run.config_available(branch_config):
+        row.update(result=NEEDS, reason=f"configuration {branch_config!r} is not on the box")
+        return row
+    if branch_config:
+        # The playbook reads the configuration from its own input (a connector step whose config is
+        # "{{ vars.input.params.config }}"). The branch's before/after operations use it directly.
+        if "config" not in (values.get("env") or {}):
+            values["env"] = dict(values.get("env") or {}, config=branch_config)
     try:
         res = _run_branch_playbook(run, spec, values)
     except Exception as exc:  # noqa: BLE001
@@ -389,9 +653,19 @@ def run_branch(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
         step_ok = bool(hits) and hits[0].status == "finished"
         passed = passed and step_ok
         step_note = "step {!r} {}".format(spec["expect_step"], "finished" if step_ok else "did not finish")
+    not_steps_note = None
+    if spec.get("expect_not_steps"):
+        if not _has_step_detail(res):
+            passed = False
+            not_steps_note = "cannot check expect_not_steps: the run reports no step detail"
+        else:
+            ran = _steps_that_ran(res, list(spec["expect_not_steps"]))
+            if ran:
+                passed = False
+                not_steps_note = "step ran that must not: " + ", ".join(ran)
     row.update(status=status, result="live" if passed else "failed")
     if not passed:
-        row["reason"] = step_note or (f"expected {want}, got {status}")
+        row["reason"] = not_steps_note or step_note or (f"expected {want}, got {status}")
     if res.failure:
         row["reason"] = (row.get("reason") or "") + f" failed at: {res.failure.failing_step}"
     run.local_details.append(
@@ -579,6 +853,9 @@ def deploy_playbooks(client: Any, data: dict[str, Any]) -> dict[str, Any]:
 # ------------------------------------------------------------------- records
 
 
+_RECORD_OP_KEYS = ("op", "id", "version", "status", "note", "ref", "reason", "error_match")
+
+
 def build_record(
     spec: dict[str, Any], version: str, ops: list[dict[str, Any]], branches: list[dict[str, Any]]
 ) -> dict[str, Any]:
@@ -587,9 +864,7 @@ def build_record(
         "connector": spec["connector"],
         "version": version,
         "ops_total": len(ops),
-        "ops": [
-            {k: v for k, v in r.items() if k in ("op", "id", "version", "status", "note", "ref", "reason")} for r in ops
-        ],
+        "ops": [{k: v for k, v in r.items() if k in _RECORD_OP_KEYS} for r in ops],
         "branches": [
             {
                 k: v
@@ -617,7 +892,7 @@ def compare_with_prior(prior: dict[str, Any] | None, ops: list[dict[str, Any]]) 
     diffs = []
     for r in ops:
         key = str(r.get("id") or r["op"])
-        if r["status"] == NEEDS or not old.get(key):
+        if r["status"] in NOT_RUN or not old.get(key):
             continue
         before = old[key].pop(0)
         if before != r["status"]:
@@ -651,12 +926,18 @@ def render(ops: list[dict[str, Any]], branches: list[dict[str, Any]], spec: dict
     if spec.get("not_live_testable"):
         parts.append("NOT LIVE-TESTABLE")
         parts += ["  {}: {}".format(n["item"], n["reason"]) for n in spec["not_live_testable"]]
+    untyped = [r.get("id") or r["op"] for r in ops if r.get("error_match") == "untyped"]
+    if untyped:
+        parts.append("UNTYPED REFUSALS (declare expect_error as a mapping of status, code or contains)")
+        parts += ["  " + oid for oid in untyped]
     if diffs:
         parts.append("DIFFERS FROM TRACKED RECORD")
         parts += ["  " + d for d in diffs]
     counts: dict[str, int] = {}
     for r in ops:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
+    if untyped:
+        counts["untyped-refusal"] = len(untyped)
     for r in branches:
         counts["branch:" + r["result"]] = counts.get("branch:" + r["result"], 0) + 1
     parts.append("SUMMARY " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
@@ -675,11 +956,82 @@ def failed(ops: list[dict[str, Any]], branches: list[dict[str, Any]], diffs: lis
 
 
 def _branch_steps(branch: dict[str, Any], phase: str) -> list[dict[str, Any]]:
-    """The branch's before/after operations, with ids that name the branch and phase."""
+    """The branch's before/after operations, with ids that name the branch and phase.
+
+    An operation without its own ``config:`` inherits the branch's configuration.
+    """
     steps = []
     for i, step in enumerate(branch.get(phase) or []):
-        steps.append(dict(step, id=str(step.get("id") or f"{branch['name']}.{phase}.{i + 1}")))
+        extra: dict[str, Any] = {"id": str(step.get("id") or f"{branch['name']}.{phase}.{i + 1}")}
+        if branch.get("config") and "config" not in step:
+            extra["config"] = branch["config"]
+        steps.append(dict(step, **extra))
     return steps
+
+
+def _named_steps(steps: list[dict[str, Any]] | None, label: str) -> list[dict[str, Any]]:
+    """Top-level setup or teardown operations, with ids such as ``setup.1``."""
+    return [dict(step, id=str(step.get("id") or f"{label}.{i + 1}")) for i, step in enumerate(steps or [])]
+
+
+def _configs_named(spec: dict[str, Any], env: dict[str, str], seed: dict[str, Any], run_config: str | None) -> set[str]:
+    """Every configuration name the spec asks for, placeholders resolved where they can be."""
+    raw: list[Any] = [run_config]
+    raw += [op.get("config") for op in (spec.get("setup") or []) + (spec.get("ops") or [])]
+    raw += [op.get("config") for op in spec.get("teardown") or []]
+    for br in spec.get("branches") or []:
+        raw.append(br.get("config"))
+        raw += [op.get("config") for phase in ("before", "after") for op in br.get(phase) or []]
+    names: set[str] = set()
+    for value in raw:
+        if not value:
+            continue
+        resolved, missing = resolve(str(value), env, seed)
+        if not missing:
+            names.add(str(resolved))
+    return names
+
+
+def check_config_defaults(client: Any, connector: str, names: set[str]) -> None:
+    """Refuse a run that names a configuration flagged default while another is also default.
+
+    Two configurations flagged default for one connector is ``INTEGRATION-13``: every operation with no
+    explicit configuration fails. A second configuration used by a test must therefore not be a default.
+    Runs only when the spec names a configuration and the box reports such a conflict.
+    """
+    if not names:
+        return
+    conflicts = [c for c in client.connectors.find_default_conflicts(connector) if c.connector == connector]
+    if not conflicts:
+        return
+    flagged = {x for c in conflicts for f in c.flags for x in (f.name, f.config_id) if x}
+    clash = sorted(n for n in names if n in flagged)
+    if clash:
+        raise HarnessError(
+            f"configuration(s) {clash} of {connector} are flagged default alongside another default "
+            "(INTEGRATION-13): every operation without an explicit configuration fails. Clear the extra "
+            "default with pyfsr connectors.resolve_default_conflict, then rerun."
+        )
+
+
+def _skipped_row(run: Run, kind: str, spec: dict[str, Any], reason: str) -> dict[str, Any]:
+    """A record row for a selected step that did not run because its setup did not finish."""
+    if kind == "op":
+        oid = str(spec.get("id") or spec["op"])
+        row: dict[str, Any] = {"op": spec["op"], "version": run.version, "status": SKIPPED, "note": spec.get("note")}
+        if oid != spec["op"]:
+            row["id"] = oid
+        row.update(reason=reason, ref=run.next_ref("op"))
+        return row
+    return {
+        "branch": spec["name"],
+        "version": run.version,
+        "status": None,
+        "expected_outcome": spec.get("expect_outcome"),
+        "result": SKIPPED,
+        "reason": reason,
+        "ref": run.next_ref("run"),
+    }
 
 
 def _progress(kind: str, row: dict[str, Any]) -> None:
@@ -736,38 +1088,63 @@ def main(argv: list[str] | None = None) -> int:
     config_raw, _ = resolve(spec.get("config"), env, seed)
     config_name = config_raw or None
 
+    ops: list[dict[str, Any]] = []
+    branches: list[dict[str, Any]] = []
+    run: Run | None = None
     try:
-        version = info_version
-        if not args.no_install:
-            version = install_repo(client, repo, scratch, connector, info_version)
-        config_found = bool(config_name) and config_on_box(client, connector, config_name)
-        run = Run(client, connector, version, config_name if config_found else None, env, seed)
-        run.config_missing = bool(config_name) and not config_found
-        run.config_name = config_name
-        ops: list[dict[str, Any]] = []
-        branches: list[dict[str, Any]] = []
-        if not args.branches_only:
-            for op in spec.get("ops") or []:
-                if _selected(str(op.get("id") or op["op"]), only):
+        try:
+            version = info_version
+            if not args.no_install:
+                version = install_repo(client, repo, scratch, connector, info_version)
+            config_found = bool(config_name) and config_on_box(client, connector, config_name)
+            run = Run(client, connector, version, config_name if config_found else None, env, seed)
+            run.config_missing = bool(config_name) and not config_found
+            run.config_name = config_name
+            check_config_defaults(client, connector, _configs_named(spec, env, seed, config_name))
+            selected_ops = (
+                []
+                if args.branches_only
+                else [o for o in spec.get("ops") or [] if _selected(str(o.get("id") or o["op"]), only)]
+            )
+            selected_branches = (
+                [] if args.ops_only else [b for b in spec.get("branches") or [] if _selected(b["name"], only)]
+            )
+            setup_ok = True
+            for step in _named_steps(spec.get("setup"), "setup"):
+                ops.append(run_op(run, step))
+                _progress("op", ops[-1])
+                if ops[-1]["status"] in FAILING_OP or ops[-1]["status"] in NOT_RUN:
+                    setup_ok = False  # the rest of the run needs what setup provides
+                    break
+            if setup_ok:
+                for op in selected_ops:
                     ops.append(run_op(run, op))
                     _progress("op", ops[-1])
-        if not args.ops_only:
-            todo = [b for b in spec.get("branches") or [] if _selected(b["name"], only)]
-            if todo and not args.no_deploy and spec.get("playbooks"):
-                data = compile_playbooks(repo, spec["playbooks"], scratch, args.fsrpb)
-                check_branch_collections(todo, data)
-                deploy_playbooks(client, data)
-            for br in todo:
-                for step in _branch_steps(br, "before"):
-                    ops.append(run_op(run, step))
-                    _progress("op", ops[-1])
-                try:
-                    branches.append(run_branch(run, br))
-                    _progress("branch", branches[-1])
-                finally:
-                    for step in _branch_steps(br, "after"):
+                if selected_branches and not args.no_deploy and spec.get("playbooks"):
+                    data = compile_playbooks(repo, spec["playbooks"], scratch, args.fsrpb)
+                    check_branch_collections(selected_branches, data)
+                    deploy_playbooks(client, data)
+                for br in selected_branches:
+                    for step in _branch_steps(br, "before"):
                         ops.append(run_op(run, step))
                         _progress("op", ops[-1])
+                    try:
+                        branches.append(run_branch(run, br))
+                        _progress("branch", branches[-1])
+                    finally:
+                        for step in _branch_steps(br, "after"):
+                            ops.append(run_op(run, step))
+                            _progress("op", ops[-1])
+            else:
+                reason = "setup did not finish"
+                ops += [_skipped_row(run, "op", op, reason) for op in selected_ops]
+                branches += [_skipped_row(run, "branch", br, reason) for br in selected_branches]
+        finally:
+            # teardown runs once setup has started, whatever happened above; every teardown step runs
+            if run is not None:
+                for step in _named_steps(spec.get("teardown"), "teardown"):
+                    ops.append(run_op(run, step))
+                    _progress("op", ops[-1])
     except (HarnessError, SpecError) as exc:
         print("live: " + str(exc), file=sys.stderr)
         return 1
@@ -786,7 +1163,7 @@ def main(argv: list[str] | None = None) -> int:
         "ran_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "instance": args.instance,
         "installed_version": version,
-        "details": run.local_details,
+        "details": run.local_details if run is not None else [],
         "record": record,
     }
     scratch.mkdir(parents=True, exist_ok=True)
