@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import builtins
 import json
+import re
 import time
 import urllib.parse
 import warnings
@@ -539,6 +540,35 @@ def _shape_run(m: dict[str, Any]) -> RunSummary:
     data = dict(m)
     data.update(error_message=err, pk=pk, source=m.get("_source"))  # "live"/"historical"
     return RunSummary(**data)
+
+
+_ANSWER_TREE_DEPTH = 5
+_ANSWER_ATTEMPTS = 3
+_REGEX_KEY = "re:"
+
+
+def match_answer(answers: dict[str, Any], title: str | None, var_names: list[Any]) -> tuple[str | None, Any]:
+    """Return ``(key, value)`` for the first ``answers`` entry that matches a prompt, else ``(None, None)``.
+
+    Order: the exact title, then an exact input variable name, then a ``"re:<pattern>"`` key
+    whose pattern :func:`re.search`-matches the title. A ``None`` value never matches.
+    """
+    if title and answers.get(title) is not None:
+        return title, answers[title]
+    for name in var_names:
+        if name and answers.get(name) is not None:
+            return name, answers[name]
+    if title:
+        for key, value in answers.items():
+            if not (isinstance(key, str) and key.startswith(_REGEX_KEY)) or value is None:
+                continue
+            try:
+                hit = re.search(key[len(_REGEX_KEY) :], title)
+            except re.error as exc:
+                raise ValueError(f"answers key {key!r} is not a valid regular expression: {exc}") from exc
+            if hit:
+                return key, value
+    return None, None
 
 
 class PlaybooksAPI(BaseAPI):
@@ -3053,6 +3083,27 @@ class PlaybooksAPI(BaseAPI):
                 )
             time.sleep(poll_interval)
 
+    def _pending_in_run_tree(self, task_id: str) -> list[Any]:
+        """Pending manual inputs of the triggered run and of every child run it started.
+
+        A ``workflow_reference`` child shares its parent's ``task_id`` and has no
+        ``task_id`` of its own, so its prompts are listed by pk (``run_tree``).
+        Walking the whole tree means a parent that is itself paused on a prompt
+        nobody listed no longer hides a child's prompt.
+        """
+        pending = list(self.client.manual_input.pending_for_run(task_id) or [])
+        try:
+            tree = self.run_tree(task_id, depth=_ANSWER_TREE_DEPTH)
+        except Exception:  # noqa: BLE001 - no tree yet: the root listing still answers
+            return pending
+        stack = list(tree.children)
+        while stack:
+            node = stack.pop()
+            if node.pk:
+                pending.extend(self.client.manual_input.pending_for_pk(node.pk) or [])
+            stack.extend(node.children)
+        return pending
+
     def _make_auto_answer(
         self,
         task_id: str,
@@ -3060,32 +3111,22 @@ class PlaybooksAPI(BaseAPI):
     ) -> Callable[[WaitProgress], bool | None]:
         """Build an ``on_poll`` callback that auto-answers manual_input gates.
 
-        Matches each pending prompt against ``answers`` by title (the step's
-        ``title:``) or by input variable name. When a match is found, calls
-        :meth:`~pyfsr.api.manual_input.ManualInputAPI.answer` with the
-        provided value. Logs each answer to stderr so the caller can see what
-        was answered and when.
+        Each pending prompt in the run tree (the triggered run and its child
+        runs) is matched against ``answers``: first by exact title (the step's
+        ``title:``), then by exact input variable name, then by a key written as
+        ``"re:<pattern>"``, which matches the title with :func:`re.search`. The
+        first ``re:`` key that matches wins, in dict order. A matched prompt is
+        answered through :meth:`~pyfsr.api.manual_input.ManualInputAPI.answer`
+        and logged to stderr. A prompt is answered once; an answer that raises is
+        retried on later polls up to ``_ANSWER_ATTEMPTS`` times, then re-raised.
         """
         import sys
 
         answered: set[int | str] = set()
+        attempts: dict[int | str, int] = {}
 
         def _on_poll(p: WaitProgress) -> bool | None:
-            pending = self.client.manual_input.pending_for_run(task_id)
-            if not pending:
-                # check child runs
-                try:
-                    tree = self.run_tree(task_id)
-                    for ch in tree.children:
-                        if ch.task_id:
-                            pending = self.client.manual_input.pending_for_run(ch.task_id)
-                            if pending:
-                                break
-                except Exception:  # noqa: BLE001
-                    pass
-            if not pending:
-                return None
-            for mi in pending:
+            for mi in self._pending_in_run_tree(task_id):
                 mi_id = mi.id if hasattr(mi, "id") else mi.get("id")
                 if mi_id is None or mi_id in answered:
                     continue
@@ -3101,24 +3142,17 @@ class PlaybooksAPI(BaseAPI):
                         iv = getattr(schema, "inputVariables", None)
                         if iv:
                             input_vars = iv
-                # Try matching by title first, then by input variable name
-                value = None
-                matched_key: str | None = None
-                if title and title in answers:
-                    value = answers[title]
-                    matched_key = title
-                else:
-                    for var in input_vars:
-                        vname = getattr(var, "name", None) if not isinstance(var, dict) else var.get("name")
-                        if vname and vname in answers:
-                            value = answers[vname]
-                            matched_key = vname
-                            break
-                if value is not None and matched_key is not None:
-                    print(
-                        f"  [auto-answer] {matched_key!r} -> {value!r} (input_id={mi_id})",
-                        file=sys.stderr,
-                    )
+                var_names = [
+                    (getattr(var, "name", None) if not isinstance(var, dict) else var.get("name")) for var in input_vars
+                ]
+                matched_key, value = match_answer(answers, title, var_names)
+                if matched_key is None:
+                    continue
+                print(
+                    f"  [auto-answer] {matched_key!r} -> {value!r} (input_id={mi_id})",
+                    file=sys.stderr,
+                )
+                try:
                     if isinstance(value, dict) and ("option" in value or "inputs" in value):
                         # {"option": <button>, "inputs": {...}}: a button plus field values
                         self.client.manual_input.answer(
@@ -3126,7 +3160,12 @@ class PlaybooksAPI(BaseAPI):
                         )
                     else:
                         self.client.manual_input.answer(value, input_id=mi_id)
-                    answered.add(mi_id)
+                except Exception:
+                    attempts[mi_id] = attempts.get(mi_id, 0) + 1
+                    if attempts[mi_id] >= _ANSWER_ATTEMPTS:
+                        raise
+                    continue
+                answered.add(mi_id)
             return None
 
         return _on_poll

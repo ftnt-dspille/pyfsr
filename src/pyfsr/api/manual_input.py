@@ -424,6 +424,42 @@ class ManualInputAPI(BaseAPI):
                 return []
             time.sleep(2.0)
 
+        return self._pending_rows(
+            rpk, is_approval=is_approval, ordering=ordering, limit=limit, offset=offset, typed=typed
+        )
+
+    def pending_for_pk(
+        self,
+        run_pk: int | str,
+        *,
+        is_approval: bool | None = None,
+        ordering: str = "-id",
+        limit: int | None = None,
+        offset: int = 0,
+        typed: bool = True,
+    ) -> builtins.list[ManualInput] | builtins.list[dict[str, Any]]:
+        """Pending manual inputs for one run, by its primary key.
+
+        :meth:`pending_for_run` resolves a ``task_id`` to the top-level run, so a
+        sub-playbook run (a ``workflow_reference`` child) never shows its own
+        prompts there. This takes the child's pk straight from :meth:`run_tree`
+        and lists the prompts that run is paused on. Arguments as for
+        :meth:`pending_for_run`.
+        """
+        return self._pending_rows(
+            str(run_pk), is_approval=is_approval, ordering=ordering, limit=limit, offset=offset, typed=typed
+        )
+
+    def _pending_rows(
+        self,
+        rpk: str,
+        *,
+        is_approval: bool | None,
+        ordering: str,
+        limit: int | None,
+        offset: int,
+        typed: bool,
+    ) -> builtins.list[ManualInput] | builtins.list[dict[str, Any]]:
         params: dict[str, Any] = {
             "format": "json",
             "workflow": rpk,

@@ -3,6 +3,7 @@
 import pytest
 
 from pyfsr.api.manual_input import ManualInputAPI
+from pyfsr.api.playbooks import PlaybooksAPI
 
 
 class FakeClient:
@@ -453,3 +454,120 @@ def test_auto_answer_takes_a_button_and_inputs():
     calls.clear()
     api._make_auto_answer("t-1", {"Review": "Approve"})(None)
     assert calls == [(("Approve",), {"input_id": 5})]
+
+
+# ---------------------------------------------------------------------------
+# Auto-answer: child runs and regex title keys
+# ---------------------------------------------------------------------------
+
+
+def _prompt(mi_id, title, names=()):
+    from types import SimpleNamespace
+
+    variables = [SimpleNamespace(name=n) for n in names]
+    return SimpleNamespace(
+        id=mi_id, input=SimpleNamespace(schema_=SimpleNamespace(title=title, inputVariables=variables))
+    )
+
+
+class _TreeAPI:
+    """A PlaybooksAPI whose run tree is a parent (pk 10) with one child (pk 11).
+
+    ``pending`` maps a run pk (or the task id for the root listing) to its prompts.
+    """
+
+    def __init__(self, pending, *, answer_errors=0):
+        from types import SimpleNamespace
+
+        self.calls = []
+        self.errors_left = answer_errors
+        self.pending = pending
+        self.manual_input = SimpleNamespace(
+            pending_for_run=lambda task_id: list(self.pending.get("task", [])),
+            pending_for_pk=lambda pk: list(self.pending.get(str(pk), [])),
+            answer=self._answer,
+        )
+        self.api = PlaybooksAPI(SimpleNamespace(manual_input=self.manual_input))
+
+    def _answer(self, *args, **kwargs):
+        if self.errors_left:
+            self.errors_left -= 1
+            raise RuntimeError("transient")
+        self.calls.append((args, kwargs))
+
+    def run_tree(self, task_id, *, depth=3):
+        from pyfsr.models import RunNode
+
+        child = RunNode(pk="11", name="child", status="running")
+        return RunNode(pk="10", name="parent", status="running", children=[child])
+
+
+def _tree_api(pending, **kw):
+    fake = _TreeAPI(pending, **kw)
+    fake.api.run_tree = fake.run_tree
+    return fake
+
+
+def test_auto_answer_reaches_a_prompt_on_a_child_run_while_the_parent_waits():
+    # the parent is paused on a prompt nobody answers; the child's prompt must still be answered
+    fake = _tree_api(
+        {"task": [_prompt(1, "Parent gate")], "11": [_prompt(2, "Shift handoff note")]},
+    )
+    on_poll = fake.api._make_auto_answer("t-1", {"Shift handoff note": "done"})
+    on_poll(None)
+    assert fake.calls == [(("done",), {"input_id": 2})]
+
+
+def test_auto_answer_regex_key_matches_a_dynamic_title():
+    fake = _tree_api({"task": [_prompt(7, "Review export of case 'Acme' (3 items)")]})
+    on_poll = fake.api._make_auto_answer("t-1", {r"re:^Review export of case .* \(\d+ items\)$": 0})
+    on_poll(None)
+    assert fake.calls == [((0,), {"input_id": 7})]
+
+
+def test_auto_answer_exact_title_beats_a_regex_key_and_values_stay_unchanged():
+    from pyfsr.api.playbooks import match_answer
+
+    answers = {"re:^Approve": "Reject", "Approve now": "Approve"}
+    assert match_answer(answers, "Approve now", []) == ("Approve now", "Approve")
+    assert match_answer(answers, "Approve later", []) == ("re:^Approve", "Reject")
+    assert match_answer({"Approve": 1}, "Approve", []) == ("Approve", 1)  # exact keys keep working
+    with pytest.raises(ValueError, match="not a valid regular expression"):
+        match_answer({"re:[": 1}, "x", [])
+
+
+def test_auto_answer_input_variable_name_still_matches_exactly():
+    from pyfsr.api.playbooks import match_answer
+
+    assert match_answer({"my_number": 5}, "Enter a number", ["my_number"]) == ("my_number", 5)
+
+
+def test_auto_answer_retries_a_failed_answer_a_bounded_number_of_times():
+    fake = _tree_api({"task": [_prompt(3, "Gate")]}, answer_errors=1)
+    on_poll = fake.api._make_auto_answer("t-1", {"Gate": "Yes"})
+    on_poll(None)  # first answer raises, retried on the next poll
+    on_poll(None)
+    assert fake.calls == [(("Yes",), {"input_id": 3})]
+
+
+def test_auto_answer_gives_up_after_the_attempt_limit():
+    fake = _tree_api({"task": [_prompt(3, "Gate")]}, answer_errors=5)
+    on_poll = fake.api._make_auto_answer("t-1", {"Gate": "Yes"})
+    on_poll(None)
+    on_poll(None)
+    with pytest.raises(RuntimeError, match="transient"):
+        on_poll(None)
+    assert fake.calls == []
+
+
+def test_pending_for_pk_lists_by_the_given_run_pk():
+    seen = []
+
+    class _Client:
+        def get(self, endpoint, params=None, **kwargs):
+            seen.append(params)
+            return {"hydra:member": [{"id": 9, "workflow": "11"}], "hydra:nextPage": None}
+
+    rows = ManualInputAPI(_Client()).pending_for_pk(11, typed=False)
+    assert rows == [{"id": 9, "workflow": "11"}]
+    assert seen[-1]["workflow"] == "11"
