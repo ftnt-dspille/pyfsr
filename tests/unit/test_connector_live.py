@@ -320,13 +320,41 @@ def test_run_op_expected_error_matches_text_beyond_the_first_200_characters():
 def test_pin_own_connector_overrides_catalog_version_and_box_config():
     from pyfsr.connector_live import pin_own_connector
 
-    data = {"data": [{"workflows": [{"steps": [
-        {"arguments": {"connector": "acme-v2", "version": "1.0.0", "config": "8ea7ce56-40e8-45ad-b4f9-caee92bad18a"}},
-        {"arguments": {"connector": "acme-v2", "version": "1.0.1", "config": ""}},
-        {"arguments": {"connector": "other", "version": "9.9.9", "config": "8ea7ce56-40e8-45ad-b4f9-caee92bad18a"}},
-        {"arguments": {"connector": "acme-v2", "version": "1.0.1", "config": "{{ vars.input.params.config }}"}},
-        {"name": "no args"},
-    ]}]}]}
+    data = {
+        "data": [
+            {
+                "workflows": [
+                    {
+                        "steps": [
+                            {
+                                "arguments": {
+                                    "connector": "acme-v2",
+                                    "version": "1.0.0",
+                                    "config": "8ea7ce56-40e8-45ad-b4f9-caee92bad18a",
+                                }
+                            },
+                            {"arguments": {"connector": "acme-v2", "version": "1.0.1", "config": ""}},
+                            {
+                                "arguments": {
+                                    "connector": "other",
+                                    "version": "9.9.9",
+                                    "config": "8ea7ce56-40e8-45ad-b4f9-caee92bad18a",
+                                }
+                            },
+                            {
+                                "arguments": {
+                                    "connector": "acme-v2",
+                                    "version": "1.0.1",
+                                    "config": "{{ vars.input.params.config }}",
+                                }
+                            },
+                            {"name": "no args"},
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
     assert pin_own_connector(data, "acme-v2", "1.0.1") == 1
     steps = data["data"][0]["workflows"][0]["steps"]
     assert steps[0]["arguments"] == {"connector": "acme-v2", "version": "1.0.1", "config": ""}
@@ -337,6 +365,7 @@ def test_pin_own_connector_overrides_catalog_version_and_box_config():
 
 def test_check_branch_collections_refuses_an_undeployed_collection():
     import pytest
+
     from pyfsr.connector_live import SpecError, check_branch_collections
 
     data = {"data": [{"name": "SOC Use Cases - Acme v2", "workflows": []}]}
@@ -349,11 +378,21 @@ def test_strip_box_config_ids_covers_every_connector():
     from pyfsr.connector_live import strip_box_config_ids
 
     uid = "8ea7ce56-40e8-45ad-b4f9-caee92bad18a"
-    data = {"data": [{"workflows": [{"steps": [
-        {"arguments": {"connector": "smtp", "config": uid}},
-        {"arguments": {"connector": "acme-v2", "config": uid}},
-        {"arguments": {"connector": "acme-v2", "config": "{{ vars.cfg }}"}},
-    ]}]}]}
+    data = {
+        "data": [
+            {
+                "workflows": [
+                    {
+                        "steps": [
+                            {"arguments": {"connector": "smtp", "config": uid}},
+                            {"arguments": {"connector": "acme-v2", "config": uid}},
+                            {"arguments": {"connector": "acme-v2", "config": "{{ vars.cfg }}"}},
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
     assert strip_box_config_ids(data) == 2
     cfgs = [s["arguments"]["config"] for s in data["data"][0]["workflows"][0]["steps"]]
     assert cfgs == ["", "", "{{ vars.cfg }}"]

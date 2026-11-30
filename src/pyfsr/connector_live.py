@@ -517,7 +517,8 @@ def strip_box_config_ids(data: dict[str, Any]) -> int:
         for wf in coll.get("workflows", []):
             for step in wf.get("steps", []):
                 args = step.get("arguments")
-                if isinstance(args, dict) and isinstance(args.get("config"), str) and _CONFIG_UUID.match(args["config"]):
+                cfg = args.get("config") if isinstance(args, dict) else None
+                if isinstance(cfg, str) and _CONFIG_UUID.match(cfg):
                     args["config"] = ""
                     changed += 1
     return changed
@@ -560,8 +561,8 @@ def check_branch_collections(branches: list[dict[str, Any]], data: dict[str, Any
     stale = sorted({b["collection"] for b in branches if b.get("collection") and b["collection"] not in deployed})
     if stale:
         raise SpecError(
-            f"branch collection(s) {stale} are not deployed by this run (deployed: {sorted(n for n in deployed if n)}); "
-            "point the branches at the deployed collection"
+            f"branch collection(s) {stale} are not deployed by this run "
+            f"(deployed: {sorted(n for n in deployed if n)}); point the branches at the deployed collection"
         )
 
 
