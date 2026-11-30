@@ -287,9 +287,7 @@ def test_schedules_get_or_create_absent_creates():
 
 def test_schedules_get_or_create_update_if_exists_puts_new_cron():
     c = _schedules_client(existing=True)
-    SchedulesAPI(c).get_or_create(
-        "nightly-recon", "/api/3/workflows/new", "0 3 * * *", update_if_exists=True, typed=False
-    )
+    SchedulesAPI(c).get_or_create("nightly-recon", "/api/3/workflows/new", "0 3 * * *", update_if_exists=True)
     put_calls = [call for call in c.calls if call[0] == "PUT"]
     assert len(put_calls) == 1
     body = put_calls[0][2]

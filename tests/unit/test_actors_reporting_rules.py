@@ -20,7 +20,7 @@ import pytest
 from pyfsr.api.actors import ActorsAPI
 from pyfsr.api.reporting import ReportingAPI
 from pyfsr.api.rules import RulesAPI
-from pyfsr.models import Appliance, DeliveryRule, PreprocessingRule, Report, RuleChannel, User
+from pyfsr.models import Appliance, BaseRecord, DeliveryRule, PreprocessingRule, Report, RuleChannel, User
 
 
 class FakeClient:
@@ -62,9 +62,9 @@ def test_actors_list_parses_each_subtype_by_at_type():
     assert isinstance(actors[2], Appliance)
 
 
-def test_actors_list_untyped_returns_raw_dicts():
+def test_actors_list_returns_dict_compatible_models():
     api, _ = _actors_api()
-    assert all(isinstance(a, dict) for a in api.list(typed=False))
+    assert all(isinstance(a, BaseRecord) for a in api.list())
 
 
 def test_appliance_actor_title_reads_as_none_not_attribute_error():

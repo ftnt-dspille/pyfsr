@@ -568,6 +568,6 @@ def test_pending_for_pk_lists_by_the_given_run_pk():
             seen.append(params)
             return {"hydra:member": [{"id": 9, "workflow": "11"}], "hydra:nextPage": None}
 
-    rows = ManualInputAPI(_Client()).pending_for_pk(11, typed=False)
-    assert rows == [{"id": 9, "workflow": "11"}]
+    rows = ManualInputAPI(_Client()).pending_for_pk(11)
+    assert [(r["id"], r["workflow"]) for r in rows] == [(9, "11")]
     assert seen[-1]["workflow"] == "11"

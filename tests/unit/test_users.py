@@ -50,10 +50,11 @@ def test_list_returns_typed_users_by_default():
     assert out[0]["email"] == "admin@example.com"  # dict-compat still works
 
 
-def test_list_typed_false_returns_raw_envelope():
+def test_list_returns_models_for_every_row():
     api = UsersAPI(_Rec(get_response=_PEOPLE_ENVELOPE))
-    out = api.list(typed=False)
-    assert out == _PEOPLE_ENVELOPE
+    out = api.list()
+    assert all(isinstance(u, User) for u in out)
+    assert len(out) == len(_PEOPLE_ENVELOPE["hydra:member"])
 
 
 def test_get_returns_typed_user():
@@ -63,10 +64,11 @@ def test_get_returns_typed_user():
     assert out.firstname == "CS"
 
 
-def test_get_typed_false_returns_raw_dict():
+def test_get_returns_model_with_dict_access():
     api = UsersAPI(_Rec(get_response=_PERSON))
-    out = api.get("3451141c-bac6-467c-8d72-85e0fab569ce", typed=False)
-    assert out == _PERSON
+    out = api.get("3451141c-bac6-467c-8d72-85e0fab569ce")
+    assert isinstance(out, User)
+    assert out["firstname"] == "CS"
 
 
 def test_update_returns_typed_user():
@@ -151,7 +153,7 @@ def test_create_returns_typed_user(mocker):
     assert out.email == "admin@example.com"
 
 
-def test_create_typed_false_returns_raw_dict(mocker):
+def test_create_returns_model_for_legacy_callers(mocker):
     api = UsersAPI(_Rec(post_response=_PERSON))
     mocker.patch.object(api, "_resolve_roles", return_value=["role-uuid"])
     mocker.patch.object(api, "_resolve_teams", return_value=["/api/3/teams/team-uuid"])
@@ -163,9 +165,8 @@ def test_create_typed_false_returns_raw_dict(mocker):
         email="j.smith@corp.example",
         roles=["SOC Analyst"],
         team_uuids=["team-uuid"],
-        typed=False,
     )
-    assert out == _PERSON
+    assert isinstance(out, User)
 
 
 class _RecCapture:
@@ -202,7 +203,6 @@ def test_create_marks_login_active_and_sets_password(mocker):
         email="j.smith@corp.example",
         roles=["SOC Analyst"],
         team_uuids=["team-uuid"],
-        typed=False,
     )
     people = next(d for e, d in rec.posts if e == "/api/3/people")
     assert people["user"]["status"] == 1
@@ -224,7 +224,6 @@ def test_create_inactive_sets_status_2(mocker):
         roles=["SOC Analyst"],
         team_uuids=["team-uuid"],
         active=False,
-        typed=False,
     )
     people = next(d for e, d in rec.posts if e == "/api/3/people")
     assert people["user"]["status"] == 2

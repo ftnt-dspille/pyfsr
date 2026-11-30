@@ -82,7 +82,7 @@ def test_app_returns_typed_navigation_view(mock_client, mock_response, monkeypat
 
 def test_app_untyped_returns_raw_dict(mock_client, mock_response, monkeypatch):
     _capture(monkeypatch, mock_response, _NAV)
-    assert mock_client.views.app(typed=False)["uuid"] == "nav-1"
+    assert mock_client.views.app()["uuid"] == "nav-1"
 
 
 def test_navigation_sections_skips_untitled_entries(mock_client, mock_response, monkeypatch):

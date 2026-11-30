@@ -820,10 +820,10 @@ def test_manual_inputs_and_retrieve():
             super().__init__(**kw)
             self.manual_input = ManualInputAPI(self)
 
-    c = _C(resp={"hydra:member": [{"id": 7, "step_id": "s1"}]})
+    c = _C(resp={"hydra:member": [{"id": 7, "workflow": "11"}]})
     with pytest.deprecated_call():
         rows = PlaybooksAPI(c).manual_inputs()
-    assert rows == [{"id": 7, "step_id": "s1"}], "still raw dicts, not typed models"
+    assert [(r["id"], r["workflow"]) for r in rows] == [(7, "11")]
     method, endpoint, body = c.calls[-1][0], c.calls[-1][1], c.calls[-1][2]
     assert (method, endpoint) == ("POST", "/api/wf/api/manual-wf-input/list_wfinput/")
     assert body == {"assigned_to": "all"}, "must not inherit ManualInputAPI's 'me' default"

@@ -57,8 +57,10 @@ def test_utc_offset_returns_none_for_unknown_timezone():
 # -- create() body construction -------------------------------------------------
 def _create(cron="7 2 * * *", **kw):
     rec = _Rec(post_response={"id": "fernet-new", "name": "nightly-recon", "enabled": True})
-    out = SchedulesAPI(rec).create("nightly-recon", "/api/3/workflows/abc", cron, typed=False, **kw)
-    assert out == {"id": "fernet-new", "name": "nightly-recon", "enabled": True}
+    out = SchedulesAPI(rec).create("nightly-recon", "/api/3/workflows/abc", cron, **kw)
+    assert out["id"] == "fernet-new"
+    assert out["name"] == "nightly-recon"
+    assert out["enabled"] is True
     assert len(rec.calls) == 1
     return rec.calls[0]
 
@@ -141,10 +143,10 @@ def test_list_and_get_return_typed_scheduled_tasks():
     assert task.enabled is True
 
 
-def test_list_and_get_typed_false_return_raw_dicts():
+def test_list_and_get_are_dict_compatible():
     rec = _Rec(get_response={"hydra:member": [_TASK]})
-    assert SchedulesAPI(rec).list(typed=False) == [_TASK]
-    assert SchedulesAPI(rec).get("Purge System Notifications", typed=False) == _TASK
+    assert SchedulesAPI(rec).list()[0]["name"] == _TASK["name"]
+    assert SchedulesAPI(rec).get("Purge System Notifications")["name"] == _TASK["name"]
 
 
 def test_create_includes_create_user_and_priority_when_given():

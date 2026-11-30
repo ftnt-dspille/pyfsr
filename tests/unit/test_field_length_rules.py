@@ -90,7 +90,7 @@ def test_a_truly_absent_module_still_raises():
 
 def test_create_refuses_while_a_delete_is_unpublished(monkeypatch):
     ma = ModulesAdminAPI(object())
-    monkeypatch.setattr(ma, "get_staging", lambda m: None)
-    monkeypatch.setattr(ma, "get_published", lambda m: {"uuid": "old"})
+    monkeypatch.setattr(ma, "_get_staging_raw", lambda m: None)
+    monkeypatch.setattr(ma, "_get_published_raw", lambda m: {"uuid": "old"})
     with pytest.raises(ValueError, match="still published"):
         ma.create_module("probe_mod", fields=[ma.text_field("name")])

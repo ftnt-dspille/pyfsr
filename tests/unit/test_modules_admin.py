@@ -138,7 +138,7 @@ def test_set_module_settings_record_uniqueness_builds_constraint(monkeypatch):
     api = ModulesAdminAPI(c)
     expected = [{"alerts_unique": {"columns": ["name", "source"]}}]
     # set_module_settings verifies by re-reading staging; reflect the applied value.
-    monkeypatch.setattr(api, "get_staging", lambda module: {"uuid": "u-1", "uniqueConstraint": expected})
+    monkeypatch.setattr(api, "_get_staging_raw", lambda module: {"uuid": "u-1", "uniqueConstraint": expected})
     api.set_module_settings("alerts", record_uniqueness=["name", "source"])
     method, endpoint, data = c.calls[-1]
     assert method == "PUT" and endpoint == "/api/3/staging_model_metadatas/u-1"
@@ -458,8 +458,8 @@ def test_create_module_orphan_table_collision_precheck():
     admin = ModulesAdminAPI(c)
     # The module is NOT live (no metadata) but its tableName already has leftover
     # physical tables from a prior delete → publishing would wedge on 42P07.
-    admin.get_published = lambda module: None
-    admin.get_staging = lambda module: None
+    admin._get_published_raw = lambda module: None
+    admin._get_staging_raw = lambda module: None
     facts = Facts(ReplayTransport(tables=["leftovermod", "leftovermod_team", "leftovermod_actor"]))
 
     with pytest.raises(FortiSOARException, match="orphaned physical table"):
@@ -474,8 +474,8 @@ def test_create_module_no_collision_when_tables_clean():
 
     c = RecordingClient()
     admin = ModulesAdminAPI(c)
-    admin.get_published = lambda module: None
-    admin.get_staging = lambda module: None
+    admin._get_published_raw = lambda module: None
+    admin._get_staging_raw = lambda module: None
     facts = Facts(ReplayTransport(tables=["widgets", "gadgets"]))  # no 'freshmod*' tables
     admin.create_module("freshmod", facts=facts, create_view_templates=False)
     assert any(m == "POST" for m, _e, _d in c.calls)  # creation proceeded
@@ -1314,8 +1314,8 @@ class _FakeStub:
 def _api_with_tracking(monkeypatch, *, published, staging):
     api = ModulesAdminAPI(_FakeStub())
     calls = {"create": 0, "publish": 0}
-    monkeypatch.setattr(api, "get_published", lambda m, **k: published)
-    monkeypatch.setattr(api, "get_staging", lambda m, **k: staging)
+    monkeypatch.setattr(api, "_get_published_raw", lambda m, **k: published)
+    monkeypatch.setattr(api, "_get_staging_raw", lambda m, **k: staging)
 
     def _create(m, **kw):
         calls["create"] += 1
@@ -1351,8 +1351,8 @@ def test_get_or_create_module_creates_and_publishes_when_absent(monkeypatch):
     states = {"published": None}
     api = ModulesAdminAPI(_FakeStub())
     calls = {"create": 0, "publish": 0}
-    monkeypatch.setattr(api, "get_published", lambda m, **k: states["published"])
-    monkeypatch.setattr(api, "get_staging", lambda m, **k: None)
+    monkeypatch.setattr(api, "_get_published_raw", lambda m, **k: states["published"])
+    monkeypatch.setattr(api, "_get_staging_raw", lambda m, **k: None)
 
     def _create(m, **kw):
         calls["create"] += 1
@@ -1374,8 +1374,8 @@ def test_get_or_create_module_no_publish_returns_staging(monkeypatch):
     states = {"staging": None}
     api = ModulesAdminAPI(_FakeStub())
     calls = {"create": 0, "publish": 0}
-    monkeypatch.setattr(api, "get_published", lambda m, **k: None)
-    monkeypatch.setattr(api, "get_staging", lambda m, **k: states["staging"])
+    monkeypatch.setattr(api, "_get_published_raw", lambda m, **k: None)
+    monkeypatch.setattr(api, "_get_staging_raw", lambda m, **k: states["staging"])
 
     def _create(m, **kw):
         calls["create"] += 1
@@ -1438,7 +1438,7 @@ def test_add_field_accepts_typed_field():
     ModulesAdminAPI(c).create_module("widgets", create_view_templates=False)
     api = ModulesAdminAPI(c)
     # staging lookup is via get; RecordingClient returns {} so stub get_staging
-    api.get_staging = lambda m: {"@id": "/api/3/staging_model_metadatas/x", "attributes": []}
+    api._get_staging_raw = lambda m: {"@id": "/api/3/staging_model_metadatas/x", "attributes": []}
     api._put_attributes = lambda mod, attrs: {"attributes": attrs}
     result = api.add_field("widgets", api.integer_field("count"), create_reverse=False)
     posted = result["attributes"]
@@ -1624,8 +1624,8 @@ def test_get_or_create_module_from_metadata_creates_and_strips(monkeypatch):
     creates view templates, publishes, and reports created=True."""
     c = RecordingClient()
     admin = ModulesAdminAPI(c)
-    monkeypatch.setattr(admin, "get_published", lambda m, **k: None)
-    monkeypatch.setattr(admin, "get_staging", lambda m, **k: None)
+    monkeypatch.setattr(admin, "_get_published_raw", lambda m, **k: None)
+    monkeypatch.setattr(admin, "_get_staging_raw", lambda m, **k: None)
     made_svt = []
     published = []
     monkeypatch.setattr(admin, "create_view_templates", lambda m: made_svt.append(m))
@@ -1661,7 +1661,7 @@ def test_get_or_create_module_from_metadata_idempotent_when_present(monkeypatch)
     """Existing module: no POST, no publish, created=False."""
     c = RecordingClient()
     admin = ModulesAdminAPI(c)
-    monkeypatch.setattr(admin, "get_published", lambda m, **k: {"type": "scenario", "uuid": "u"})
+    monkeypatch.setattr(admin, "_get_published_raw", lambda m, **k: {"type": "scenario", "uuid": "u"})
     monkeypatch.setattr(admin, "publish", lambda **k: (_ for _ in ()).throw(AssertionError("must not publish")))
 
     meta, created = admin.get_or_create_module_from_metadata({"type": "scenario", "attributes": []})
@@ -1835,8 +1835,8 @@ def test_get_or_create_module_from_metadata_scrubs_attribute_ids(monkeypatch):
     target tries to load a non-existent AttributeMetadata entity."""
     c = RecordingClient()
     admin = ModulesAdminAPI(c)
-    monkeypatch.setattr(admin, "get_published", lambda m, **k: None)
-    monkeypatch.setattr(admin, "get_staging", lambda m, **k: None)
+    monkeypatch.setattr(admin, "_get_published_raw", lambda m, **k: None)
+    monkeypatch.setattr(admin, "_get_staging_raw", lambda m, **k: None)
     monkeypatch.setattr(admin, "create_view_templates", lambda m: None)
     monkeypatch.setattr(admin, "publish", lambda **k: None)
 
