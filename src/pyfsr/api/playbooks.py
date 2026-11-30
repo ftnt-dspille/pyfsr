@@ -3909,7 +3909,7 @@ class PlaybooksAPI(BaseAPI):
         uses the manual-execute (``notrigger``) route by playbook uuid. Returns
         the trigger response (typically ``{"task_id": ...}``).
 
-        Use :meth:`trigger_by_name_probe` for an access-control probe that needs the
+        Use :meth:`~pyfsr.api.playbooks.PlaybooksAPI.trigger_by_name_probe` for an access-control probe that needs the
         raw :class:`requests.Response` (status code on a denial) instead of raising.
 
         ``request_timeout`` bounds the POST itself (default ``None`` = the client's

@@ -3,7 +3,7 @@
 Cross-module Elasticsearch text search and execution of saved queries. Accessed
 as ``client.search`` -- the instance is callable, so ``client.search("term",
 index=["alerts"])`` works directly. Hits are hydrated into typed records by
-default; use :meth:`search_raw` for the raw Elasticsearch hits. (Ad-hoc
+default; use :meth:`~pyfsr.api.search.SearchAPI.search_raw` for the raw Elasticsearch hits. (Ad-hoc
 per-module queries are built with :class:`~pyfsr.query.Query` and run via
 ``client.query``/record sets.)
 
@@ -174,7 +174,7 @@ class SearchAPI(BaseAPI):
         (measured 0.55s vs 1.58s serial). Note the FIRST picklist-resolving
         read in a process (hydration included) warms pyfsr's picklist
         catalog once (~5s on the 8.0.0 probe box); later reads are warm.
-        Use :meth:`search_raw` for the unhydrated wire dict.
+        Use :meth:`~pyfsr.api.search.SearchAPI.search_raw` for the unhydrated wire dict.
 
         Example:
             >>> client = demo_client()
