@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Breaking:** the public `*API` methods return one precise type. The `typed=` argument is removed from `users` (`create`, `find_by_email`, `list`, `get`, `update`, `activate`, `deactivate`), `actors` (`list`, `find_by_title`, `get`), `reporting` (`list`, `get`), `rules` (the `list_*`/`get_*` methods), `notifications.list`, `schedules` (`list`, `get`, `create`, `get_or_create`), `manual_input` (`list`, `find`, `pending_for_record`, `pending_for_run`, `pending_for_pk`, `retrieve`), `views.app`, and `modules_admin.get_staging` / `get_published` / `get_field`. Each returns the typed model; the raw dict is `model.model_dump(by_alias=True, exclude_unset=True)`. Models keep dict-style access (`rec["x"]`, `.get`) and every server field (`extra="allow"`), so most dict-reading callers keep working. Callers that compared the result to a dict, passed it to `json.dumps`, or used `isinstance(x, dict)` need the `model_dump` form. `modules_admin.get_staging` / `get_published` / `get_field` now default to the model (they defaulted to a dict before).
+- **Breaking:** `search(hydrate=False)` is removed; use the new `search_raw()` for the unhydrated Elasticsearch envelope.
+- **Breaking:** `playbooks.trigger_by_name(raise_on_status=False)` is removed; use the new `trigger_by_name_probe()`, which returns the raw `requests.Response`. `trigger_by_name` and `trigger_action` always return `TriggerResponse`.
+- `search()` returns `GlobalSearchResult` only; `SearchAPI.__call__` follows.
+- `playbooks.manual_inputs()` and `playbooks.retrieve_manual_input()` (deprecated delegates) return the typed `ManualInput` rows.
+
 ### Added
 - `connectors.clear_default_configuration(connector, config_id=None, *, name=None, version=None, refresh=True)` unsets a configuration's default flag with the same read-then-re-send as `set_default_configuration`: only `default` changes on the PUT. Clearing a configuration that is not the default sends nothing.
 - `connectors.find_default_conflicts(connector=None)` (read-only) lists connectors with two or more default-flagged configurations, across installed versions or within one. Those are the `INTEGRATION-13` precondition.

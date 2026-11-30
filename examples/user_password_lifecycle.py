@@ -94,7 +94,6 @@ def main() -> int:
         f"{args.login}@example.com",
         roles=[args.role],
         teams=[args.team],
-        typed=False,
     )
     print(f"    People UUID {person['uuid']}")
     early = _can_login(base, args.login, first_pw)

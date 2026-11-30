@@ -160,21 +160,21 @@ These read-only calls are doctested against captured appliance responses
 True
 >>> admin.is_published("nonexistentmod")
 False
->>> pub = admin.get_published("alerts", typed=True)
+>>> pub = admin.get_published("alerts")
 >>> (pub.type, pub.module)            # PublishedModelMetadata
 ('alerts', 'alerts')
->>> sev = admin.get_field("alerts", "severity", typed=True)
+>>> sev = admin.get_field("alerts", "severity")
 >>> (sev.name, sev.type)             # AttributeMetadata
 ('severity', 'picklists')
 >>> admin.pending_changes()          # fully-published box: nothing staged
 []
 ```
 
-`get_published` / `get_staging` return the raw record dict (with every field under
-`attributes`) when called without `typed=True`; pass `typed=True` for the matching
+`get_published` / `get_staging` / `get_field` return the typed
 {class}`~pyfsr.models.PublishedModelMetadata` /
 {class}`~pyfsr.models.StagingModelMetadata` /
-{class}`~pyfsr.models.AttributeMetadata` model shown above.
+{class}`~pyfsr.models.AttributeMetadata` models shown above. They are dict-compatible
+(`pub["attributes"]`); `pub.model_dump(by_alias=True, exclude_unset=True)` gives the raw record.
 
 For a quick human-readable summary of any module's fields, use
 `client.modules.describe()` (read-only) or `format_module()`:
