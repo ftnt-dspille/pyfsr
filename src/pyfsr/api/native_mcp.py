@@ -450,6 +450,14 @@ class NativeMCPApi(BaseAPI):
         ``/mcp/*`` gateway with the client's credential). Used by
         :meth:`~pyfsr.api.ai.AIApi.call_registered_tool` to reach a registered
         external server; ``verify`` defaults to the client's ``verify_ssl``.
+
+        Example::
+
+            tools = client.mcp.list_tools_at(
+                "https://mcp.example.com/mcp",
+                {"Authorization": "Bearer <token>"},
+            )
+            print([t.name for t in tools])
         """
 
         async def _list(session: Any) -> list[MCPTool]:
@@ -472,6 +480,15 @@ class NativeMCPApi(BaseAPI):
         Lower-level companion to :meth:`call_tool`; see :meth:`list_tools_at`.
         Returns the raw decoded payload; use :meth:`call_tool_result` for a typed
         :class:`~pyfsr.models.MCPToolResult`.
+
+        Example::
+
+            payload = client.mcp.call_tool_at(
+                "https://mcp.example.com/mcp",
+                {"Authorization": "Bearer <token>"},
+                "<tool-name>",
+                {"<arg>": "<value>"},
+            )
         """
 
         async def _call(session: Any) -> Any:
@@ -486,6 +503,11 @@ class NativeMCPApi(BaseAPI):
         ``server`` is one of the fixed paths (``"modules"``, ``"playbooks"``,
         ``"soc"``, ``"utility"``) or ``"connector:<name>"`` for an installed
         connector's auto-generated server.
+
+        Example::
+
+            for tool in client.mcp.list_tools("soc"):
+                print(tool.name)
         """
 
         async def _list(session: Any) -> list[MCPTool]:
@@ -501,6 +523,10 @@ class NativeMCPApi(BaseAPI):
         JSON-encoded text). Concatenates them and JSON-decodes the result;
         falls back to the raw string if it isn't valid JSON, and returns
         ``None`` for an empty response.
+
+        Example::
+
+            result = client.mcp.call_tool("soc", "<tool-name>", {"<arg>": "<value>"})
         """
 
         async def _call(session: Any) -> Any:
@@ -519,6 +545,12 @@ class NativeMCPApi(BaseAPI):
         ``MCPToolResult(status=None, result=<raw>)`` so callers get one stable
         type regardless of outcome. Use :meth:`call_tool` when you want the raw
         decoded payload untouched.
+
+        Example::
+
+            result = client.mcp.call_tool_result("soc", "<tool-name>", {"<arg>": "<value>"})
+            if result.ok:
+                print(result.result)
         """
         return _to_tool_result(self.call_tool(server, name, arguments))
 
@@ -529,6 +561,11 @@ class NativeMCPApi(BaseAPI):
             with client.mcp.session("soc") as s:
                 s.list_tools()
                 s.call_tool("get_alert", {"uuid": [alert_uuid]})
+
+        Example::
+
+            with client.mcp.session("modules") as mcp:
+                print([t.name for t in mcp.list_tools()])
         """
         return MCPSession(self, server)
 

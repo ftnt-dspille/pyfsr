@@ -259,7 +259,14 @@ class AIInsightsAPI(BaseAPI):
     """
 
     def chain_of_thought(self, query: str, *, socrole: str = "SOC Analyst") -> list[str]:
-        """Reasoning steps for ``query`` (``POST /api/ai/insight/chain_of_thoughts``, one LLM call)."""
+        """Reasoning steps for ``query`` (``POST /api/ai/insight/chain_of_thoughts``, one LLM call).
+
+        Example::
+
+            steps = client.ai.insights().chain_of_thought("Which hosts beaconed today?")
+            for step in steps:
+                print(step)
+        """
         resp = self.client.post(f"{_INSIGHT}/chain_of_thoughts", data={"query": query, "socrole": socrole})
         return list((resp or {}).get("chain_of_thought") or [])
 
@@ -270,6 +277,12 @@ class AIInsightsAPI(BaseAPI):
 
         Generates the chain of thought first when none is given. Check
         ``plan.feasible`` before executing; the UI refuses an infeasible plan.
+
+        Example::
+
+            plan = client.ai.insights().plan("Which hosts beaconed today?")
+            if plan.feasible:
+                print(plan.objective)
         """
         if chain_of_thought is None:
             chain_of_thought = self.chain_of_thought(query, socrole=socrole)
@@ -295,6 +308,13 @@ class AIInsightsAPI(BaseAPI):
         Each run stores the plan and returns a new ``planid``, which is what
         :meth:`save` records. On timeout the execution comes back with its
         non-terminal status instead of raising.
+
+        Example::
+
+            insights = client.ai.insights()
+            plan = insights.plan("Which hosts beaconed today?")
+            execution = insights.execute(plan)  # waits by default
+            print(execution.status, execution.planid)
         """
         body = plan.model_dump() if isinstance(plan, InsightPlan) else dict(plan)
         resp = self.client.post(f"{_INSIGHT}/plan/execute", data={"plan": body, "socrole": socrole}) or {}
@@ -313,11 +333,22 @@ class AIInsightsAPI(BaseAPI):
         return run
 
     def status(self, task_id: str) -> str | None:
-        """Status of a plan execution (``GET /api/ai/insight/plan/{task_id}/status``)."""
+        """Status of a plan execution (``GET /api/ai/insight/plan/{task_id}/status``).
+
+        Example::
+
+            print(client.ai.insights().status("<task-id>"))
+        """
         return (self.client.get(f"{_INSIGHT}/plan/{task_id}/status") or {}).get("status")
 
     def result(self, task_id: str) -> InsightExecution:
-        """Result of a plan execution (``GET /api/ai/insight/plan/{task_id}/result``)."""
+        """Result of a plan execution (``GET /api/ai/insight/plan/{task_id}/result``).
+
+        Example::
+
+            execution = client.ai.insights().result("<task-id>")
+            print(execution.result)
+        """
         resp = self.client.get(f"{_INSIGHT}/plan/{task_id}/result")
         run = InsightExecution.model_validate(resp if isinstance(resp, dict) else {})
         run.task_id = run.task_id or task_id
@@ -332,6 +363,13 @@ class AIInsightsAPI(BaseAPI):
         ``insight_id``) with ``{title, query, socrole, planid}``. ``planid`` comes
         from :meth:`execute`. The widget also creates a schedule for it, which is
         not done here; :meth:`trigger` runs a saved insight on demand.
+
+        Example::
+
+            insights = client.ai.insights()
+            plan = insights.plan("Which hosts beaconed today?")
+            execution = insights.execute(plan, wait=True)
+            uuid = insights.save("Beaconing hosts", query="Which hosts beaconed today?", planid=execution.planid)
         """
         body = {"title": title, "query": query, "socrole": socrole, "planid": planid}
         if insight_id:
@@ -356,6 +394,11 @@ class AIInsightsAPI(BaseAPI):
         the message). The returned execution carries the saved record's uuid as
         ``insight_id`` when ``save=True``. Costs two planning LLM calls plus the
         agents the plan runs.
+
+        Example::
+
+            execution = client.ai.insights().create("Beaconing hosts", query="Which hosts beaconed today?")
+            print(execution.insight_id)  # uuid of the saved insight
         """
         plan = self.plan(query, socrole=socrole)
         if not plan.feasible:
@@ -366,16 +409,33 @@ class AIInsightsAPI(BaseAPI):
         return run
 
     def list(self) -> list[InsightRecord]:
-        """The current user's active insights (``GET /api/ai/insight/``)."""
+        """The current user's active insights (``GET /api/ai/insight/``).
+
+        Example::
+
+            for insight in client.ai.insights().list():
+                print(insight.title, insight.last_executed)
+        """
         return [InsightRecord.model_validate(r) for r in _as_list(self.client.get(f"{_INSIGHT}/"))]
 
     def get(self, insight_id: str) -> InsightRecord:
-        """One insight with its plan and last result (``GET /api/ai/insight/{id}``)."""
+        """One insight with its plan and last result (``GET /api/ai/insight/{id}``).
+
+        Example::
+
+            insight = client.ai.insights().get("<insight-uuid>")
+            print(insight.query, insight.result)
+        """
         resp = self.client.get(f"{_INSIGHT}/{insight_id}")
         return InsightRecord.model_validate(resp if isinstance(resp, dict) else {})
 
     def delete(self, insight_id: str) -> None:
-        """Delete an insight (``DELETE /api/ai/insight/{id}``)."""
+        """Delete an insight (``DELETE /api/ai/insight/{id}``).
+
+        Example::
+
+            client.ai.insights().delete("<insight-uuid>")
+        """
         self.client.delete(f"{_INSIGHT}/{insight_id}")
 
     def trigger(self, insight_id: str, *, user_id: str | None = None) -> str:
@@ -384,6 +444,11 @@ class AIInsightsAPI(BaseAPI):
         The endpoint the insight's schedule calls. ``user_id`` is the owner's
         person uuid (the widget sends the creator's); it defaults to the saved
         record's ``createUser``. Returns fsr-ai's message.
+
+        Example::
+
+            message = client.ai.insights().trigger("<insight-uuid>")  # re-runs it now
+            print(message)
         """
         if user_id is None:
             record = self.client.get(f"/api/3/insights/{insight_id}") or {}
@@ -396,7 +461,13 @@ class AIInsightsAPI(BaseAPI):
         return str((resp or {}).get("message", ""))
 
     def templates(self) -> list[Any]:
-        """The ``insight_templates`` records: ready-made questions with plans."""
+        """The ``insight_templates`` records: ready-made questions with plans.
+
+        Example::
+
+            for template in client.ai.insights().templates():
+                print(template)
+        """
         from ..query import Query
 
         return list(self.client.records("insight_templates").iterate(Query().limit(100)))
@@ -405,6 +476,11 @@ class AIInsightsAPI(BaseAPI):
         """Execute an insight template's stored plan with its ``socrole`` (no planning LLM calls).
 
         ``template`` is a record from :meth:`templates` or its title.
+
+        Example::
+
+            execution = client.ai.insights().run_template("<template-title>")  # no planning LLM calls
+            print(execution.result)
         """
         if isinstance(template, str):
             match = [t for t in self.templates() if t.get("title") == template]
@@ -456,7 +532,13 @@ class AITracesAPI(BaseAPI):
             raise self._too_old(exc) from exc
 
     def health(self) -> bool:
-        """``True`` when the tracer store answers ``GET /api/ai/traces/health``."""
+        """``True`` when the tracer store answers ``GET /api/ai/traces/health``.
+
+        Example::
+
+            if not client.ai.traces().health():
+                print("tracer store is not answering")
+        """
         resp = self._get(f"{_TRACES}/health")
         return isinstance(resp, dict) and resp.get("status") == "ok"
 
@@ -480,6 +562,11 @@ class AITracesAPI(BaseAPI):
                 than paging by hand; it derives the cursor from each page.
                 **Broken server-side on 8.0.1** -- see :meth:`iter`.
             project_id: tracer project (always ``"default"`` on the appliance).
+
+        Example::
+
+            for trace in client.ai.traces().list(status="ERROR", limit=50):
+                print(trace.trace_id, trace.name, trace.start_time)
         """
         if not 1 <= limit <= 500:
             raise ValueError(f"limit must be 1-500, got {limit}")
@@ -515,6 +602,11 @@ class AITracesAPI(BaseAPI):
            happens this stops after the first page with a :class:`UserWarning`
            rather than raising, so only the newest ``page_size`` traces (max 500)
            are reachable on that build. Use ``page_size=500`` to see the most.
+
+        Example::
+
+            for trace in client.ai.traces().iter(status="ERROR", page_size=500, max_items=200):
+                print(trace.trace_id, trace.name)
         """
         cursor: float | None = None
         yielded = 0
@@ -545,6 +637,11 @@ class AITracesAPI(BaseAPI):
 
         Only this trace's own spans; use :meth:`execution_tree` to follow the
         sub-agent runs it submitted.
+
+        Example::
+
+            root = client.ai.traces().get("<trace-id>", depth=2)
+            print(root.name, root.duration_ms)
         """
         _check_io(io)
         resp = self._get(f"{_TRACES}/{trace_id}", params={"depth": depth, "io": io})
@@ -557,6 +654,11 @@ class AITracesAPI(BaseAPI):
 
         Stitches in every trace this run submitted (one per sub-agent run), up to
         ``max_traces`` (1-100). An investigation typically spans ~10 traces.
+
+        Example::
+
+            tree = client.ai.traces().execution_tree("<trace-id>")  # includes sub-agent traces
+            print(tree.root_trace_id, len(tree.traces))
         """
         _check_io(io)
         resp = self._get(
@@ -565,13 +667,25 @@ class AITracesAPI(BaseAPI):
         return ExecutionTree.model_validate(resp if isinstance(resp, dict) else {})
 
     def spans(self, trace_id: str) -> list[TraceSpan]:
-        """Every span of one trace, flat, with full I/O (``.../{trace_id}/spans``)."""
+        """Every span of one trace, flat, with full I/O (``.../{trace_id}/spans``).
+
+        Example::
+
+            for span in client.ai.traces().spans("<trace-id>"):
+                print(span.span_type, span.name, span.duration_ms)
+        """
         resp = self._get(f"{_TRACES}/{trace_id}/spans")
         rows = resp.get("spans", []) if isinstance(resp, dict) else []
         return [TraceSpan.model_validate(r) for r in rows]
 
     def span(self, span_id: str) -> TraceSpan:
-        """One span with full input/output -- the Step Details panel (``.../spans/{span_id}``)."""
+        """One span with full input/output -- the Step Details panel (``.../spans/{span_id}``).
+
+        Example::
+
+            span = client.ai.traces().span("<span-id>")
+            print(span.input, span.output)
+        """
         return TraceSpan.model_validate(self._get(f"{_TRACES}/spans/{span_id}") or {})
 
     def span_subtree(self, span_id: str, *, depth: int = 10, io: str = "summary") -> TraceNode:
@@ -584,6 +698,11 @@ class AITracesAPI(BaseAPI):
            one. On that 404 this falls back to fetching the span's own trace tree
            and returning the matching node (``depth`` then counts from the
            trace root, capped at 50).
+
+        Example::
+
+            node = client.ai.traces().span_subtree("<span-id>", depth=3)
+            print(node.name, len(node.children))
         """
         _check_io(io)
         try:
@@ -600,7 +719,13 @@ class AITracesAPI(BaseAPI):
             return match
 
     def span_children(self, span_id: str) -> list[dict[str, Any]]:
-        """Direct children of a span (``.../spans/{span_id}/children``)."""
+        """Direct children of a span (``.../spans/{span_id}/children``).
+
+        Example::
+
+            for child in client.ai.traces().span_children("<span-id>"):
+                print(child)
+        """
         resp = self._get(f"{_TRACES}/spans/{span_id}/children")
         return resp.get("children", []) if isinstance(resp, dict) else []
 
@@ -615,17 +740,32 @@ class AITracesAPI(BaseAPI):
         Args:
             direction: ``"both"``, ``"upstream"`` or ``"downstream"``.
             max_hops: 1-25.
+
+        Example::
+
+            # Fails with HTTP 500 on fsr-ai 8.0.1 (see the note above)
+            lineage = client.ai.traces().span_lineage("<span-id>", direction="upstream", max_hops=3)
         """
         if direction not in ("both", "upstream", "downstream"):
             raise ValueError(f"direction must be both/upstream/downstream, got {direction!r}")
         return self._get(f"{_TRACES}/spans/{span_id}/lineage", params={"direction": direction, "max_hops": max_hops})
 
     def tokens(self, trace_id: str) -> dict[str, Any]:
-        """Token totals for one trace (``.../tokens/{trace_id}``)."""
+        """Token totals for one trace (``.../tokens/{trace_id}``).
+
+        Example::
+
+            print(client.ai.traces().tokens("<trace-id>"))
+        """
         return self._get(f"{_TRACES}/tokens/{trace_id}")
 
     def session_tokens(self, session_id: str) -> dict[str, Any]:
-        """Token totals across a chat session (``.../tokens/session/{session_id}``)."""
+        """Token totals across a chat session (``.../tokens/session/{session_id}``).
+
+        Example::
+
+            print(client.ai.traces().session_tokens("<session-id>"))
+        """
         return self._get(f"{_TRACES}/tokens/session/{session_id}")
 
     def llm_calls(self, trace_id: str) -> list[TraceSpan]:
@@ -633,6 +773,11 @@ class AITracesAPI(BaseAPI):
 
         Walks :meth:`execution_tree` and fetches each ``LLM`` span's detail -- one
         request per call, so expect ~30 requests for an alert investigation.
+
+        Example::
+
+            for call in client.ai.traces().llm_calls("<trace-id>"):  # one request per LLM call
+                print(call.name, call.duration_ms)
         """
         tree = self.execution_tree(trace_id)
         if not tree.root:
@@ -648,6 +793,11 @@ class AITracesAPI(BaseAPI):
         after reading earlier tool results (``llm-chained``). Calls are matched to
         the LLM step that named them by tool name, in time order -- the LLM span's
         arguments are masked (``SM_..._EM`` tokens), so they can't be compared.
+
+        Example::
+
+            run = client.ai.traces().agent_run("<trace-id>")
+            print(run.agent, run.answer)
         """
         return _agent_run(trace_id, self.spans(trace_id))
 
@@ -664,6 +814,12 @@ class AITracesAPI(BaseAPI):
 
         This is the 8.0.1 replacement for reading ``llm_activity_logs``, which
         8.0.1 no longer writes for investigations.
+
+        Example::
+
+            inv = client.ai.traces().investigation("<task-id>")
+            for run in inv.runs:
+                print(run.agent, run.status)
         """
         tree = self.execution_tree(task_id, depth=1, max_traces=max_traces)
         ids = [task_id] + [t for t in tree.traces if isinstance(t, str) and t != task_id]
@@ -693,6 +849,11 @@ class AITracesAPI(BaseAPI):
         all traces older than ``days`` days, or older than the ISO date/time
         ``before``. Pass exactly one. Returns ``{"task_id", "success"}``; the
         purge itself runs asynchronously.
+
+        Example::
+
+            # Deletes every trace older than 30 days in the background; there is no undo.
+            client.ai.traces().purge_older_than(days=30)
         """
         if (days is None) == (before is None):
             raise ValueError("pass exactly one of days= or before=")
@@ -1021,6 +1182,11 @@ class AIApi(BaseAPI):
         """Return whether FortiAI features are enabled in System Settings.
 
         Reads ``publicValues.ai_feature.enable`` from the root settings record.
+
+        Example::
+
+            if not client.ai.features_enabled():
+                client.ai.enable_features(True, modified_by="soc-admin")  # accepts the AI terms
         """
         ai = (self.client.system_settings.get_public_values() or {}).get("ai_feature") or {}
         return bool(ai.get("enable"))
@@ -1045,6 +1211,11 @@ class AIApi(BaseAPI):
 
         Returns:
             The updated root ``SystemSettings`` record.
+
+        Example::
+
+            # Records acceptance of the AI terms; needed before investigations or LLM calls work.
+            client.ai.enable_features(True, modified_by="soc-admin")
         """
         patch: dict[str, Any] = {
             "ai_feature": {
@@ -1059,7 +1230,13 @@ class AIApi(BaseAPI):
     # ----------------------------------------------------------- traces / chat (8.0.1)
     @property
     def insights(self) -> AIInsightsAPI:
-        """AI Insights -- see :class:`AIInsightsAPI`."""
+        """AI Insights -- see :class:`AIInsightsAPI`.
+
+        Example::
+
+            for insight in client.ai.insights().list():
+                print(insight.title, insight.active)
+        """
         api = self.__dict__.get("_insights")
         if api is None:
             api = self.__dict__["_insights"] = AIInsightsAPI(self.client)
@@ -1067,7 +1244,13 @@ class AIApi(BaseAPI):
 
     @property
     def traces(self) -> AITracesAPI:
-        """Agent traceability -- see :class:`AITracesAPI`."""
+        """Agent traceability -- see :class:`AITracesAPI`.
+
+        Example::
+
+            traces = client.ai.traces()
+            print(traces.health())  # True when the tracer store answers
+        """
         api = self.__dict__.get("_traces")
         if api is None:
             api = self.__dict__["_traces"] = AITracesAPI(self.client)
@@ -1096,6 +1279,12 @@ class AIApi(BaseAPI):
                 "recordIRI": "/api/3/alerts/<uuid>"}``.
             session_id: reuse an existing ``X-CHAT-SESSION-ID``; a fresh one by default.
             user_id: login id sent as ``userId`` (the widget sends the login name).
+
+        Example::
+
+            session = client.ai.chat(context={"pageName": "alerts"})
+            turn = session.ask("Summarise the open critical alerts")
+            print(turn.answer)
         """
         return AgentSession(self, agent, session_id=session_id, context=context, user_id=user_id)
 
@@ -1113,6 +1302,13 @@ class AIApi(BaseAPI):
         :meth:`AgentSession.reply` / :meth:`AgentSession.approve` /
         :meth:`AgentSession.deny`. On 8.0.1 the Conversation Agent does not call
         it, so this direct trigger is the only way to reach it.
+
+        Example::
+
+            session = client.ai.orchestrate()
+            turn = session.start("Block the sender of phishing alert 1234")
+            if turn.is_paused:  # the orchestrator waits for clarification or approval
+                turn = session.approve()
         """
         return self.chat(agent="orchestrator", context=context, session_id=session_id, user_id=user_id)
 
@@ -1144,6 +1340,12 @@ class AIApi(BaseAPI):
         import them. On 8.0.1 the import step fails on the agent's own
         ``info.json`` serialization; ask it to show the files and install them
         with :meth:`~pyfsr.api.connectors.ConnectorsAPI.install_from_dir` instead.
+
+        Example::
+
+            session = client.ai.connector_assistant()
+            turn = session.start("Build a connector for the Example ticketing REST API")
+            print(turn.answer)
         """
         return self.chat(
             agent="connector-generation",
@@ -1172,6 +1374,11 @@ class AIApi(BaseAPI):
         Returns the pipeline handle ``{"task_id": ..., "status": "pending"}``.
         Poll it with :meth:`get_status` / :meth:`get_result`, or pass the alert
         to :meth:`investigate_alert` to do both in one call.
+
+        Example::
+
+            handle = client.ai.start_alert_investigation("<alert-uuid>")  # links triagetaskid on the alert
+            print(handle.task_id, handle.status)
         """
         if isinstance(alert, str):
             alert = self._fetch_alert(alert)
@@ -1195,6 +1402,12 @@ class AIApi(BaseAPI):
         because FortiAI isn't installed). Note the field holds only the *latest*
         investigation; use :meth:`find_investigations` to recover earlier ones.
         Feed the result to :meth:`get_status` / :meth:`get_result`.
+
+        Example::
+
+            task_id = client.ai.get_investigation_for_alert("<alert-uuid>")
+            if task_id is None:
+                print("this alert has not been investigated")
         """
         rec = self._fetch_alert(alert) if isinstance(alert, str) else alert
         task_id = (rec or {}).get(ALERT_TRIAGE_TASK_KEY)
@@ -1208,6 +1421,14 @@ class AIApi(BaseAPI):
         linked (so callers can distinguish "never investigated" from a real
         status). ``status`` is one of ``pending`` / ``inprogress`` /
         ``completed`` / ``failed`` (see :data:`TERMINAL_STATUSES`).
+
+        Example::
+
+            handle = client.ai.get_alert_investigation_status("<alert-uuid>")
+            if handle is None:
+                print("never investigated")
+            else:
+                print(handle.task_id, handle.status)
         """
         task_id = self.get_investigation_for_alert(alert)
         if not task_id:
@@ -1220,6 +1441,13 @@ class AIApi(BaseAPI):
         While running the pipeline reports ``"pending"`` then ``"inprogress"``;
         it ends on a terminal status -- ``"completed"`` or ``"failed"`` (see
         :data:`TERMINAL_STATUSES`). Returns ``""`` if the status can't be read.
+
+        Example::
+
+            import time
+
+            while client.ai.get_status(task_id) not in ("completed", "failed"):
+                time.sleep(5)  # or use wait_for_result()
         """
         resp = self.client.get(f"/api/ai/agents/{task_id}/status")
         return (resp or {}).get("status", "") if isinstance(resp, dict) else ""
@@ -1231,6 +1459,11 @@ class AIApi(BaseAPI):
         hypothesis → planning → evidence → verdict), any ``logs``, and -- once
         ``status == "completed"`` -- the synthesized verdict/summary. While the
         pipeline is still running this returns the partial progress so far.
+
+        Example::
+
+            result = client.ai.get_result(task_id)  # partial progress while still running
+            print(result.status, result.summary)
         """
         resp = self.client.get(f"/api/ai/agents/{task_id}/result")
         return InvestigationResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
@@ -1253,6 +1486,11 @@ class AIApi(BaseAPI):
         Intelligence Provider*, *Query SIEM*) is the agent that answered it;
         which MCP tool that agent called is recoverable via
         :meth:`attribute_tool_calls` (joined on the shared IOC value in ``input``).
+
+        Example::
+
+            for q in client.ai.investigation_questions(task_id):
+                print(q.index, q.agent, q.question)
         """
         logs = self.get_result(task_id).logs or []
         out: list[InvestigationQuestion] = []
@@ -1296,6 +1534,13 @@ class AIApi(BaseAPI):
         Each ``supported_by``/``weakened_by`` entry is a question from
         :meth:`investigation_questions`, so you can trace verdict → hypothesis →
         the exact evidence (and via the agent + IOC, the tool call) behind it.
+
+        Example::
+
+            trail = client.ai.hypothesis_evidence(task_id)
+            print(trail["classification"])
+            for hyp in trail["hypotheses"]:
+                print(hyp["name"], hyp["support_count"], hyp["weaken_count"])
         """
         result = self.get_result(task_id)
         questions = self.investigation_questions(task_id)
@@ -1345,6 +1590,11 @@ class AIApi(BaseAPI):
             The :meth:`get_result` payload, with a top-level ``status`` key. On
             timeout, returns the latest result with ``status`` left non-terminal
             rather than raising.
+
+        Example::
+
+            result = client.ai.wait_for_result(task_id, interval=5, timeout=900)
+            print(result.status)  # may be non-terminal if the timeout was reached
         """
         deadline = time.monotonic() + timeout
         status = self.get_status(task_id)
@@ -1370,6 +1620,12 @@ class AIApi(BaseAPI):
         :meth:`wait_for_result`. With ``wait=False`` (default) returns the
         ``{"task_id", "status"}`` handle immediately; with ``wait=True`` polls
         and returns the final result payload (including its ``task_id``).
+
+        Example::
+
+            # Start and block until the verdict is ready
+            result = client.ai.investigate_alert("<alert-uuid>", wait=True, timeout=900)
+            print(result.status, result.task_id)
         """
         started = self.start_alert_investigation(alert)
         task_id = started.task_id
@@ -1477,6 +1733,11 @@ class AIApi(BaseAPI):
 
         Same endpoint as :meth:`get_result`, typed for the single-agent shape -- use
         this for :meth:`run_agent` tasks and :meth:`get_result` for investigations.
+
+        Example::
+
+            run = client.ai.get_agent_result("<task-id>")
+            print(run.answer, run.confidence)
         """
         resp = self.client.get(f"/api/ai/agents/{task_id}/result")
         return AgentRunResult.model_validate(resp if isinstance(resp, dict) else {})
@@ -1487,6 +1748,12 @@ class AIApi(BaseAPI):
         Mirrors :meth:`wait_for_result` (which returns the investigation shape). On
         timeout the latest result is returned with a non-terminal ``status`` rather
         than raising -- check ``result.status`` before trusting ``answer``.
+
+        Example::
+
+            run = client.ai.wait_for_agent_result("<task-id>", timeout=600)
+            if run.status not in ("completed", "failed"):
+                print("still running; answer may be incomplete")
         """
         deadline = time.monotonic() + timeout
         status = self.get_status(task_id)
@@ -1501,20 +1768,43 @@ class AIApi(BaseAPI):
         return result
 
     def submit_feedback(self, task_id: str, feedback: dict[str, Any]) -> dict[str, Any]:
-        """Submit analyst feedback / acceptance on a triage verdict."""
+        """Submit analyst feedback / acceptance on a triage verdict.
+
+        Example::
+
+            client.ai.submit_feedback(task_id, {"<field>": "<value>"})  # body shape per the acceptance API
+        """
         return self.client.post(f"/api/ai/agents/{task_id}/acceptance", data=feedback)
 
     # ----------------------------------------------------------- LLM providers
     def list_providers(self) -> list[LLMProvider]:
-        """List the allowed LLM providers (the installed AI solution packs)."""
+        """List the allowed LLM providers (the installed AI solution packs).
+
+        Example::
+
+            for provider in client.ai.list_providers():
+                print(provider.name, provider.label)
+        """
         return [LLMProvider.model_validate(p) for p in _as_list(self.client.get("/api/ai/llm/allowed-providers"))]
 
     def list_llm_configs(self) -> list[LLMConfig]:
-        """List the configured reasoning profiles (e.g. *Low* / *High Reasoning*)."""
+        """List the configured reasoning profiles (e.g. *Low* / *High Reasoning*).
+
+        Example::
+
+            for cfg in client.ai.list_llm_configs():
+                print(cfg.name, cfg.provider, cfg.uuid)
+        """
         return [LLMConfig.model_validate(c) for c in _as_list(self.client.get("/api/ai/llm/config"))]
 
     def get_llm_config(self, uuid: str) -> LLMConfig:
-        """Fetch one reasoning-profile config by uuid."""
+        """Fetch one reasoning-profile config by uuid.
+
+        Example::
+
+            cfg = client.ai.get_llm_config("<llm-config-uuid>")
+            print(cfg.name, cfg.modelname)
+        """
         resp = self.client.get(f"/api/ai/llm/config/{uuid}")
         return LLMConfig.model_validate(resp if isinstance(resp, dict) else {})
 
@@ -1528,6 +1818,11 @@ class AIApi(BaseAPI):
         profile is updated; if ``uuid`` is ``None`` a new one is created. However,
         re-POSTing the same ``name`` with a *different* ``uuid`` will 500 on a
         name-collision. For idempotent creates, use :meth:`upsert_llm_config`.
+
+        Example::
+
+            # Field names as shown by list_llm_configs(); prefer upsert_llm_config() for re-runnable setup.
+            client.ai.create_llm_config([{"name": "Low", "provider": "fortisoar"}])
         """
         body = configs if isinstance(configs, list) else [configs]
         return self.client.post("/api/ai/llm/config", data=body)
@@ -1626,6 +1921,11 @@ class AIApi(BaseAPI):
             ValueError: the profile is not backed by the FortiAI proxy connector
                 (a native ``openai``/``anthropic``/``gemini`` profile bills the
                 provider account, which FortiSOAR cannot read).
+
+        Example::
+
+            bal = client.ai.token_balance()  # default profile; the pool is shared per device
+            print(bal.remain_tokens, "of", bal.entitled_tokens)
         """
         configs = self.list_llm_configs()
         if llm_config:
@@ -1679,6 +1979,11 @@ class AIApi(BaseAPI):
 
         Returns:
             The verification result dict from the appliance.
+
+        Example::
+
+            result = client.ai.verify_llm_config("<llm-config-uuid>")  # GET verify on the saved profile
+            print(result)
         """
         endpoint = f"/api/ai/llm/config/{uuid}/verify"
         try:
@@ -1711,6 +2016,16 @@ class AIApi(BaseAPI):
 
         Returns:
             The config dict if verification passed; raises on failure.
+
+        Example::
+
+            # Pre-save check; nothing is stored on the appliance.
+            client.ai.test_llm_config(
+                name="Low",
+                provider="openai",
+                modelname="gpt-4.1",
+                apikey="<api-key>",
+            )
         """
         body: dict[str, Any] = {
             "name": name,
@@ -1732,12 +2047,23 @@ class AIApi(BaseAPI):
            profile you must delete it from the ``venom.llm_configuration`` table
            directly (requires root on the appliance) or overwrite it via an
            upsert. See :meth:`upsert_llm_config` for the safe overwrite path.
+
+        Example::
+
+            # On 8.0.0 this returns 200 without deleting; check list_llm_configs() afterwards.
+            client.ai.delete_llm_config("<llm-config-uuid>")
         """
         self.client.delete(f"/api/ai/llm/config/{uuid}")
 
     # ----------------------------------------------------------- MCP servers
     def list_mcp_servers(self) -> list[MCPServerRef]:
-        """List registered MCP servers (id + name) the AI agents can be granted."""
+        """List registered MCP servers (id + name) the AI agents can be granted.
+
+        Example::
+
+            for server in client.ai.list_mcp_servers():
+                print(server.name, server.id)
+        """
         return [MCPServerRef.model_validate(m) for m in _as_list(self.client.get("/api/ai/mcp"))]
 
     def mcp_status(self) -> list[MCPServerStatus]:
@@ -1773,6 +2099,16 @@ class AIApi(BaseAPI):
         returning ``{"valid": bool, "tools": [...], "message": ...}``. Inspect
         ``tools`` for the names you'll later allowlist per agent. Always call
         this before :meth:`register_mcp_server` and do not persist on failure.
+
+        Example::
+
+            probe = client.ai.validate_mcp_server({
+                "name": "FortiSIEM",
+                "url": "https://siem.example.com/mcp",
+                "transport": "http",
+                "authentication": {"type": "bearer", "value": "<token>"},
+            })
+            print(probe.valid, [t.name for t in probe.tools])
         """
         resp = self.client.post("/api/ai/mcp/validate", data=config)
         return MCPValidateResult.model_validate(resp if isinstance(resp, dict) else {})
@@ -1789,6 +2125,11 @@ class AIApi(BaseAPI):
         exactly as passed to :meth:`validate_mcp_server`; for a bearer server
         whose token has expired, mint a fresh one first (FortiSOAR stores the
         credential write-only and won't re-probe with it).
+
+        Example::
+
+            config = {"name": "FortiSIEM", "url": "https://siem.example.com/mcp", "transport": "http"}
+            print(client.ai.list_mcp_tools(config))  # tool names only; nothing is saved
         """
         result = self.validate_mcp_server(config)
         return [t.name for t in result.tools if t.name]
@@ -1799,6 +2140,11 @@ class AIApi(BaseAPI):
         Unlike :meth:`list_mcp_servers` (id + name only) these carry ``url``,
         ``transport``, ``type`` and the stored ``authentication`` (a JSON
         *string*). Used by :meth:`mcp_tool_catalog` to re-probe each server.
+
+        Example::
+
+            for cfg in client.ai.mcp_configs():
+                print(cfg.name, cfg.url, cfg.transport)
         """
         return [MCPServerConfig.model_validate(m) for m in _as_list(self.client.get("/api/3/mcp_configurations"))]
 
@@ -1813,6 +2159,11 @@ class AIApi(BaseAPI):
 
         Raises:
             ValueError: if no MCP configuration matches.
+
+        Example::
+
+            cfg = client.ai.get_mcp_config("FortiSIEM")  # name or uuid
+            print(cfg.uuid, cfg.url)
         """
         if _is_uuid(name_or_uuid):
             return MCPServerConfig.model_validate(self.client.get(f"/api/3/mcp_configurations/{name_or_uuid}"))
@@ -1893,6 +2244,11 @@ class AIApi(BaseAPI):
         you minted; without one pyfsr mints from the stored ``token_url``/
         ``client_id``/``client_secret``, which only works if the record returns
         the secret unmasked. Needs ``pip install 'pyfsr[mcp]'``.
+
+        Example::
+
+            for tool in client.ai.list_registered_tools("FortiSIEM"):
+                print(tool.name, tool.description)
         """
         url, headers, verify = self._resolve_registered_endpoint(name_or_uuid, token)
         return self.client.mcp.list_tools_at(url, headers, verify=verify)
@@ -1926,6 +2282,14 @@ class AIApi(BaseAPI):
 
         Returns a typed :class:`~pyfsr.models.MCPToolResult` (``r.ok`` / ``r.result``
         / ``r.error``). Needs ``pip install 'pyfsr[mcp]'``.
+
+        Example::
+
+            result = client.ai.call_registered_tool("FortiSIEM", "<tool-name>", {"<arg>": "<value>"})
+            if result.ok:
+                print(result.result)
+            else:
+                print(result.error)
         """
         from .native_mcp import _to_tool_result
 
@@ -1950,6 +2314,12 @@ class AIApi(BaseAPI):
 
         A tool name seen on two servers keeps the first-probed owner (collisions
         are rare; inspect :meth:`mcp_configs` if you need to disambiguate).
+
+        Example::
+
+            catalog = client.ai.mcp_tool_catalog()  # probes every registered server
+            for tool_name, owner in catalog.items():
+                print(tool_name, owner["server"])
         """
         catalog: dict[str, dict[str, Any]] = {}
         for cfg in self.mcp_configs():
@@ -1990,6 +2360,11 @@ class AIApi(BaseAPI):
 
         Returns the :meth:`tool_usage` dicts (``tool_name``, ``tool_args``,
         ``correlation_id``, …) each extended with ``server`` and ``server_uuid``.
+
+        Example::
+
+            for call in client.ai.attribute_tool_calls(task_id):
+                print(call.tool_name, call.server)  # server is None for non-MCP actions
         """
         calls = self.investigation_tool_calls(task_id)
         if calls and all(c.source == "traces" for c in calls):
@@ -2023,6 +2398,17 @@ class AIApi(BaseAPI):
         server). 8.0.1 rejects a create without it ("type: This value should not
         be blank."); 8.0.0 accepted either. Pass ``type`` explicitly for anything
         else (the built-ins are ``"internal"``, connector-hosted ones ``"connector"``).
+
+        Example::
+
+            # Creates a new row each time; prefer upsert_mcp_server() for re-runnable setup.
+            cfg = client.ai.register_mcp_server({
+                "name": "FortiSIEM",
+                "url": "https://siem.example.com/mcp",
+                "transport": "http",
+                "authentication": {"type": "bearer", "value": "<token>"},
+            })
+            print(cfg.uuid)
         """
         config = dict(config)
         config.setdefault("type", "external")
@@ -2044,6 +2430,14 @@ class AIApi(BaseAPI):
         ``authentication`` is JSON-encoded for you exactly as in
         :meth:`register_mcp_server`. As the UI does, ``uuid`` is dropped from the
         request body (it goes in the URL, not the payload).
+
+        Example::
+
+            # Rotate an expired bearer token on an existing server
+            client.ai.update_mcp_server(
+                "<mcp-uuid>",
+                {"name": "FortiSIEM", "authentication": {"type": "bearer", "value": "<new-token>"}},
+            )
         """
         config = dict(config)
         config.pop("uuid", None)  # UI deletes uuid from the body on PUT
@@ -2066,6 +2460,17 @@ class AIApi(BaseAPI):
         token can't be re-validated from a stripped UI form).
 
         Returns the persisted record.
+
+        Example::
+
+            # Validates first (the UI's Test step), then updates the row when config has a uuid
+            cfg = client.ai.save_mcp_server({
+                "uuid": "<mcp-uuid>",
+                "name": "FortiSIEM",
+                "url": "https://siem.example.com/mcp",
+                "transport": "http",
+                "authentication": {"type": "bearer", "value": "<token>"},
+            })
         """
         if validate:
             result = self.validate_mcp_server(config)
@@ -2089,6 +2494,17 @@ class AIApi(BaseAPI):
         The returned record always carries a usable ``uuid`` key (back-filled from
         the matched row when the create/update response omits it), so callers can
         use ``upsert_mcp_server(cfg)["uuid"]`` directly.
+
+        Example::
+
+            # Creates on first run, updates the same row (matched by name) on later runs
+            server = client.ai.upsert_mcp_server({
+                "name": "FortiSIEM",
+                "url": "https://siem.example.com/mcp",
+                "transport": "http",
+                "authentication": {"type": "bearer", "value": "<token>"},
+            })
+            print(server["uuid"])
         """
         name = config.get("name")
         existing_uuid = None
@@ -2107,7 +2523,12 @@ class AIApi(BaseAPI):
         return saved
 
     def delete_mcp_server(self, uuid: str) -> None:
-        """Delete a registered MCP server by uuid."""
+        """Delete a registered MCP server by uuid.
+
+        Example::
+
+            client.ai.delete_mcp_server("<mcp-uuid>")  # removes the registration only
+        """
         self.client.delete(f"/api/3/mcp_configurations/{uuid}")
 
     def register_and_verify(self, config: dict[str, Any]) -> dict[str, Any]:
@@ -2126,6 +2547,16 @@ class AIApi(BaseAPI):
         -- the tool list the validation probe reported, so callers don't need
         a follow-up :meth:`list_mcp_tools` call just to print what they
         registered.
+
+        Example::
+
+            server = client.ai.register_and_verify({
+                "name": "FortiSIEM",
+                "url": "https://siem.example.com/mcp",
+                "transport": "http",
+                "authentication": {"type": "bearer", "value": "<token>"},
+            })
+            print(server["uuid"], server["tools"])  # tool names
         """
         validation = self.validate_mcp_server(config)
         if not validation.valid:
@@ -2141,6 +2572,11 @@ class AIApi(BaseAPI):
         wizard, distinct from the connect-to-an-external-server flow
         (:meth:`register_mcp_server`). Feed an ``available`` name to
         :meth:`host_connector_as_mcp_server`.
+
+        Example::
+
+            candidates = client.ai.mcp_connector_candidates()
+            print(candidates.available)  # names you can pass to host_connector_as_mcp_server()
         """
         resp = self.client.get("/mcp/servers/connector", params={"restricted": "true"})
         return ConnectorMcpCandidates.model_validate(resp if isinstance(resp, dict) else {})
@@ -2149,6 +2585,10 @@ class AIApi(BaseAPI):
         """Fetch the currently-registered tool list of one or more hosted MCP
         servers (``POST /mcp/config/export``). ``servers`` is
         ``[{"uuid", "name"}, ...]`` (see :meth:`mcp_configs`).
+
+        Example::
+
+            tools = client.ai.export_mcp_server_tools([{"uuid": "<mcp-uuid>", "name": "FortiSIEM"}])
         """
         resp = self.client.post("/mcp/config/export", data=servers)
         return resp if isinstance(resp, list) else []
@@ -2183,6 +2623,11 @@ class AIApi(BaseAPI):
         Returns the created :class:`~pyfsr.models.MCPServerConfig`. Use
         :meth:`update_connector_mcp_server_tools` to change the exposed
         operations later, or :meth:`delete_mcp_server` to remove it entirely.
+
+        Example::
+
+            server = client.ai.host_connector_as_mcp_server("<connector-name>")
+            print(server.uuid)  # every enabled operation becomes an MCP tool
         """
         definition = self.client.connectors.definition(connector_name, version=version)
         require_configuration = definition.config_count != -1
@@ -2257,6 +2702,15 @@ class AIApi(BaseAPI):
         (``remove_tools``), mirroring the UI's tool checklist. Re-resolves the
         connector definition/config the same way :meth:`host_connector_as_mcp_server`
         does; pass ``config_id`` to switch which configuration backs the server.
+
+        Example::
+
+            # operations is the full desired set; anything else is removed from the server
+            client.ai.update_connector_mcp_server_tools(
+                "<mcp-uuid>",
+                connector_name="<connector-name>",
+                operations=["<operation>"],
+            )
         """
         definition = self.client.connectors.definition(connector_name, version=version)
         require_configuration = definition.config_count != -1
@@ -2303,6 +2757,10 @@ class AIApi(BaseAPI):
         -- the delete is currently a no-op on this build. Prefer
         :meth:`update_connector_mcp_server_tools` for a full tool-set
         replacement (that PUT does apply).
+
+        Example::
+
+            client.ai.delete_mcp_tools(["<tool-name>"])  # names or uuids; a no-op on 8.0.0
         """
         self.client.request("DELETE", "/mcp/tools/delete", data=tools)
 
@@ -2314,6 +2772,11 @@ class AIApi(BaseAPI):
         the service recognizes ``category``, ``status``, ``active``,
         ``installed``, ``system`` and ``publisher``. Each item is an agent
         record with ``name``, ``version``, ``label``, ``uuid``, ``active`` etc.
+
+        Example::
+
+            for agent in client.ai.list_agents(active=True):
+                print(agent.name, agent.version, agent.active)
         """
         params = {k: v for k, v in filters.items() if v is not None}
         return [
@@ -2321,7 +2784,13 @@ class AIApi(BaseAPI):
         ]
 
     def get_agent(self, name: str, version: str) -> AgentRecord:
-        """Fetch one AI agent's details (``GET /api/ai/agent/{name}/{version}``)."""
+        """Fetch one AI agent's details (``GET /api/ai/agent/{name}/{version}``).
+
+        Example::
+
+            agent = client.ai.get_agent("<agent-name>", "1.0.0")
+            print(agent.uuid, agent.status)
+        """
         resp = self.client.get(f"/api/ai/agent/{_agent_path_seg(name, 'name')}/{_agent_path_seg(version, 'version')}")
         return AgentRecord.model_validate(resp if isinstance(resp, dict) else {})
 
@@ -2336,6 +2805,11 @@ class AIApi(BaseAPI):
         the failures that would otherwise only surface when the agent runs on the
         appliance (a bad ``agentclass``, a prompt uuid the code references but
         ``prompt.yaml`` omits, a manifest icon that isn't in the bundle).
+
+        Example::
+
+            pkg = client.ai.validate_agent_package("./my_agent")  # raises with the exact defect
+            print(pkg.files)
         """
         return AgentPackage.from_dir(source_dir)
 
@@ -2370,6 +2844,11 @@ class AIApi(BaseAPI):
         ``.zip`` -- only source directories are validated/packed.
 
         Returns the service's import response (the created/updated agent record).
+
+        Example::
+
+            # Lands inactive; call activate_agent() with its uuid to route work to it.
+            client.ai.import_agent("./my_agent", replace=True)
         """
         src = Path(path)
         if not src.exists():
@@ -2433,6 +2912,11 @@ class AIApi(BaseAPI):
         Agent code must call ``self.initialize()`` at the top of ``act()`` (as
         every stock agent does); fsr-ai never calls it, and without it the run
         fails with ``'NoneType' object has no attribute 'get'``.
+
+        Example::
+
+            agent = client.ai.install_agent("./my_agent")  # allow, import and activate in one call
+            print(agent.name, agent.active)
         """
         if allow_upload and not self.client.system_settings.agent_upload_allowed():
             self.client.system_settings.allow_agent_upload(True)
@@ -2458,6 +2942,10 @@ class AIApi(BaseAPI):
         and returns ``dest`` -- handy for cloning a published agent as the
         starting point for a custom one, or for backing up an edited agent
         before re-importing.
+
+        Example::
+
+            path = client.ai.export_agent("<agent-uuid>", "./backup/my_agent.zip")
         """
         key = str(agent_id).strip()
         if not key:
@@ -2497,6 +2985,11 @@ class AIApi(BaseAPI):
         config, so that is what this returns (``default=True``,
         ``config_type == "default"``); :meth:`update_agent_config` then creates
         the row.
+
+        Example::
+
+            cfg = client.ai.get_agent_config("<agent-name>", "1.0.0")
+            print(cfg.config.config_type, cfg.config.mcp_server)
         """
         try:
             resp = self.client.get(
@@ -2532,6 +3025,14 @@ class AIApi(BaseAPI):
         /config`` handler upserts, and (importantly) the FortiSOAR API gateway
         only authorizes ``POST ^agent/config$`` against ``update.ai_agents``; a
         ``PUT`` matches no ACL rule and is rejected with ``Access Denied``.
+
+        Example::
+
+            client.ai.update_agent_config(
+                "<agent-name>",
+                "1.0.0",
+                {"llm_provider": "<llm-config-uuid>"},
+            )
         """
         if isinstance(config, AgentConfig):
             config = config.model_dump(exclude_none=True)
@@ -2553,6 +3054,11 @@ class AIApi(BaseAPI):
         This returns the static defaults from fsr-ai's ``app_config.yaml`` (the
         built-in MCP servers), not anything written by
         :meth:`update_default_agent_config` -- the server never reads that back.
+
+        Example::
+
+            default = client.ai.get_default_agent_config()
+            print(default.default, default.config.config_type)
         """
         resp = self.client.get("/api/ai/agent/config/default")
         return AgentConfigDTO.model_validate(resp if isinstance(resp, dict) else {})
@@ -2572,6 +3078,12 @@ class AIApi(BaseAPI):
            :meth:`allow_mcp_server_for_agent`.
 
         Emits a :class:`UserWarning` on every call for that reason.
+
+        Example::
+
+            # Stored but never read back: has no effect on agents (it warns). To grant an
+            # MCP server, use allow_mcp_server_for_agent() instead.
+            client.ai.update_default_agent_config({"mcp_server": ["<mcp-uuid>"]})
         """
         warnings.warn(
             "update_default_agent_config() is saved but never read by fsr-ai (8.0.0/8.0.1); "
@@ -2587,7 +3099,12 @@ class AIApi(BaseAPI):
         return self.client.post("/api/ai/agent/config/default", data=body)
 
     def activate_agent(self, uuids: list[str], *, active: bool = True) -> Any:
-        """Activate or deactivate agents by uuid (``POST /api/ai/agent/activate``)."""
+        """Activate or deactivate agents by uuid (``POST /api/ai/agent/activate``).
+
+        Example::
+
+            client.ai.activate_agent(["<agent-uuid>"])  # active=False deactivates
+        """
         return self.client.post("/api/ai/agent/activate", data={"uuids": uuids}, params={"active": active})
 
     def uninstall_agent(self, name: str, *, force: bool = False) -> None:
@@ -2598,6 +3115,11 @@ class AIApi(BaseAPI):
         and raises :class:`ValueError` if it is not installed. Built-in agents
         (``system``) are refused unless ``force=True``; fsr-ai itself only blocks
         them when its ``block_system_agent_delete`` setting is on.
+
+        Example::
+
+            # Deletes the agent record, its config and its files. ValueError if not installed.
+            client.ai.uninstall_agent("<agent-name>")
         """
         agent = next((a for a in self.list_agents() if a.name == name), None)
         if agent is None:
@@ -2627,6 +3149,11 @@ class AIApi(BaseAPI):
         uses :data:`DEFAULT_INVESTIGATION_TOOLS` when there is none. A custom
         agent only gets questions when a row names its source; see
         :meth:`set_investigation_tool`.
+
+        Example::
+
+            for tool in client.ai.investigation_tools():
+                print(tool.avenue, tool.source, tool.active)
         """
         record = self._tool_list_record()
         if record is None:
@@ -2644,6 +3171,14 @@ class AIApi(BaseAPI):
         custom ``Triage`` agent described as a pentest registry::
 
             client.ai.set_investigation_tool("Authorized security testing", "Pentest Registry", "host")
+
+        Example::
+
+            client.ai.set_investigation_tool(
+                "Authorized security testing",
+                "Pentest Registry",
+                "host",
+            )
         """
         rows = [r for r in self.investigation_tools() if r.avenue.lower() != avenue.lower()]
         rows.append(InvestigationTool(avenue=avenue, source=source, required_field=required_field, active=active))
@@ -2651,7 +3186,12 @@ class AIApi(BaseAPI):
         return rows
 
     def remove_investigation_tool(self, avenue: str) -> list[InvestigationTool]:
-        """Drop a row from the tool table (to stop questions for it, you can also set ``active=False``)."""
+        """Drop a row from the tool table (to stop questions for it, you can also set ``active=False``).
+
+        Example::
+
+            client.ai.remove_investigation_tool("Authorized security testing")
+        """
         rows = self.investigation_tools()
         kept = [r for r in rows if r.avenue.lower() != avenue.lower()]
         if len(kept) == len(rows):
@@ -2660,7 +3200,12 @@ class AIApi(BaseAPI):
         return kept
 
     def reset_investigation_tools(self) -> None:
-        """Delete the ``TOOL_LIST`` record so the planner falls back to its built-in table."""
+        """Delete the ``TOOL_LIST`` record so the planner falls back to its built-in table.
+
+        Example::
+
+            client.ai.reset_investigation_tools()  # planner falls back to its built-in table
+        """
         record = self._tool_list_record()
         if record is not None:
             self.client.records(_ORG_CONTEXTS).delete(record.uuid)
@@ -2690,6 +3235,11 @@ class AIApi(BaseAPI):
         Handy for turning an agent's raw ``mcp_server`` UUID allowlist into
         human-readable names -- see :meth:`list_agent_mcp_servers` with
         ``friendly=True`` and :meth:`describe_agent_mcp_servers`.
+
+        Example::
+
+            names = client.ai.mcp_server_names()
+            print(names.get("<mcp-uuid>", "unknown server"))
         """
         return {
             (m.get("id") or m.get("uuid")): m.get("name")
@@ -2703,6 +3253,10 @@ class AIApi(BaseAPI):
         By default returns the raw server UUIDs as stored on the agent config.
         Pass ``friendly=True`` to get the registered server *names* instead
         (unknown/unregistered UUIDs are returned unchanged).
+
+        Example::
+
+            print(client.ai.list_agent_mcp_servers("<agent-name>", "1.0.0", friendly=True))
         """
         config = self.get_agent_config(name, version).config
         uuids = list(config.mcp_server or [])
@@ -2716,6 +3270,11 @@ class AIApi(BaseAPI):
 
         Pairs each allowlisted UUID with its registered name (``name`` falls
         back to the UUID for anything not currently registered).
+
+        Example::
+
+            for server in client.ai.describe_agent_mcp_servers("<agent-name>", "1.0.0"):
+                print(server["name"], server["uuid"])
         """
         config = self.get_agent_config(name, version).config
         uuids = list(config.mcp_server or [])
@@ -2732,6 +3291,10 @@ class AIApi(BaseAPI):
 
         Returns the updated ``AiAgentConfigurationDTO``. Takes effect on the next
         investigation -- no service restart required.
+
+        Example::
+
+            client.ai.allow_mcp_server_for_agent("<agent-name>", "1.0.0", "<mcp-uuid>")
         """
         config, config_name, config_id = self._own_agent_config(name, version)
         allowed = list(config.mcp_server or [])
@@ -2760,7 +3323,12 @@ class AIApi(BaseAPI):
 
     def disallow_mcp_server_for_agent(self, name: str, version: str, mcp_uuid: str) -> AgentConfigDTO:
         """Revoke an agent's access to an MCP server (inverse of
-        :meth:`allow_mcp_server_for_agent`)."""
+        :meth:`allow_mcp_server_for_agent`).
+
+        Example::
+
+            client.ai.disallow_mcp_server_for_agent("<agent-name>", "1.0.0", "<mcp-uuid>")
+        """
         dto = self.get_agent_config(name, version)
         config = dto.config
         config.mcp_server = [u for u in (config.mcp_server or []) if u != mcp_uuid]
@@ -2782,6 +3350,11 @@ class AIApi(BaseAPI):
         Configuration wizard writes), ``llm_provider`` the profile in the
         agent's config row. Save it to put everything back with
         :meth:`restore_llm_assignments`.
+
+        Example::
+
+            snapshot = client.ai.llm_assignments()  # save this to undo with restore_llm_assignments()
+            print(snapshot["<agent-name>"]["llmconfig"])
         """
         out: dict[str, dict[str, Any]] = {}
         for agent in self.list_agents():
@@ -2806,6 +3379,10 @@ class AIApi(BaseAPI):
         when the API gateway allows it -- on 8.0.1 it answers 403 to API-key
         and non-UI sessions, so that write is best-effort. Returns the
         assignments from *before* the change, for :meth:`restore_llm_assignments`.
+
+        Example::
+
+            before = client.ai.assign_llm("High Reasoning", agents=["<agent-name>"])
         """
         target = self._llm_profile(profile)
         before = self.llm_assignments()
@@ -2829,7 +3406,14 @@ class AIApi(BaseAPI):
         return True
 
     def restore_llm_assignments(self, snapshot: dict[str, dict[str, Any]]) -> None:
-        """Put agents back on the profiles recorded by :meth:`llm_assignments`."""
+        """Put agents back on the profiles recorded by :meth:`llm_assignments`.
+
+        Example::
+
+            before = client.ai.llm_assignments()
+            client.ai.assign_llm("High Reasoning")  # every agent
+            client.ai.restore_llm_assignments(before)  # put them back
+        """
         current = self.llm_assignments()
         self._set_agent_records_llm(
             [{"uuid": a["uuid"], "llm": a.get("llmconfig")} for n, a in snapshot.items() if n in current]
@@ -2882,6 +3466,16 @@ class AIApi(BaseAPI):
 
         Raises:
             LLMSetupError: the install, the health check or the test completion failed.
+
+        Example::
+
+            cfg = client.ai.setup_connector_llm(
+                "High Reasoning",
+                connector="openai",
+                model="GPT-4.1",
+                api_key="<api-key>",
+            )
+            print(cfg.name)  # agents keep their profile until assign_llm()
         """
         installed = [c for c in self.client.content_hub.search_installed_connectors(connector) if c.name == connector]
         if install and not installed:
@@ -2955,6 +3549,11 @@ class AIApi(BaseAPI):
            8.0.1 writes no ``llm_activity_logs`` for alert investigations, so this
            returns ``[]`` for them. :meth:`investigation_tool_calls` reads the
            traces there instead.
+
+        Example::
+
+            for call in client.ai.tool_usage(correlation_id=task_id):
+                print(call.tool_name, call.tool_args)
         """
         params: dict[str, Any] = {"$limit": limit}
         if correlation_id:
@@ -3009,6 +3608,11 @@ class AIApi(BaseAPI):
             tracer store instead: ``{"task_id", "log_count": 0, "source":
             "traces", "status", "start_time"}``, newest first. Feed a ``task_id`` to
             :meth:`investigation_tool_calls` to see what that run invoked.
+
+        Example::
+
+            for run in client.ai.find_investigations("<alert-uuid>"):
+                print(run["task_id"], run["log_count"])
         """
         uuid = _uuid_from_ref(alert)
         resp = self.client.get("/api/3/llm_activity_logs", params={"$search": uuid, "$limit": limit})
@@ -3069,6 +3673,11 @@ class AIApi(BaseAPI):
         ``tool_usage(correlation_id=task_id)`` -- the triage ``task_id`` is the
         ``correlationID`` on that run's ``llm_activity_logs``, which records only
         the LLM-selected calls.
+
+        Example::
+
+            for call in client.ai.investigation_tool_calls(task_id):
+                print(call.agent, call.server, call.tool_name)
         """
         traced = self._traced_tool_calls(task_id)
         return traced if traced is not None else self.tool_usage(correlation_id=task_id)
@@ -3086,6 +3695,11 @@ class AIApi(BaseAPI):
         hunts and MCP calls made by code-driven specialists can be missing and
         ``tool_calls`` can be empty for a run that did call tools; 8.0.1+ traces
         record every call with its agent and server.
+
+        Example::
+
+            report = client.ai.investigation_report(task_id)
+            print(report.verdict, len(report.tool_calls), report.failed_spans)
         """
         status = self.get_status(task_id)
         result = self.get_result(task_id)
