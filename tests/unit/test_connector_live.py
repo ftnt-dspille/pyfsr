@@ -542,7 +542,7 @@ def test_typed_refusal_matches_on_http_status_code_and_text_without_leaking_it()
     row = cl.run_op(run, spec)
     assert row["status"] == "error"
     assert row["reason"] == "refused, but not as declared (status)"
-    assert "tenant" not in json.dumps(row)
+    assert "tenant" not in row["reason"]  # the reason names keys only; the scrubbed error text is separate
 
     # neither the status nor the code: both parts are named
     row = cl.run_op(run, spec)
@@ -924,3 +924,55 @@ def test_merge_record_keeps_rows_a_partial_run_did_not_touch():
     assert merged["ops_total"] == 3
     assert [(b["branch"], b["result"]) for b in merged["branches"]] == [("x", "live"), ("y", "live"), ("z", "live")]
     assert merge_record({**prior, "version": "0.9.0"}, partial) is partial  # another version: no merge
+
+
+def test_sanitize_error_keeps_status_and_code_and_scrubs_identifiers():
+    text = (
+        "Request_ResourceNotFound: site https://contoso.sharepoint.com/sites/x for 192.0.2.12 "
+        "tenant 0b1c2d3e-4f5a-6b7c-8d9e-0f1a2b3c4d5e owner alice@contoso.example "
+        "token abcdefABCDEF0123456789abcdefABCDEF01"
+    )
+    out = cl.sanitize_error(text, 404)
+    assert out.startswith("HTTP 404 Request_ResourceNotFound ")
+    for leaked in ("contoso", "192.0.2.12", "0b1c2d3e", "alice", "abcdefABCDEF0123"):
+        assert leaked not in out
+    assert "<url>" in out and "<ip>" in out and "<uuid>" in out and "<email>" in out and "<token>" in out
+
+
+def test_sanitize_error_reads_a_json_code_and_caps_the_message():
+    out = cl.sanitize_error('{"error": {"code": "accessDenied", "message": "' + "x" * 500 + '"}}', None)
+    assert out.startswith("accessDenied ")
+    assert "HTTP" not in out
+    assert len(out) <= len("accessDenied ") + cl.ERROR_TEXT_CAP + 3
+
+
+def test_sanitize_error_is_none_for_nothing_to_say_and_keeps_status_only():
+    assert cl.sanitize_error(None, None) is None
+    assert cl.sanitize_error("", None) is None
+    assert cl.sanitize_error("", 500) == "HTTP 500"
+
+
+def test_failed_and_refused_rows_carry_a_scrubbed_error_and_passing_rows_do_not():
+    fake = _FakeConnectors(
+        [
+            _HttpError("GET https://graph.example.net/v1.0/users returned Request_ResourceNotFound", status_code=404),
+            SimpleNamespace(status="Failure", message="no access for alice@contoso.example"),
+            SimpleNamespace(status="Success", data={}),
+        ]
+    )
+    run = _run(SimpleNamespace(connectors=fake))
+    refused = cl.run_op(run, {"op": "get_user", "expect": "error", "expect_error": {"status": 404}})
+    assert refused["status"] == "expected-error"
+    assert refused["error"].startswith("HTTP 404 Request_ResourceNotFound")
+    assert "graph.example" not in refused["error"]
+    failed = cl.run_op(run, {"op": "list_users", "expect": "ok"})
+    assert failed["status"] == "error"
+    assert "alice" not in failed["error"] and "<email>" in failed["error"]
+    passed = cl.run_op(run, {"op": "get_me", "expect": "ok"})
+    assert "error" not in passed
+
+
+def test_build_record_keeps_the_error_field_of_failed_rows():
+    ops = [{"op": "a", "version": "1", "status": "error", "ref": "op:1", "error": "HTTP 500 Boom"}]
+    record = cl.build_record({"connector": "c"}, "1", ops, [])
+    assert record["ops"][0]["error"] == "HTTP 500 Boom"

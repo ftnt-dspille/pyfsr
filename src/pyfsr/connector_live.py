@@ -508,6 +508,52 @@ def refusal_mismatch(want: Any, detail: str | None, http_status: int | None) -> 
     return bad
 
 
+ERROR_TEXT_CAP = 200  # characters of the connector's message kept in a row's ``error``
+
+_ERROR_SCRUBS = (
+    (re.compile(r"https?://\S+", re.IGNORECASE), "<url>"),
+    (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), "<ip>"),
+    (re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"), "<uuid>"),
+    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "<email>"),
+    (re.compile(r"\b(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b"), "<host>"),
+    (re.compile(r"\b[A-Za-z0-9+/_=-]{32,}\b"), "<token>"),
+)
+_ERROR_CODE = re.compile(r'"code"\s*:\s*"([^"]+)"|\b([A-Z][A-Za-z]+(?:_[A-Za-z0-9]+)+)\b')
+
+
+def sanitize_error(detail: str | None, http_status: int | None) -> str | None:
+    """A short, scrubbed description of a refusal or failure for the live record.
+
+    ``HTTP <status>``, the connector or server error code when the text shows one, then the first
+    ``ERROR_TEXT_CAP`` characters of the message. Hosts, URLs, IPs, UUID-like and token-like values,
+    and e-mail addresses are replaced with ``<host>``, ``<url>``, ``<ip>``, ``<uuid>``, ``<email>``
+    and ``<token>``. Returns None when there is nothing to describe.
+    """
+    text = " ".join(str(detail or "").split())
+    if not text and http_status is None:
+        return None
+    code = None
+    match = _ERROR_CODE.search(text)
+    if match:
+        code = match.group(1) or match.group(2)
+    message = text
+    if code:
+        message = message.replace(code, " ", 1)
+    for pattern, placeholder in _ERROR_SCRUBS:
+        message = pattern.sub(placeholder, message)
+    message = " ".join(message.split())
+    if len(message) > ERROR_TEXT_CAP:
+        message = message[:ERROR_TEXT_CAP].rstrip() + "..."
+    parts = []
+    if http_status is not None:
+        parts.append(f"HTTP {http_status}")
+    if code:
+        parts.append(code)
+    if message:
+        parts.append(message)
+    return " ".join(parts) or None
+
+
 def _effective_expect(spec: dict[str, Any]) -> tuple[str, Any]:
     """(expect, expect_error). ``auth_failure`` is shorthand for a typed refusal with status 401 or 403."""
     expect = spec.get("expect", "ok")
@@ -604,6 +650,8 @@ def run_op(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
                 row["reason"] = "refused, but not as declared (" + ", ".join(mismatched) + ")"
             else:
                 row["reason"] = "refused, but not with the declared text"
+    if row["status"] in ("error", "expected-error") and detail is not None:
+        row["error"] = sanitize_error(detail, http_status)  # failed and refused rows say why, scrubbed
     if ok and spec.get("save"):
         unset = []
         for name, path in spec["save"].items():
@@ -934,7 +982,7 @@ def deploy_playbooks(client: Any, data: dict[str, Any]) -> dict[str, Any]:
 # ------------------------------------------------------------------- records
 
 
-_RECORD_OP_KEYS = ("op", "id", "version", "status", "note", "ref", "reason", "error_match")
+_RECORD_OP_KEYS = ("op", "id", "version", "status", "note", "ref", "reason", "error_match", "error")
 
 
 def build_record(

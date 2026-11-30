@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Connector live harness: a failed or refused operation row carries a scrubbed `error` field (HTTP status, error code, first 200 characters of the message) in the local and tracked records. Hosts, IPs, UUID-like values, e-mail addresses and token-like strings are replaced before it is stored.
+
 ### Changed
 - **Breaking:** the public `*API` methods return one precise type. The `typed=` argument is removed from `users` (`create`, `find_by_email`, `list`, `get`, `update`, `activate`, `deactivate`), `actors` (`list`, `find_by_title`, `get`), `reporting` (`list`, `get`), `rules` (the `list_*`/`get_*` methods), `notifications.list`, `schedules` (`list`, `get`, `create`, `get_or_create`), `manual_input` (`list`, `find`, `pending_for_record`, `pending_for_run`, `pending_for_pk`, `retrieve`), `views.app`, and `modules_admin.get_staging` / `get_published` / `get_field`. Each returns the typed model; the raw dict is `model.model_dump(by_alias=True, exclude_unset=True)`. Models keep dict-style access (`rec["x"]`, `.get`) and every server field (`extra="allow"`), so most dict-reading callers keep working. Callers that compared the result to a dict, passed it to `json.dumps`, or used `isinstance(x, dict)` need the `model_dump` form. `modules_admin.get_staging` / `get_published` / `get_field` now default to the model (they defaulted to a dict before).
 - **Breaking:** `search(hydrate=False)` is removed; use the new `search_raw()` for the unhydrated Elasticsearch envelope.

@@ -56,6 +56,15 @@ unset environment variable, an unresolved `${seed:...}` value, or a configuratio
 step that should have saved it did not finish or found nothing. A step that depends on a value it does not
 have is not run.
 
+## Error text in the records
+
+A failed (`error`) or refused (`expected-error`) operation row carries an `error` field: `HTTP <status>`, the
+connector or server error code when the text shows one, and the first 200 characters of the message. Before it is
+stored, hosts and URLs, IP addresses, UUID-like values, e-mail addresses and long token-like strings are replaced with
+`<host>`, `<url>`, `<ip>`, `<uuid>`, `<email>` and `<token>`. The same field is in the tracked record, so read it before
+you commit a changed `docs/live-record.json`: other identifiers in the message (a short tenant name, for example) are
+not scrubbed.
+
 ## live.yaml
 
 ```yaml
@@ -175,7 +184,7 @@ expect_error: {contains: AuthorizationFailed}
 
 The operation passes only when every declared key matches. A refusal that matches none of them, or a different
 one, is an `error` with a reason naming the keys that did not match (`refused, but not as declared (status)`).
-The text itself stays out of the record, because it can carry tenant values.
+The reason never carries the error text.
 
 The older forms still work: `expect_error: "404"` (the text must appear) and `expect_error: true` (any refusal).
 They are reported as **untyped**. The row carries `error_match: "untyped"`, the output lists the untyped refusals,
