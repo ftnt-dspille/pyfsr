@@ -902,3 +902,25 @@ def test_a_read_operation_keeps_the_transport_retries():
     run = _run(SimpleNamespace(connectors=fake), sleep=lambda s: None)
     assert cl.run_op(run, {"op": "get_user"})["status"] == "ok"
     assert len(fake.calls) == 2
+
+
+def test_merge_record_keeps_rows_a_partial_run_did_not_touch():
+    from pyfsr.connector_live import merge_record
+
+    prior = {
+        "version": "1.0.0",
+        "ops_total": 3,
+        "ops": [{"op": "a", "status": "ok"}, {"op": "b", "status": "error"}, {"op": "c", "status": "ok"}],
+        "branches": [{"branch": "x", "result": "live"}, {"branch": "y", "result": "failed"}],
+    }
+    partial = {
+        "version": "1.0.0",
+        "ops_total": 1,
+        "ops": [{"op": "b", "status": "ok"}],
+        "branches": [{"branch": "y", "result": "live"}, {"branch": "z", "result": "live"}],
+    }
+    merged = merge_record(prior, partial)
+    assert [(o["op"], o["status"]) for o in merged["ops"]] == [("a", "ok"), ("b", "ok"), ("c", "ok")]
+    assert merged["ops_total"] == 3
+    assert [(b["branch"], b["result"]) for b in merged["branches"]] == [("x", "live"), ("y", "live"), ("z", "live")]
+    assert merge_record({**prior, "version": "0.9.0"}, partial) is partial  # another version: no merge

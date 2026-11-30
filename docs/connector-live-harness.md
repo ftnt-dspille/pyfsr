@@ -9,6 +9,9 @@ python -m pyfsr.connector_live --instance <alias> [--only a,b] [--ops-only | --b
 ```
 
 `--instance` is required. There is no default box. `--repo` defaults to the current directory.
+A partial run (`--only`, `--ops-only`, `--branches-only`) updates only the rows it ran in
+`docs/live-record.json` and keeps the others, so re-running a few failed rows does not shrink the record.
+A prior record for a different connector version is replaced, not merged.
 The harness creates one pyfsr client per process, from the `pyfsr` instance registry, and reuses it for
 every call. It never creates a client per operation and never retries by re-authenticating.
 

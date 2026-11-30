@@ -959,6 +959,36 @@ def build_record(
     return record
 
 
+def merge_record(prior: dict[str, Any] | None, partial: dict[str, Any]) -> dict[str, Any]:
+    """Fold a partial run (``--only``, ``--ops-only``, ``--branches-only``) into the tracked record.
+
+    Without this a partial run replaced the whole record with its few rows. Op rows match by
+    ``id`` (or op name) in order, branch rows by ``branch``; a row that ran replaces the prior
+    row with the same key, rows that did not run are kept, and new keys are appended. A prior
+    record for another connector version is not merged (the partial run is the record).
+    """
+    if not prior or prior.get("version") != partial.get("version"):
+        return partial
+
+    def _key(row: dict[str, Any]) -> str:
+        return str(row.get("id") or row.get("op"))
+
+    fresh: dict[str, list[dict[str, Any]]] = {}
+    for row in partial["ops"]:
+        fresh.setdefault(_key(row), []).append(row)
+    ops: list[dict[str, Any]] = []
+    for row in prior.get("ops", []):
+        queue = fresh.get(_key(row))
+        ops.append(queue.pop(0) if queue else row)
+    ops.extend(r for queue in fresh.values() for r in queue)
+    ran = {b["branch"]: b for b in partial["branches"]}
+    branches = [ran.pop(b["branch"], b) for b in prior.get("branches", [])]
+    branches.extend(ran.values())
+    merged = dict(partial)
+    merged.update(ops=ops, ops_total=len(ops), branches=branches)
+    return merged
+
+
 def compare_with_prior(prior: dict[str, Any] | None, ops: list[dict[str, Any]]) -> list[str]:
     """Human lines for every op whose status differs from the tracked record.
 
@@ -1237,6 +1267,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nconnector {connector} version {version} on box {args.instance}")
 
     record = build_record(spec, info_version, ops, branches)
+    if only or args.ops_only or args.branches_only:
+        record = merge_record(prior, record)
     if not args.no_record:
         prior_path.parent.mkdir(parents=True, exist_ok=True)
         prior_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
