@@ -597,6 +597,12 @@ class PlaybooksAPI(BaseAPI):
         Returns ``None`` if no playbook with that name exists. Use when an
         operation needs the IRI rather than the uuid -- e.g. scheduling a
         periodic task whose ``kwargs.wf_iri`` points at the workflow.
+
+        Example::
+
+            iri = client.playbooks.resolve_iri("Block IP")  # e.g. for a scheduled task's wf_iri
+            if iri is None:
+                print("no playbook with that name")
         """
         uuid = self._resolve_uuid(playbook)
         return f"{_WORKFLOWS}/{uuid}" if uuid else None
@@ -669,6 +675,11 @@ class PlaybooksAPI(BaseAPI):
         (heavier). Pass ``params=`` to forward additional API-Platform filters such as
         ``triggerStep.stepType.name=...`` or ``$fields=...``. Returns the ``hydra:member``
         array.
+
+        Example::
+
+            for pb in client.playbooks.list(collection="<collection-uuid>", limit=100):
+                print(pb["name"], pb["isActive"])
         """
         query: dict[str, Any] = dict(params or {})
         query["$limit"] = limit
@@ -755,6 +766,12 @@ class PlaybooksAPI(BaseAPI):
             **one** may be combined with the others per call -- passing two raises
             ``ValueError``. For richer boolean logic use :meth:`query` with a
             :class:`~pyfsr.query.Query`.
+
+        Example::
+
+            hits = client.playbooks.find(name_contains="phish", active=True)
+            for pb in hits:
+                print(pb["name"])
         """
         q: dict[str, Any] = {}
         if name_contains is not None:
@@ -815,11 +832,21 @@ class PlaybooksAPI(BaseAPI):
         return self.list(name=name, collection=collection, limit=limit, relationships=relationships, params=q)
 
     def find_with_step_type(self, step_type: str, **kwargs: Any) -> builtins.list[dict[str, Any]]:
-        """Playbooks containing at least one step of ``step_type`` (see :meth:`find`)."""
+        """Playbooks containing at least one step of ``step_type`` (see :meth:`find`).
+
+        Example::
+
+            approvals = client.playbooks.find_with_step_type("approval")
+        """
         return self.find(step_type=step_type, **kwargs)
 
     def find_by_trigger_type(self, trigger_type: str, **kwargs: Any) -> builtins.list[dict[str, Any]]:
-        """Playbooks whose start step is ``trigger_type`` (see :meth:`find`)."""
+        """Playbooks whose start step is ``trigger_type`` (see :meth:`find`).
+
+        Example::
+
+            on_asset_create = client.playbooks.find_by_trigger_type("on_create", trigger_module="assets")
+        """
         return self.find(trigger_type=trigger_type, **kwargs)
 
     def find_using_connector(
@@ -829,17 +856,32 @@ class PlaybooksAPI(BaseAPI):
         ``operation``). Matched as a substring of the step ``arguments`` -- pass the
         connector slug as it appears on the wire (e.g. ``"fortigate"``,
         ``"fortinet-fortimanager"``). ``operation`` and ``connector`` can't both be
-        used here (same JSON column); pass whichever is more selective."""
+        used here (same JSON column); pass whichever is more selective.
+
+        Example::
+
+            fortigate = client.playbooks.find_using_connector("fortigate")
+        """
         if operation is not None:
             return self.find(uses_operation=operation, **kwargs)
         return self.find(uses_connector=connector, **kwargs)
 
     def find_referencing(self, playbook: str, **kwargs: Any) -> builtins.list[dict[str, Any]]:
-        """Playbooks that reference ``playbook`` (by name) via a reference step."""
+        """Playbooks that reference ``playbook`` (by name) via a reference step.
+
+        Example::
+
+            callers = client.playbooks.find_referencing("Block IP")  # parents that call it
+        """
         return self.find(references=playbook, **kwargs)
 
     def find_by_route(self, route: str, **kwargs: Any) -> builtins.list[dict[str, Any]]:
-        """Playbooks exposing the API-endpoint ``route`` (``POST /api/triggers/1/<route>``)."""
+        """Playbooks exposing the API-endpoint ``route`` (``POST /api/triggers/1/<route>``).
+
+        Example::
+
+            routed = client.playbooks.find_by_route("block-ip")  # POST /api/triggers/1/block-ip
+        """
         return self.find(route=route, **kwargs)
 
     def match(
@@ -893,6 +935,15 @@ class PlaybooksAPI(BaseAPI):
             from pyfsr.playbook_match import trigger, has, step
             client.playbooks.match_across(
                 trigger("manual"), has(step(operation="block_ip")))
+
+        Example::
+
+            from pyfsr.playbook_match import has, step, trigger
+
+            hits = client.playbooks.match_across(
+                trigger("manual"),
+                has(step(operation="block_ip")),
+            )
         """
         from ..playbook_match import join_parent_child, parse_playbook
 
@@ -995,6 +1046,11 @@ class PlaybooksAPI(BaseAPI):
         :meth:`clone`). ``relationships=True`` (default) inlines the workflow's
         steps/routes/groups, which is the usual shape callers want when inspecting
         or cloning a playbook.
+
+        Example::
+
+            wf = client.playbooks.get_definition("<playbook-uuid>")  # steps and routes inline
+            print(wf["name"], wf["isActive"])
         """
         uuid = _require_uuid(uuid, "get_definition")
         params = {"$relationships": "true"} if relationships else None
@@ -1065,6 +1121,15 @@ class PlaybooksAPI(BaseAPI):
 
         Returns:
             The created playbook definition record.
+
+        Example::
+
+            pb = client.playbooks.create_playbook(
+                "Block IP",
+                "<collection-uuid>",
+                is_active=False,  # review before it fires on triggers
+            )
+            print(pb["uuid"])
         """
         req = _build(
             CreatePlaybookRequest,
@@ -1127,6 +1192,11 @@ class PlaybooksAPI(BaseAPI):
 
         Returns:
             The created clone's playbook definition record.
+
+        Example::
+
+            copy = client.playbooks.clone("<playbook-uuid>", "Block IP (copy)")  # inactive by default
+            print(copy["uuid"])
         """
         if not isinstance(new_name, str) or not new_name.strip():
             raise ValueError("clone() requires a non-empty new_name")
@@ -1151,6 +1221,10 @@ class PlaybooksAPI(BaseAPI):
 
         Pass only the keys to change, e.g. ``debug=True``, ``isActive=False``,
         ``name=...``.
+
+        Example::
+
+            client.playbooks.update("<playbook-uuid>", isActive=False)
         """
         uuid = _require_uuid(uuid, "update")
         if not fields:
@@ -1182,6 +1256,11 @@ class PlaybooksAPI(BaseAPI):
 
         Returns:
             The updated step record.
+
+        Example::
+
+            # Per attempt 60 s, one retry after a timeout: the step can run up to 120 s.
+            client.playbooks.set_step_timeout("<step-uuid>", operation_timeout=60, retry=1)
         """
         if isinstance(operation_timeout, bool) or not isinstance(operation_timeout, int) or operation_timeout < 1:
             raise ValueError(f"operation_timeout must be a whole number of seconds >= 1, got {operation_timeout!r}")
@@ -1195,7 +1274,12 @@ class PlaybooksAPI(BaseAPI):
         return self._put_step_timeout(step, {"operation_timeout": operation_timeout, "retry": retry})
 
     def clear_step_timeout(self, step: str) -> dict[str, Any]:
-        """Remove a step's timeout/retry option (back to the connector's own timeout)."""
+        """Remove a step's timeout/retry option (back to the connector's own timeout).
+
+        Example::
+
+            client.playbooks.clear_step_timeout("<step-uuid>")  # back to the connector's own timeout
+        """
         return self._put_step_timeout(step, None)
 
     def _put_step_timeout(self, step: str, timeout: dict[str, int] | None) -> dict[str, Any]:
@@ -1231,6 +1315,10 @@ class PlaybooksAPI(BaseAPI):
 
         Raises:
             ValueError: if ``playbook`` can't be resolved to a definition.
+
+        Example::
+
+            pb = client.playbooks.ensure_active("Block IP")  # no PUT if it is already active
         """
         if isinstance(playbook, dict):
             uuid = playbook.get("uuid") or playbook.get("@id", "").rstrip("/").split("/")[-1]
@@ -1252,6 +1340,11 @@ class PlaybooksAPI(BaseAPI):
         Sends **no request body** -- the appliance silently no-ops a delete carrying a ``{}``
         body and leaks the row, so this never passes one. ``hard=False`` does a soft
         (recycle-bin) delete.
+
+        Example::
+
+            # hard=False moves the playbook to the recycle bin; hard=True (default) purges it.
+            client.playbooks.delete("<playbook-uuid>", hard=False)
         """
         uuid = _require_uuid(uuid, "delete")
         params = dict(_HARD_DELETE) if hard else None
@@ -1408,6 +1501,10 @@ class PlaybooksAPI(BaseAPI):
 
         ``version`` accepts a uuid or ``/api/3/workflow_versions/<uuid>`` IRI.
         This deletes the snapshot record only -- the playbook itself is untouched.
+
+        Example::
+
+            client.playbooks.delete_version("<version-uuid>")  # the snapshot only; the playbook stays
         """
         vid = _version_id(version, "delete_version")
         self.client.delete(f"{_WORKFLOW_VERSIONS}/{vid}")
@@ -1512,6 +1609,11 @@ class PlaybooksAPI(BaseAPI):
             existing workflow's own step rows instead of updating it. To push a
             changed definition over an existing playbook, use
             :meth:`upsert_playbooks`.
+
+        Example::
+
+            result = client.playbooks.create_playbooks(rows, collection="SOC Starter")
+            # Create-only: a row whose uuid already exists fails. Use upsert_playbooks() to update.
         """
         if collection is not None:
             spec = {"name": collection} if isinstance(collection, str) else dict(collection)
@@ -1599,6 +1701,11 @@ class PlaybooksAPI(BaseAPI):
         works with API keys.
 
         Returns ``{"created": [uuids], "updated": [uuids]}``.
+
+        Example::
+
+            result = client.playbooks.upsert_playbooks(rows)  # rows as in a collection payload
+            print(result["created"], result["updated"])
         """
         created: builtins.list[str] = []
         updated: builtins.list[str] = []
@@ -1811,6 +1918,12 @@ class PlaybooksAPI(BaseAPI):
         ``relationships=True`` inlines each workflow's ``steps``/``routes``/
         ``groups`` (heavier, but needed when inspecting step-level shape -- e.g.
         :meth:`manual_on_module` uses it to read the trigger step's label).
+
+        Example::
+
+            from pyfsr import Query
+
+            active = client.playbooks.query(Query().eq("isActive", True).sort("name", "ASC"))
         """
         body = query.to_body() if isinstance(query, Query) else dict(query)
         params: dict[str, Any] = {"$page": page}
@@ -1934,6 +2047,11 @@ class PlaybooksAPI(BaseAPI):
         Returns:
             A list of typed :class:`~pyfsr.models.RunSummary` children, newest
             first. Empty if the parent has no async children (or isn't found).
+
+        Example::
+
+            for child in client.playbooks.child_runs("<task-id>"):
+                print(child.pk, child.name, child.status)
         """
         pk = self._resolve_run_pk(parent)
         if pk is None:
@@ -1948,6 +2066,11 @@ class PlaybooksAPI(BaseAPI):
         once it launches an ``apply_async`` child -- the same signal the UI uses to
         decide whether to offer a child-run drill-down. ``parent`` accepts the same
         forms as :meth:`child_runs`.
+
+        Example::
+
+            if client.playbooks.has_async_children("<task-id>"):
+                print("this run launched async sub-playbooks; see child_runs()")
         """
         pk = self._resolve_run_pk(parent)
         if pk is None:
@@ -2085,6 +2208,16 @@ class PlaybooksAPI(BaseAPI):
         Returns:
             List of shaped run dicts
             (``{task_id, name, status, error_message, modified, uuid, pk, source}``).
+
+        Example::
+
+            runs = client.playbooks.search_executions(
+                status="failed",
+                playbook="Block IP",
+                limit=20,
+            )
+            for run in runs:
+                print(run["task_id"], run["error_message"])
         """
         params: dict[str, Any] = {
             "limit": limit,
@@ -2221,6 +2354,12 @@ class PlaybooksAPI(BaseAPI):
         Use this when you already have a run in hand (e.g. from
         :meth:`trigger`/:meth:`search_executions`) and want its failure detail
         without a second name→run lookup.
+
+        Example::
+
+            failure = client.playbooks.run_failure("<task-id>")
+            if failure is not None:
+                print(failure.failing_step, failure.error_message)
         """
         pk = self._resolve_run_pk(run)
         if pk is None:
@@ -2259,6 +2398,11 @@ class PlaybooksAPI(BaseAPI):
             logging on, assert on the *verifiable* signal -- the step's
             ``status`` -- via :meth:`step_status` rather than a value that may not
             be recorded.
+
+        Example::
+
+            env = client.playbooks.run_env("<task-id>")
+            print(env.status, list(env.steps))
         """
         pk = self._resolve_run_pk(run)
         if pk is None:
@@ -2303,6 +2447,11 @@ class PlaybooksAPI(BaseAPI):
             run: a run pk / ``@id`` path / ``task_id`` (resolved like
                 :meth:`child_runs`).
             step_name: the step's display ``name``.
+
+        Example::
+
+            status = client.playbooks.step_status("<task-id>", "Enrich IP")
+            print(status)  # e.g. "finished"; use this rather than set_variable values
         """
         pk = self._resolve_run_pk(run)
         if pk is None:
@@ -2426,6 +2575,11 @@ class PlaybooksAPI(BaseAPI):
             a list of :class:`~pyfsr.models.RunStepSnapshot` with timing
             populated, sorted by ``start_time`` (steps without a
             ``start_time`` sort last by name).
+
+        Example::
+
+            for step in client.playbooks.step_timeline("<task-id>", slow_threshold_ms=10000):
+                print(step.name, step.duration_ms, step.status)
         """
         pk = self._resolve_run_pk(run)
         if pk is None:
@@ -2478,6 +2632,11 @@ class PlaybooksAPI(BaseAPI):
         Returns:
             A structured dict (see above). ``verdict`` is ``"no_definition"`` if
             the playbook can't be resolved, ``"no_run"`` if it has no executions.
+
+        Example::
+
+            report = client.playbooks.diagnose_run("Block IP")  # latest run of the playbook
+            print(report["verdict"], report["summary"])
         """
         # --- resolve the playbook definition --------------------------------
         if not playbook_uuid and playbook:
@@ -2695,6 +2854,16 @@ class PlaybooksAPI(BaseAPI):
             its child runs** (so you don't find a referenced child by name);
             :meth:`step_status` asserts a step finished without relying on
             ``set_variable`` values (only recorded with debug logging on).
+
+        Example::
+
+            run = client.playbooks.trigger(
+                "Block IP",
+                inputs={"ip": "<ip-address>"},  # read as {{ vars.inputs.ip }}
+                follow=True,  # block until the run finishes
+                timeout=300,
+            )
+            print(run["status"])
         """
         if records:
             raise ValueError(
@@ -2743,6 +2912,11 @@ class PlaybooksAPI(BaseAPI):
 
         Raises:
             ValueError: ``run`` resolves to no run.
+
+        Example::
+
+            # Stops a run, including one parked awaiting input that will never resume.
+            client.playbooks.terminate("<task-id>")
         """
         pk = self._resolve_run_pk(_one_task_id(run))
         if pk is None:
@@ -2775,6 +2949,11 @@ class PlaybooksAPI(BaseAPI):
 
         Returns:
             A shaped run dict (``{task_id, name, status, error_message, ...}``).
+
+        Example::
+
+            run = client.playbooks.wait("<task-id>", timeout=600)
+            print(run["status"], run["error_message"])
         """
         task_id = _one_task_id(task_id)
         if not isinstance(task_id, str) or not task_id.strip():
@@ -2845,6 +3024,11 @@ class PlaybooksAPI(BaseAPI):
         Returns:
             The current status (lowercased), or ``None`` if the run is not yet
             queryable.
+
+        Example::
+
+            if client.playbooks.status("<task-id>") == "finished":
+                print("done")
         """
         if not isinstance(task_id, str) or not task_id.strip():
             raise ValueError("status() requires a non-empty task_id")
@@ -3648,6 +3832,11 @@ class PlaybooksAPI(BaseAPI):
         Each entry carries ``id`` (the ``manual_input_id`` for :meth:`resume`) and
         ``step_id``. Buttons/options are omitted here -- fetch them per-record with
         :meth:`retrieve_manual_input`. (POST-only; GET 405s.)
+
+        Example::
+
+            for item in client.playbooks.manual_inputs():  # deprecated: client.manual_input.list() is typed
+                print(item["id"], item["step_id"])
         """
         warnings.warn(
             "playbooks.manual_inputs() is deprecated; use client.manual_input.list("
@@ -3672,6 +3861,11 @@ class PlaybooksAPI(BaseAPI):
         record including ``response_mapping.options[]`` (each option's label and
         ``step_iri``) -- which :meth:`manual_inputs` omits, so you need this to know
         what to send when resuming via :meth:`resume`.
+
+        Example::
+
+            item = client.playbooks.retrieve_manual_input("<manual-input-pk>")
+            print(item["response_mapping"]["options"])  # labels to send to resume()
         """
         warnings.warn(
             "playbooks.retrieve_manual_input() is deprecated; use "
@@ -3688,6 +3882,11 @@ class PlaybooksAPI(BaseAPI):
         .. warning::
             This updates the record but does **not** advance an ``awaiting`` run.
             To actually resume, use :meth:`resume`.
+
+        Example::
+
+            # Updates the record only; the run stays awaiting. Call resume() to continue it.
+            client.playbooks.update_manual_input("<manual-input-pk>", **{"<field>": "<value>"})
         """
         return self.client.put(f"/api/wf/api/manual-wf-input/{_pk(pk)}/", data=fields)
 
@@ -3836,6 +4035,11 @@ class PlaybooksAPI(BaseAPI):
 
         Returns the ``hydra:member`` list; each item carries ``name``, ``status``,
         ``func``, ``result``, ``input``, ``created``, ``modified``.
+
+        Example::
+
+            for step in client.playbooks.historical_steps("<task-id>", status="failed"):
+                print(step["name"], step["result"])
         """
         if not isinstance(task_id, str) or not task_id.strip():
             raise ValueError("historical_steps() requires a non-empty task_id")

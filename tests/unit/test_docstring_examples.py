@@ -19,52 +19,7 @@ from pathlib import Path
 
 API_DIR = Path(__file__).resolve().parents[2] / "src" / "pyfsr" / "api"
 
-ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "manual_input.py:ManualInputAPI.approve",
-        "manual_input.py:ManualInputAPI.count",
-        "manual_input.py:ManualInputAPI.pending_for_pk",
-        "manual_input.py:ManualInputAPI.pending_for_record",
-        "manual_input.py:ManualInputAPI.reject",
-        "playbooks.py:PlaybooksAPI.child_runs",
-        "playbooks.py:PlaybooksAPI.clear_step_timeout",
-        "playbooks.py:PlaybooksAPI.clone",
-        "playbooks.py:PlaybooksAPI.create_playbook",
-        "playbooks.py:PlaybooksAPI.create_playbooks",
-        "playbooks.py:PlaybooksAPI.delete",
-        "playbooks.py:PlaybooksAPI.delete_version",
-        "playbooks.py:PlaybooksAPI.diagnose_run",
-        "playbooks.py:PlaybooksAPI.ensure_active",
-        "playbooks.py:PlaybooksAPI.find",
-        "playbooks.py:PlaybooksAPI.find_by_route",
-        "playbooks.py:PlaybooksAPI.find_by_trigger_type",
-        "playbooks.py:PlaybooksAPI.find_referencing",
-        "playbooks.py:PlaybooksAPI.find_using_connector",
-        "playbooks.py:PlaybooksAPI.find_with_step_type",
-        "playbooks.py:PlaybooksAPI.get_definition",
-        "playbooks.py:PlaybooksAPI.has_async_children",
-        "playbooks.py:PlaybooksAPI.historical_steps",
-        "playbooks.py:PlaybooksAPI.list",
-        "playbooks.py:PlaybooksAPI.manual_inputs",
-        "playbooks.py:PlaybooksAPI.match_across",
-        "playbooks.py:PlaybooksAPI.query",
-        "playbooks.py:PlaybooksAPI.resolve_iri",
-        "playbooks.py:PlaybooksAPI.retrieve_manual_input",
-        "playbooks.py:PlaybooksAPI.run_env",
-        "playbooks.py:PlaybooksAPI.run_failure",
-        "playbooks.py:PlaybooksAPI.search_executions",
-        "playbooks.py:PlaybooksAPI.set_step_timeout",
-        "playbooks.py:PlaybooksAPI.status",
-        "playbooks.py:PlaybooksAPI.step_status",
-        "playbooks.py:PlaybooksAPI.step_timeline",
-        "playbooks.py:PlaybooksAPI.terminate",
-        "playbooks.py:PlaybooksAPI.trigger",
-        "playbooks.py:PlaybooksAPI.update",
-        "playbooks.py:PlaybooksAPI.update_manual_input",
-        "playbooks.py:PlaybooksAPI.upsert_playbooks",
-        "playbooks.py:PlaybooksAPI.wait",
-    }
-)
+ALLOWLIST: frozenset[str] = frozenset()
 
 
 def _is_overload(dec: ast.expr) -> bool:

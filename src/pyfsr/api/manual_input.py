@@ -303,6 +303,11 @@ class ManualInputAPI(BaseAPI):
         The reliable "what is this alert/incident waiting on a human for?" join:
         a Manual Input step that sets ``record:`` surfaces here. ``record`` is the
         record's IRI or a record dict/model.
+
+        Example::
+
+            for item in client.manual_input.pending_for_record("/api/3/alerts/<alert-uuid>"):
+                print(item.id, item.title)
         """
         return self.find(
             record=record,
@@ -445,6 +450,10 @@ class ManualInputAPI(BaseAPI):
         prompts there. This takes the child's pk straight from :meth:`~pyfsr.api.playbooks.PlaybooksAPI.run_tree`
         and lists the prompts that run is paused on. Arguments as for
         :meth:`pending_for_run`.
+
+        Example::
+
+            pending = client.manual_input.pending_for_pk("<run-pk>")  # a sub-playbook run's pk
         """
         return self._pending_rows(
             str(run_pk), is_approval=is_approval, ordering=ordering, limit=limit, offset=offset, typed=typed
@@ -489,7 +498,13 @@ class ManualInputAPI(BaseAPI):
         is_approval: bool | None = None,
         unauthenticated_input: bool = False,
     ) -> int:
-        """Total pending-input count (``hydra:totalItems``) for the given scope."""
+        """Total pending-input count (``hydra:totalItems``) for the given scope.
+
+        Example::
+
+            waiting = client.manual_input.count(assigned_to="me", is_approval=True)
+            print(waiting)
+        """
         params: dict[str, Any] = {
             "format": "json",
             "limit": 1,
@@ -857,6 +872,10 @@ class ManualInputAPI(BaseAPI):
         only if the approval step collects a text field for it (named like
         ``comment``/``message``/``reason``/``note``); otherwise pass the field
         values through ``inputs=``. See :meth:`reject` for the mirror.
+
+        Example::
+
+            client.manual_input.approve(input_id="<input-id>", comment="Approved after review")
         """
         return self._decide(
             approve=True,
@@ -885,6 +904,10 @@ class ManualInputAPI(BaseAPI):
         Presses the gate's non-primary (Reject) button. Raises if the prompt has
         only one option (then it is not an approve/reject gate -- use
         :meth:`answer`). Arguments mirror :meth:`approve`.
+
+        Example::
+
+            client.manual_input.reject(by_title="Block the sender?", comment="False positive")
         """
         return self._decide(
             approve=False,
