@@ -203,13 +203,16 @@ class BaseRecord(BaseModel):
 
     # -- dict-compatibility shims ------------------------------------------
     def _lookup_attr(self, key: str) -> tuple[bool, Any]:
-        """Resolve ``key`` against field names, aliases, then extras."""
+        """Resolve ``key`` against field names, aliases, extras, then properties."""
         for name, info in type(self).model_fields.items():
             if key == name or key == info.alias:
                 return True, getattr(self, name)
         extra = self.__pydantic_extra__ or {}
         if key in extra:
             return True, extra[key]
+        prop = getattr(type(self), key, None)
+        if isinstance(prop, property):
+            return True, prop.__get__(self, type(self))
         return False, None
 
     def __getitem__(self, key: str) -> Any:

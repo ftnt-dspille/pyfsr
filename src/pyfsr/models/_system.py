@@ -13,9 +13,10 @@ dict-compatible and tolerates extra/unknown fields (``extra="allow"``).
 
 from __future__ import annotations
 
+from collections.abc import ItemsView, Iterator, KeysView
 from typing import Any
 
-from pydantic import Field, field_validator
+from pydantic import Field, RootModel, field_validator
 
 from ._integration import ApiResult
 from .base import BaseRecord
@@ -1268,6 +1269,71 @@ class PicklistName(ApiResult):
         """The list's options (embedded under ``$relationships=true``); empty
         when not expanded or the list has none."""
         return self.picklists or []
+
+
+class PicklistCatalog(RootModel):
+    """Every picklist's items grouped by picklist name - what
+    :meth:`~pyfsr.api.picklists.PicklistsAPI.all` returns.
+
+    A mapping-style view over the bulk catalog: ``catalog["AlertState"]`` is
+    that picklist's typed :class:`PicklistItem` list, ``len(catalog)`` the
+    number of picklists, iteration yields the picklist names.
+    ``model_dump()`` returns the plain ``{name: [item, ...]}`` dict.
+    """
+
+    root: dict[str, list[PicklistItem]]
+
+    def __getitem__(self, name: str) -> list[PicklistItem]:
+        return self.root[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.root)
+
+    def __len__(self) -> int:
+        return len(self.root)
+
+    def __contains__(self, name: object) -> bool:
+        return name in self.root
+
+    def keys(self) -> KeysView[str]:
+        return self.root.keys()
+
+    def items(self) -> ItemsView[str, list[PicklistItem]]:
+        return self.root.items()
+
+    def get(self, name: str, default: list[PicklistItem] | None = None) -> list[PicklistItem] | None:
+        return self.root.get(name, default)
+
+
+class PicklistResolution(ApiResult):
+    """Where a picklist IRI resolves: the picklist's friendly name and item value.
+
+    Returned by :meth:`~pyfsr.api.picklists.PicklistsAPI.reverse_resolve` for
+    an IRI like ``/api/3/picklists/<uuid>``; ``None`` when the IRI is not a
+    known picklist item. Dict-compatible (``info["picklist"]``) like every
+    :class:`ApiResult`.
+    """
+
+    picklist: str
+    itemValue: str
+    iri: str
+
+
+class PicklistFieldMiss(ApiResult):
+    """One unresolved picklist value, from
+    :meth:`~pyfsr.api.picklists.PicklistsAPI.validate_record_fields` or the
+    ``report=`` list of
+    :meth:`~pyfsr.api.picklists.PicklistsAPI.resolve_record_fields`.
+
+    ``value`` is the caller's original field value (any JSON shape); the other
+    fields name the module field, its picklist, and the picklist's valid
+    values. Dict-compatible (``miss["field"]``) like every :class:`ApiResult`.
+    """
+
+    field: str
+    value: Any
+    picklist: str
+    valid_values: list[str]
 
 
 class SystemViewTemplate(ApiResult):

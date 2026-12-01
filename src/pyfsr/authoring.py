@@ -40,6 +40,7 @@ from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
     from .models._integration import ConnectorConfig, ConnectorConfigSummary, ConnectorDefinition, InstalledConnector
+    from .models._system import PicklistCatalog
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +84,7 @@ class _UsersLike(Protocol):
 
 
 class _PicklistsLike(Protocol):
-    def all(self, *, refresh: bool = False) -> dict[str, list[Any]]: ...
+    def all(self, *, refresh: bool = False) -> "PicklistCatalog": ...
 
 
 class _TagsLike(Protocol):

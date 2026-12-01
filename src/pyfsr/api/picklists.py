@@ -28,7 +28,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..models._system import PicklistItem, PicklistName
+from ..models._system import (
+    PicklistCatalog,
+    PicklistFieldMiss,
+    PicklistItem,
+    PicklistName,
+    PicklistResolution,
+)
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -133,11 +139,13 @@ class PicklistsAPI(BaseAPI):
         self._load_bulk()
         return self._names or []
 
-    def all(self, *, refresh: bool = False) -> dict[str, list[PicklistItem]]:
-        """Every picklist's items, keyed by picklist name (typed, bulk-warmed).
+    def all(self, *, refresh: bool = False) -> PicklistCatalog:
+        """Every picklist's items, grouped by picklist name (typed, bulk-warmed).
 
         One bulk fetch backs this and :meth:`list`/:meth:`values`/:meth:`resolve`,
         so warming a whole catalog costs two HTTP calls rather than ``1+N``.
+        Returns a :class:`~pyfsr.models.PicklistCatalog` - a mapping-style view
+        (``catalog["AlertState"]``, ``len(catalog)``, iteration over the names).
 
         Example::
 
@@ -145,10 +153,14 @@ class PicklistsAPI(BaseAPI):
             print(len(catalog["AlertState"]))
         """
         self._load_bulk(refresh=refresh)
-        return self._items or {}
+        return PicklistCatalog(root=self._items or {})
 
-    def values(self, picklist_name: str) -> list[dict[str, Any]]:
-        """List a picklist's items as ``[{itemValue, uuid, iri, ordinal}, ...]``.
+    def values(self, picklist_name: str) -> list[PicklistItem]:
+        """List a picklist's items as typed :class:`~pyfsr.models.PicklistItem` rows.
+
+        Each row carries ``itemValue``/``uuid``/``iri``/``order_index`` (and the
+        legacy ``ordinal`` alias); dict-style access (``item["iri"]``) works
+        like on every API result.
 
         Example::
 
@@ -156,10 +168,7 @@ class PicklistsAPI(BaseAPI):
                 print(item["itemValue"], item["iri"])
         """
         self._load_bulk()
-        return [
-            {"itemValue": it.itemValue, "uuid": it.uuid, "iri": it.iri, "ordinal": it.order_index}
-            for it in (self._items or {}).get(picklist_name, [])
-        ]
+        return list((self._items or {}).get(picklist_name, []))
 
     # ---------------------------------------------------------- (module,field)
     def _field_map(self, module: str) -> dict[str, str | None]:
@@ -254,13 +263,14 @@ class PicklistsAPI(BaseAPI):
         """
         return [it.get("itemValue") for it in self.values(picklist_name) if it.get("itemValue")]
 
-    def reverse_resolve(self, iri: str) -> dict[str, str] | None:
-        """Resolve a picklist IRI back to its ``(picklist_name, itemValue)``.
+    def reverse_resolve(self, iri: str) -> PicklistResolution | None:
+        """Resolve a picklist IRI back to its picklist name and item value.
 
         The inverse of :meth:`resolve`: given an IRI like
-        ``/api/3/picklists/<uuid>``, return ``{"picklist": "AlertState",
-        "itemValue": "Indicator Extracted", "iri": "..."}``, or ``None``
-        if the IRI isn't a known picklist item.
+        ``/api/3/picklists/<uuid>``, return a
+        :class:`~pyfsr.models.PicklistResolution` (``picklist`` /
+        ``itemValue`` / ``iri``), or ``None`` if the IRI isn't a known
+        picklist item.
 
         Useful for patching exported playbooks that hardcode picklist IRIs
         from a different box - reverse-resolve to the friendly name, then
@@ -278,7 +288,7 @@ class PicklistsAPI(BaseAPI):
         for name, items in (self._items or {}).items():
             for it in items:
                 if it.iri == iri:
-                    return {"picklist": name, "itemValue": it.itemValue, "iri": iri}
+                    return PicklistResolution(picklist=name, itemValue=it.itemValue or "", iri=iri)
         return None
 
     def reverse_resolve_record_fields(self, module: str, data: dict[str, Any]) -> dict[str, Any]:
@@ -364,7 +374,7 @@ class PicklistsAPI(BaseAPI):
         fields: dict[str, Any],
         *,
         strict: bool = False,
-        report: list | None = None,
+        report: list[PicklistFieldMiss] | None = None,
     ) -> dict[str, Any]:
         """Return a copy of ``fields`` with picklist-typed values mapped to IRIs.
 
@@ -374,8 +384,9 @@ class PicklistsAPI(BaseAPI):
         Friendly feedback on a miss (a value not in the picklist):
           - ``strict=True`` raises :class:`~pyfsr.exceptions.PicklistResolutionError`
             naming the field, bad value, and the valid options.
-          - pass a list as ``report`` to collect misses as
-            ``{field, value, picklist, valid_values}`` without raising.
+          - pass a list as ``report`` to collect the misses as
+            :class:`~pyfsr.models.PicklistFieldMiss` rows (``field``/``value``/
+            ``picklist``/``valid_values``) without raising.
           - by default the original value is left in place (back-compatible).
 
         Example::
@@ -399,18 +410,18 @@ class PicklistsAPI(BaseAPI):
                     continue
                 valid = self.options(picklist)
                 if report is not None:
-                    report.append({"field": k, "value": v, "picklist": picklist, "valid_values": valid})
+                    report.append(PicklistFieldMiss(field=k, value=v, picklist=picklist, valid_values=valid))
                 if strict:
                     raise PicklistResolutionError(k, v, picklist, valid)
             out[k] = v
         return out
 
-    def validate_record_fields(self, module: str, fields: dict[str, Any]) -> list[dict[str, Any]]:
+    def validate_record_fields(self, module: str, fields: dict[str, Any]) -> list[PicklistFieldMiss]:
         """Dry-run picklist resolution: return the misses without mapping/writing.
 
         Runs the same resolution :meth:`resolve_record_fields` would, but discards
         the resolved dict and returns only the unresolved picklist values as
-        ``[{field, value, picklist, valid_values}, ...]`` - empty list means every
+        :class:`~pyfsr.models.PicklistFieldMiss` rows - empty list means every
         picklist field resolves cleanly. Lets a caller validate its mappings before
         committing any write.
 
@@ -421,7 +432,7 @@ class PicklistsAPI(BaseAPI):
             >>> [m["field"] for m in misses]
             ['status']
         """
-        report: list[dict[str, Any]] = []
+        report: list[PicklistFieldMiss] = []
         self.resolve_record_fields(module, fields, report=report)
         return report
 

@@ -65,6 +65,9 @@ class ApiResult(BaseModel):
         extra = self.__pydantic_extra__ or {}
         if key in extra:
             return extra[key]
+        prop = getattr(type(self), key, None)
+        if isinstance(prop, property):
+            return prop.__get__(self, type(self))
         raise KeyError(key)
 
     def __contains__(self, key: object) -> bool:

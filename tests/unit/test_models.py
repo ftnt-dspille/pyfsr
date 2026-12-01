@@ -1,5 +1,7 @@
 """Unit tests for the typed Pydantic record models."""
 
+import pytest
+
 from pyfsr import Alert, BaseRecord, Incident, RecordSet, model_for
 from pyfsr.models import MODEL_REGISTRY, Workflow
 
@@ -282,3 +284,24 @@ def test_connector_config_7x_vs_8x_normalization():
     assert cfg_7x.name == cfg_8x.name
     assert cfg_7x.status == 1
     assert cfg_8x.status is None
+
+
+# --- dict-style access resolves derived properties (fields/extras first) ---
+def test_getitem_resolves_derived_properties():
+    alert = Alert.model_validate({"@id": "/api/3/alerts/abc", "name": "x"})
+    assert alert.iri == "/api/3/alerts/abc"
+    assert alert["iri"] == "/api/3/alerts/abc"  # BaseRecord.iri property
+    assert "iri" in alert
+    assert alert.get("iri") == "/api/3/alerts/abc"
+
+
+def test_getitem_fields_and_extras_win_over_properties():
+    alert = Alert.model_validate({"@id": "/api/3/alerts/abc", "name": "x", "iri": "extra-iri"})
+    assert alert["iri"] == "extra-iri"  # an extra named iri keeps precedence
+
+
+def test_getitem_unknown_key_still_raises():
+    alert = Alert.model_validate({"name": "x"})
+    with pytest.raises(KeyError):
+        alert["no_such_key"]
+    assert alert.get("no_such_key") is None

@@ -207,12 +207,12 @@ ALLOWLIST: frozenset[str] = frozenset(
         "multitenancy.py:MultitenancyAPI.push_playbooks",
         "native_mcp.py:NativeMCPApi.call_tool",
         "native_mcp.py:NativeMCPApi.call_tool_at",
-        "picklists.py:PicklistsAPI.all",
+        # resolve_record_fields / reverse_resolve_record_fields return the caller's
+        # own arbitrary field dict with picklist IRIs substituted - a module's
+        # fields have no model, so these two stay until the guard learns a
+        # passthrough shape.
         "picklists.py:PicklistsAPI.resolve_record_fields",
-        "picklists.py:PicklistsAPI.reverse_resolve",
         "picklists.py:PicklistsAPI.reverse_resolve_record_fields",
-        "picklists.py:PicklistsAPI.validate_record_fields",
-        "picklists.py:PicklistsAPI.values",
         "playbooks.py:PlaybooksAPI.clear_step_timeout",
         "playbooks.py:PlaybooksAPI.clone",
         "playbooks.py:PlaybooksAPI.count",

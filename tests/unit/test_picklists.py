@@ -4,6 +4,7 @@ import pytest
 
 from pyfsr.api.picklists import PicklistsAPI
 from pyfsr.exceptions import PicklistResolutionError
+from pyfsr.models import PicklistCatalog, PicklistFieldMiss, PicklistItem, PicklistResolution
 from pyfsr.query import Query
 from pyfsr.records import RecordSet
 
@@ -97,9 +98,12 @@ def test_list_names_sorted_and_cached():
 def test_values_shape_and_iri():
     api, _ = _api()
     items = api.values("Severity")
-    assert items[0]["itemValue"] == "High"
+    assert isinstance(items[0], PicklistItem)
+    assert items[0].itemValue == "High"
+    # Derived properties are dict-reachable like on every API result.
     assert items[0]["iri"] == "/api/3/picklists/sev-high"
     assert items[0]["ordinal"] == 1
+    assert items[0].order_index == 1
 
 
 def test_values_cached():
@@ -109,6 +113,43 @@ def test_values_cached():
     # One bulk /api/3/picklists fetch backs every values() call.
     pl_calls = [c for c in client.get_calls if c[0].startswith("/api/3/picklists")]
     assert len(pl_calls) == 1
+
+
+def test_all_catalog_mapping():
+    api, _ = _api()
+    catalog = api.all()
+    assert isinstance(catalog, PicklistCatalog)
+    assert sorted(catalog) == ["AlertStatus", "Severity"]  # iteration yields names
+    assert len(catalog) == 2
+    assert "Severity" in catalog and "Nope" not in catalog
+    assert [it.itemValue for it in catalog["Severity"]] == ["High", "Low"]
+    assert catalog.get("Nope") is None
+    assert set(catalog.keys()) == {"AlertStatus", "Severity"}
+    assert dict(catalog.items())["Severity"][0].itemValue == "High"
+
+
+def test_all_catalog_dumps_to_plain_dict():
+    api, _ = _api()
+    dumped = api.all().model_dump()
+    assert set(dumped) == {"AlertStatus", "Severity"}
+    assert dumped["Severity"][0]["itemValue"] == "High"
+    assert dumped["Severity"][0]["order_index"] == 1
+
+
+def test_reverse_resolve_returns_model():
+    api, _ = _api()
+    info = api.reverse_resolve("/api/3/picklists/sev-high")
+    assert isinstance(info, PicklistResolution)
+    assert info.picklist == "Severity"
+    assert info.itemValue == "High"
+    assert info["iri"] == "/api/3/picklists/sev-high"
+
+
+def test_reverse_resolve_unknown_or_non_iri():
+    api, _ = _api()
+    assert api.reverse_resolve("/api/3/picklists/ghost") is None
+    assert api.reverse_resolve("alerts/1") is None
+    assert api.reverse_resolve("") is None
 
 
 # --- (module, field) discovery --------------------------------------------
@@ -204,9 +245,11 @@ def test_validate_record_fields_reports_misses():
     api, _ = _api()
     misses = api.validate_record_fields("alerts", {"severity": "Nope", "name": "x"})
     assert len(misses) == 1
-    assert misses[0]["field"] == "severity"
+    assert isinstance(misses[0], PicklistFieldMiss)
+    assert misses[0].field == "severity"
     assert misses[0]["value"] == "Nope"
-    assert "valid_values" in misses[0]
+    assert misses[0].picklist == "Severity"
+    assert misses[0].valid_values == ["High", "Low"]
 
 
 def test_clear_cache():
