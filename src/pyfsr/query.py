@@ -438,8 +438,9 @@ class Query:
     def page(self, n: int) -> Query:
         """Set the 1-based page number for manual pagination.
 
-        Usually not needed — prefer :meth:`~pyfsr.records.RecordSet.iterate` which
-        walks pages automatically::
+        ``records.query()`` / ``records.filter()`` send it as the ``$page``
+        param (an explicit ``page=`` argument there wins). ``iterate()`` walks
+        pages itself and ignores it::
 
             Query().limit(50).page(3)   # third page of 50
         """

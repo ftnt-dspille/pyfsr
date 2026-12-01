@@ -544,7 +544,7 @@ class RecordSet(Generic[T]):
         self,
         query: Query | dict[str, Any],
         *,
-        page: int = 1,
+        page: int | None = None,
         show_deleted: bool = False,
         raw: bool = False,
         fields: list[str] | tuple[str, ...] | None = None,
@@ -555,9 +555,11 @@ class RecordSet(Generic[T]):
 
         FortiSOAR paginates this endpoint with the ``$limit``/``$page``/``$search``
         *query params* -- the ``limit``/``search`` keys in the body are ignored -- so
-        they are lifted out of the body and sent as params. Pass
-        ``show_deleted=True`` to include recycle-bin records (sent both as the
-        ``$showDeleted`` param and the ``showDeleted`` body flag the endpoint wants).
+        they are lifted out of the body and sent as params. A page set on the query
+        itself (``Query().page(n)``) drives pagination too; an explicit ``page=``
+        argument wins. Pass ``show_deleted=True`` to include recycle-bin records
+        (sent both as the ``$showDeleted`` param and the ``showDeleted`` body flag
+        the endpoint wants).
 
         Picklist fields come back as friendly values (``"High"``) by default;
         pass ``resolve_picklists=False`` to keep the raw picklist IRIs.
@@ -566,6 +568,8 @@ class RecordSet(Generic[T]):
         the members are trimmed and a plain ``{members, total, page, has_next}``
         dict is returned instead (see :mod:`pyfsr.projection`).
         """
+        if page is None:
+            page = getattr(query, "_page", None) or 1
         body, params = self._split_query(query, page=page)
         if show_deleted:
             params["$showDeleted"] = "true"
@@ -1057,6 +1061,12 @@ class RecordSet(Generic[T]):
         if not parse:
             return resp
         raw_resp = resp if isinstance(resp, dict) else {}
+        # All-succeeded responses come back as a bare hydra:Collection (no
+        # "success"/"failure" keys) instead of the multi-status envelope a
+        # partial failure gets -- normalize both to the same shape, exactly as
+        # bulk_insert does.
+        if "success" not in raw_resp and "failure" not in raw_resp:
+            raw_resp = {"success": raw_resp.get("hydra:member", []), "failure": []}
         succeeded = [
             self._parse(self._resolve_response(row, resolve_picklists=resolve_picklists), raw=False)
             for row in raw_resp.get("success", [])
@@ -1424,7 +1434,7 @@ class RecordSet(Generic[T]):
         self,
         query: Query | dict[str, Any],
         *,
-        page: int = 1,
+        page: int | None = None,
         show_deleted: bool = False,
         raw: bool = False,
         fields: list[str] | tuple[str, ...] | None = None,

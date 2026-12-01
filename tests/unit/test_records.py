@@ -145,6 +145,38 @@ def test_query_posts_to_query_endpoint():
     assert page.members[0]["uuid"] == "x"
 
 
+def test_query_honors_the_querys_own_page():
+    """Query().page(n) reaches the wire as $page.
+
+    _page used to be written and never read, so the documented
+    `.filter(q.limit(30).page(2))` pagination silently returned page 1.
+    """
+    client = FakeClient({"/api/query/alerts": {"hydra:member": [], "hydra:totalItems": 0}})
+    RecordSet(client, "alerts").query(Query().eq("name", "x").page(2))
+    assert client.calls[0][2]["$page"] == 2
+
+
+def test_query_explicit_page_arg_wins_over_the_querys_page():
+    client = FakeClient({"/api/query/alerts": {"hydra:member": [], "hydra:totalItems": 0}})
+    RecordSet(client, "alerts").query(Query().eq("name", "x").page(2), page=5)
+    assert client.calls[0][2]["$page"] == 5
+
+
+def test_iterate_ignores_the_querys_page_and_walks_from_one():
+    """iterate() controls paging itself; .page(n) on the query must not pin it."""
+    seen_pages = []
+    client = FakeClient()
+
+    def post(endpoint, data=None, params=None, **kwargs):
+        seen_pages.append(params["$page"])
+        return {"hydra:member": [{"i": seen_pages[-1]}]}
+
+    client.post = post
+    out = list(RecordSet(client, "alerts").iterate(Query().eq("x", 1).page(3), page_size=1, max_records=2))
+    assert len(out) == 2
+    assert seen_pages == [1, 2]
+
+
 def test_iterate_walks_pages_via_query():
     pages = {
         1: {"hydra:member": [{"i": 1}, {"i": 2}]},
@@ -572,6 +604,26 @@ def test_bulk_upsert_parse_true_all_succeeded_is_ok():
     assert result.ok is True
     assert result.failed == []
     assert len(result.succeeded) == 1
+
+
+def test_bulk_upsert_parse_true_normalizes_a_bare_all_success_collection():
+    """Live-verified on 8.0.1: an all-success bulkupsert answers a bare
+    hydra:Collection (no success/failure keys) instead of the multi-status
+    envelope a partial batch gets. bulk_insert already normalized that shape;
+    bulk_upsert reported 0 succeeded while every row landed."""
+    raw_response = {
+        "@type": "hydra:Collection",
+        "hydra:member": [{"@id": "/api/3/alerts/aaa", "name": "row 1"}],
+        "hydra:totalItems": 1,
+    }
+    client = FakeClient({"/api/3/bulkupsert/alerts": raw_response})
+
+    result = RecordSet(client, "alerts").bulk_upsert([{"name": "row 1"}], parse=True)
+
+    assert result.ok is True
+    assert [s["name"] for s in result.succeeded] == ["row 1"]
+    assert result.failed == []
+    assert result.raw["success"] == raw_response["hydra:member"]
 
 
 # -- bulk_insert --------------------------------------------------------------
