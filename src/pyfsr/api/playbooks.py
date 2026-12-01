@@ -39,6 +39,7 @@ from ..exceptions import (
     PermissionError,
     ResourceNotFoundError,
 )
+from ..jinja_validate import JinjaIssue
 from ..models import (
     BaseRecord,
     CreatePlaybookRequest,
@@ -1074,7 +1075,7 @@ class PlaybooksAPI(BaseAPI):
         playbook: str,
         *,
         known_filters: Any = None,
-    ) -> list[Any]:
+    ) -> list[JinjaIssue]:
         """Statically lint every Jinja expression in a playbook's step arguments.
 
         Fetches the playbook definition by uuid/IRI/name and runs

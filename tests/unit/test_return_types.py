@@ -215,7 +215,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "playbooks.py:PlaybooksAPI.terminate",
         "playbooks.py:PlaybooksAPI.update_manual_input",
         "playbooks.py:PlaybooksAPI.upsert_playbooks",
-        "playbooks.py:PlaybooksAPI.validate_jinja",
         "routers.py:RoutersAPI.first",
         "routers.py:RoutersAPI.list",
         "rules.py:RulesAPI.rule_engine_get",
