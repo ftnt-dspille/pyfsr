@@ -46,6 +46,7 @@ All notable changes to this project will be documented in this file.
 - `playbooks.run_and_wait(answers=...)` never answered a prompt raised by a child run: the auto-answer looked up a child through its task id, which a child does not have, and a parent paused on an unlisted prompt hid the child entirely. It now walks the whole run tree.
 - `set_default_configuration(connector, config_id)` with a configuration UUID raised `ConnectorConfigNotFoundError` on any connector that already had configurations, because the positional id was resolved as a name. It now matches the id against the connector's configurations first.
 - The configuration PUT's `connector_version` comes from the install the record belongs to. It used to fall back to the newest installed version, which mislabels an older version's configuration when two versions are installed.
+- `ai.start_alert_investigation()` works again when given a record reference, and now also accepts a typed `Alert`: the batch-4 typing made `client.alerts.get()` return the `Alert` model, which leaked through `_fetch_alert`, so the triage POST carried the model instead of the alert JSON and the task-id link-back could not read the record's uuid. Both paths unwrap to the wire dict (`to_dict(exclude_none=True)`) before the POST.
 
 ## [0.36.1] - 2026-11-28
 

@@ -1355,14 +1355,14 @@ class AIApi(BaseAPI):
         )
 
     # ----------------------------------------------------------- investigation
-    def start_alert_investigation(self, alert: dict[str, Any] | str, *, link: bool = True) -> InvestigationHandle:
+    def start_alert_investigation(self, alert: dict[str, Any] | str | Any, *, link: bool = True) -> InvestigationHandle:
         """Kick off an asynchronous AI investigation of one alert.
 
-        ``alert`` may be the full alert record (a dict, as returned by
-        ``client.alerts.get(...)``) or a record reference (``"<uuid>"``,
-        ``"alerts:<uuid>"`` or a full ``/api/3/alerts/<uuid>`` IRI), in which
-        case the record is fetched first. The whole alert JSON is posted to the
-        triage pipeline.
+        ``alert`` may be the full alert record (a dict or a typed ``Alert``
+        model, as returned by ``client.alerts.get(...)``) or a record reference
+        (``"<uuid>"``, ``"alerts:<uuid>"`` or a full ``/api/3/alerts/<uuid>``
+        IRI), in which case the record is fetched first. The whole alert JSON
+        is posted to the triage pipeline.
 
         When ``link`` is true (default), the returned ``task_id`` is written back
         to the alert's :data:`ALERT_TRIAGE_TASK_KEY` (``triagetaskid``) field,
@@ -1382,6 +1382,8 @@ class AIApi(BaseAPI):
         """
         if isinstance(alert, str):
             alert = self._fetch_alert(alert)
+        elif hasattr(alert, "to_dict"):  # a typed record (client.alerts returns models now)
+            alert = alert.to_dict(exclude_none=True)
         resp = self.client.post("/api/ai/triage/alert", data=alert)
         started = InvestigationHandle.model_validate(resp if isinstance(resp, dict) else {})
         if link:
@@ -3818,8 +3820,14 @@ class AIApi(BaseAPI):
 
     # ----------------------------------------------------------- internals
     def _fetch_alert(self, ref: str) -> dict[str, Any]:
-        """Resolve a record reference to the full alert JSON for triage."""
-        return self.client.alerts.get(_uuid_from_ref(ref))
+        """Resolve a record reference to the full alert JSON for triage.
+
+        The legacy accessor returns a typed ``Alert`` model now; triage posts
+        the wire dict, so unwrap it (and keep ``_alert_uuid`` working -- it
+        needs ``.get()``).
+        """
+        rec = self.client.alerts.get(_uuid_from_ref(ref))
+        return rec if isinstance(rec, dict) else rec.to_dict(exclude_none=True)
 
     @staticmethod
     def _alert_uuid(alert: dict[str, Any]) -> str | None:
