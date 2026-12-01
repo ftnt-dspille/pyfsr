@@ -62,9 +62,13 @@ if not res.ok:
     print(res.error)
 ```
 
-`call_tool` returns the raw decoded payload; `call_tool_result` always
+`call_tool` returns the raw decoded payload -- the appliance's own
+`{"status", "result", "error"}` envelope, so rows live at
+`result["data"]["hydra:member"]` (query_records) or
+`result["hydra:member"]` (get_alert). `call_tool_result` always
 returns an `MCPToolResult` (with dict-style access, `res["result"]`), even
-when an in-band failure comes back as a bare string.
+when an in-band failure comes back as a bare string: a failed tool call does
+not necessarily raise -- check `res.ok`.
 
 ### Reusing a session for a batch of calls
 
@@ -110,16 +114,19 @@ tools = client.mcp.list_tools_at(
 
 ## CLI: `pyfsr mcp`
 
-The CLI wraps the same API for quick checks against an instance from your
-instances registry (see Getting started):
+The CLI wraps the same API for quick checks. With no flags it reads the
+`FSR_*` env (`FSR_BASE_URL`, `FSR_API_KEY` or `FSR_USERNAME`/`FSR_PASSWORD`,
+`FSR_VERIFY_SSL`); each flag overrides its env variable:
 
 ```bash
-pyfsr mcp list-tools --instance lab --mcp-server soc
-pyfsr mcp call --instance lab --mcp-server soc get_alert \
-    --args '{"uuid": ["<alert-uuid>"]}'
-pyfsr mcp list-registered --instance lab "Bridge: FortiSIEM"
-pyfsr mcp call-registered --instance lab "Bridge: FortiSIEM" get_incident \
-    --args '{"<arg>": "<value>"}'
+pyfsr mcp list-tools --mcp-server soc
+pyfsr mcp call --mcp-server soc get_alert --args '{"uuid": ["<alert-uuid>"]}'
+pyfsr mcp list-registered "Bridge: FortiSIEM"
+pyfsr mcp call-registered "Bridge: FortiSIEM" get_incident --args '{"<arg>": "<value>"}'
+
+# one-off against an appliance without env setup
+pyfsr mcp list-tools --server https://<soar> --token <api-key> \
+    --no-verify-ssl --mcp-server utility
 ```
 
 ## Managing registered MCP servers: `client.ai`
@@ -224,11 +231,25 @@ from hosting entirely.
 - **A `0`-record result may be RBAC.** The gateway forwards the caller's
   identity; a key whose team cannot see a module returns empty results, not
   an error.
+- **Big answers die at a 1 MB SSE cap.** The gateway streams each response
+  as server-sent events and abandons a stream over ~1 MB
+  (`MCPError: SSE stream failed: Server-sent event exceeded the 1048576
+  byte limit`). An unfiltered `query_records` with no `select` easily
+  exceeds it -- always pass `select` and a `limit`.
+- **Tool failures often arrive in-band, not as exceptions.** A failed call
+  can return a plain string ("An unexpected error occurred: 4 validation
+  errors ...") -- prefer `call_tool_result` and check `.ok` over assuming
+  `call_tool` raises.
 - **`pyfsr-mcp` (stdio) moved.** Point MCP configs at
   `fsr-agentic-toolkit mcp`; the pyfsr entry point hands off when the toolkit
   is installed.
 
 ```{seealso}
+Every code block in this guide is runnable as one proof-of-life script:
+[`mcp_guide_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/mcp_guide_walkthrough.py)
+(exercises all of the above against a live appliance and nets to zero
+changes). For a leisurely tour of just the gateway:
+[`native_mcp_gateway.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/native_mcp_gateway.py).
 [AI & Agents](ai-agents.md) -- the tool registry and the FortiAI
 investigation pipeline (trigger, wait, traces).
 ```
