@@ -17,6 +17,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Generic, TypeVar
 
+from .models.base import BaseRecord
+
 MEMBER_KEY = "hydra:member"
 TOTAL_KEY = "hydra:totalItems"
 VIEW_KEY = "hydra:view"
@@ -27,11 +29,13 @@ T = TypeVar("T")
 def extract_members(response: Any) -> list[Any]:
     """Return the ``hydra:member`` list from a response, or ``[]``.
 
-    Tolerates a bare list (already-unwrapped) and non-dict responses.
+    Tolerates a bare list (already-unwrapped), a typed
+    :class:`~pyfsr.models.HydraCollection` envelope (dict-compatible, so its
+    ``hydra:member`` is reachable through ``.get``), and non-dict responses.
     """
     if isinstance(response, list):
         return response
-    if isinstance(response, dict):
+    if isinstance(response, (dict, BaseRecord)):
         members = response.get(MEMBER_KEY)
         if isinstance(members, list):
             return members

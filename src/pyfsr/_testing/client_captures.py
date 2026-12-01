@@ -2135,9 +2135,13 @@ _FAILED_RUN_RECORD = {
 # get_execution for a failed run.
 GET_EXECUTION_FAILED_RESPONSE = _FAILED_RUN_RECORD
 
-# start/retry/manual workflow control response (standard workflow post response).
+# POST /api/wf/api/workflows/{pk}/start/ -- re-queue an existing run.
+# Live-verified (8.0.0 + the 2026-10-21 capture): the route re-queues the SAME
+# run row (url points back at it) under a fresh task_id. The earlier
+# {"status": "started"} fixture was idealized -- no appliance ever sent it.
 WORKFLOW_CONTROL_RESPONSE = {
-    "status": "started",
+    "task_id": "b0afba58-9dbe-44dd-a6e6-7227e33990dc",
+    "url": "http://localhost:8888/wf/api/workflows/1/",
 }
 
 # GET /api/wf/api/workflows/{pk}/retry/ -- retry queue acknowledgement.

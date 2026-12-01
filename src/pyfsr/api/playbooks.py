@@ -44,12 +44,15 @@ from ..models import (
     BaseRecord,
     CreatePlaybookRequest,
     CreateVersionRequest,
+    HydraCollection,
     ManualInput,
     ManualInputOption,
     ManualInputResume,
     ManualTriggerInfo,
     PlaybookVersion,
     ResumeRequest,
+    RetryResult,
+    RunCount,
     RunEnv,
     RunFailure,
     RunNode,
@@ -57,6 +60,7 @@ from ..models import (
     RunStep,
     RunStepSnapshot,
     RunSummary,
+    TerminateResult,
     TriggerActionRequest,
     TriggerRequest,
     TriggerResponse,
@@ -2918,7 +2922,7 @@ class PlaybooksAPI(BaseAPI):
         return TriggerResponse(**resp) if isinstance(resp, dict) else resp
 
     # ------------------------------------------------------------- terminate
-    def terminate(self, run: str | int | RunSummary | builtins.list[str]) -> dict[str, Any]:
+    def terminate(self, run: str | int | RunSummary | builtins.list[str]) -> TerminateResult:
         """Terminate a running or awaiting playbook run, as the UI's Terminate does.
 
         ``POST /api/wf/workflow/revoke/tasks/`` with ``{"wfLogId": <run pk>,
@@ -2933,7 +2937,8 @@ class PlaybooksAPI(BaseAPI):
                 list, as a record-action trigger returns).
 
         Returns:
-            The appliance's answer (``{"message": "Success."}``).
+            A typed :class:`~pyfsr.models.TerminateResult` --
+            ``{"message": "Success."}`` (live-verified on 8.0.0).
 
         Raises:
             ValueError: ``run`` resolves to no run.
@@ -2947,10 +2952,12 @@ class PlaybooksAPI(BaseAPI):
         if pk is None:
             raise ValueError(f"could not resolve a run for {run!r}")
         user = self.client.get("/api/3/actors/current").get("@id")
-        return self.client.post(
+        resp = self.client.post(
             "/api/wf/workflow/revoke/tasks/?format=json",
             data={"wfLogId": int(pk), "user": user},
         )
+        assert isinstance(resp, dict)
+        return TerminateResult(**resp)
 
     # ------------------------------------------------------------------ wait
     def wait(
@@ -3608,7 +3615,7 @@ class PlaybooksAPI(BaseAPI):
         step_id: str | None = None,
         approved: bool | None = None,
         user: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> ManualInputResume:
         """Resume a run waiting on manual input / approval.
 
         POSTs to ``/api/wf/api/workflows/<pk>/wfinput_resume/``. ``input`` is the
@@ -3620,6 +3627,9 @@ class PlaybooksAPI(BaseAPI):
         on 8.0.0-6034), so ``None`` (default) resolves one automatically --
         preferring an admin, else the first people record. Pass an explicit IRI
         to attribute the action to a specific account.
+
+        Returns a typed :class:`~pyfsr.models.ManualInputResume`
+        (``task_id`` + ``message``; dict-compatible).
 
         Example:
             >>> client = demo_client()
@@ -3643,30 +3653,49 @@ class PlaybooksAPI(BaseAPI):
             approved=approved,
             user=user,
         )
-        return self.client.post(
+        resp = self.client.post(
             f"/api/wf/api/workflows/{run_pk.strip()}/wfinput_resume/?format=json",
             data=req.to_body(),
         )
+        assert isinstance(resp, dict)
+        return ManualInputResume(**resp)
 
     # ------------------------------------------------------- run control verbs
-    def start(self, run_pk: str) -> dict[str, Any]:
-        """Manually queue a workflow run (``POST .../workflows/{pk}/start/``).
+    def start(self, run_pk: str) -> TriggerResponse:
+        """Re-queue an existing playbook run (``POST .../workflows/<run pk>/start/``).
+
+        ``<run pk>`` is the **numeric pk of an existing run row** (the trailing
+        segment of the run's ``@id`` -- a uuid or a definition id answers 404,
+        live-verified on 8.0.0). The engine re-queues that same run row and
+        answers ``{"task_id": <fresh task uuid>, "url": <wf URL of the run>}``
+        (live-verified; the ``url`` points back at the same run pk). To start a
+        **new** run of a playbook, use :meth:`trigger` / :meth:`trigger_by_name`
+        instead -- those are the manual-fire routes the UI uses.
+
+        Returns a typed :class:`~pyfsr.models.TriggerResponse`; track the
+        re-queued run with :meth:`wait` on ``resp.task_id``.
 
         Example:
             >>> client = demo_client()
             >>> result = client.playbooks.start("1")
-            >>> result.get("status")
-            'started'
+            >>> result["task_id"]
+            'b0afba58-9dbe-44dd-a6e6-7227e33990dc'
+            >>> result["url"].endswith("/wf/api/workflows/1/")
+            True
         """
-        return self.client.post(f"/api/wf/api/workflows/{_pk(run_pk)}/start/", data={})
+        resp = self.client.post(f"/api/wf/api/workflows/{_pk(run_pk)}/start/", data={})
+        assert isinstance(resp, dict)
+        return TriggerResponse(**resp)
 
-    def retry(self, run_pk: str) -> dict[str, Any]:
+    def retry(self, run_pk: str) -> RetryResult:
         """Retry a failed run from its failed step (``GET .../workflows/{pk}/retry/``).
 
         The verb is a **GET** on 8.0.0 -- the API guide documents POST, but that
         answers 405 ``Method "POST" not allowed.`` (live-verified on
         8.0.0-6034). The response is a queue acknowledgement carrying a fresh
-        ``task_id`` for the retried run:
+        ``task_id`` for the retried run, as a typed
+        :class:`~pyfsr.models.RetryResult` (``task_id`` + ``result``;
+        dict-compatible):
 
         Example:
             >>> client = demo_client()
@@ -3676,7 +3705,9 @@ class PlaybooksAPI(BaseAPI):
             >>> result["result"]
             'workflow retry queued'
         """
-        return self.client.get(f"/api/wf/api/workflows/{_pk(run_pk)}/retry/")
+        resp = self.client.get(f"/api/wf/api/workflows/{_pk(run_pk)}/retry/")
+        assert isinstance(resp, dict)
+        return RetryResult(**resp)
 
     def approval(
         self,
@@ -3768,21 +3799,22 @@ class PlaybooksAPI(BaseAPI):
             input={},
         )
 
-    def count(self, *, logs: str = "all") -> dict[str, Any]:
+    def count(self, *, logs: str = "all") -> RunCount:
         """Total run count (``GET .../workflows/count/``).
 
         ``logs`` is ``"all"`` (recent + historical, default), ``"recent"``, or
         ``"historical"``. The trailing slash matters (the slashless path 403s).
+        Returns a typed :class:`~pyfsr.models.RunCount` (a single ``count``
+        key; ``resp["count"]`` and ``resp.count`` both work).
 
         Example:
             >>> client = demo_client()
-            >>> result = client.playbooks.count()
-            >>> result["count"]
+            >>> client.playbooks.count()["count"]
             42
         """
         resp = self.client.get("/api/wf/api/workflows/count/", params={"logs": logs})
         assert isinstance(resp, dict)
-        return resp
+        return RunCount(**resp)
 
     def log_list(
         self,
@@ -3791,7 +3823,7 @@ class PlaybooksAPI(BaseAPI):
         status: str | None = None,
         limit: int = 30,
         **filters: Any,
-    ) -> dict[str, Any]:
+    ) -> HydraCollection[RunSummary]:
         """Status lookup for executing playbooks (``POST .../workflows/log_list/``).
 
         Primarily keyed by ``task_id`` (what :meth:`trigger`/:meth:`trigger_by_name`
@@ -3799,13 +3831,15 @@ class PlaybooksAPI(BaseAPI):
         ``created_after``, ``tags_include``, …) pass through verbatim as
         ``filters``; ``limit`` caps the page.
 
+        Returns a typed :class:`~pyfsr.models.HydraCollection` of
+        :class:`~pyfsr.models.RunSummary` rows (``page.members`` /
+        ``page["hydra:member"]``); rows are shaped like the rest of the run
+        surface (``pk`` from ``@id``, plus every wire field as an extra).
+
         Example:
             >>> client = demo_client()
-            >>> result = client.playbooks.log_list(limit=1)
-            >>> members = result.get("hydra:member", [])
-            >>> len(members)
-            1
-            >>> members[0]["status"]
+            >>> page = client.playbooks.log_list(limit=1)
+            >>> page.members[0]["status"]
             'finished'
         """
         params: dict[str, Any] = {"limit": limit, **filters}
@@ -3813,7 +3847,11 @@ class PlaybooksAPI(BaseAPI):
             params["task_id"] = task_id
         if status is not None:
             params["status"] = status
-        return self.client.post("/api/wf/api/workflows/log_list/", data={}, params=params)
+        resp = self.client.post("/api/wf/api/workflows/log_list/", data={}, params=params)
+        assert isinstance(resp, dict)
+        page = HydraCollection[RunSummary].model_validate(resp)
+        page.members = [_shape_run(m) for m in (resp.get("hydra:member") or [])]
+        return page
 
     def query_logs(
         self,
@@ -3824,20 +3862,24 @@ class PlaybooksAPI(BaseAPI):
         sort: builtins.list[dict[str, Any]] | None = None,
         aggregates: builtins.list[dict[str, Any]] | None = None,
         logs: str = "all",
-    ) -> dict[str, Any]:
+    ) -> HydraCollection[RunSummary]:
         """Query the playbook log store by body filter (``POST .../query/workflow_logs/``).
 
         ``filters`` is a list of filter dicts combined by ``logic`` (``"AND"``/
         ``"OR"``); ``sort``/``aggregates`` follow the engine's query shape. ``logs``
         restricts the source (``"all"``/``"recent"``/``"historical"``).
 
+        Returns a typed :class:`~pyfsr.models.HydraCollection` of
+        :class:`~pyfsr.models.RunSummary` rows. Log-store rows are richer than
+        :meth:`log_list` rows -- they carry ``result``/``env`` and a nested
+        ``metadata`` block with the definition's steps/routes (all preserved as
+        extras); the numeric id in a row's ``@id`` is the run pk
+        (``get_execution`` accepts it, live-verified).
+
         Example:
             >>> client = demo_client()
-            >>> result = client.playbooks.query_logs()
-            >>> members = result.get("hydra:member", [])
-            >>> len(members)
-            1
-            >>> members[0].get("status")
+            >>> page = client.playbooks.query_logs()
+            >>> page.members[0].get("status")
             'finished'
         """
         body: dict[str, Any] = {"logic": logic}
@@ -3849,7 +3891,11 @@ class PlaybooksAPI(BaseAPI):
             body["aggregates"] = aggregates
         if limit is not None:
             body["limit"] = limit
-        return self.client.post("/api/wf/api/query/workflow_logs/", data=body, params={"logs": logs})
+        resp = self.client.post("/api/wf/api/query/workflow_logs/", data=body, params={"logs": logs})
+        assert isinstance(resp, dict)
+        page = HydraCollection[RunSummary].model_validate(resp)
+        page.members = [_shape_run(m) for m in (resp.get("hydra:member") or [])]
+        return page
 
     # ----------------------------------------------------------- manual inputs
     def manual_inputs(self) -> builtins.list[ManualInput]:
@@ -3907,19 +3953,38 @@ class PlaybooksAPI(BaseAPI):
         # Live-verified payload-identical to the old bare-`{}` POST.
         return self.client.manual_input.retrieve(_pk(pk))
 
-    def update_manual_input(self, pk: str, **fields: Any) -> dict[str, Any]:
+    def update_manual_input(self, pk: str, **fields: Any) -> ManualInput:
         """Update a manual-input record (``PUT .../manual-wf-input/{pk}/``).
 
         .. warning::
             This updates the record but does **not** advance an ``awaiting`` run.
             To actually resume, use :meth:`resume`.
 
+        .. warning::
+            The route is a **full-record replace** (DRF PUT semantics): a
+            partial field dict is rejected with ``{"workflow": ["This field
+            is required."]}`` (live-verified on 8.0.0). Pass the complete
+            record -- e.g. from
+            :meth:`client.manual_input.retrieve
+            <pyfsr.api.manual_input.ManualInputAPI.retrieve>` -- with the keys
+            to change merged in, and **drop ``assignment_type``**: its write
+            serializer's choices do not include the ``"none"`` value records
+            read back with (live-verified). ``format=json`` is sent for you.
+
+        Returns the updated record as a typed :class:`~pyfsr.models.ManualInput`.
+
         Example::
 
-            # Updates the record only; the run stays awaiting. Call resume() to continue it.
-            client.playbooks.update_manual_input("<manual-input-pk>", **{"<field>": "<value>"})
+            rec = client.manual_input.retrieve("<manual-input-pk>")
+            body = rec.to_dict()
+            body.pop("id"); body.pop("assignment_type")
+            body["<field>"] = "<new value>"
+            client.playbooks.update_manual_input("<manual-input-pk>", **body)
+            # the run stays awaiting. Call resume() to continue it.
         """
-        return self.client.put(f"/api/wf/api/manual-wf-input/{_pk(pk)}/", data=fields)
+        resp = self.client.put(f"/api/wf/api/manual-wf-input/{_pk(pk)}/", data=fields, params={"format": "json"})
+        assert isinstance(resp, dict)
+        return ManualInput(**resp)
 
     # --------------------------------------------------------- named triggers
     def trigger_by_name(

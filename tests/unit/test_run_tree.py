@@ -455,7 +455,8 @@ class RevokeClient(TreeClient):
 )
 def test_terminate_posts_revoke_with_pk_and_caller(run):
     c = RevokeClient({}, task_map={"12345678-1234-1234-1234-123456789abc": "10"})
-    assert PlaybooksAPI(c).terminate(run) == {"message": "Success."}
+    result = PlaybooksAPI(c).terminate(run)
+    assert result["message"] == "Success."  # dict-compatible TerminateResult
     assert c.revoked == [{"wfLogId": 10, "user": "/api/3/api_keys/abc"}]
 
 

@@ -51,6 +51,12 @@ verifier.
 | `client.playbooks.manual_on_module(module)` | `list[ManualTriggerInfo]` (derived rows, not wire entities) | -- |
 | `client.playbooks.create_playbook(...) / clone(...) / update(...) / ensure_active(...)` | the created/updated `Workflow` | -- |
 | `client.playbooks.manual_inputs() / retrieve_manual_input(pk)` | `list[ManualInput]` / `ManualInput` (deprecated delegates) | -- |
+| `client.playbooks.start(run) / retry(run)` | `TriggerResponse` (+`url`) / `RetryResult` | -- |
+| `client.playbooks.resume(...)` | `ManualInputResume` | -- |
+| `client.playbooks.terminate(run)` | `TerminateResult` | -- |
+| `client.playbooks.count()` | `RunCount` | -- |
+| `client.playbooks.log_list(...) / query_logs(...)` | `HydraCollection` of `RunSummary` | -- |
+| `client.playbooks.update_manual_input(pk, fields)` | `ManualInput` (full-record PUT) | -- |
 | `client.audit.activities()` | `RecordPage[AuditActivity]` | -- |
 | `client.audit.lifecycle(uuid)` | `RecordLifecycle` | -- |
 | `client.users.whoami()` | `WhoAmI` | -- |

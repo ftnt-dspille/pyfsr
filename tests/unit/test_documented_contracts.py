@@ -37,13 +37,17 @@ from pyfsr.models import (
     HydraCollection,
     JinjaRender,
     ManualInput,
+    ManualInputResume,
     ManualTriggerInfo,
     NameUuidMap,
     PicklistItem,
     PicklistResolution,
     RecordLifecycle,
     RecordPage,
+    RetryResult,
+    RunSummary,
     SystemViewTemplate,
+    TerminateResult,
     TriggerResponse,
     WhoAmI,
     Workflow,
@@ -379,6 +383,76 @@ def v_playbooks_manual_input_delegates() -> None:
     assert isinstance(api.retrieve_manual_input("5"), ManualInput)
 
 
+def v_playbooks_start_retry() -> None:
+    api = PlaybooksAPI(
+        FakeClient(
+            [
+                ("POST", "/api/wf/api/workflows/1/start/", {"task_id": "t-1", "url": "/wf/api/workflows/1/"}),
+                ("GET", "/api/wf/api/workflows/3/retry/", {"task_id": "t-2", "result": "workflow retry queued"}),
+            ]
+        )
+    )
+    started = api.start("1")
+    assert isinstance(started, TriggerResponse) and started.task_ids == ["t-1"]
+    assert started["url"].endswith("/workflows/1/")
+    retried = api.retry("3")
+    assert isinstance(retried, RetryResult) and (retried.task_id, retried["result"]) == ("t-2", "workflow retry queued")
+
+
+def v_playbooks_resume() -> None:
+    api = PlaybooksAPI(
+        FakeClient([("POST", "/api/wf/api/workflows/2/wfinput_resume/", {"task_id": "t-9", "message": "resumed"})])
+    )
+    resp = api.resume("2", manual_input_id=1, step_iri="/api/3/wf-steps/s1", step_id="1", user="/api/3/people/p-1")
+    assert isinstance(resp, ManualInputResume) and (resp.task_id, resp["message"]) == ("t-9", "resumed")
+
+
+def v_playbooks_terminate_count() -> None:
+    api = PlaybooksAPI(
+        FakeClient(
+            [
+                ("GET", "/api/3/actors/current", {"@id": "/api/3/people/p-1"}),
+                ("POST", "/api/wf/workflow/revoke/tasks/", {"message": "Success."}),
+                ("GET", "/api/wf/api/workflows/count/", {"count": 7}),
+            ]
+        )
+    )
+    terminated = api.terminate("10")
+    assert isinstance(terminated, TerminateResult) and terminated["message"] == "Success."
+    assert api.count().count == 7
+
+
+def v_playbooks_log_queries() -> None:
+    row = {
+        "@id": "/wf/api/workflows/42/",
+        "name": "PB",
+        "status": "finished",
+        "created": "2026-07-13T10:30:00Z",
+        "modified": "2026-07-13T10:31:00Z",
+    }
+    api = PlaybooksAPI(
+        FakeClient(
+            [
+                ("POST", "/api/wf/api/workflows/log_list/", _workflows_page(dict(row))),
+                ("POST", "/api/wf/api/query/workflow_logs/", _workflows_page(dict(row))),
+            ]
+        )
+    )
+    page = api.log_list(limit=5)
+    assert isinstance(page, HydraCollection) and isinstance(page.members[0], RunSummary)
+    assert page.members[0].pk == "42" and page["hydra:totalItems"] == 1
+    qpage = api.query_logs()
+    assert isinstance(qpage.members[0], RunSummary) and qpage.members[0]["status"] == "finished"
+
+
+def v_playbooks_update_manual_input() -> None:
+    record = {"id": 5, "workflow": "11", "step_id": 7, "type": "InputBased"}
+    api = PlaybooksAPI(FakeClient([("PUT", "/api/wf/api/manual-wf-input/5/", dict(record))]))
+    body = {k: v for k, v in record.items() if k != "id"}
+    out = api.update_manual_input("5", **body)
+    assert isinstance(out, ManualInput) and out["id"] == 5
+
+
 def v_audit_activities() -> None:
     api = AuditAPI(FakeClient([("POST", "/api/gateway/audit/activities", _audit_page())]))
     page = api.activities()
@@ -477,6 +551,12 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.playbooks.manual_on_module(module)": v_playbooks_manual_on_module,
     "client.playbooks.create_playbook(...) / clone(...) / update(...) / ensure_active(...)": v_playbooks_writes,
     "client.playbooks.manual_inputs() / retrieve_manual_input(pk)": v_playbooks_manual_input_delegates,
+    "client.playbooks.start(run) / retry(run)": v_playbooks_start_retry,
+    "client.playbooks.resume(...)": v_playbooks_resume,
+    "client.playbooks.terminate(run)": v_playbooks_terminate_count,
+    "client.playbooks.count()": v_playbooks_terminate_count,
+    "client.playbooks.log_list(...) / query_logs(...)": v_playbooks_log_queries,
+    "client.playbooks.update_manual_input(pk, fields)": v_playbooks_update_manual_input,
     "client.audit.activities()": v_audit_activities,
     "client.audit.lifecycle(uuid)": v_audit_lifecycle,
     "client.users.whoami()": v_users_whoami,

@@ -238,6 +238,9 @@ class TriggerResponse(ApiResult):
     """
 
     task_id: str | list[str] | None = None
+    #: The wf-engine URL of the (re-)queued run -- answered by the
+    #: ``/api/wf/api/workflows/<pk>/start/`` re-queue route.
+    url: str | None = None
     _failure: Exception | None = PrivateAttr(default=None)
 
     @classmethod
@@ -289,6 +292,38 @@ class TriggerResponse(ApiResult):
         """
         if self._failure is not None:
             raise self._failure
+
+
+class RunCount(ApiResult):
+    """The run-count envelope (``GET /api/wf/api/workflows/count/``).
+
+    Live-verified shape: a single ``count`` key. ``resp["count"]`` and
+    ``resp.count`` both work.
+    """
+
+    count: int | None = None
+
+
+class RetryResult(ApiResult):
+    """The retry queue acknowledgement (``GET /api/wf/api/workflows/<pk>/retry/``).
+
+    Live-captured shape: a fresh ``task_id`` for the retried run plus a
+    ``result`` message (``"workflow retry queued"``). Track the retried run
+    with :meth:`~pyfsr.api.playbooks.PlaybooksAPI.wait`.
+    """
+
+    task_id: str | None = None
+    result: str | None = None
+
+
+class TerminateResult(ApiResult):
+    """The revoke acknowledgement (``POST /api/wf/workflow/revoke/tasks/``).
+
+    Live-verified shape: ``{"message": "Success."}`` when the run (the
+    ``wfLogId`` in the request body) was revoked.
+    """
+
+    message: str | None = None
 
 
 # ------------------------------------------------------------- input requests

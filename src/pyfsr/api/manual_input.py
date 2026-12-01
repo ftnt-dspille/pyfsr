@@ -38,7 +38,7 @@ import requests
 
 from ..models import BaseRecord
 from ..models._system import ManualInput, ManualInputOption, ManualInputResume, ManualInputVariable
-from ..pagination import paginate_offset
+from ..pagination import extract_members, paginate_offset
 from ..utils.iri import uuid_from_iri
 from ._people import resolve_user_iri as _resolve_user_iri
 from .base import BaseAPI
@@ -365,11 +365,8 @@ class ManualInputAPI(BaseAPI):
         deadline = time.monotonic() + max(0.0, wait)
         rpk = None
         while True:
-            resp = self.client.playbooks.log_list(task_id=task_id, limit=50)
-            members = (
-                resp.get("hydra:member", []) if isinstance(resp, dict) else (resp if isinstance(resp, list) else [])
-            )
-            members = [m for m in members if isinstance(m, dict)]
+            page = self.client.playbooks.log_list(task_id=task_id, limit=50)
+            members = extract_members(page)
             root = next((m for m in members if not m.get("parent_wf")), members[0] if members else None)
             if root is not None:
                 rpk = uuid_from_iri(root.get("@id"))
