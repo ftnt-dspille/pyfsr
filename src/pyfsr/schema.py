@@ -51,7 +51,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
-from .exceptions import ValidationError
+from .exceptions import PicklistResolutionError, ValidationError
 from .field_values import SYSTEM_KEYS, check_value
 from .pagination import extract_members
 
@@ -247,6 +247,12 @@ class Problem(BaseModel):
     field: str
     code: str  # unknown_field, not_ownable, required, too_long, read_only, picklist, relation, value
     message: str
+    #: Structured extras for ``code="picklist"`` problems -- the picklist name,
+    #: the refused value, and the full valid list, so the refusal can be raised
+    #: as a :class:`~pyfsr.exceptions.PicklistResolutionError`.
+    picklist: str | None = None
+    value: Any = None
+    valid_values: list[str] | None = None
 
 
 class CheckResult(BaseModel):
@@ -264,10 +270,24 @@ class CheckResult(BaseModel):
         return not self.problems
 
     def raise_for_problems(self) -> None:
-        if self.problems:
-            raise ValidationError(
-                f"refused before writing for {self.module}: " + "; ".join(p.message for p in self.problems)
+        if not self.problems:
+            return
+        # A lone picklist miss is the one refusal worth raising structured:
+        # the field, bad value, picklist name and valid options survive as
+        # attributes (agents pick a valid value programmatically instead of
+        # parsing the message). Same message text as the aggregated error.
+        p = self.problems[0]
+        if len(self.problems) == 1 and p.code == "picklist" and p.picklist:
+            raise PicklistResolutionError(
+                p.field,
+                p.value,
+                p.picklist,
+                p.valid_values or [],
+                message=f"refused before writing for {self.module}: {p.message}",
             )
+        raise ValidationError(
+            f"refused before writing for {self.module}: " + "; ".join(p.message for p in self.problems)
+        )
 
 
 class OwnershipNotSupported(ValidationError):
@@ -581,9 +601,9 @@ class SchemaCache:
                     )
                 )
             if f.is_picklist and f.picklist:
-                bad = self._picklist_problem(f, value)
-                if bad:
-                    problems.append(Problem(field=key, code="picklist", message=bad))
+                picklist_problem = self._picklist_problem(f, value)
+                if picklist_problem:
+                    problems.append(picklist_problem)
             if f.is_relation and f.target:
                 bad = _relation_problem(f, value)
                 if bad:
@@ -610,7 +630,7 @@ class SchemaCache:
 
         return CheckResult(module=module, op=op, data=out, problems=problems, conversions=notes)
 
-    def _picklist_problem(self, f: FieldSchema, value: Any) -> str | None:
+    def _picklist_problem(self, f: FieldSchema, value: Any) -> Problem | None:
         values = value if isinstance(value, list) else [value]
         try:
             items = self.client.picklists.values(f.picklist)
@@ -635,8 +655,16 @@ class SchemaCache:
                 bad.append(repr(v))
         if not bad:
             return None
-        valid = ", ".join(str(i["itemValue"]) for i in items[:25])
-        return f"{f.name!r}: {', '.join(bad)} is not in picklist {f.picklist!r} (valid: {valid})"
+        valid_values = [str(i["itemValue"]) for i in items if i.get("itemValue") is not None]
+        valid = ", ".join(valid_values[:25])
+        return Problem(
+            field=f.name,
+            code="picklist",
+            message=f"{f.name!r}: {', '.join(bad)} is not in picklist {f.picklist!r} (valid: {valid})",
+            picklist=f.picklist,
+            value=value,
+            valid_values=valid_values,
+        )
 
 
 def _relation_problem(f: FieldSchema, value: Any) -> str | None:

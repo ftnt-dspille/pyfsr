@@ -203,6 +203,27 @@ def test_picklist_value_not_in_the_list_names_the_valid_ones():
     assert p.code == "picklist" and "valid: High, Low" in p.message
 
 
+def test_lone_picklist_miss_raises_structured_picklist_resolution_error():
+    # 0.32.1: a pre-flight refusal that is exactly one picklist miss raises
+    # PicklistResolutionError (a ValidationError subclass) carrying the
+    # field/value/picklist/valid_values, so MCP/agent callers get an
+    # actionable error instead of parsing the message string.
+    from pyfsr.exceptions import PicklistResolutionError
+
+    c = _Client()
+    with pytest.raises(PicklistResolutionError) as ei:
+        c.schema.check("alerts", {"name": "x", "severity": "Hgh"}).raise_for_problems()
+    err = ei.value
+    assert err.field == "severity" and err.picklist == "Severity"
+    assert err.value == "Hgh" and "High" in err.valid_values
+    assert str(err).startswith("refused before writing for alerts:")  # message unchanged
+    # ...while mixed refusals keep the aggregated plain ValidationError.
+    with pytest.raises(ValidationError) as ve:
+        c.schema.check("alerts", {"nmae": 1, "severity": "Hgh"}).raise_for_problems()
+    assert type(ve.value) is ValidationError
+    assert "unknown" in str(ve.value).lower() or "nmae" in str(ve.value)
+
+
 def test_picklist_friendly_value_and_known_iri_pass():
     c = _Client()
     assert c.schema.check("alerts", {"name": "x", "severity": "high"}).ok

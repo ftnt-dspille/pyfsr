@@ -73,13 +73,15 @@ class PicklistResolutionError(ValidationError):
     so callers (and AIs) get an actionable message instead of a server 400.
     """
 
-    def __init__(self, field: str, value, picklist: str, valid_values: list[str]):
+    def __init__(self, field: str, value, picklist: str, valid_values: list[str], *, message: str | None = None):
         self.field = field
         self.value = value
         self.picklist = picklist
         self.valid_values = valid_values
-        shown = ", ".join(valid_values[:25]) + ("  …" if len(valid_values) > 25 else "")
-        super().__init__(f"{field}={value!r} is not a valid '{picklist}' value. Valid ({len(valid_values)}): {shown}")
+        if message is None:
+            shown = ", ".join(valid_values[:25]) + ("  …" if len(valid_values) > 25 else "")
+            message = f"{field}={value!r} is not a valid '{picklist}' value. Valid ({len(valid_values)}): {shown}"
+        super().__init__(message)
 
 
 class ConnectorConfigNotFoundError(ValidationError):
