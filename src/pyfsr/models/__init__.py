@@ -152,6 +152,7 @@ from ._system import (
     ApiKeyUser,
     Appliance,
     Attachment,
+    CallerIdentity,
     ConnectorOperation,
     ConnectorVersionInfo,
     ContentHubConnector,
@@ -197,6 +198,8 @@ from ._system import (
     Team,
     TeamRef,
     User,
+    UserIdentity,
+    WhoAmI,
     Widget,
     WidgetInfo,
     Workflow,
@@ -212,7 +215,7 @@ from ._taxii import (
     TaxiiObjectsEnvelope,
 )
 from ._widgets import WidgetRecord
-from .base import BaseRecord, HydraCollection
+from .base import BaseRecord, HydraCollection, NameUuidMap
 from .types import PicklistIRI, RecordIRI
 
 # Module (collection) name → model. Keys are the FortiSOAR plural module slugs
@@ -257,6 +260,7 @@ __all__ = [
     "DependencyStatus",
     # base classes
     "BaseRecord",
+    "CallerIdentity",
     "HydraCollection",
     "ApiResult",
     # IRI NewTypes
@@ -370,6 +374,8 @@ __all__ = [
     "ExportOptions",
     "ExportConnectorRef",
     "User",
+    "UserIdentity",
+    "WhoAmI",
     "Team",
     "TeamRef",
     "EmailTemplate",
@@ -421,6 +427,7 @@ __all__ = [
     "PicklistResolution",
     "AggregateRow",
     "MODEL_REGISTRY",
+    "NameUuidMap",
     "model_for",
     # module admin
     "AttributeValidation",

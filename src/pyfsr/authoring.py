@@ -84,7 +84,7 @@ class _UsersLike(Protocol):
 
 
 class _PicklistsLike(Protocol):
-    def all(self, *, refresh: bool = False) -> "PicklistCatalog": ...
+    def all(self, *, refresh: bool = False) -> PicklistCatalog: ...
 
 
 class _TagsLike(Protocol):

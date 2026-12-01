@@ -1336,6 +1336,56 @@ class PicklistFieldMiss(ApiResult):
     valid_values: list[str]
 
 
+class UserIdentity(ApiResult):
+    """The das + People identity pair behind a login ID -
+    :meth:`~pyfsr.api.users.UsersAPI.lookup`.
+
+    ``user_id`` is the das user UUID, ``person_uuid`` the People UUID linked to
+    it, ``loginid`` the username typed on the login page. Dict-compatible
+    (``ids["user_id"]``) like every :class:`ApiResult`.
+    """
+
+    loginid: str
+    user_id: str
+    person_uuid: str
+
+
+class WhoAmI(ApiResult):
+    """The calling principal's identity -
+    :meth:`~pyfsr.api.users.UsersAPI.whoami` (JWT clients only).
+
+    ``person_uuid`` is the People UUID, ``user_id`` the das user UUID,
+    ``loginid`` the username on the login page; ``email``/``name`` may be
+    empty on a minimal principal. Dict-compatible like every
+    :class:`ApiResult`.
+    """
+
+    loginid: str | None = None
+    person_uuid: str | None = None
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
+
+
+class CallerIdentity(ApiResult):
+    """The calling principal under either auth mode -
+    :meth:`~pyfsr.api.users.UsersAPI.identify`.
+
+    ``auth_mode`` is ``"jwt"`` (the :class:`WhoAmI` fields filled) or
+    ``"api_key"`` (the key's ``ApiKey`` actor: ``principal_type``/``name``/
+    ``person_uuid``/``user_id`` set, ``loginid``/``email`` None). Dict-compatible
+    like every :class:`ApiResult`.
+    """
+
+    auth_mode: str
+    loginid: str | None = None
+    principal_type: str | None = None
+    name: str | None = None
+    person_uuid: str | None = None
+    user_id: str | None = None
+    email: str | None = None
+
+
 class SystemViewTemplate(ApiResult):
     """A ``system_view_templates`` row - a module/layout's view configuration.
 

@@ -27,6 +27,8 @@ import requests as _requests
 
 from ..exceptions import handle_api_error
 from ..models import Role, Team, User
+from ..models._system import CallerIdentity, UserIdentity, WhoAmI
+from ..models.base import NameUuidMap
 from ..pagination import extract_members
 from ..utils.validation import is_uuid as _is_uuid
 from .base import BaseAPI
@@ -185,7 +187,7 @@ class UsersAPI(BaseAPI):
         )
     """
 
-    def role_map(self) -> dict[str, str]:
+    def role_map(self) -> NameUuidMap:
         """Return ``{name: uuid}`` for all roles (delegates to :class:`~pyfsr.api.roles.RolesAPI`).
 
         Example::
@@ -195,7 +197,7 @@ class UsersAPI(BaseAPI):
         """
         return self.client.roles.role_map()
 
-    def team_map(self) -> dict[str, str]:
+    def team_map(self) -> NameUuidMap:
         """Return ``{name: uuid}`` for all teams (delegates to :class:`~pyfsr.api.teams.TeamsAPI`).
 
         Example::
@@ -614,14 +616,15 @@ class UsersAPI(BaseAPI):
         """
         return self._set_active(user, True)
 
-    def lookup(self, loginid: str) -> dict[str, Any]:
+    def lookup(self, loginid: str) -> UserIdentity:
         """Resolve a login ID to its das user UUID and People UUID.
 
         ``GET /api/auth/users?loginid=`` gives the das user; ``GET
         /api/3/people?userId=`` gives the People record linked to it.
 
         Returns:
-            ``{"loginid", "user_id", "person_uuid"}``.
+            A :class:`~pyfsr.models.UserIdentity` (``loginid`` / ``user_id`` /
+            ``person_uuid``).
 
         Raises:
             LookupError: no such login, or no People record linked to it.
@@ -638,9 +641,9 @@ class UsersAPI(BaseAPI):
         people = extract_members(self.client.get("/api/3/people", params={"userId": user_id}))
         if not people:
             raise LookupError(f"no People record for login ID {loginid!r} (das user {user_id})")
-        return {"loginid": loginid, "user_id": user_id, "person_uuid": people[0]["uuid"]}
+        return UserIdentity(loginid=loginid, user_id=user_id, person_uuid=people[0]["uuid"])
 
-    def reset_password(self, loginid: str, new_password: str, *, send_email: bool = False) -> Any:
+    def reset_password(self, loginid: str, new_password: str, *, send_email: bool = False) -> str:
         """Admin reset of another user's application password (``POST /api/3/resetpassword``).
 
         Sends the same body as the UI's *Reset Password* dialog::
@@ -682,7 +685,7 @@ class UsersAPI(BaseAPI):
             },
         )
 
-    def whoami(self) -> dict[str, Any]:
+    def whoami(self) -> WhoAmI:
         """Identify the calling user (JWT clients only).
 
         Combines ``GET /api/3/actors/current`` (the People profile) with
@@ -698,8 +701,9 @@ class UsersAPI(BaseAPI):
         under both auth modes).
 
         Returns:
-            ``{"loginid", "person_uuid", "user_id", "email", "name"}`` --
-            ``person_uuid`` is the People UUID, ``user_id`` the das user UUID.
+            A :class:`~pyfsr.models.WhoAmI` (``loginid`` / ``person_uuid`` /
+            ``user_id`` / ``email`` / ``name``) - ``person_uuid`` is the People
+            UUID, ``user_id`` the das user UUID.
 
         Example::
 
@@ -710,21 +714,24 @@ class UsersAPI(BaseAPI):
         users = self._das_users(uuid=actor["userId"])
         if not users:
             raise LookupError(f"no das user for userId {actor['userId']!r}")
-        return {
-            "loginid": users[0]["loginid"],
-            "person_uuid": actor["uuid"],
-            "user_id": actor["userId"],
-            "email": actor.get("email"),
-            "name": " ".join(filter(None, (actor.get("firstname"), actor.get("lastname")))),
-        }
+        return WhoAmI(
+            loginid=users[0]["loginid"],
+            person_uuid=actor["uuid"],
+            user_id=actor["userId"],
+            email=actor.get("email"),
+            name=" ".join(filter(None, (actor.get("firstname"), actor.get("lastname")))),
+        )
 
-    def identify(self) -> dict[str, Any]:
+    def identify(self) -> CallerIdentity:
         """Identify the caller under either auth mode.
 
         :meth:`whoami` plus ``"auth_mode": "jwt"`` for a user login. Under an API
         key (where :meth:`whoami` is refused) the key's ``ApiKey`` actor from
         ``GET /api/3/actors/current``: ``{"auth_mode": "api_key", "loginid": None,
         "principal_type", "name", "person_uuid", "user_id", "email": None}``.
+
+        Returns:
+            A :class:`~pyfsr.models.CallerIdentity` with ``auth_mode`` set.
 
         Example::
 
@@ -737,18 +744,26 @@ class UsersAPI(BaseAPI):
         from ..exceptions import UnsupportedAuthOperationError
 
         try:
-            return {**self.whoami(), "auth_mode": "jwt"}
+            me = self.whoami()
         except UnsupportedAuthOperationError:
             actor = self.client.get("/api/3/actors/current")
-        return {
-            "auth_mode": "api_key",
-            "loginid": None,
-            "principal_type": actor.get("@type") or actor.get("userType"),
-            "name": actor.get("name"),
-            "person_uuid": actor.get("uuid"),
-            "user_id": actor.get("userId"),
-            "email": None,
-        }
+            return CallerIdentity(
+                auth_mode="api_key",
+                loginid=None,
+                principal_type=actor.get("@type") or actor.get("userType"),
+                name=actor.get("name"),
+                person_uuid=actor.get("uuid"),
+                user_id=actor.get("userId"),
+                email=None,
+            )
+        return CallerIdentity(
+            auth_mode="jwt",
+            loginid=me.loginid,
+            person_uuid=me.person_uuid,
+            user_id=me.user_id,
+            email=me.email,
+            name=me.name,
+        )
 
     def change_password(self, old_password: str, new_password: str) -> dict[str, Any]:
         """Change the calling user's own application password (``PUT /api/3/changepassword``).

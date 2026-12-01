@@ -14,9 +14,10 @@ remain reachable as ``rec["@id"]`` for round-tripping.
 
 from __future__ import annotations
 
+from collections.abc import ItemsView, Iterator, KeysView
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
 if TYPE_CHECKING:
     from ._system import Actor, User
@@ -329,3 +330,35 @@ class HydraCollection(BaseRecord, Generic[T]):
 
     members: list[T] = Field(default_factory=list, alias="hydra:member")
     total_items: int | None = Field(default=None, alias="hydra:totalItems")
+
+
+class NameUuidMap(RootModel):
+    """A ``{name: uuid}`` lookup view over a fixed system catalog (roles, teams).
+
+    Mapping-style: ``roles["SOC Analyst"]``, ``len(roles)``, ``"x" in roles``,
+    iteration over the names, ``.keys()``/``.items()``/``.get()``.
+    ``model_dump()`` gives the plain dict.
+    """
+
+    root: dict[str, str]
+
+    def __getitem__(self, name: str) -> str:
+        return self.root[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.root)
+
+    def __len__(self) -> int:
+        return len(self.root)
+
+    def __contains__(self, name: object) -> bool:
+        return name in self.root
+
+    def keys(self) -> KeysView[str]:
+        return self.root.keys()
+
+    def items(self) -> ItemsView[str, str]:
+        return self.root.items()
+
+    def get(self, name: str, default: str | None = None) -> str | None:
+        return self.root.get(name, default)

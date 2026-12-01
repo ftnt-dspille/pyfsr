@@ -14,6 +14,7 @@ from pyfsr.api.users import UsersAPI
 from pyfsr.appliance import HostNamespace
 from pyfsr.cli.appliance import host as host_cmds
 from pyfsr.cli.appliance.transport import CommandResult, Transport
+from pyfsr.models import UserIdentity, WhoAmI
 
 _ACTOR = {
     "uuid": "3451141c-bac6-467c-8d72-85e0fab569ce",
@@ -72,7 +73,11 @@ def _lookup_get(endpoint):
 
 def test_lookup_resolves_both_ids():
     rec = _Rec(get=_lookup_get)
-    assert UsersAPI(rec).lookup("test") == {"loginid": "test", "user_id": "das-1", "person_uuid": "person-1"}
+    ids = UsersAPI(rec).lookup("test")
+    assert isinstance(ids, UserIdentity)
+    assert ids.loginid == "test"
+    assert ids.user_id == "das-1"
+    assert ids.person_uuid == "person-1"
     assert rec.calls[0] == ("get", "/api/auth/users", {"loginid": "test"})
     assert rec.calls[1] == ("get", "/api/3/people", {"userId": "das-1"})
 
@@ -100,13 +105,12 @@ def test_reset_password_posts_ui_payload():
 def test_whoami_joins_actor_and_das_user():
     rec = _Rec(get=_identity_get)
     me = UsersAPI(rec).whoami()
-    assert me == {
-        "loginid": "csadmin",
-        "person_uuid": _ACTOR["uuid"],
-        "user_id": _ACTOR["userId"],
-        "email": "admin@example.com",
-        "name": "CS Admin",
-    }
+    assert isinstance(me, WhoAmI)
+    assert me.loginid == "csadmin"
+    assert me.person_uuid == _ACTOR["uuid"]
+    assert me.user_id == _ACTOR["userId"]
+    assert me.email == "admin@example.com"
+    assert me.name == "CS Admin"
     assert rec.calls[1] == ("get", "/api/auth/users", {"uuid": _ACTOR["userId"]})
 
 

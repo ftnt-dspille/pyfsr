@@ -35,6 +35,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..models import ModulePermission, Role
+from ..models.base import NameUuidMap
 from ..pagination import extract_members
 from ..utils.iri import uuid_from_iri
 from ..utils.validation import is_uuid as _is_uuid
@@ -129,15 +130,18 @@ class RolesAPI(BaseAPI):
         return rec["@id"]
 
     # ------------------------------------------------------ name/uuid resolution
-    def role_map(self) -> dict[str, str]:
+    def role_map(self) -> NameUuidMap:
         """Return ``{name: uuid}`` for all roles, cached for the instance lifetime.
+
+        Returns a :class:`~pyfsr.models.NameUuidMap` - a mapping-style view
+        (``roles["Full App Permissions"]``, iteration over the names).
 
         Example::
 
             roles = client.roles.role_map()
             print(roles["Full App Permissions"])
         """
-        return {name: r["uuid"] for name, r in self._role_by_name().items()}
+        return NameUuidMap(root={name: r["uuid"] for name, r in self._role_by_name().items()})
 
     def role_uuid_by_name(self, name: str) -> str | None:
         """Look up a role UUID by display name (case-sensitive); ``None`` if absent.

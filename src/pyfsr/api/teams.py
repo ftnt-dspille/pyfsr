@@ -22,6 +22,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from ..models import Team
+from ..models.base import NameUuidMap
 from ..pagination import extract_members
 from ..utils.iri import uuid_from_iri
 from ..utils.validation import is_uuid as _is_uuid
@@ -78,15 +79,18 @@ class TeamsAPI(BaseAPI):
         return record["uuid"]
 
     # ------------------------------------------------------ name/uuid resolution
-    def team_map(self) -> dict[str, str]:
+    def team_map(self) -> NameUuidMap:
         """Return ``{name: uuid}`` for all teams, cached for the instance lifetime.
+
+        Returns a :class:`~pyfsr.models.NameUuidMap` - a mapping-style view
+        (``teams["Tier 1 SOC"]``, iteration over the names).
 
         Example::
 
             teams = client.teams.team_map()
             print(teams["Tier 1 SOC"])
         """
-        return {name: t["uuid"] for name, t in self._team_by_name().items()}
+        return NameUuidMap(root={name: t["uuid"] for name, t in self._team_by_name().items()})
 
     def team_uuid_by_name(self, name: str) -> str | None:
         """Look up a team UUID by display name (case-sensitive); ``None`` if absent.

@@ -3,7 +3,8 @@
 import pytest
 
 from pyfsr.api.users import UsersAPI
-from pyfsr.models import User
+from pyfsr.exceptions import UnsupportedAuthOperationError
+from pyfsr.models import CallerIdentity, NameUuidMap, User, UserIdentity, WhoAmI
 
 _PERSON = {
     "@id": "/api/3/people/3451141c-bac6-467c-8d72-85e0fab569ce",
@@ -283,3 +284,121 @@ def test_create_refuses_a_teamless_user_before_posting(mocker):
             loginid="j", password="Str0ng!Pass", firstname="J", lastname="S", email="j@x.example", roles=["SOC Analyst"]
         )
     assert rec.posts == []
+
+
+# --- typed identity helpers (phase B) ----------------------------------------
+
+_DAS_JSMITH = {"uuid": "das-uuid-1", "loginid": "j.smith"}
+_ACTOR = {
+    "@id": "/api/3/people/3451141c-bac6-467c-8d72-85e0fab569ce",
+    "@type": "Person",
+    "uuid": "3451141c-bac6-467c-8d72-85e0fab569ce",
+    "userId": "das-uuid-1",
+    "firstname": "Jane",
+    "lastname": "Smith",
+    "email": "j.smith@corp.example",
+}
+
+
+class _Route:
+    """Routes get() by endpoint substring."""
+
+    def __init__(self, routes):
+        self._routes = routes
+
+    def get(self, endpoint, params=None, **kw):
+        for needle, resp in self._routes:
+            if needle in endpoint:
+                return resp
+        return None
+
+    def post(self, endpoint, data=None, params=None, **kw):
+        return None
+
+    def put(self, endpoint, data=None, params=None, **kw):
+        return None
+
+
+class _Maps:
+    def role_map(self):
+        return NameUuidMap(root={"SOC Analyst": "r1"})
+
+    def team_map(self):
+        return NameUuidMap(root={"Tier 1 SOC": "t1"})
+
+
+class _WithMaps:
+    roles = _Maps()
+    teams = _Maps()
+
+
+def test_whoami_returns_typed_identity():
+    api = UsersAPI(_Route([
+        ("/api/auth/users", {"usersresp": [_DAS_JSMITH]}),
+        ("/api/3/actors/current", _ACTOR),
+    ]))
+    me = api.whoami()
+    assert isinstance(me, WhoAmI)
+    assert me.loginid == "j.smith"
+    assert me.person_uuid == _ACTOR["uuid"]
+    assert me.user_id == "das-uuid-1"
+    assert me.name == "Jane Smith"
+    assert me["email"] == "j.smith@corp.example"  # dict-compat still works
+
+
+def test_lookup_returns_typed_identity():
+    api = UsersAPI(_Route([
+        ("/api/auth/users", {"usersresp": [_DAS_JSMITH]}),
+        ("/api/3/people", _PEOPLE_ENVELOPE),
+    ]))
+    ids = api.lookup("j.smith")
+    assert isinstance(ids, UserIdentity)
+    assert ids.user_id == "das-uuid-1"
+    assert ids.person_uuid == _PERSON["uuid"]
+    assert ids["loginid"] == "j.smith"
+
+
+def test_identify_jwt_mode():
+    api = UsersAPI(_Route([
+        ("/api/auth/users", {"usersresp": [_DAS_JSMITH]}),
+        ("/api/3/actors/current", _ACTOR),
+    ]))
+    who = api.identify()
+    assert isinstance(who, CallerIdentity)
+    assert who.auth_mode == "jwt"
+    assert who.loginid == "j.smith"
+    assert who.name == "Jane Smith"
+
+
+def test_identify_api_key_mode(mocker):
+    api = UsersAPI(_Route([
+        ("/api/3/actors/current", {"@type": "ApiKey", "name": "lab key", "uuid": "k-1", "userId": "ku-1"}),
+    ]))
+    mocker.patch.object(UsersAPI, "whoami", side_effect=UnsupportedAuthOperationError("whoami", "api_key"))
+    who = api.identify()
+    assert isinstance(who, CallerIdentity)
+    assert who.auth_mode == "api_key"
+    assert who.loginid is None
+    assert who.principal_type == "ApiKey"
+    assert who.name == "lab key"
+
+
+def test_reset_password_returns_the_server_string(mocker):
+    class _Post:
+        def post(self, endpoint, data=None, params=None, **kw):
+            return "Password Changed sucessfully"
+
+    api = UsersAPI(_Post())
+    mocker.patch.object(
+        api, "lookup",
+        return_value=UserIdentity(loginid="j.smith", user_id="u1", person_uuid="p1"),
+    )
+    assert api.reset_password("j.smith", "N3w-Passw0rd!") == "Password Changed sucessfully"
+
+
+def test_user_map_delegates_return_name_uuid_maps():
+    api = UsersAPI(_WithMaps())
+    assert isinstance(api.role_map(), NameUuidMap)
+    assert api.role_map()["SOC Analyst"] == "r1"
+    assert isinstance(api.team_map(), NameUuidMap)
+    assert api.team_map()["Tier 1 SOC"] == "t1"
