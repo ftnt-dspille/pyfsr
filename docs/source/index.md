@@ -133,6 +133,7 @@ getting-started
 guides/authentication
 guides/records
 guides/querying
+guides/errors
 guides/module-admin
 guides/module-field-schema
 guides/connectors
