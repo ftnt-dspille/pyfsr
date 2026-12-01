@@ -22,6 +22,7 @@ from pyfsr import Query, RecordSet
 from pyfsr.api.alerts import AlertsAPI
 from pyfsr.api.audit import AuditAPI
 from pyfsr.api.comments import CommentsAPI
+from pyfsr.api.manual_input import ManualInputAPI
 from pyfsr.api.picklists import PicklistsAPI
 from pyfsr.api.playbooks import PlaybooksAPI
 from pyfsr.api.roles import RolesAPI
@@ -35,6 +36,8 @@ from pyfsr.models import (
     Comment,
     HydraCollection,
     JinjaRender,
+    ManualInput,
+    ManualTriggerInfo,
     NameUuidMap,
     PicklistItem,
     PicklistResolution,
@@ -43,6 +46,7 @@ from pyfsr.models import (
     SystemViewTemplate,
     TriggerResponse,
     WhoAmI,
+    Workflow,
 )
 from pyfsr.pagination import HydraPage
 
@@ -79,6 +83,7 @@ class FakeClient:
         self.routes = routes
         self.calls: list[tuple[str, str, Any, Any]] = []
         self.picklists = _NoopPicklists()
+        self.manual_input = ManualInputAPI(self)
 
     def _respond(self, method: str, endpoint: str) -> Any:
         for route_method, prefix, response in self.routes:
@@ -283,6 +288,97 @@ def v_playbooks_trigger_by_name() -> None:
     assert response.task_ids == ["task-1"] and response.ok is True
 
 
+def _workflows_page(*workflows: dict[str, Any]) -> dict[str, Any]:
+    return {"hydra:member": list(workflows), "hydra:totalItems": len(workflows)}
+
+
+def v_playbooks_list_find() -> None:
+    api = PlaybooksAPI(FakeClient([("GET", "/api/3/workflows", _workflows_page({"uuid": "w-1", "name": "Block IP"}))]))
+    out = api.list()
+    assert isinstance(out, list) and isinstance(out[0], Workflow) and out[0]["name"] == "Block IP"
+    assert isinstance(api.find(name="Block IP")[0], Workflow)
+
+
+def v_playbooks_match() -> None:
+    action = {"name": "Start", "stepType": {"name": "cybersponse.action"}, "arguments": {}}
+    parent = {
+        "uuid": "w-p",
+        "name": "Parent",
+        "steps": [
+            action,
+            {
+                "name": "Call child",
+                "stepType": {"name": "WorkflowReference"},
+                "arguments": {"workflowReference": "/api/3/workflows/w-c"},
+            },
+        ],
+    }
+    child = {"uuid": "w-c", "name": "Child", "steps": [action]}
+    api = PlaybooksAPI(FakeClient([("GET", "/api/3/workflows", _workflows_page(parent, child))]))
+    hits = api.match(lambda pb: pb.trigger_type is not None)
+    assert isinstance(hits, list) and hits and all(isinstance(w, Workflow) for w in hits)
+    parents = api.match_across(lambda pb: True, lambda pb: True)
+    # only the parent with a resolvable reference child matches the join
+    assert [w["name"] for w in parents] == ["Parent"]
+    assert all(isinstance(w, Workflow) for w in parents)
+
+
+def v_playbooks_manual_on_module() -> None:
+    workflow = {
+        "uuid": "w-1",
+        "name": "Get IP Reputation",
+        "steps": [
+            {
+                "name": "Start",
+                "stepType": {"name": "cybersponse.action"},
+                "arguments": {
+                    "title": "VT: Get IP Reputation",
+                    "executeButtonText": "Execute",
+                    "resources": ["alerts"],
+                },
+            }
+        ],
+    }
+    client = FakeClient([("POST", "/api/query/workflows", _workflows_page(workflow))])
+    rows = PlaybooksAPI(client).manual_on_module("alerts")
+    assert isinstance(rows, list) and isinstance(rows[0], ManualTriggerInfo)
+    assert (rows[0]["label"], rows[0]["execute_button_text"], rows[0]["resources"]) == (
+        "VT: Get IP Reputation",
+        "Execute",
+        ["alerts"],
+    )
+
+
+def v_playbooks_writes() -> None:
+    record = {"uuid": "11111111-1111-1111-1111-111111111111", "name": "Block IP"}
+    api = PlaybooksAPI(
+        FakeClient(
+            [
+                ("POST", "/api/3/workflows", dict(record)),
+                ("PUT", "/api/3/workflows", dict(record)),
+            ]
+        )
+    )
+    assert isinstance(api.create_playbook("Block IP", "c-1"), Workflow)
+    assert isinstance(api.update("w-1", isActive=False), Workflow)
+    # ensure_active(False-start) resolves, PUTs via update(), and returns the record
+    assert isinstance(api.ensure_active(dict(record)), Workflow)
+    assert api.ensure_active(Workflow.model_validate({**record, "isActive": True}))["isActive"] is True
+
+
+def v_playbooks_manual_input_delegates() -> None:
+    api = PlaybooksAPI(
+        FakeClient(
+            [
+                ("POST", "/api/wf/api/manual-wf-input/list_wfinput/", {"hydra:member": [{"id": 5, "step_id": 7}]}),
+                ("POST", "/api/wf/api/manual-wf-input/5/retrieve_wfinput/", {"id": 5, "step_id": 7}),
+            ]
+        )
+    )
+    assert isinstance(api.manual_inputs()[0], ManualInput)
+    assert isinstance(api.retrieve_manual_input("5"), ManualInput)
+
+
 def v_audit_activities() -> None:
     api = AuditAPI(FakeClient([("POST", "/api/gateway/audit/activities", _audit_page())]))
     page = api.activities()
@@ -376,6 +472,11 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.picklists.reverse_resolve(iri)": v_picklists_reverse_resolve,
     "client.search(term)": v_search,
     "client.playbooks.trigger_by_name(name)": v_playbooks_trigger_by_name,
+    "client.playbooks.list(...) / find(...)": v_playbooks_list_find,
+    "client.playbooks.match(pred) / match_across(...)": v_playbooks_match,
+    "client.playbooks.manual_on_module(module)": v_playbooks_manual_on_module,
+    "client.playbooks.create_playbook(...) / clone(...) / update(...) / ensure_active(...)": v_playbooks_writes,
+    "client.playbooks.manual_inputs() / retrieve_manual_input(pk)": v_playbooks_manual_input_delegates,
     "client.audit.activities()": v_audit_activities,
     "client.audit.lifecycle(uuid)": v_audit_lifecycle,
     "client.users.whoami()": v_users_whoami,

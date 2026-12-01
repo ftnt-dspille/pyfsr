@@ -40,6 +40,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from .api.playbooks import STEP_TYPE_NAMES, TRIGGER_TYPE_NAMES
+from .models.base import BaseRecord
 
 # Reverse map: raw engine trigger name (``cybersponse.*``) -> friendly alias.
 # Several aliases share a raw name (``referenced``/``child``); the first wins,
@@ -95,12 +96,16 @@ def _step_type_name(step: dict[str, Any]) -> str | None:
     return None
 
 
-def parse_playbook(workflow: dict[str, Any]) -> ParsedPlaybook:
+def parse_playbook(workflow: dict[str, Any] | BaseRecord) -> ParsedPlaybook:
     """Reduce a ``/api/3/workflows`` definition (with ``steps``) to a :class:`ParsedPlaybook`.
 
     Pass a workflow fetched with relationships (``find(..., relationships=True)``
     or ``get_definition``); without inlined ``steps`` the parsed step list is empty.
+    Accepts the raw dict or a typed :class:`~pyfsr.models.Workflow` record --
+    records are normalized via ``to_dict()`` so the parsed ``raw`` stays a plain dict.
     """
+    if not isinstance(workflow, dict):
+        workflow = workflow.to_dict(by_alias=True)
     steps: list[StepInfo] = []
     trigger_type: str | None = None
     for s in workflow.get("steps") or []:

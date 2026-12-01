@@ -172,6 +172,7 @@ from ._system import (
     ManualInputResume,
     ManualInputSchema,
     ManualInputVariable,
+    ManualTriggerInfo,
     ModulePermission,
     NavigationView,
     Notification,
@@ -349,6 +350,7 @@ __all__ = [
     "Comment",
     "Workflow",
     "WorkflowCollection",
+    "ManualTriggerInfo",
     "ReusableBlock",
     "WorkflowRun",
     # playbook-run output shapes

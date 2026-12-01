@@ -95,6 +95,24 @@ class WorkflowCollection(BaseRecord):
     id: int | None = None
 
 
+class ManualTriggerInfo(BaseRecord):
+    """A manual-trigger playbook row as the Execute menu presents it.
+
+    **Derived, not a wire entity**: :meth:`~pyfsr.api.playbooks.PlaybooksAPI.manual_on_module`
+    projects each matching playbook to its ``name``/``uuid`` plus the UI strings
+    the Execute menu and manual-input dialog show -- ``label`` (the trigger
+    step's ``title`` when set, else the playbook name), ``execute_button_text``
+    (the dialog's ``executeButtonText``), and ``resources`` (every module the
+    trigger is tied to). Stays dict-compatible like every record model.
+    """
+
+    name: str | None = None
+    uuid: str | None = None
+    label: str | None = None
+    execute_button_text: str | None = None
+    resources: list[str] | None = None
+
+
 class ReusableBlock(BaseRecord):
     """A **reusable playbook block** - a ``workflow_groups`` row with ``reusable=true``.
 

@@ -46,6 +46,11 @@ verifier.
 | `client.picklists.reverse_resolve(iri)` | `PicklistResolution` | -- |
 | `client.search(term)` | `GlobalSearchResult` | -- |
 | `client.playbooks.trigger_by_name(name)` | `TriggerResponse` | -- |
+| `client.playbooks.list(...) / find(...)` | `list[Workflow]` (dict-compatible records) | -- |
+| `client.playbooks.match(pred) / match_across(...)` | `list[Workflow]` | -- |
+| `client.playbooks.manual_on_module(module)` | `list[ManualTriggerInfo]` (derived rows, not wire entities) | -- |
+| `client.playbooks.create_playbook(...) / clone(...) / update(...) / ensure_active(...)` | the created/updated `Workflow` | -- |
+| `client.playbooks.manual_inputs() / retrieve_manual_input(pk)` | `list[ManualInput]` / `ManualInput` (deprecated delegates) | -- |
 | `client.audit.activities()` | `RecordPage[AuditActivity]` | -- |
 | `client.audit.lifecycle(uuid)` | `RecordLifecycle` | -- |
 | `client.users.whoami()` | `WhoAmI` | -- |

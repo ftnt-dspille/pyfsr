@@ -3,6 +3,9 @@
 import pytest
 
 from pyfsr.api.playbooks import PlaybooksAPI, _shape_run
+from pyfsr.models import Workflow
+
+_UUID = "11111111-1111-1111-1111-111111111111"
 
 
 def _run(iri, name, status, modified, **extra):
@@ -381,7 +384,9 @@ class CrudClient:
 def test_list_definitions_filters_and_returns_members():
     c = CrudClient()
     out = PlaybooksAPI(c).list(name="Block IP", limit=10)
-    assert out == [{"uuid": "w-1", "name": "Block IP"}]
+    assert isinstance(out[0], Workflow)  # dict-compatible: out[0]["name"] keeps working
+    assert out[0]["name"] == "Block IP" and out[0].uuid == "w-1"
+    assert [w.to_dict(exclude_none=True) for w in out] == [{"uuid": "w-1", "name": "Block IP"}]
     method, endpoint, params = c.calls[-1]
     assert method == "GET" and endpoint == "/api/3/workflows"
     assert params == {"$limit": 10, "name": "Block IP"}
@@ -635,6 +640,24 @@ def test_definition_crud_uuid_validation():
     ):
         with pytest.raises(ValueError):
             op()
+
+
+def test_ensure_active_accepts_a_typed_record():
+    """list()/find() return Workflow records now -- ensure_active takes one and
+    no-ops (zero calls) when isActive already matches, returning it typed."""
+    wf = Workflow.model_validate({"uuid": _UUID, "name": "Block IP", "isActive": True})
+    c = CrudClient()
+    out = PlaybooksAPI(c).ensure_active(wf)
+    assert isinstance(out, Workflow) and out["isActive"] is True
+    assert c.calls == []
+
+
+def test_ensure_active_activates_from_a_typed_record():
+    wf = Workflow.model_validate({"uuid": _UUID, "name": "Block IP", "isActive": False})
+    c = CrudClient()
+    out = PlaybooksAPI(c).ensure_active(wf)
+    assert isinstance(out, Workflow) and out["isActive"] is True
+    assert c.calls[-1][:3] == ("PUT", f"/api/3/workflows/{_UUID}", {"isActive": True})
 
 
 # -- run control / manual input / named triggers ----------------------------

@@ -40,11 +40,13 @@ from ..exceptions import (
     ResourceNotFoundError,
 )
 from ..models import (
+    BaseRecord,
     CreatePlaybookRequest,
     CreateVersionRequest,
     ManualInput,
     ManualInputOption,
     ManualInputResume,
+    ManualTriggerInfo,
     PlaybookVersion,
     ResumeRequest,
     RunEnv,
@@ -670,7 +672,7 @@ class PlaybooksAPI(BaseAPI):
         limit: int = 50,
         relationships: bool = False,
         params: dict[str, Any] | None = None,
-    ) -> builtins.list[dict[str, Any]]:
+    ) -> builtins.list[Workflow]:
         """List playbook **definitions** (``GET /api/3/workflows``), newest table order.
 
         These are the playbook templates, not run history (see :meth:`runs`). Filter by
@@ -678,8 +680,10 @@ class PlaybooksAPI(BaseAPI):
         ``/api/3/workflow_collections/<uuid>`` IRI both work). ``relationships=True`` adds
         ``$relationships=true`` so each workflow's ``steps``/``routes`` come back inline
         (heavier). Pass ``params=`` to forward additional API-Platform filters such as
-        ``triggerStep.stepType.name=...`` or ``$fields=...``. Returns the ``hydra:member``
-        array.
+        ``triggerStep.stepType.name=...`` or ``$fields=...``.
+
+        Returns typed :class:`~pyfsr.models.Workflow` records (dict-compatible:
+        ``pb["name"]`` works; ``pb.to_dict()`` gives the plain wire dict).
 
         Example::
 
@@ -694,7 +698,7 @@ class PlaybooksAPI(BaseAPI):
             query["collection"] = collection.rstrip("/").rsplit("/", 1)[-1]
         if relationships:
             query["$relationships"] = "true"
-        return extract_members(self.client.get(_WORKFLOWS, params=query))
+        return [Workflow.model_validate(m) for m in extract_members(self.client.get(_WORKFLOWS, params=query))]
 
     def find(
         self,
@@ -717,7 +721,7 @@ class PlaybooksAPI(BaseAPI):
         limit: int = 50,
         relationships: bool = False,
         params: dict[str, Any] | None = None,
-    ) -> builtins.list[dict[str, Any]]:
+    ) -> builtins.list[Workflow]:
         """Search playbook definitions across the most useful dimensions at once.
 
         A thin, ergonomic layer over the FortiSOAR API-Platform deep-relationship
@@ -763,7 +767,8 @@ class PlaybooksAPI(BaseAPI):
             params: extra raw query params, merged last (escape hatch).
 
         Returns:
-            The matching playbook-definition records (``hydra:member``).
+            The matching playbook-definition records as typed
+            :class:`~pyfsr.models.Workflow` objects (dict-compatible).
 
         Note:
             ``arguments``-substring filters (``uses_connector``, ``uses_operation``,
@@ -836,7 +841,7 @@ class PlaybooksAPI(BaseAPI):
             q.update(params)
         return self.list(name=name, collection=collection, limit=limit, relationships=relationships, params=q)
 
-    def find_with_step_type(self, step_type: str, **kwargs: Any) -> builtins.list[dict[str, Any]]:
+    def find_with_step_type(self, step_type: str, **kwargs: Any) -> builtins.list[Workflow]:
         """Playbooks containing at least one step of ``step_type`` (see :meth:`find`).
 
         Example::
@@ -845,7 +850,7 @@ class PlaybooksAPI(BaseAPI):
         """
         return self.find(step_type=step_type, **kwargs)
 
-    def find_by_trigger_type(self, trigger_type: str, **kwargs: Any) -> builtins.list[dict[str, Any]]:
+    def find_by_trigger_type(self, trigger_type: str, **kwargs: Any) -> builtins.list[Workflow]:
         """Playbooks whose start step is ``trigger_type`` (see :meth:`find`).
 
         Example::
@@ -856,7 +861,7 @@ class PlaybooksAPI(BaseAPI):
 
     def find_using_connector(
         self, connector: str, *, operation: str | None = None, **kwargs: Any
-    ) -> builtins.list[dict[str, Any]]:
+    ) -> builtins.list[Workflow]:
         """Playbooks with a step that invokes ``connector`` (optionally a specific
         ``operation``). Matched as a substring of the step ``arguments`` -- pass the
         connector slug as it appears on the wire (e.g. ``"fortigate"``,
@@ -871,7 +876,7 @@ class PlaybooksAPI(BaseAPI):
             return self.find(uses_operation=operation, **kwargs)
         return self.find(uses_connector=connector, **kwargs)
 
-    def find_referencing(self, playbook: str, **kwargs: Any) -> builtins.list[dict[str, Any]]:
+    def find_referencing(self, playbook: str, **kwargs: Any) -> builtins.list[Workflow]:
         """Playbooks that reference ``playbook`` (by name) via a reference step.
 
         Example::
@@ -880,7 +885,7 @@ class PlaybooksAPI(BaseAPI):
         """
         return self.find(references=playbook, **kwargs)
 
-    def find_by_route(self, route: str, **kwargs: Any) -> builtins.list[dict[str, Any]]:
+    def find_by_route(self, route: str, **kwargs: Any) -> builtins.list[Workflow]:
         """Playbooks exposing the API-endpoint ``route`` (``POST /api/triggers/1/<route>``).
 
         Example::
@@ -895,12 +900,12 @@ class PlaybooksAPI(BaseAPI):
         *,
         prefilter: dict[str, Any] | None = None,
         limit: int = 2000,
-    ) -> builtins.list[dict[str, Any]]:
+    ) -> builtins.list[Workflow]:
         """Structural search the server filter language can't express.
 
         Fetches playbook definitions **with steps inlined**, parses each into a
-        :class:`~pyfsr.playbook_match.ParsedPlaybook`, and returns the raw
-        definitions whose parse satisfies ``predicate`` (built from
+        :class:`~pyfsr.playbook_match.ParsedPlaybook`, and returns the definitions
+        whose parse satisfies ``predicate`` (built from
         :mod:`pyfsr.playbook_match` helpers -- ``step``/``count``/``has``/
         ``trigger``/``all_of``/``any_of``/``none_of``).
 
@@ -928,13 +933,14 @@ class PlaybooksAPI(BaseAPI):
         child_predicate: Callable[[Any], bool],
         *,
         limit: int = 2000,
-    ) -> builtins.list[dict[str, Any]]:
+    ) -> builtins.list[Workflow]:
         """Parent/child join: parents matching ``parent_predicate`` that reference a
         child matching ``child_predicate``.
 
         Pulls the playbook corpus once (with steps), resolves each parent's
-        reference steps to children by name, and returns the raw parent
-        definitions. Answers questions like "a manual playbook whose referenced
+        reference steps to children by name, and returns the parent
+        definitions as typed :class:`~pyfsr.models.Workflow` records. Answers
+        questions like "a manual playbook whose referenced
         child blocks an IP"::
 
             from pyfsr.playbook_match import trigger, has, step
@@ -954,7 +960,7 @@ class PlaybooksAPI(BaseAPI):
 
         corpus = [parse_playbook(d) for d in self.find(limit=limit, relationships=True)]
         matched = join_parent_child(corpus, parent_predicate, child_predicate)
-        return [pb.raw for pb in matched]
+        return [Workflow.model_validate(pb.raw) for pb in matched]
 
     def manual_on_module(
         self,
@@ -962,7 +968,7 @@ class PlaybooksAPI(BaseAPI):
         *,
         active: bool | None = None,
         limit: int = 2000,
-    ) -> builtins.list[dict[str, Any]]:
+    ) -> builtins.list[ManualTriggerInfo]:
         """Manual-trigger playbooks tied to ``module``, with their UI button labels.
 
         A *manual* trigger (the right-click / Execute menu on a module's records)
@@ -989,10 +995,10 @@ class PlaybooksAPI(BaseAPI):
             limit: max playbooks to return (default 2000 covers most instances).
 
         Returns:
-            One dict per matching playbook -- ``name``, ``uuid``, ``label`` (the
-            Execute-menu button label), ``execute_button_text`` (the manual-input
-            dialog button, e.g. ``"Execute"``), and ``resources`` (every tied
-            module).
+            One :class:`~pyfsr.models.ManualTriggerInfo` per matching playbook --
+            ``name``, ``uuid``, ``label`` (the Execute-menu button label),
+            ``execute_button_text`` (the manual-input dialog button, e.g.
+            ``"Execute"``), and ``resources`` (every tied module).
 
         Example:
             >>> for pb in client.playbooks.manual_on_module("alerts"):  # doctest: +SKIP
@@ -1020,20 +1026,20 @@ class PlaybooksAPI(BaseAPI):
         # The query returns Workflow objects (dict-compatible); parse each to
         # extract the trigger step's label / button text from the inlined steps.
         members = self.query(q, relationships=True, raw=True).members
-        out: builtins.list[dict[str, Any]] = []
+        out: builtins.list[ManualTriggerInfo] = []
         for m in members:
             d = m.to_dict(by_alias=True) if hasattr(m, "to_dict") else m
             pb = parse_playbook(d)
             ts = trigger_step(pb)
             ts_args = ts.arguments if (ts is not None and isinstance(ts.arguments, dict)) else {}
             out.append(
-                {
-                    "name": d.get("name"),
-                    "uuid": d.get("uuid"),
-                    "label": trigger_label(pb),
-                    "execute_button_text": ts_args.get("executeButtonText"),
-                    "resources": trigger_resources(pb),
-                }
+                ManualTriggerInfo(
+                    name=d.get("name"),
+                    uuid=d.get("uuid"),
+                    label=trigger_label(pb),
+                    execute_button_text=ts_args.get("executeButtonText"),
+                    resources=trigger_resources(pb),
+                )
             )
         return out
 
@@ -1109,7 +1115,7 @@ class PlaybooksAPI(BaseAPI):
         priority: str | None = None,
         origin: str | None = None,
         **fields: Any,
-    ) -> dict[str, Any]:
+    ) -> Workflow:
         """Create a single playbook definition (``POST /api/3/workflows``).
 
         Args:
@@ -1125,7 +1131,8 @@ class PlaybooksAPI(BaseAPI):
             **fields: any additional fields to merge into the POST body verbatim.
 
         Returns:
-            The created playbook definition record.
+            The created playbook definition record, as a typed
+            :class:`~pyfsr.models.Workflow` (dict-compatible).
 
         Example::
 
@@ -1147,7 +1154,9 @@ class PlaybooksAPI(BaseAPI):
             origin=origin,
             **fields,
         )
-        return self.client.post(_WORKFLOWS, data=req.to_body())
+        resp = self.client.post(_WORKFLOWS, data=req.to_body())
+        assert isinstance(resp, dict)
+        return Workflow(**resp)
 
     def clone(
         self,
@@ -1158,7 +1167,7 @@ class PlaybooksAPI(BaseAPI):
         is_active: bool = False,
         record_tags: list[str] | None = None,
         transform: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None,
-    ) -> dict[str, Any]:
+    ) -> Workflow:
         """Clone an existing playbook definition under a new name.
 
         Fetches the source playbook with its steps/routes/groups inlined, then
@@ -1196,7 +1205,8 @@ class PlaybooksAPI(BaseAPI):
                 save the appliance validates.
 
         Returns:
-            The created clone's playbook definition record.
+            The created clone's playbook definition record, as a typed
+            :class:`~pyfsr.models.Workflow` (dict-compatible).
 
         Example::
 
@@ -1219,13 +1229,16 @@ class PlaybooksAPI(BaseAPI):
             )
         if transform is not None:
             body = transform(body) or body
-        return self.client.post(_WORKFLOWS, data=body)
+        resp = self.client.post(_WORKFLOWS, data=body)
+        assert isinstance(resp, dict)
+        return Workflow(**resp)
 
-    def update(self, uuid: str, **fields: Any) -> dict[str, Any]:
+    def update(self, uuid: str, **fields: Any) -> Workflow:
         """Partially update a playbook definition (``PUT /api/3/workflows/{uuid}``).
 
         Pass only the keys to change, e.g. ``debug=True``, ``isActive=False``,
-        ``name=...``.
+        ``name=...``. Returns the updated record as a typed
+        :class:`~pyfsr.models.Workflow` (dict-compatible).
 
         Example::
 
@@ -1234,7 +1247,9 @@ class PlaybooksAPI(BaseAPI):
         uuid = _require_uuid(uuid, "update")
         if not fields:
             raise ValueError("update() requires at least one field to change")
-        return self.client.put(f"{_WORKFLOWS}/{uuid}", data=fields)
+        resp = self.client.put(f"{_WORKFLOWS}/{uuid}", data=fields)
+        assert isinstance(resp, dict)
+        return Workflow(**resp)
 
     def set_step_timeout(self, step: str, *, operation_timeout: int, retry: int = 0) -> dict[str, Any]:
         """Set a connector step's timeout and retry count (FortiSOAR 8.0.1+).
@@ -1298,12 +1313,13 @@ class PlaybooksAPI(BaseAPI):
             args["timeout"] = timeout
         return self.client.put(f"/api/3/workflow_steps/{step_uuid}", data={"arguments": args})
 
-    def ensure_active(self, playbook: str | dict[str, Any], *, active: bool = True) -> dict[str, Any]:
+    def ensure_active(self, playbook: str | dict[str, Any] | BaseRecord, *, active: bool = True) -> Workflow:
         """Idempotently ensure a playbook's ``isActive`` flag is set; no-op if already correct.
 
-        Resolves ``playbook`` (a uuid, IRI, name, or a playbook dict carrying
-        ``uuid``/``@id``) to its definition record. If the ``isActive`` field
-        already matches ``active``, returns the record unchanged; otherwise PUTs
+        Resolves ``playbook`` (a uuid, IRI, name, or a playbook record carrying
+        ``uuid``/``@id`` -- a plain dict or a typed :class:`~pyfsr.models.Workflow`)
+        to its definition record. If the ``isActive``
+        field already matches ``active``, returns the record unchanged; otherwise PUTs
         ``{"isActive": active}`` and returns the updated record.
 
         This is the idempotent alternative to :meth:`update` when the only goal
@@ -1312,11 +1328,12 @@ class PlaybooksAPI(BaseAPI):
 
         Args:
             playbook: uuid, ``/api/3/workflows/<uuid>`` IRI, playbook name, or a
-                playbook dict (e.g. from :meth:`list` / :meth:`find`).
+                playbook record (e.g. from :meth:`list` / :meth:`find`).
             active: the desired ``isActive`` value (default ``True`` -- activate).
 
         Returns:
-            The playbook definition record (current state after any update).
+            The playbook definition record (current state after any update), as
+            a typed :class:`~pyfsr.models.Workflow` (dict-compatible).
 
         Raises:
             ValueError: if ``playbook`` can't be resolved to a definition.
@@ -1325,6 +1342,8 @@ class PlaybooksAPI(BaseAPI):
 
             pb = client.playbooks.ensure_active("Block IP")  # no PUT if it is already active
         """
+        if isinstance(playbook, BaseRecord):
+            playbook = playbook.to_dict(by_alias=True)
         if isinstance(playbook, dict):
             uuid = playbook.get("uuid") or playbook.get("@id", "").rstrip("/").split("/")[-1]
             if not uuid or not _looks_like_uuid(uuid):
@@ -1336,7 +1355,7 @@ class PlaybooksAPI(BaseAPI):
             assert isinstance(fetched, dict)
             record = fetched
         if bool(record.get("isActive", False)) == active:
-            return record
+            return Workflow.model_validate(record)
         return self.update(uuid, isActive=active)
 
     def delete(self, uuid: str, *, hard: bool = True) -> None:
@@ -3832,13 +3851,13 @@ class PlaybooksAPI(BaseAPI):
         return self.client.post("/api/wf/api/query/workflow_logs/", data=body, params={"logs": logs})
 
     # ----------------------------------------------------------- manual inputs
-    def manual_inputs(self) -> builtins.list[dict[str, Any]]:
+    def manual_inputs(self) -> builtins.list[ManualInput]:
         """List runs awaiting manual input (``POST .../manual-wf-input/list_wfinput/``).
 
         .. deprecated::
             Use :meth:`client.manual_input.list <pyfsr.api.manual_input.ManualInputAPI.list>`
-            -- the same endpoint, but typed, filterable (``is_approval=``), paginated,
-            and assignment-scoped. This raw-dict form is retained as a thin delegate.
+            -- the same endpoint, but filterable (``is_approval=``), paginated,
+            and assignment-scoped. This form is retained as a thin delegate.
 
         Each entry carries ``id`` (the ``manual_input_id`` for :meth:`resume`) and
         ``step_id``. Buttons/options are omitted here -- fetch them per-record with
@@ -3860,13 +3879,13 @@ class PlaybooksAPI(BaseAPI):
         # verified: {} and 'all' both returned the full queue; 'me' returned none).
         return self.client.manual_input.list(assigned_to="all")
 
-    def retrieve_manual_input(self, pk: str) -> dict[str, Any]:
+    def retrieve_manual_input(self, pk: str) -> ManualInput:
         """Fetch one manual-input record with its buttons/options.
 
         .. deprecated::
             Use :meth:`client.manual_input.retrieve <pyfsr.api.manual_input.ManualInputAPI.retrieve>`
-            -- the same endpoint, but typed and able to scope the retrieve with
-            ``owners=``. This raw-dict form is retained as a thin delegate.
+            -- the same endpoint, able to scope the retrieve with
+            ``owners=``. This form is retained as a thin delegate.
 
         ``POST .../manual-wf-input/{pk}/retrieve_wfinput/``. Returns the full
         record including ``response_mapping.options[]`` (each option's label and
