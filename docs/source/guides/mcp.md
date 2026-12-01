@@ -7,13 +7,13 @@ pyfsr covers both:
 |---|---|---|
 | **SOAR as an MCP server** | The appliance's native `mcp-server` gateway exposes SOAR's own functions (records, playbooks, SOC operations, connectors) as MCP tools. Any MCP client -- Claude Code, Cursor, FortiAgent, your own agent -- connects to it. | `client.mcp` (`NativeMCPApi`) + the `pyfsr mcp` CLI |
 | **SOAR as an MCP client** | FortiSOAR's FortiAI agents call *external* MCP servers that an admin registers on the appliance (a FortiManager wrapper, FortiSIEM's MCP, ...). | `client.ai.*_mcp_*` methods (register, validate, allowlist per agent) |
-| **The SDK as an MCP server** | Expose pyfsr's tool registry over stdio to an external agent. | Moved to [`fsr-agentic-toolkit`](https://pypi.org/project/fsr-agentic-toolkit/); `pyfsr-mcp` hands off to it |
 
 ```{seealso}
 End-to-end example:
 [`fortisiem_mcp_setup_and_test.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/fortisiem_mcp_setup_and_test.py)
 registers an external MCP server on the appliance and exercises it. For the
-agentic pipeline itself (trigger an investigation, poll, read the trace), see
+agentic pipeline itself (trigger an investigation, poll, read the trace), and
+for exposing pyfsr's own tool registry as an MCP server, see
 [AI & Agents](ai-agents.md).
 ```
 
@@ -263,9 +263,6 @@ identity (RBAC passthrough), and returned site data.
   can return a plain string ("An unexpected error occurred: 4 validation
   errors ...") -- prefer `call_tool_result` and check `.ok` over assuming
   `call_tool` raises.
-- **`pyfsr-mcp` (stdio) moved.** Point MCP configs at
-  `fsr-agentic-toolkit mcp`; the pyfsr entry point hands off when the toolkit
-  is installed.
 
 ```{seealso}
 Every code block in this guide is runnable as one proof-of-life script:
