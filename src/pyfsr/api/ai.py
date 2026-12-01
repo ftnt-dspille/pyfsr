@@ -2566,17 +2566,26 @@ class AIApi(BaseAPI):
 
     # ------------------------------------------- connector -> MCP server
     def mcp_connector_candidates(self) -> ConnectorMcpCandidates:
-        """Which installed connectors can be hosted as an MCP server (``GET /mcp/servers/connector``).
+        """Connector MCP servers currently hosted (``GET /mcp/servers/connector``).
 
-        This is the *Connector* option in the FortiSOAR UI's "Add MCP Server"
-        wizard, distinct from the connect-to-an-external-server flow
-        (:meth:`register_mcp_server`). Feed an ``available`` name to
-        :meth:`host_connector_as_mcp_server`.
+        Despite the route name, ``available`` is **not** a list of connectors
+        you could host -- it is the connector MCP servers the gateway is
+        *currently serving in memory*: every connector already published via
+        :meth:`host_connector_as_mcp_server`, plus stale entries whose
+        connector was later uninstalled. ``restricted`` is the
+        ``connectors_registry.restricted`` list that can never be hosted.
+
+        Hosting is NOT gated by this endpoint: any installed connector
+        outside the restricted list can be converted (live-verified on
+        8.0.1 -- a connector absent from ``available`` hosted fine). To find
+        hostable connectors, list installed ones and subtract what is
+        already hosted here and the restricted list.
 
         Example::
 
-            candidates = client.ai.mcp_connector_candidates()
-            print(candidates.available)  # names you can pass to host_connector_as_mcp_server()
+            state = client.ai.mcp_connector_candidates()
+            print("already hosted:", state.available)
+            print("never hostable:", state.restricted)
         """
         resp = self.client.get("/mcp/servers/connector", params={"restricted": "true"})
         return ConnectorMcpCandidates.model_validate(resp if isinstance(resp, dict) else {})
@@ -2616,6 +2625,26 @@ class AIApi(BaseAPI):
         (see :meth:`~pyfsr.api.connectors.ConnectorsAPI.configurations`). A
         connector with no configured instance yet is still hosted (mirroring
         the UI), but its tools won't work until one is configured.
+
+        **Live-verified on 8.0.1** (a configured ``microsoft-sharepoint``
+        converted with two read operations):
+
+        - Hosting is NOT limited to what ``GET /mcp/servers/connector``
+          lists -- that endpoint reports connector servers already in
+          memory (:meth:`mcp_connector_candidates`). Any installed,
+          non-restricted connector converts, candidate list or not.
+        - The new server answers at
+          ``https://<soar>/mcp/connector/<connector-name>/`` immediately;
+          each tool's ``inputSchema`` wraps the operation parameters in a
+          single required ``params`` object.
+        - **External clients reach it**: a fresh client authenticating with
+          only an API key (``FortiSOAR(host, token=<api-key>)``) listed the
+          tools and executed one successfully -- the operation ran against
+          the configuration captured here, as the calling key's identity.
+        - Removal: :meth:`delete_mcp_tools` with the returned ``uuid``
+          (stops serving the endpoint, drops the tool rows and the
+          in-memory server), then :meth:`delete_mcp_server` on the same
+          uuid to remove the ``mcp_configurations`` row.
 
         Check :meth:`mcp_connector_candidates` first -- some connectors
         (internal/system ones) can never be hosted this way.
@@ -2744,23 +2773,31 @@ class AIApi(BaseAPI):
         )
 
     def delete_mcp_tools(self, tools: list[str]) -> None:
-        """Remove specific tools from a hosted MCP server (``DELETE /mcp/tools/delete``).
+        """Unhost hosted MCP servers (``DELETE /mcp/tools/delete``).
 
         The wire validates ``tools`` as a plain JSON array of STRINGS --
         object items (``{"uuid": .., "name": ..}``) answer
         ``422 Input should be a valid string`` (live-verified on
-        8.0.0-6034; the object shape some doc sources show is not what the
-        route parses). Pass tool names or tool uuids.
+        8.0.0-6034). Each string is a **hosted server's MCP-configuration
+        uuid** (``mcp_configs()[i].uuid`` for a row whose url is
+        ``/mcp/connector/<name>/``): the route removes EVERY tool of that
+        server, its in-memory server, and stops serving
+        ``/mcp/connector/<name>/`` (live-verified on 8.0.1 -- one uuid
+        unhosted a two-tool connector server completely).
 
-        **8.0.0 caveat:** every string tried (tool name, tool uuid, hosted
-        server name) answers ``204`` but leaves the tool catalog unchanged
-        -- the delete is currently a no-op on this build. Prefer
-        :meth:`update_connector_mcp_server_tools` for a full tool-set
-        replacement (that PUT does apply).
+        **8.0.0 caveat:** every string tried (tool name, tool uuid,
+        config uuid) answers ``204`` but leaves the tool catalog
+        unchanged -- the delete is currently a no-op on that build.
+        Prefer :meth:`update_connector_mcp_server_tools` for a full
+        tool-set replacement there (that PUT does apply).
+
+        Follow up with :meth:`delete_mcp_server` on the same uuid to
+        remove the ``mcp_configurations`` row (the FortiSOAR-side record
+        this route does not touch).
 
         Example::
 
-            client.ai.delete_mcp_tools(["<tool-name>"])  # names or uuids; a no-op on 8.0.0
+            client.ai.delete_mcp_tools(["<mcp-config-uuid>"])  # unhosts the server
         """
         self.client.request("DELETE", "/mcp/tools/delete", data=tools)
 

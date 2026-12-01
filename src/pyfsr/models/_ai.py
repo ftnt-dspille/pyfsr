@@ -367,12 +367,16 @@ class InvestigationQuestion(_Lenient):
 
 
 class ConnectorMcpCandidates(_Lenient):
-    """Which installed connectors can be hosted as an MCP server (``GET /mcp/servers/connector``).
+    """Connector MCP servers currently hosted (``GET /mcp/servers/connector``).
 
-    ``restricted`` connectors (internal/system ones, e.g. the agent-communication
-    bridge) can never be hosted. ``available`` connectors aren't yet hosted --
-    once one is, it drops off this list (find it instead via :meth:`~pyfsr.api.ai.AIApi.mcp_configs`,
-    filtering on ``type == "connector"``).
+    ``available`` lists the connector MCP servers the gateway is currently
+    serving in memory -- connectors already published via
+    :meth:`~pyfsr.api.ai.AIApi.host_connector_as_mcp_server` (find their
+    config rows via :meth:`~pyfsr.api.ai.AIApi.mcp_configs`, url
+    ``/mcp/connector/<name>/``), plus stale entries whose connector was
+    later uninstalled. It is **not** a list of hostable candidates: any
+    installed connector outside ``restricted`` can be hosted regardless of
+    this list (live-verified on 8.0.1).
     """
 
     available: list[str] = Field(default_factory=list)

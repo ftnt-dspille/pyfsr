@@ -17,6 +17,12 @@ agentic pipeline itself (trigger an investigation, poll, read the trace), see
 [AI & Agents](ai-agents.md).
 ```
 
+One boundary to keep straight: the FortiAI agents themselves are **not** MCP
+endpoints. They *consume* MCP internally (through the registered servers and
+their per-agent tool allowlists); externally they are driven over the
+`/api/ai/*` REST surface (Bearer JWT or CS HMAC only -- API keys are rejected
+there). See [AI & Agents](ai-agents.md).
+
 ## SOAR as an MCP server: `client.mcp`
 
 FortiSOAR's native gateway answers at `https://<soar>/mcp/<family>/` -- one
@@ -190,32 +196,50 @@ how a connector's API surface becomes callable by external MCP clients at
 `/mcp/connector/<name>/`:
 
 ```python
-# Which installed connectors can be hosted?
-print(client.ai.mcp_connector_candidates())
-
-# Publish (choose the operations to expose; all enabled operations by default)
 hosted = client.ai.host_connector_as_mcp_server(
-    "fortisiem",
-    operations=["get_events", "list_alerts"],
+    "microsoft-sharepoint",
+    operations=["list_recent_sites", "get_lists"],  # subset; omit for all enabled ops
 )
+print(hosted.uuid)
+
+# What the server currently exposes
+print(client.ai.export_mcp_server_tools([{"uuid": hosted.uuid, "name": hosted.name}]))
 
 # Replace the exposed tool set later (the full desired list)
 client.ai.update_connector_mcp_server_tools(
-    hosted.uuid, connector_name="fortisiem", operations=["get_events"],
+    hosted.uuid, connector_name="microsoft-sharepoint", operations=["list_recent_sites"],
 )
 
-# Remove specific tools by name or uuid (a no-op on some 8.0.0 builds --
-# prefer the update call above for a full replacement)
-client.ai.delete_mcp_tools(["get_events"])
-
-# Inspect what a hosted server currently exposes
-print(client.ai.export_mcp_server_tools([{"name": "fortisiem"}]))
+# Unhost: delete_mcp_tools takes the SERVER's config uuid and removes its
+# tools + in-memory server; delete_mcp_server then drops the config row.
+client.ai.delete_mcp_tools([hosted.uuid])
+client.ai.delete_mcp_server(hosted.uuid)
 ```
 
-External MCP clients then connect to `https://<soar>/mcp/connector/<name>/`
-with an API key or JWT; every call executes as the calling user under RBAC.
-The appliance's `connectors_registry.restricted` list excludes connectors
-from hosting entirely.
+Live-verified facts (8.0.1, a configured `microsoft-sharepoint` converted
+with two read operations):
+
+- **Any installed, non-restricted connector converts.** Hosting is gated
+  only by the gateway's `connectors_registry.restricted` list -- not by
+  `mcp_connector_candidates()`, whose `available` field actually lists
+  connector servers *already hosted* (in memory), not candidates.
+- **External clients reach it with an API key only:**
+
+  ```python
+  external = FortiSOAR("https://<soar>", token=api_key, verify_ssl=False)
+  tools = external.mcp.list_tools("connector:microsoft-sharepoint")
+  sites = external.mcp.call_tool(
+      "connector:microsoft-sharepoint", "list_recent_sites",
+      {"params": {"created_after": "2026-11-01T00:00:00Z"}},
+  )
+  ```
+
+  The call executed end-to-end and returned live site data -- running
+  against the connector configuration captured at registration, as the
+  calling key's identity (RBAC passthrough).
+- Each tool's `inputSchema` wraps the operation parameters in a single
+  required `params` object, generated from the connector operation's
+  parameter list.
 
 ## Gotchas
 

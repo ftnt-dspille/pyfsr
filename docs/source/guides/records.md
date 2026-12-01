@@ -118,20 +118,21 @@ flattening for free:
 ```
 
 The legacy `client.alerts` accessor (and the other package-level module APIs)
-return the **raw decoded dict** instead -- handy when you want the wire shape
-untouched, but without the typed niceties:
+return the same typed models now -- dict-compatible, so `raw["name"]` style
+access still works:
 
 ```{doctest}
 >>> raw = client.alerts.get("9f0eb603-ac1e-41c3-b47b-444589beed39")
 >>> type(raw).__name__, raw["name"]
-('dict', 'Response Capture Test Alert')
+('Alert', 'Response Capture Test Alert')
 ```
 
 Available typed models include `Alert`, `Incident`,
 `Task`, `Comment`, `Workflow`, and
 more. Look up the model class for any module with {func}`~pyfsr.models.model_for`.
-Reads always come back typed; pass `raw=True` on an individual read (e.g.
-`client.records("alerts").get(uuid, raw=True)`) when you want a plain dict.
+When you want the untouched wire shape, pass `raw=True` on an individual read
+(e.g. `client.records("alerts").get(uuid, raw=True)`) or call the REST layer
+directly (`client.get("/api/3/alerts/<uuid>")`).
 
 ## Picklist resolution
 

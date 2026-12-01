@@ -365,31 +365,33 @@ def step_agent_allowlist(c, ctx: dict) -> tuple[str, str]:
 
 
 def step_host_connector(c, ctx: dict) -> tuple[str, str]:
-    """Publish a connector's operations as MCP tools, then remove it (net zero)."""
-    candidates = c.ai.mcp_connector_candidates()
-    available = list(candidates.available or [])
-    if not available:
-        return SKIP, "no connector is eligible for hosting on this appliance"
+    """Publish a connector's operations as MCP tools, then remove it (net zero).
+
+    Candidate selection: hosting is gated only by the gateway's restricted
+    list -- any installed, configured connector that is not already hosted
+    converts, regardless of what GET /mcp/servers/connector lists (that
+    endpoint reports servers already in memory, not candidates).
+    """
+    restricted = set(c.ai.mcp_connector_candidates().restricted or [])
     already = {cfg.url.rstrip("/").rsplit("/", 1)[-1]
                for cfg in c.ai.mcp_configs() if "/mcp/connector/" in (cfg.url or "")}
 
     target, ops, unusable = None, None, []
-    for name in (n for n in available if n not in already):
+    for conn in c.connectors.list_configured():
+        name = conn.name
+        if not name or name in already or name in restricted:
+            continue
         try:
-            version = c.connectors.resolve_version(name)
-            if not version:
-                unusable.append(f"{name} (not installed/configurable)")
-                continue
-            ops = [op.operation for op in c.connectors.operations(name, version=version)][:2]
-        except Exception as exc:  # noqa: BLE001 - candidates can be stale/unconfigured
+            ops = [op.operation for op in c.connectors.operations(name, version=conn.version)][:2]
+        except Exception as exc:  # noqa: BLE001 - definitions can be unfetchable on odd builds
             unusable.append(f"{name} ({_note_first(exc, limit=1)[:80]})")
             continue
         if ops:
             target = name
             break
     if not target:
-        return SKIP, ("every eligible connector is already hosted or its definition "
-                      f"is not fetchable: {', '.join(unusable) or 'none listed'}")
+        return SKIP, ("every installed, configured connector is already hosted or its "
+                      f"definition is not fetchable: {', '.join(unusable) or 'none listed'}")
 
     hosted = c.ai.host_connector_as_mcp_server(target, operations=ops)
     uuid = hosted.uuid
@@ -409,19 +411,21 @@ def step_host_connector(c, ctx: dict) -> tuple[str, str]:
         return PASS, (f"hosted {target} ({len(ops)} ops) -> external tools/list saw them -> "
                       f"export saw them -> PUT shrank to 1 ({uuid}; removed in cleanup)")
     finally:
+        # Unhost FIRST (delete_mcp_tools takes the server's config uuid and
+        # drops its tool rows + in-memory server), then the FSR config row --
+        # the reverse order orphans the gateway-side rows.
         try:
-            c.ai.delete_mcp_server(uuid)
-        except Exception:  # noqa: BLE001 - best-effort cleanup
-            pass
-        # If tool rows outlive the server row (version-dependent), strip them.
-        try:
-            c.ai.delete_mcp_tools(list(ops))
-        except Exception:  # noqa: BLE001 - best-effort cleanup
-            pass
+            c.ai.delete_mcp_tools([uuid])
+        except Exception as exc:  # noqa: BLE001 - best-effort cleanup
+            ctx.setdefault("residue", []).append(f"delete_mcp_tools({target}): {_note_first(exc, limit=1)}")
         try:
             leftover = c.mcp.list_tools(f"connector:{target}")
             ctx.setdefault("residue", []).append(f"connector:{target} still advertises {[t.name for t in leftover]}")
         except Exception:  # noqa: BLE001 - gone, as expected
+            pass
+        try:
+            c.ai.delete_mcp_server(uuid)
+        except Exception:  # noqa: BLE001 - best-effort cleanup
             pass
 
 
