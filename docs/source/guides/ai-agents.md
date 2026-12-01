@@ -126,7 +126,7 @@ The registry ships these tools, grouped by what they do:
   - Fetch one playbook run by its pk.
   - read
 * - **FortiAI**
-  - `investigate_alert`
+  - `run_fortiai_investigation`
   - Trigger an agentic investigation of an alert (normalize → hypothesize → plan → gather evidence → verdict).
   - write
 * -
@@ -263,7 +263,10 @@ their return shapes are shown here (these tools now live in `fsr-agentic-toolkit
 
 The write tools (`create_record` / `update_record` / `delete_record`) replay
 against the same captured alert, so their return shapes are doctested too -- an
-agent learns the envelope each tool returns without a live box:
+agent learns the envelope each tool returns without a live box. One policy
+difference on a real box: `delete_record` (and the other high-impact tools) are
+gated behind a `confirm: true` argument -- without it the tool refuses with a
+`confirmation_required` error and touches nothing:
 
 ```{code-block} pycon
 >>> client = demo_client()
@@ -284,12 +287,14 @@ agent learns the envelope each tool returns without a live box:
 A `create_record` whose `data` carries a friendly picklist value that doesn't
 resolve (typo, wrong casing) comes back as a structured, actionable error --
 field, bad value, and the valid options -- instead of an opaque box 400, because
-the MCP write tools default `strict_picklists=True`:
+the MCP write tools default `strict_picklists=True`. The structured shape needs
+the picklist miss to be the *only* refusal: a payload that is also missing a
+required field aggregates into a plain `ValidationError` naming every problem:
 
 ```{code-block} pycon
 >>> client = demo_client()
 >>> out = dispatch(client, "create_record", {"module": "alerts",
-...     "data": {"severity": "Nope"}})
+...     "data": {"name": "Strict demo", "severity": "Nope"}})
 >>> out["error"]["type"], out["error"]["field"], out["error"]["picklist"]
 ('PicklistResolutionError', 'severity', 'Severity')
 >>> "High" in out["error"]["valid_values"]
@@ -301,25 +306,30 @@ The discovery tools (`list_modules`, `describe_module`) and picklist tools
 `list_modules` → `describe_module` to learn a module's fields (and which are
 picklist-backed) before it writes a record, and `list_picklists` /
 `get_picklist_values` to resolve the friendly strings a picklist accepts.
+One real-box caveat: `dispatch` results are capped (~4 KB), so describing a
+large module truncates its `fields` list (the envelope then carries
+`_truncated` and the honest `field_count`) -- pick a narrower module or use the
+picklist tools for field-specific facts.
 
 ### FortiAI investigation
 
-`investigate_alert` kicks off a FortiAI agentic investigation (normalize →
-hypothesize → plan → gather evidence over MCP → verdict). With `wait=false`
-(default) it returns a `{"task_id", "status"}` handle immediately; poll it with
-`get_investigation_result`, which returns the status plus the full verdict payload
-(per-phase progress, summary with classification and key findings, hypotheses,
-recommended next actions). Captured from a live 8.0 appliance; the verdict is
-trimmed (one representative finding/hypothesis/log; all nine phase states kept):
+`run_fortiai_investigation` kicks off FortiSOAR's native agentic investigation
+(normalize → hypothesize → plan → gather evidence over MCP → verdict). With
+`wait=false` (default) it returns a `{"task_id", "status"}` handle immediately;
+poll it with `get_investigation_result`, which returns the status plus the full
+verdict payload (per-phase progress, summary with classification and key
+findings, hypotheses, recommended next actions). Captured from a live 8.0
+appliance; the verdict is trimmed (one representative finding/hypothesis/log;
+all nine phase states kept):
 
 ```{code-block} pycon
 >>> client = demo_client()
->>> started = dispatch(client, "investigate_alert", {
+>>> started = dispatch(client, "run_fortiai_investigation", {
 ...     "ref": "alerts:9f0eb603-ac1e-41c3-b47b-444589beed39"})
 >>> started["status"]
 'pending'
 >>> result = dispatch(client, "get_investigation_result",
-...                    {"task_id": started["task_id"]})
+...                    {"task_id": started["investigation_task_id"]})
 >>> result["status"]
 'completed'
 >>> result["result"]["summary"]["classification"]
@@ -329,6 +339,11 @@ trimmed (one representative finding/hypothesis/log; all nine phase states kept):
 >>> result["result"]["playbook"]["immediate_next_actions"][0]  # doctest: +ELLIPSIS
 'Preserve forensic evidence...'
 ```
+
+The similarly named `investigate_alert` is a different tool: pyfsr's own
+deterministic evidence-gatherer (reads the record, pulls its indicators, lists
+the enrichment lookups configured for each) for outside agents that do their
+own judging -- it takes an `iri` (`/api/3/alerts/<uuid>`) and runs no model.
 
 ### Running a single agent
 
@@ -398,6 +413,18 @@ starting over.
 
 On 8.0.1 the Conversation Agent does not call the Orchestrator, so
 `orchestrate()` is the only way to reach it.
+
+Sessions persist server-side and can be resumed from another process: pass the
+same id back (`client.ai.chat(session_id=s.session_id)`) and the next `ask()`
+continues that conversation. The toolkit's `list_agent_sessions` /
+`get_agent_session` tools list sessions and fetch a full transcript by id.
+One 8.0.1 caveat: cross-turn *coherence* depends on the agent's LLM profile.
+The conversation agent does not re-send earlier turns to the model -- it
+threads a `previous_response_id` and expects the backend to remember the
+exchange. The FortiAI proxy profiles do (the transcript lives behind the
+proxy); a native provider profile does not, so on those each turn answers
+without seeing the previous ones even though the session mechanics all work.
+Point the conversation agent at a proxy-backed profile when continuity matters.
 
 ### Playbook designer assistant (8.0.1)
 
@@ -738,8 +765,8 @@ whole workflow itself -- no bespoke code per step:
 1. `query_records` on `alerts` filtered by `severity = Critical`, sorted newest
    first, `summary=true` → finds the alert without flooding its context.
 2. `get_record` with `fields=[...]` → pulls just the fields it needs to reason.
-3. `investigate_alert` → kicks off a FortiAI investigation that gathers evidence
-   over the appliance's MCP servers and returns a verdict.
+3. `run_fortiai_investigation` → kicks off a FortiAI investigation that gathers
+   evidence over the appliance's MCP servers and returns a verdict.
 4. `create_record` on `comments` (with `resolve_picklists=true`) → writes its
    findings back to the alert so the human analyst sees them in FortiSOAR.
 

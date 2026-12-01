@@ -27,6 +27,7 @@ self-describing: `<domain>_<action>_<detail>.py`. Most scripts talk to a
 | ...call a single FortiAI agent | [`run_single_ai_agent.py`](run_single_ai_agent.py) |
 | ...use FortiSOAR's native MCP gateway | [`native_mcp_gateway.py`](native_mcp_gateway.py) |
 | ...prove the whole MCP guide against a live appliance | [`mcp_guide_walkthrough.py`](mcp_guide_walkthrough.py) |
+| ...prove the whole AI & Agents guide against a live appliance | [`ai_guide_walkthrough.py`](ai_guide_walkthrough.py) |
 | ...register an external MCP server | [`register_and_call_public_mcp_server.py`](register_and_call_public_mcp_server.py) |
 | ...wire FortiSIEM into FortiAI via MCP | [`fortisiem_mcp_setup_and_test.py`](fortisiem_mcp_setup_and_test.py) |
 | ...tune a brand-new appliance | [`tune_new_instance.py`](tune_new_instance.py) |
@@ -126,6 +127,7 @@ docstring states which it expects.
 | [`probe_fortiai_agents.py`](probe_fortiai_agents.py) | Discover the real inputformat of every FortiAI agent on the box | live |
 | [`native_mcp_gateway.py`](native_mcp_gateway.py) | Call the appliance's own native `/mcp/*` gateway directly via `client.mcp` (list + trigger soc/playbooks/modules/utility tools) | live |
 | [`mcp_guide_walkthrough.py`](mcp_guide_walkthrough.py) | Run every example from the MCP guide (`docs/source/guides/mcp.md`) as PASS/FAIL steps: families, both argument shapes, session reuse, CLI, registered servers (validate/register/update/delete), per-agent allowlist grant+revoke, hosting a connector -- nets to zero changes | live |
+| [`ai_guide_walkthrough.py`](ai_guide_walkthrough.py) | Run every example from the AI & Agents guide (`docs/source/guides/ai-agents.md`) as PASS/FAIL steps: registry/dispatch reads, the write-tools round trip, one single-agent run, one full investigation, one insight, one opening ask to each 8.0.1 assistant -- nets to zero changes (spends FortiAI tokens; `--skip-llm` for the free part) | live |
 | [`register_and_call_public_mcp_server.py`](register_and_call_public_mcp_server.py) | Register an *external* MCP server (public DeepWiki) with FortiSOAR and call its tools | live |
 | [`fortisiem_mcp_setup_and_test.py`](fortisiem_mcp_setup_and_test.py) | FortiSIEM <-> FortiAI MCP: one-file setup + test -- register the FortiSIEM MCP server, grant it to triage agents, run an investigation, and inspect tool-usage evidence | live |
 | [`taxii_threat_feed_to_fortigate.py`](taxii_threat_feed_to_fortigate.py) | Stand up FortiSOAR's native TAXII 2.1 server as a live threat feed a FortiGate can pull (enable TAXII -> API-key binding -> dataset collection) | live |
