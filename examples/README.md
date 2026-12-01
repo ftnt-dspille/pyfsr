@@ -28,6 +28,7 @@ self-describing: `<domain>_<action>_<detail>.py`. Most scripts talk to a
 | ...use FortiSOAR's native MCP gateway | [`native_mcp_gateway.py`](native_mcp_gateway.py) |
 | ...prove the whole MCP guide against a live appliance | [`mcp_guide_walkthrough.py`](mcp_guide_walkthrough.py) |
 | ...prove the whole AI & Agents guide against a live appliance | [`ai_guide_walkthrough.py`](ai_guide_walkthrough.py) |
+| ...prove the Records & Querying guides against a live appliance | [`records_querying_walkthrough.py`](records_querying_walkthrough.py) |
 | ...register an external MCP server | [`register_and_call_public_mcp_server.py`](register_and_call_public_mcp_server.py) |
 | ...wire FortiSIEM into FortiAI via MCP | [`fortisiem_mcp_setup_and_test.py`](fortisiem_mcp_setup_and_test.py) |
 | ...tune a brand-new appliance | [`tune_new_instance.py`](tune_new_instance.py) |
@@ -74,6 +75,7 @@ docstring states which it expects.
 |---|---|---|
 | [`create_and_list_alerts.py`](create_and_list_alerts.py) | Minimal "hello world" -- create an alert (picklist auto-resolution) then list alerts via the typed records surface | live |
 | [`query_dsl_tour.py`](query_dsl_tour.py) | Guided tour of the Query DSL -- see [querying guide](../docs/source/guides/querying.md) | live |
+| [`records_querying_walkthrough.py`](records_querying_walkthrough.py) | Run every example from the Records and Querying guides (`docs/source/guides/records.md`, `querying.md`) as PASS/FAIL steps: CRUD + reference forms, typed/raw return shapes, picklist round trip, pages/iterate/conveniences, the operator table, OR groups, shaping, bulk partial-batch results, delete_many/delete_by_query -- nets to zero (scratch rows deleted) | live |
 | [`upload_attachment_record.py`](upload_attachment_record.py) | Upload a file and link it to an attachment record | live |
 
 ## Modules & schema

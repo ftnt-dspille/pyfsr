@@ -80,27 +80,32 @@ its `logic` (default `"AND"`):
 
 ```python
 # Records open AND created in the last 24 hours AND named "phishing*"
-import time
+from datetime import datetime, timedelta, timezone
 Query()
     .eq("status.itemValue", "Open")
-    .gt("createDate", time.time() - 86400)
-    .like("name", "phishing")
+    .gt("createDate", (datetime.now(timezone.utc) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    .like("name", "%phishing%")
 ```
+
+Date comparisons (`lt`/`lte`/`gt`/`gte`) take ISO 8601 strings. Epoch numbers --
+even passed as strings -- are answered with a server 500, and `like`/`notlike`
+lowercase the value before matching, so `%Phishing%` and `%phishing%` are the same
+pattern.
 
 | Method | Meaning | Example |
 |---|---|---|
 | `eq(field, value)` | equals | `.eq("status.itemValue", "Open")` |
 | `neq(field, value)` | not equals | `.neq("status.itemValue", "Closed")` |
-| `lt(field, value)` | less than | `.lt("createDate", ts)` |
+| `lt(field, value)` | less than | `.lt("createDate", "2026-01-01T00:00:00Z")` |
 | `lte(field, value)` | ≤ | `.lte("id", 1000)` |
-| `gt(field, value)` | greater than | `.gt("createDate", ts)` |
+| `gt(field, value)` | greater than | `.gt("createDate", "2026-01-01T00:00:00Z")` |
 | `gte(field, value)` | ≥ | `.gte("id", 500)` |
 | `in_(field, values)` | any of list | `.in_("severity.itemValue", ["Critical", "High"])` |
 | `nin(field, values)` | none of list | `.nin("status.itemValue", ["Closed", "Resolved"])` |
-| `like(field, pattern)` | substring match | `.like("name", "phishing")` |
-| `notlike(field, pattern)` | substring non-match | `.notlike("name", "test")` |
-| `contains(field, value)` | collection contains | `.contains("recordTags", "malware")` |
-| `exists(field, bool)` | field present/absent | `.exists("assignedTo", False)` |
+| `like(field, pattern)` | SQL LIKE -- use `%` / `_` wildcards; the value is lowercased | `.like("name", "%phishing%")` |
+| `notlike(field, pattern)` | SQL NOT LIKE, same wildcards as `like` | `.notlike("name", "%test%")` |
+| `contains(field, value)` | JSON containment -- JSON/object columns only (e.g. a workflow's `parameters`); the server refuses it on regular record fields | `.contains("parameters", "malware")` |
+| `exists(field, bool)` | JSON path existence -- JSON/object columns only, same scope as `contains` | `.exists("parameters", True)` |
 | `isnull(field, bool)` | field null/non-null | `.isnull("resolvedDate")` |
 | `changed(field)` | field changed (trigger only) | `.changed("status")` |
 | `in_all(field, values)` | contains all (trigger only) | `.in_all("tags", ["a", "b"])` |
