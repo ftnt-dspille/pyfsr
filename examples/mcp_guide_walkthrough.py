@@ -41,48 +41,15 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from _walkthrough import FAIL, PASS, SKIP, Walkthrough, add_instance_arg, connect, note_first, quiet_ssl_warnings
 
 # Steps mutate nothing except what they undo; --skip-host skips the one step
 # that publishes a connector as an MCP server (it removes it again, but the
 # removal touches shared appliance state).
 SKIP_HOST = "--skip-host"
-
-PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
-
-
-@dataclass
-class Result:
-    label: str
-    status: str
-    note: str = ""
-
-
-def _flat_exc(exc: BaseException) -> list[str]:
-    """Flatten ExceptionGroup nesting (the MCP SDK raises through anyio)."""
-    out: list[str] = []
-    if hasattr(exc, "exceptions"):
-        for sub in exc.exceptions:
-            out.extend(_flat_exc(sub))
-    else:
-        out.append(f"{type(exc).__name__}: {exc}")
-    return out
-
-
-def _note_first(exc: BaseException, limit: int = 2) -> str:
-    return " | ".join(_flat_exc(exc)[:limit])
-
-
-def connect(args: argparse.Namespace):
-    if args.instance:
-        from pyfsr.instances import InstanceRegistry
-
-        return InstanceRegistry.load().client(args.instance)
-    from pyfsr.config import EnvConfig
-
-    return EnvConfig.from_env().client()
 
 
 # --- guide section: "SOAR as an MCP server: client.mcp" ----------------------
@@ -146,7 +113,7 @@ def step_query_records(c, ctx: dict) -> tuple[str, str]:
         outcome = c.mcp.call_tool("modules", "query_records", {"module_id": "alerts", "filters": [], "limit": 2})
         text = outcome if isinstance(outcome, str) else json.dumps(outcome, default=str)
     except Exception as exc:  # noqa: BLE001 - the failure IS the expected outcome
-        text = _note_first(exc)
+        text = note_first(exc)
     if "params" not in text:
         return FAIL, f"bare-args call neither raised nor returned the documented error: {text[:200]}"
     return PASS, (
@@ -215,8 +182,8 @@ def step_connector_servers(c, ctx: dict) -> tuple[str, str]:
         c.mcp.list_tools(f"connector:{first}")
         return PASS, f"connector:{first} unexpectedly answers (something hosted it mid-run?)"
     except Exception as exc:  # noqa: BLE001 - the 404 symptom IS the expectation
-        if "Session terminated" not in _note_first(exc):
-            return FAIL, f"failed, but not with the documented symptom: {_note_first(exc)[:200]}"
+        if "Session terminated" not in note_first(exc):
+            return FAIL, f"failed, but not with the documented symptom: {note_first(exc)[:200]}"
         ctx["unhosted_connector"] = first
         return PASS, (
             f"no connector hosted (normal): connector:{first} answered the "
@@ -396,7 +363,7 @@ def step_host_connector(c, ctx: dict) -> tuple[str, str]:
         try:
             ops = [op.operation for op in c.connectors.operations(name, version=conn.version)][:2]
         except Exception as exc:  # noqa: BLE001 - definitions can be unfetchable on odd builds
-            unusable.append(f"{name} ({_note_first(exc, limit=1)[:80]})")
+            unusable.append(f"{name} ({note_first(exc, limit=1)[:80]})")
             continue
         if ops:
             target = name
@@ -433,7 +400,7 @@ def step_host_connector(c, ctx: dict) -> tuple[str, str]:
         try:
             c.ai.delete_mcp_tools([uuid])
         except Exception as exc:  # noqa: BLE001 - best-effort cleanup
-            ctx.setdefault("residue", []).append(f"delete_mcp_tools({target}): {_note_first(exc, limit=1)}")
+            ctx.setdefault("residue", []).append(f"delete_mcp_tools({target}): {note_first(exc, limit=1)}")
         try:
             leftover = c.mcp.list_tools(f"connector:{target}")
             ctx.setdefault("residue", []).append(f"connector:{target} still advertises {[t.name for t in leftover]}")
@@ -450,18 +417,16 @@ def step_host_connector(c, ctx: dict) -> tuple[str, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--instance", help="registry alias (overrides FSR_* env)")
+    add_instance_arg(parser)
     parser.add_argument("--skip-host", action="store_true", help="skip the host-a-connector-as-MCP-server demo")
     args = parser.parse_args()
 
-    import warnings
-
-    warnings.filterwarnings("ignore", message="Unverified HTTPS request.*")
+    quiet_ssl_warnings()
 
     try:
         c = connect(args)
     except Exception as exc:  # noqa: BLE001
-        print(f"connect failed: {_note_first(exc)}", file=sys.stderr)
+        print(f"connect failed: {note_first(exc)}", file=sys.stderr)
         return 1
 
     try:
@@ -474,7 +439,8 @@ def main() -> int:
         print("this appliance does not run the native MCP gateway (FortiSOAR 8.0+ needed)", file=sys.stderr)
         return 1
 
-    ctx: dict[str, Any] = {"via_instance": bool(args.instance)}
+    wt = Walkthrough(c)
+    wt.ctx["via_instance"] = bool(args.instance)
 
     # Net-zero baseline: what is registered / hosted before we touch anything.
     baseline_registered = sorted(s.name for s in c.ai.list_mcp_servers())
@@ -496,43 +462,16 @@ def main() -> int:
     if not args.skip_host:
         steps.append(("client.ai: host a connector as an MCP server", step_host_connector))
 
-    results: list[Result] = []
-    print(f"target: {c.base_url}  ({len(steps)} steps)\n")
-    for label, fn in steps:
-        try:
-            status, note = fn(c, ctx) if _takes_ctx(fn) else fn(c)
-        except Exception as exc:  # noqa: BLE001 - a step failing must not stop the run
-            status, note = FAIL, _note_first(exc, limit=3)
-        results.append(Result(label, status, note))
-        print(f"[{status}] {label}" + (f"\n       {note}" if note else ""))
+    wt.run(steps)
 
     # Net-zero verification.
     after_registered = sorted(s.name for s in c.ai.list_mcp_servers())
     after_hosted = sorted(cfg.url for cfg in c.ai.mcp_configs() if "/mcp/connector/" in (cfg.url or ""))
-    if after_registered != baseline_registered:
-        results.append(Result("net-zero: registered servers", FAIL, f"{baseline_registered} -> {after_registered}"))
-    else:
-        results.append(Result("net-zero: registered servers", PASS, f"{len(after_registered)} unchanged"))
-    if after_hosted != baseline_hosted:
-        results.append(Result("net-zero: hosted connector servers", FAIL, f"{baseline_hosted} -> {after_hosted}"))
-    else:
-        results.append(Result("net-zero: hosted connector servers", PASS, f"{len(after_hosted)} unchanged"))
-    for leftover in ctx.get("residue", []):
-        results.append(Result("cleanup residue", FAIL, leftover))
+    wt.netzero("registered servers", baseline_registered, after_registered)
+    wt.netzero("hosted connector servers", baseline_hosted, after_hosted)
+    wt.flush_residue()
 
-    print()
-    failed = [r for r in results if r.status == FAIL]
-    skipped = [r for r in results if r.status == SKIP]
-    for r in failed:
-        print(f"[FAIL] {r.label}: {r.note}")
-    print(f"\n{len(results) - len(failed) - len(skipped)} passed, {len(skipped)} skipped, {len(failed)} failed")
-    return 1 if failed else 0
-
-
-def _takes_ctx(fn: Callable) -> bool:
-    import inspect
-
-    return len(inspect.signature(fn).parameters) > 1
+    return wt.finish()
 
 
 if __name__ == "__main__":

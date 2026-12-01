@@ -35,30 +35,19 @@ import argparse
 import subprocess
 import sys
 import time
-import warnings
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
-
-
-@dataclass
-class Result:
-    label: str
-    status: str
-    note: str = ""
-
-
-def connect(args: argparse.Namespace):
-    if args.instance:
-        from pyfsr.instances import InstanceRegistry
-
-        return InstanceRegistry.load().client(args.instance)
-    from pyfsr.config import EnvConfig
-
-    return EnvConfig.from_env().client()
+from _walkthrough import (
+    FAIL,
+    PASS,
+    SKIP,
+    Walkthrough,
+    add_instance_arg,
+    connect,
+    quiet_ssl_warnings,
+)
 
 
 def _require_toolkit():
@@ -428,7 +417,7 @@ def step_toolkit_mcp(c) -> tuple[str, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--instance", help="registry alias (overrides FSR_* env)")
+    add_instance_arg(parser)
     parser.add_argument(
         "--skip-llm",
         action="store_true",
@@ -439,7 +428,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    warnings.filterwarnings("ignore", message="Unverified HTTPS request.*")
+    quiet_ssl_warnings()
 
     try:
         c = connect(args)
@@ -447,7 +436,7 @@ def main() -> int:
         print(f"connect failed: {exc}", file=sys.stderr)
         return 1
 
-    ctx: dict[str, Any] = {}
+    wt = Walkthrough(c)
     steps: list[tuple[str, Callable]] = [
         ("the registry: list_tools / tool_schemas", step_registry),
         ("dispatch: the six read/discovery tools", step_dispatch_reads),
@@ -470,39 +459,18 @@ def main() -> int:
         ("bundled MCP server entry point", step_toolkit_mcp),
     ]
 
-    results: list[Result] = []
-    print(f"target: {c.base_url}  ({len(steps)} steps)\n")
-    for label, fn in steps:
-        try:
-            status, note = fn(c, ctx) if _takes_ctx(fn) else fn(c)
-        except Exception as exc:  # noqa: BLE001 - a step failing must not stop the run
-            status, note = FAIL, f"{type(exc).__name__}: {exc}"
-        results.append(Result(label, status, note))
-        print(f"[{status}] {label}" + (f"\n       {note}" if note else ""))
+    wt.run(steps)
 
     # Net-zero: the scratch alert must not survive the run.
-    if ctx.get("scratch_alert_uuid"):
+    if wt.ctx.get("scratch_alert_uuid"):
         try:
-            c.records("alerts").delete(ctx["scratch_alert_uuid"])
-            results.append(Result("net-zero: scratch alert", PASS, "deleted in cleanup"))
+            wt.c.records("alerts").delete(wt.ctx["scratch_alert_uuid"])
+            wt.check("net-zero: scratch alert", True, "deleted in cleanup")
         except Exception as exc:  # noqa: BLE001
-            results.append(Result("net-zero: scratch alert", FAIL, f"{ctx['scratch_alert_uuid']} still exists ({exc})"))
-    for leftover in ctx.get("residue", []):
-        results.append(Result("cleanup residue", FAIL, leftover))
+            wt.check("net-zero: scratch alert", False, f"{wt.ctx['scratch_alert_uuid']} still exists ({exc})")
+    wt.flush_residue()
 
-    print()
-    failed = [r for r in results if r.status == FAIL]
-    skipped = [r for r in results if r.status == SKIP]
-    for r in failed:
-        print(f"[FAIL] {r.label}: {r.note}")
-    print(f"\n{len(results) - len(failed) - len(skipped)} passed, {len(skipped)} skipped, {len(failed)} failed")
-    return 1 if failed else 0
-
-
-def _takes_ctx(fn: Callable) -> bool:
-    import inspect
-
-    return len(inspect.signature(fn).parameters) > 1
+    return wt.finish()
 
 
 if __name__ == "__main__":
