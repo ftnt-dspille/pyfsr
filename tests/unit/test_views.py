@@ -2,6 +2,8 @@
 
 import pytest
 
+from pyfsr.models import SystemViewTemplate
+
 
 def _capture(monkeypatch, mock_response, json_data):
     captured = {}
@@ -93,3 +95,12 @@ def test_navigation_sections_skips_untitled_entries(mock_client, mock_response, 
 def test_navigation_view_without_config_yields_no_sections(mock_client, mock_response, monkeypatch):
     _capture(monkeypatch, mock_response, {"uuid": "nav-2", "type": "app"})
     assert mock_client.views.navigation_sections() == []
+
+
+def test_resolve_returns_typed_svt(mock_client, mock_response, monkeypatch):
+    _capture(monkeypatch, mock_response, _SVT)
+    svt = mock_client.views.resolve("alerts")
+    assert isinstance(svt, SystemViewTemplate)
+    assert svt.uuid == _SVT["uuid"]
+    assert svt.isDefault is True
+    assert svt["config"] == {"tabs": []}  # dict-compat still works

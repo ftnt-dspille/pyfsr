@@ -14,9 +14,8 @@ category.
 
 from __future__ import annotations
 
-from typing import Any
-
 from ..models import NavigationView
+from ..models._system import SystemViewTemplate
 from .base import BaseAPI
 
 #: Fixed canonical viewset segment. ``/api/views/1/...`` is the only routed
@@ -50,7 +49,7 @@ class ViewsAPI(BaseAPI):
     def __init__(self, client):
         super().__init__(client)
 
-    def resolve(self, module: str, kind: str = "detail") -> dict[str, Any]:
+    def resolve(self, module: str, kind: str = "detail") -> SystemViewTemplate:
         """Return the active SVT for ``module`` and layout ``kind``.
 
         Args:
@@ -58,9 +57,11 @@ class ViewsAPI(BaseAPI):
             kind: One of ``"list"``, ``"detail"`` (default), or ``"form"``.
 
         Returns:
-            The resolved active system view template (a ``type: "rows"`` layout
+            The resolved active system view template as a
+            :class:`~pyfsr.models.SystemViewTemplate` (a ``type: "rows"`` layout
             for list/detail, ``type: "form"`` for form), including its ``uuid``,
-            ``config``, ``module``, and ``isDefault``.
+            ``config``, ``module``, and ``isDefault``. Dict-compatible
+            (``view["config"]``).
 
         Raises:
             ValueError: if ``kind`` is not one of the three layout kinds.
@@ -74,9 +75,9 @@ class ViewsAPI(BaseAPI):
             raise ValueError(f"kind must be one of {_KINDS}, got {kind!r}")
         result = self.client.get(f"/api/views/{_VIEWSET}/modules-{module}-{kind}")
         assert isinstance(result, dict)
-        return result
+        return SystemViewTemplate.model_validate(result)
 
-    def detail(self, module: str) -> dict[str, Any]:
+    def detail(self, module: str) -> SystemViewTemplate:
         """Return the active **detail** (View Panel) layout SVT for ``module``.
 
         Example::
@@ -86,7 +87,7 @@ class ViewsAPI(BaseAPI):
         """
         return self.resolve(module, "detail")
 
-    def listing(self, module: str) -> dict[str, Any]:
+    def listing(self, module: str) -> SystemViewTemplate:
         """Return the active **list** (grid) layout SVT for ``module``.
 
         Example::
@@ -95,7 +96,7 @@ class ViewsAPI(BaseAPI):
         """
         return self.resolve(module, "list")
 
-    def form(self, module: str) -> dict[str, Any]:
+    def form(self, module: str) -> SystemViewTemplate:
         """Return the active **form** (add/edit) layout SVT for ``module``.
 
         Example::

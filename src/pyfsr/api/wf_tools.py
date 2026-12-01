@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..models._wf import DynamicVariable, JinjaRender
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -43,30 +44,30 @@ class WfToolsAPI(BaseAPI):
             text = client.wf_tools.render("{{ vars.name | upper }}", {"vars": {"name": "soc"}})
             print(text)  # SOC
         """
-        resp = self.render_raw(template, values)
-        if isinstance(resp, dict) and "result" in resp:
-            return resp["result"]
-        return resp
+        return self.render_raw(template, values).result
 
-    def render_raw(self, template: str, values: dict[str, Any] | None = None) -> Any:
-        """Render a template and return the raw server response (``{"result": ...}``).
+    def render_raw(self, template: str, values: dict[str, Any] | None = None) -> JinjaRender:
+        """Render a template and return the raw server response as a
+        :class:`~pyfsr.models.JinjaRender` envelope (``raw["result"]`` keeps working).
 
         Example::
 
             raw = client.wf_tools.render_raw("{{ 1 + 2 }}")
             print(raw["result"])
         """
-        return self.client.post(
+        resp = self.client.post(
             "/api/wf/api/jinja-editor/",
             data={"template": template, "values": values or {}},
         )
+        return JinjaRender.model_validate(resp) if isinstance(resp, dict) else JinjaRender(result=resp)
 
     # ------------------------------------------------------- global variables
-    def dynamic_variables(self) -> list[dict[str, Any]]:
+    def dynamic_variables(self) -> list[DynamicVariable]:
         """List every FortiSOAR global ("dynamic") variable.
 
-        ``GET /api/wf/api/dynamic-variable/`` -- returns
-        ``[{id, name, value, default_value}, ...]`` (referenced in playbooks as
+        ``GET /api/wf/api/dynamic-variable/`` -- returns a list of
+        :class:`~pyfsr.models.DynamicVariable` rows (``{id, name, value,
+        default_value}``; referenced in playbooks as
         ``{{ globalVars.<name> }}``).
 
         Example:
@@ -75,7 +76,7 @@ class WfToolsAPI(BaseAPI):
             ['Default_Indicator_TTL_Days', 'Demo_mode', 'Default_Email']
         """
         resp = self.client.get("/api/wf/api/dynamic-variable/", params={"offset": 0, "limit": 2147483647})
-        return extract_members(resp)
+        return [DynamicVariable.model_validate(v) for v in extract_members(resp)]
 
     def dynamic_variable(self, name: str) -> str | None:
         """Return the value of one global variable by ``name`` (``None`` if absent).
@@ -85,15 +86,16 @@ class WfToolsAPI(BaseAPI):
             value = client.wf_tools.dynamic_variable("<variable-name>")
         """
         for v in self.dynamic_variables():
-            if v.get("name") == name:
-                return v.get("value")
+            if v.name == name:
+                return v.value
         return None
 
-    def dynamic_variable_record(self, name: str) -> dict[str, Any] | None:
+    def dynamic_variable_record(self, name: str) -> DynamicVariable | None:
         """Return the whole record for one global variable, or ``None``.
 
         :meth:`dynamic_variable` gives only the value; the ``id`` is what the
         update and delete routes key on, so callers that write need this.
+        Returns a :class:`~pyfsr.models.DynamicVariable` or ``None``.
 
         Example:
             >>> client = demo_client()
@@ -101,11 +103,11 @@ class WfToolsAPI(BaseAPI):
             9
         """
         for v in self.dynamic_variables():
-            if v.get("name") == name:
+            if v.name == name:
                 return v
         return None
 
-    def set_dynamic_variable(self, name: str, value: str) -> dict[str, Any]:
+    def set_dynamic_variable(self, name: str, value: str) -> DynamicVariable:
         """Create a global variable, or update it in place if it already exists.
 
         ``POST /api/wf/api/dynamic-variable/`` to create,
@@ -117,7 +119,7 @@ class WfToolsAPI(BaseAPI):
         rejects the call.
 
         Returns the appliance's response record for the created or updated
-        variable.
+        variable, as a :class:`~pyfsr.models.DynamicVariable`.
 
         Example:
             >>> client = demo_client()
@@ -130,7 +132,9 @@ class WfToolsAPI(BaseAPI):
             resp = self.client.post("/api/wf/api/dynamic-variable/", data=body)
         else:
             resp = self.client.put(f"/api/wf/api/dynamic-variable/{existing['id']}/", data=body)
-        return resp if isinstance(resp, dict) else {"name": name, "value": value}
+        if isinstance(resp, dict):
+            return DynamicVariable.model_validate(resp)
+        return DynamicVariable(id=existing.id if existing else None, name=name, value=value)
 
     def delete_dynamic_variable(self, name: str, *, missing_ok: bool = False) -> bool:
         """Delete a global variable by ``name``. Returns whether one was deleted.

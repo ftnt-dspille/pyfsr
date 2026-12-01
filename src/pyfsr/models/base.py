@@ -332,6 +332,33 @@ class HydraCollection(BaseRecord, Generic[T]):
     total_items: int | None = Field(default=None, alias="hydra:totalItems")
 
 
+class SpringPage(BaseRecord, Generic[T]):
+    """The Spring-style page envelope the non-Hydra endpoints answer with.
+
+    The audit-log gateway (``POST /api/gateway/audit/activities``) pages as
+    ``{"number": <page>, "content": [...]}`` (plus ``first`` and, on some
+    versions, ``size``/``totalElements``/``totalPages``) rather than the
+    JSON-LD/hydra shape of :class:`HydraCollection`. Generic over the row
+    record: ``SpringPage[AuditActivity]`` from
+    :meth:`~pyfsr.api.audit.AuditAPI.activities`. The keys stay reachable by
+    their wire names (``page["content"]``); anything unrecognized rides
+    through in ``extra``.
+
+    Example::
+
+        page = client.audit.activities(entity_uuid=alert_uuid)
+        print(page.number, len(page.content))
+        for entry in page.content:
+            print(entry.operation, entry.timestamp_iso)
+    """
+
+    content: list[T] = Field(default_factory=list)
+    number: int | None = None
+    size: int | None = None
+    total_elements: int | None = Field(default=None, alias="totalElements")
+    total_pages: int | None = Field(default=None, alias="totalPages")
+
+
 class NameUuidMap(RootModel):
     """A ``{name: uuid}`` lookup view over a fixed system catalog (roles, teams).
 

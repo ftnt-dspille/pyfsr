@@ -1,6 +1,7 @@
 """Unit tests for WfToolsAPI (Jinja render / global variables)."""
 
 from pyfsr.api.wf_tools import WfToolsAPI
+from pyfsr.models import DynamicVariable, JinjaRender
 
 _DYNVARS = {
     "hydra:member": [
@@ -60,7 +61,18 @@ def test_render_defaults_values_to_empty_dict():
 
 def test_render_raw_returns_full_envelope():
     api, _ = _api(post_resp={"result": 7})
-    assert api.render_raw("{{ 7 }}") == {"result": 7}
+    raw = api.render_raw("{{ 7 }}")
+    assert isinstance(raw, JinjaRender)
+    assert raw.result == 7
+    assert raw["result"] == 7  # dict-compat still works
+
+
+def test_render_raw_wraps_a_non_dict_response():
+    """A fake (or gateway change) answering a bare value still gets an envelope."""
+    api, _ = _api(post_resp="bare")
+    raw = api.render_raw("{{ 'bare' }}")
+    assert isinstance(raw, JinjaRender)
+    assert raw.result == "bare"
 
 
 # -- dynamic variables ------------------------------------------------------
@@ -68,6 +80,8 @@ def test_dynamic_variables_returns_members():
     api, client = _api(get_resp=_DYNVARS)
     out = api.dynamic_variables()
     assert [v["name"] for v in out] == ["TTL_Days", "Region"]
+    assert all(isinstance(v, DynamicVariable) for v in out)
+    assert out[0].value == "20"  # attribute access on the typed row
     endpoint, params = client.get_calls[0]
     assert endpoint == "/api/wf/api/dynamic-variable/"
     assert params == {"offset": 0, "limit": 2147483647}
@@ -130,5 +144,23 @@ def test_delete_dynamic_variable_missing_ok_reports_no_deletion():
 
 def test_dynamic_variable_record_exposes_the_id_the_write_routes_need():
     api, _ = _api(get_resp=_DYNVARS)
-    assert api.dynamic_variable_record("TTL_Days")["id"] == 8
+    rec = api.dynamic_variable_record("TTL_Days")
+    assert isinstance(rec, DynamicVariable)
+    assert rec["id"] == 8
+    assert rec.id == 8
     assert api.dynamic_variable_record("absent") is None
+
+
+def test_set_dynamic_variable_returns_typed_record():
+    api, _ = _api(get_resp=_DYNVARS, put_resp={"id": 8, "name": "TTL_Days", "value": "45"})
+    out = api.set_dynamic_variable("TTL_Days", "45")
+    assert isinstance(out, DynamicVariable)
+    assert out.value == "45"
+    assert out["value"] == "45"  # dict-compat still works
+
+
+def test_set_dynamic_variable_synthesizes_a_record_when_the_server_answers_bare():
+    api, _ = _api(get_resp=_DYNVARS, put_resp=None)
+    out = api.set_dynamic_variable("TTL_Days", "45")
+    assert isinstance(out, DynamicVariable)
+    assert (out.id, out.name, out.value) == (8, "TTL_Days", "45")

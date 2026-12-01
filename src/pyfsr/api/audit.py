@@ -28,7 +28,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..models._audit import ExecutionContext, LifecycleEntry, RecordLifecycle
+from ..models._audit import AuditActivity, AuditCount, ExecutionContext, LifecycleEntry, RecordLifecycle
+from ..models.base import SpringPage
 from .base import BaseAPI
 
 _BASE = "/api/gateway/audit"
@@ -123,7 +124,7 @@ class AuditAPI(BaseAPI):
         user_id: str | None = None,
         entity_type: str | None = None,
         search: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> SpringPage[AuditActivity]:
         """Query a slice of audit records (``POST /api/gateway/audit/activities``).
 
         The primary filter is ``entity_uuid`` — the record UUID to trace
@@ -132,7 +133,10 @@ class AuditAPI(BaseAPI):
         or ISO-8601 strings.
 
         The response is Spring-paginated: ``{"number": <page>, "content": [...]}``.
-        Walk pages (incrementing ``page``) until ``content`` is empty.
+        Walk pages (incrementing ``page``) until ``content`` is empty, or use
+        :meth:`all_activities` which handles pagination. The page is a
+        :class:`~pyfsr.models.SpringPage` of :class:`~pyfsr.models.AuditActivity`
+        rows; wire keys stay reachable (``page["content"]``).
 
         Each record carries: ``operation`` (``"Create"``, ``"Update"``,
         ``"Link"``, ``"Unlink"``, ``"Comment"``, ``"Trigger"``, …),
@@ -173,7 +177,8 @@ class AuditAPI(BaseAPI):
             entity_type=entity_type,
             search=search,
         )
-        return self.client.post(f"{_BASE}/activities", data=body)
+        resp = self.client.post(f"{_BASE}/activities", data=body)
+        return SpringPage[AuditActivity].model_validate(resp)
 
     def count(
         self,
@@ -186,7 +191,7 @@ class AuditAPI(BaseAPI):
         user_id: str | None = None,
         entity_type: str | None = None,
         search: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> AuditCount:
         """Total audit-record count (``POST /api/gateway/audit/activities/count``).
 
         Same filters as :meth:`activities` but without paging. Returns
@@ -208,9 +213,10 @@ class AuditAPI(BaseAPI):
             entity_type=entity_type,
             search=search,
         )
-        return self.client.post(f"{_BASE}/activities/count", data=body)
+        resp = self.client.post(f"{_BASE}/activities/count", data=body)
+        return AuditCount.model_validate(resp) if isinstance(resp, dict) else AuditCount(total=resp)
 
-    def get(self, audit_id: str) -> dict[str, Any]:
+    def get(self, audit_id: str) -> AuditActivity:
         """Fetch a single audit record by id
         (``GET /api/gateway/audit/activities/{audit_id}``).
 
@@ -220,9 +226,9 @@ class AuditAPI(BaseAPI):
             >>> record["operation"]
             'Link'
         """
-        return self.client.get(f"{_BASE}/activities/{audit_id}")
+        return AuditActivity.model_validate(self.client.get(f"{_BASE}/activities/{audit_id}"))
 
-    def operations(self, *, operation_type: str | None = None) -> Any:
+    def operations(self, *, operation_type: str | None = None) -> list[str]:
         """List the valid ``operation`` values (``GET /api/gateway/audit/operations``).
 
         Pass ``operation_type="module_detail"`` for the per-record operations
@@ -242,7 +248,7 @@ class AuditAPI(BaseAPI):
         params: dict[str, Any] = {}
         if operation_type is not None:
             params["operationType"] = operation_type
-        return self.client.get(f"{_BASE}/operations", params=params or None)
+        return [str(op) for op in self.client.get(f"{_BASE}/operations", params=params or None)]
 
     def disable_ttl(self) -> None:
         """Stop automatic purging of audit logs (``DELETE .../activities/ttl``).
@@ -283,7 +289,7 @@ class AuditAPI(BaseAPI):
         search: str | None = None,
         page_size: int = 100,
         max_pages: int = 50,
-    ) -> list[dict[str, Any]]:
+    ) -> list[AuditActivity]:
         """Fetch *all* matching audit records by walking pages until empty.
 
         Convenience wrapper around :meth:`activities` that handles pagination
@@ -302,8 +308,8 @@ class AuditAPI(BaseAPI):
             max_pages: safety cap (default 50 — 5000 records max).
 
         Returns:
-            A flat list of audit record dicts, sorted oldest-first by
-            ``transactionDate``.
+            A flat list of :class:`~pyfsr.models.AuditActivity` rows, sorted
+            oldest-first by ``transactionDate``.
 
         Example::
 
@@ -311,7 +317,7 @@ class AuditAPI(BaseAPI):
             for rec in records:
                 print(rec["transactionDate"])
         """
-        all_items: list[dict[str, Any]] = []
+        all_items: list[AuditActivity] = []
         for page in range(max_pages):
             result = self.activities(
                 start_date=start_date,
@@ -325,13 +331,13 @@ class AuditAPI(BaseAPI):
                 entity_type=entity_type,
                 search=search,
             )
-            content = result.get("content") or []
+            content = result.content
             if not content:
                 break
             all_items.extend(content)
             if len(content) < page_size:
                 break
-        all_items.sort(key=lambda r: r.get("transactionDate", 0))
+        all_items.sort(key=lambda r: r.transaction_date or 0)
         return all_items
 
     # ---------------------------------------------------------------- lifecycle
@@ -412,7 +418,7 @@ class AuditAPI(BaseAPI):
                         if item.get("linkEntityDetails")
                         else None
                     ),
-                    raw=item,
+                    raw=item.to_dict(),
                 )
             )
         audit_count = len(audit_items)
@@ -573,7 +579,7 @@ class AuditAPI(BaseAPI):
                     title=item.get("title"),
                     entity_type=item.get("entityType"),
                     entity_uuid=item.get("entityUuid"),
-                    raw=item,
+                    raw=item.to_dict(),
                 )
                 ts_s = ts_ms / 1000.0
                 if start_ts is not None and end_ts is not None:

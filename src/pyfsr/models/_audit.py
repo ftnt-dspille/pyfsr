@@ -10,6 +10,8 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from pydantic import Field
+
 from ._integration import ApiResult
 
 
@@ -24,19 +26,20 @@ class AuditActivity(ApiResult):
     """
 
     operation: str | None = None
-    transaction_date: int | None = None
+    transaction_date: int | None = Field(default=None, alias="transactionDate")
     user: str | None = None
-    user_id: str | None = None
-    playbook_name: str | None = None
-    playbook_iri: str | None = None
-    entity_type: str | None = None
-    entity_uuid: str | None = None
-    display_name: str | None = None
+    user_id: str | None = Field(default=None, alias="userId")
+    playbook_name: str | None = Field(default=None, alias="playbookName")
+    playbook_iri: str | None = Field(default=None, alias="playbookIri")
+    entity_type: str | None = Field(default=None, alias="entityType")
+    entity_uuid: str | None = Field(default=None, alias="entityUuid")
+    display_name: str | None = Field(default=None, alias="displayName")
     title: str | None = None
     component: str | None = None
     source: str | None = None
     data: dict[str, Any] | None = None
-    link_entity_details: dict[str, Any] | None = None
+    link_entity_details: dict[str, Any] | None = Field(default=None, alias="linkEntityDetails")
+    entity_singular_name: str | None = Field(default=None, alias="entitySingularName")
     id: int | str | None = None
 
     @property
@@ -212,3 +215,14 @@ class ExecutionContext(ApiResult):
         if self.before_changes:
             parts.append(f"{len(self.before_changes)} prior changes")
         return ", ".join(parts)
+
+
+class AuditCount(ApiResult):
+    """The audit-record count envelope - :meth:`~pyfsr.api.audit.AuditAPI.count`.
+
+    The gateway answers ``{"total": <int>}`` for the same filter body
+    :meth:`~pyfsr.api.audit.AuditAPI.activities` takes. Dict-compatible
+    (``count["total"]``) like every :class:`ApiResult`.
+    """
+
+    total: int = 0

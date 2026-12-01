@@ -1267,10 +1267,24 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
    :show-inheritance:
 ```
 
+```{eval-rst}
+.. autoclass:: pyfsr.models.SpringPage
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
 ## _audit
 
 ```{eval-rst}
 .. autoclass:: pyfsr.models.AuditActivity
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.AuditCount
    :members:
    :undoc-members:
    :show-inheritance:
@@ -1415,6 +1429,22 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
 
 ```{eval-rst}
 .. autoclass:: pyfsr.models.TaxiiObjectsEnvelope
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+## _wf
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.DynamicVariable
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.JinjaRender
    :members:
    :undoc-members:
    :show-inheritance:

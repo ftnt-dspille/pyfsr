@@ -57,7 +57,7 @@ from ._ai_agent_package import (
     requirements_problems,
 )
 from ._app_config import NavItem, NavRequire, NavState
-from ._audit import AuditActivity, ExecutionContext, LifecycleEntry, RecordLifecycle
+from ._audit import AuditActivity, AuditCount, ExecutionContext, LifecycleEntry, RecordLifecycle
 from ._export import (
     ConnectorSelection,
     ModuleSelection,
@@ -214,8 +214,9 @@ from ._taxii import (
     TaxiiManifestEntry,
     TaxiiObjectsEnvelope,
 )
+from ._wf import DynamicVariable, JinjaRender
 from ._widgets import WidgetRecord
-from .base import BaseRecord, HydraCollection, NameUuidMap
+from .base import BaseRecord, HydraCollection, NameUuidMap, SpringPage
 from .types import PicklistIRI, RecordIRI
 
 # Module (collection) name → model. Keys are the FortiSOAR plural module slugs
@@ -262,6 +263,9 @@ __all__ = [
     "BaseRecord",
     "CallerIdentity",
     "HydraCollection",
+    "JinjaRender",
+    "DynamicVariable",
+    "SpringPage",
     "ApiResult",
     # IRI NewTypes
     "PicklistIRI",
@@ -451,6 +455,7 @@ __all__ = [
     "CrontabScheduleModel",
     # audit / lifecycle
     "AuditActivity",
+    "AuditCount",
     "LifecycleEntry",
     "RecordLifecycle",
     "ExecutionContext",
