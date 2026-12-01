@@ -94,7 +94,8 @@ client = EnvConfig.from_env().client()
 
 The agent layer (tool registry, MCP server, workflows) lives in
 [`fsr-agentic-toolkit`](https://pypi.org/project/fsr-agentic-toolkit/); the
-`pyfsr-mcp` command hands off to it when it is installed.
+`pyfsr-mcp` command hands off to it when it is installed. Setup and usage:
+the [AI & Agents guide](https://github.com/ftnt-dspille/pyfsr/blob/main/docs/source/guides/ai-agents.md).
 
 Reads accept `summary=True` or `fields=[...]` to keep payloads small:
 

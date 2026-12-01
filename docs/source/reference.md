@@ -11,7 +11,9 @@ The complete, auto-generated reference for every pyfsr module and class.
 - **Models** -- typed Pydantic records (`Alert`, `Incident`, …)
 - **Config** -- environment-driven setup ({class}`pyfsr.config.EnvConfig`)
 - **Instances** -- named multi-appliance client registry ({class}`pyfsr.instances.InstanceRegistry`)
-- **Agent tools and MCP** -- moved to the separate `fsr-agentic-toolkit` package (`pyfsr-mcp` now hands off to it)
+- **Agent tools and MCP** -- live in the separate `fsr-agentic-toolkit`
+  package (`pyfsr-mcp` hands off to it); setup and usage in
+  [AI & Agents](guides/ai-agents.md)
 
 ## Full reference
 
