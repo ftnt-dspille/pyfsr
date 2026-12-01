@@ -9,6 +9,8 @@ dict-vs-model distinction and when to reach for each.
 
 from typing import Any
 
+from ..models._generated import Alert
+from ..models.base import HydraCollection
 from .base import BaseAPI
 
 
@@ -35,7 +37,7 @@ class AlertsAPI(BaseAPI):
         super().__init__(client)
         self.module = "alerts"
 
-    def create(self, *, resolve_picklists: bool = True, **data: Any) -> dict[str, Any]:
+    def create(self, *, resolve_picklists: bool = True, **data: Any) -> Alert:
         """
         Create a new alert in FortiSOAR.
 
@@ -54,7 +56,7 @@ class AlertsAPI(BaseAPI):
                 - **severity** (*str*): Alert severity level, one of:
                     'Critical', 'High', 'Medium', or 'Low'.
         Returns:
-            Dict[str, Any]: The created alert object.
+            Alert: The created alert as a typed (dict-compatible) model.
 
         Example::
 
@@ -68,7 +70,7 @@ class AlertsAPI(BaseAPI):
         if resolve_picklists:
             data = self.client.picklists.resolve_record_fields(self.module, data)
         resp = self.client.post(f"/api/3/{self.module}", data=data)
-        return self._resolve_response(resp, resolve_picklists=resolve_picklists)
+        return Alert.model_validate(self._resolve_response(resp, resolve_picklists=resolve_picklists))
 
     def _resolve_response(self, data: dict[str, Any], *, resolve_picklists: bool) -> dict[str, Any]:
         """Map picklist IRIs in a response back to friendly values."""
@@ -76,7 +78,7 @@ class AlertsAPI(BaseAPI):
             return self.client.picklists.reverse_resolve_record_fields(self.module, data)
         return data
 
-    def list(self, params: dict | None = None, *, resolve_picklists: bool = True) -> dict[str, Any]:
+    def list(self, params: dict | None = None, *, resolve_picklists: bool = True) -> HydraCollection[Alert]:
         """
         List all alerts with optional filtering.
 
@@ -86,11 +88,13 @@ class AlertsAPI(BaseAPI):
 
         .. note::
 
-            This returns the raw hydra envelope (``{"hydra:member": [...], ...}``),
-            so callers index ``["hydra:member"]`` by hand. Prefer the modern
+            This returns the page as a typed (dict-compatible)
+            :class:`~pyfsr.models.HydraCollection` envelope: ``page.members``
+            lists the :class:`~pyfsr.models.Alert` rows and ``page.total_items``
+            the match count, while the wire keys (``page["hydra:member"]``)
+            stay reachable. Prefer the modern
             :meth:`client.records("alerts") <pyfsr.client.FortiSOAR.records>`
-            surface, which unpacks the envelope, returns typed (dict-compatible)
-            :class:`~pyfsr.models.Alert` records, and offers ``.first()`` /
+            surface, which unpacks the envelope and offers ``.first()`` /
             ``.list()`` / iteration::
 
                 from pyfsr import Query
@@ -105,21 +109,22 @@ class AlertsAPI(BaseAPI):
                 returned alerts to friendly values.
 
         Returns:
-            Dict[str, Any]: List of alerts matching the criteria
+            HydraCollection[Alert]: The page of alerts matching the criteria
 
         Example::
 
-            alerts = client.alerts.list()["hydra:member"]
-            high = client.alerts.list({"severity": "High"})["hydra:member"]
+            for alert in client.alerts.list()["hydra:member"]:
+                print(alert["name"])
+            high = client.alerts.list({"severity": "High"}).members
         """
         resp = self.client.get(f"/api/3/{self.module}", params=params)
         if resolve_picklists and isinstance(resp, dict):
             members = resp.get("hydra:member")
             if isinstance(members, list):
                 resp["hydra:member"] = [self._resolve_response(m, resolve_picklists=True) for m in members]
-        return resp
+        return HydraCollection[Alert].model_validate(resp)
 
-    def get(self, alert_id: str, *, resolve_picklists: bool = True) -> dict[str, Any]:
+    def get(self, alert_id: str, *, resolve_picklists: bool = True) -> Alert:
         """
         Get a specific alert by ID.
 
@@ -129,7 +134,7 @@ class AlertsAPI(BaseAPI):
                 returned alert to friendly values.
 
         Returns:
-            Dict[str, Any]: The alert object
+            Alert: The alert as a typed (dict-compatible) model.
 
         Example::
 
@@ -138,9 +143,9 @@ class AlertsAPI(BaseAPI):
         """
 
         resp = self.client.get(f"/api/3/{self.module}/{alert_id}")
-        return self._resolve_response(resp, resolve_picklists=resolve_picklists)
+        return Alert.model_validate(self._resolve_response(resp, resolve_picklists=resolve_picklists))
 
-    def update(self, alert_id: str, data: dict[str, Any], *, resolve_picklists: bool = True) -> dict[str, Any]:
+    def update(self, alert_id: str, data: dict[str, Any], *, resolve_picklists: bool = True) -> Alert:
         """
         Update an existing alert.
 
@@ -152,7 +157,7 @@ class AlertsAPI(BaseAPI):
                 updated alert come back as friendly values.
 
         Returns:
-            Dict[str, Any]: The updated alert object
+            Alert: The updated alert as a typed (dict-compatible) model.
 
         Examples:
             .. code-block:: python
@@ -169,7 +174,7 @@ class AlertsAPI(BaseAPI):
         if resolve_picklists:
             data = self.client.picklists.resolve_record_fields(self.module, data)
         resp = self.client.put(f"/api/3/{self.module}/{alert_id}", data=data)
-        return self._resolve_response(resp, resolve_picklists=resolve_picklists)
+        return Alert.model_validate(self._resolve_response(resp, resolve_picklists=resolve_picklists))
 
     def delete(self, alert_id: str) -> None:
         """

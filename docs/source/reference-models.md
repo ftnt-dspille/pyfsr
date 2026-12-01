@@ -1232,6 +1232,13 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
    :show-inheritance:
 ```
 
+```{eval-rst}
+.. autoclass:: pyfsr.models.HydraCollection
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
 ## _audit
 
 ```{eval-rst}

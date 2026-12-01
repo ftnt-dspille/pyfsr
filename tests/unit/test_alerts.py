@@ -113,5 +113,6 @@ def test_create_alert_with_picklist_values(mock_client, mock_response, monkeypat
     assert result["status"] == "Open"
 
     raw = mock_client.alerts.create(**alert_data, resolve_picklists=False)
-    assert raw["severity"]["@id"] == alert_data["severity"]
-    assert raw["status"]["@id"] == alert_data["status"]
+    # Expanded picklist refs collapse to their IRI on str-annotated model fields
+    assert raw["severity"] == alert_data["severity"]
+    assert raw["status"] == alert_data["status"]

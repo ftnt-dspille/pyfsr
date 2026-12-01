@@ -14,12 +14,14 @@ remain reachable as ``rec["@id"]`` for round-tripping.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
     from ._system import Actor, User
+
+T = TypeVar("T", bound="BaseRecord")
 
 
 def _is_str_like(t: Any) -> bool:
@@ -305,3 +307,25 @@ class BaseRecord(BaseModel):
             return len(args) == 2 and args[0] is str and args[1] is Any
 
         return False
+
+
+class HydraCollection(BaseRecord, Generic[T]):
+    """The JSON-LD/hydra collection envelope of ``GET /api/3/<module>`` pages.
+
+    Generic over the member record: ``HydraCollection[Alert]`` from
+    ``alerts.list()``, ``HydraCollection[Comment]`` from ``comments.list()``.
+    ``hydra:member`` is typed as :attr:`members` and ``hydra:totalItems`` as
+    :attr:`total_items`; the keys stay reachable by their wire names
+    (``page["hydra:member"]``) and the rest of the envelope (``@context``,
+    ``hydra:view``, ...) rides through in ``extra``.
+
+    Example::
+
+        page = client.alerts.list(limit=5)
+        print(page.total_items, len(page.members))
+        for alert in page.members:
+            print(alert.name)
+    """
+
+    members: list[T] = Field(default_factory=list, alias="hydra:member")
+    total_items: int | None = Field(default=None, alias="hydra:totalItems")

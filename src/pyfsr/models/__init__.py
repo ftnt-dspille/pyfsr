@@ -212,7 +212,7 @@ from ._taxii import (
     TaxiiObjectsEnvelope,
 )
 from ._widgets import WidgetRecord
-from .base import BaseRecord
+from .base import BaseRecord, HydraCollection
 from .types import PicklistIRI, RecordIRI
 
 # Module (collection) name → model. Keys are the FortiSOAR plural module slugs
@@ -257,6 +257,7 @@ __all__ = [
     "DependencyStatus",
     # base classes
     "BaseRecord",
+    "HydraCollection",
     "ApiResult",
     # IRI NewTypes
     "PicklistIRI",
