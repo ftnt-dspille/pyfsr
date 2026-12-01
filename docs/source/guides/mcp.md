@@ -216,12 +216,15 @@ client.ai.delete_mcp_tools([hosted.uuid])
 client.ai.delete_mcp_server(hosted.uuid)
 ```
 
-Live-verified facts (8.0.1, a configured `microsoft-sharepoint` converted
-with two read operations):
+A worked example from 8.0.1: a configured `microsoft-sharepoint` was
+converted with two read operations, then a client authenticating with only
+an API key listed the tools and executed one -- the operation ran against
+the connector configuration captured at registration, as the calling key's
+identity (RBAC passthrough), and returned site data.
 
-- **Any installed, non-restricted connector converts.** Hosting is gated
-  only by the gateway's `connectors_registry.restricted` list -- not by
-  `mcp_connector_candidates()`, whose `available` field actually lists
+- **Any installed, non-restricted connector converts.** The only gate is
+  the gateway's `connectors_registry.restricted` list.
+  `mcp_connector_candidates()` gates nothing: its `available` field lists
   connector servers *already hosted* (in memory), not candidates.
 - **External clients reach it with an API key only:**
 
@@ -233,10 +236,6 @@ with two read operations):
       {"params": {"created_after": "2026-11-01T00:00:00Z"}},
   )
   ```
-
-  The call executed end-to-end and returned live site data -- running
-  against the connector configuration captured at registration, as the
-  calling key's identity (RBAC passthrough).
 - Each tool's `inputSchema` wraps the operation parameters in a single
   required `params` object, generated from the connector operation's
   parameter list.
@@ -271,7 +270,7 @@ with two read operations):
 ```{seealso}
 Every code block in this guide is runnable as one proof-of-life script:
 [`mcp_guide_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/mcp_guide_walkthrough.py)
-(exercises all of the above against a live appliance and nets to zero
+(exercises all of the above against a real appliance and nets to zero
 changes). For a leisurely tour of just the gateway:
 [`native_mcp_gateway.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/native_mcp_gateway.py).
 [AI & Agents](ai-agents.md) -- the tool registry and the FortiAI
