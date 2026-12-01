@@ -216,7 +216,7 @@ from ._taxii import (
 )
 from ._wf import DynamicVariable, JinjaRender
 from ._widgets import WidgetRecord
-from .base import BaseRecord, HydraCollection, NameUuidMap, SpringPage
+from .base import BaseRecord, HydraCollection, NameUuidMap, RecordPage
 from .types import PicklistIRI, RecordIRI
 
 # Module (collection) name → model. Keys are the FortiSOAR plural module slugs
@@ -265,7 +265,7 @@ __all__ = [
     "HydraCollection",
     "JinjaRender",
     "DynamicVariable",
-    "SpringPage",
+    "RecordPage",
     "ApiResult",
     # IRI NewTypes
     "PicklistIRI",

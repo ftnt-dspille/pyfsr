@@ -1,7 +1,7 @@
-"""Typed returns for the audit gateway: SpringPage[AuditActivity], AuditCount."""
+"""Typed returns for the audit gateway: RecordPage[AuditActivity], AuditCount."""
 
 from pyfsr.api.audit import AuditAPI
-from pyfsr.models import AuditActivity, AuditCount, SpringPage
+from pyfsr.models import AuditActivity, AuditCount, RecordPage
 
 _ROW = {
     "id": 2187296,
@@ -38,7 +38,7 @@ class _Fake:
 def test_activities_returns_a_typed_spring_page():
     api = AuditAPI(_Fake())
     page = api.activities(entity_uuid="entity-uuid-1")
-    assert isinstance(page, SpringPage)
+    assert isinstance(page, RecordPage)
     assert page.number == 0
     row = page.content[0]
     assert isinstance(row, AuditActivity)

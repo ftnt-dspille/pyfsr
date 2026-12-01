@@ -1268,7 +1268,7 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
 ```
 
 ```{eval-rst}
-.. autoclass:: pyfsr.models.SpringPage
+.. autoclass:: pyfsr.models.RecordPage
    :members:
    :undoc-members:
    :show-inheritance:

@@ -332,14 +332,15 @@ class HydraCollection(BaseRecord, Generic[T]):
     total_items: int | None = Field(default=None, alias="hydra:totalItems")
 
 
-class SpringPage(BaseRecord, Generic[T]):
-    """The Spring-style page envelope the non-Hydra endpoints answer with.
+class RecordPage(BaseRecord, Generic[T]):
+    """One page of records from an endpoint that pages with ``{"content": [...]}``.
 
-    The audit-log gateway (``POST /api/gateway/audit/activities``) pages as
+    Endpoints outside the JSON-LD/hydra convention (:class:`HydraCollection`)
+    answer a plainer envelope: the audit-log gateway
+    (``POST /api/gateway/audit/activities``) returns
     ``{"number": <page>, "content": [...]}`` (plus ``first`` and, on some
-    versions, ``size``/``totalElements``/``totalPages``) rather than the
-    JSON-LD/hydra shape of :class:`HydraCollection`. Generic over the row
-    record: ``SpringPage[AuditActivity]`` from
+    versions, ``size``/``totalElements``/``totalPages``). Generic over the row
+    record: ``RecordPage[AuditActivity]`` from
     :meth:`~pyfsr.api.audit.AuditAPI.activities`. The keys stay reachable by
     their wire names (``page["content"]``); anything unrecognized rides
     through in ``extra``.

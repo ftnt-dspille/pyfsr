@@ -6,7 +6,7 @@ who changed what, when, and which playbook (if any) was responsible.
 
 The primary filter is ``entity_uuid`` — the record UUID to trace. Time
 windows (``start_date`` / ``end_date``) are epoch milliseconds and optional.
-The response is Spring-paginated: ``{"number": <page>, "content": [...]}``;
+The gateway pages with ``{"number": <page>, "content": [...]}``;
 walk pages until ``content`` is empty.
 
 Example:
@@ -29,7 +29,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..models._audit import AuditActivity, AuditCount, ExecutionContext, LifecycleEntry, RecordLifecycle
-from ..models.base import SpringPage
+from ..models.base import RecordPage
 from .base import BaseAPI
 
 _BASE = "/api/gateway/audit"
@@ -124,7 +124,7 @@ class AuditAPI(BaseAPI):
         user_id: str | None = None,
         entity_type: str | None = None,
         search: str | None = None,
-    ) -> SpringPage[AuditActivity]:
+    ) -> RecordPage[AuditActivity]:
         """Query a slice of audit records (``POST /api/gateway/audit/activities``).
 
         The primary filter is ``entity_uuid`` — the record UUID to trace
@@ -132,10 +132,10 @@ class AuditAPI(BaseAPI):
         ``end_date``) are optional; accept epoch seconds, epoch milliseconds,
         or ISO-8601 strings.
 
-        The response is Spring-paginated: ``{"number": <page>, "content": [...]}``.
+        The gateway pages with ``{"number": <page>, "content": [...]}``.
         Walk pages (incrementing ``page``) until ``content`` is empty, or use
         :meth:`all_activities` which handles pagination. The page is a
-        :class:`~pyfsr.models.SpringPage` of :class:`~pyfsr.models.AuditActivity`
+        :class:`~pyfsr.models.RecordPage` of :class:`~pyfsr.models.AuditActivity`
         rows; wire keys stay reachable (``page["content"]``).
 
         Each record carries: ``operation`` (``"Create"``, ``"Update"``,
@@ -178,7 +178,7 @@ class AuditAPI(BaseAPI):
             search=search,
         )
         resp = self.client.post(f"{_BASE}/activities", data=body)
-        return SpringPage[AuditActivity].model_validate(resp)
+        return RecordPage[AuditActivity].model_validate(resp)
 
     def count(
         self,

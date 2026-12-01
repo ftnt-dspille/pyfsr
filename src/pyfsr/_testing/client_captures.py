@@ -1334,7 +1334,7 @@ AUDIT_ACTIVITY_RECORD = {
     },
 }
 
-# POST /api/gateway/audit/activities -- Spring-paginated audit records.
+# POST /api/gateway/audit/activities -- audit records, paged as {"number", "content"}.
 AUDIT_ACTIVITIES_RESPONSE = {"number": 0, "content": [AUDIT_ACTIVITY_RECORD]}
 
 # POST /api/gateway/audit/activities/count -- audit record count.
