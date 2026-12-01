@@ -200,8 +200,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         # passthrough shape.
         "picklists.py:PicklistsAPI.resolve_record_fields",
         "picklists.py:PicklistsAPI.reverse_resolve_record_fields",
-        "playbooks.py:PlaybooksAPI.clear_step_timeout",
-        "playbooks.py:PlaybooksAPI.set_step_timeout",
         "routers.py:RoutersAPI.first",
         "routers.py:RoutersAPI.list",
         "rules.py:RulesAPI.rule_engine_get",

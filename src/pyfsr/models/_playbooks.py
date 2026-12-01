@@ -416,6 +416,34 @@ class DiagnoseReport(ApiResult):
     error_message: str | None = None
 
 
+class WorkflowStep(ApiResult):
+    """A playbook step record (``GET``/``PUT /api/3/workflow_steps/<uuid>``).
+
+    The appliance's ``@type`` for these rows is ``WorkflowStep``.
+    ``arguments`` carries the step's configuration (connector/operation,
+    input mappings, and the ``timeout`` block
+    :meth:`~pyfsr.api.playbooks.PlaybooksAPI.set_step_timeout` writes);
+    ``stepType`` is the designer's step-type descriptor (display name, icon,
+    colour -- shape varies per step type); ``top``/``left`` are the canvas
+    position (strings, as stored). ``@id``/``@type``/``@context`` stay
+    reachable as extras.
+
+    Live-verified on 8.0.0: a ``PUT`` of ``{"arguments": ...}`` answers the
+    full updated record (same key set as the ``GET``).
+    """
+
+    name: str | None = None
+    description: str | None = None
+    arguments: dict[str, Any] | None = None
+    status: str | None = None
+    #: Canvas position as stored by the designer (string coordinates).
+    top: str | None = None
+    left: str | None = None
+    step_type: dict[str, Any] | None = Field(default=None, alias="stepType")
+    group: str | None = None
+    uuid: str | None = None
+
+
 # ------------------------------------------------------------- input requests
 class _RequestModel(BaseModel):
     """Base for typed write-request bodies. Forbids unknown keys so a typo'd

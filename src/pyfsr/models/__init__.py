@@ -134,6 +134,7 @@ from ._playbooks import (
     VersionDiff,
     VersionStepDelta,
     WaitProgress,
+    WorkflowStep,
 )
 from ._rules import DeliveryRule, PreprocessingRule, RuleChannel
 from ._schedules import CrontabScheduleModel, ScheduledTask
@@ -373,6 +374,7 @@ __all__ = [
     "DiagnoseStep",
     "DiagnosePlaybook",
     "UpsertSummary",
+    "WorkflowStep",
     "RunEnv",
     "RunNode",
     "RunFailure",

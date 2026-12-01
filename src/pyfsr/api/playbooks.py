@@ -72,6 +72,7 @@ from ..models import (
     VersionStepDelta,
     WaitProgress,
     Workflow,
+    WorkflowStep,
 )
 from ..pagination import HydraPage, extract_members
 from ..projection import project
@@ -1260,7 +1261,7 @@ class PlaybooksAPI(BaseAPI):
         assert isinstance(resp, dict)
         return Workflow(**resp)
 
-    def set_step_timeout(self, step: str, *, operation_timeout: int, retry: int = 0) -> dict[str, Any]:
+    def set_step_timeout(self, step: str, *, operation_timeout: int, retry: int = 0) -> WorkflowStep:
         """Set a connector step's timeout and retry count (FortiSOAR 8.0.1+).
 
         Writes ``arguments.timeout = {"operation_timeout": <s>, "retry": <n>}`` on
@@ -1284,7 +1285,8 @@ class PlaybooksAPI(BaseAPI):
             retry: extra attempts after a timeout (0 = no retry).
 
         Returns:
-            The updated step record.
+            The updated step record, as a typed :class:`~pyfsr.models.WorkflowStep`
+            (dict-compatible; the ``PUT`` answers the full record, live-verified).
 
         Example::
 
@@ -1302,8 +1304,12 @@ class PlaybooksAPI(BaseAPI):
             )
         return self._put_step_timeout(step, {"operation_timeout": operation_timeout, "retry": retry})
 
-    def clear_step_timeout(self, step: str) -> dict[str, Any]:
+    def clear_step_timeout(self, step: str) -> WorkflowStep:
         """Remove a step's timeout/retry option (back to the connector's own timeout).
+
+        Returns:
+            The updated step record, as a typed :class:`~pyfsr.models.WorkflowStep`
+            (dict-compatible).
 
         Example::
 
@@ -1311,7 +1317,7 @@ class PlaybooksAPI(BaseAPI):
         """
         return self._put_step_timeout(step, None)
 
-    def _put_step_timeout(self, step: str, timeout: dict[str, int] | None) -> dict[str, Any]:
+    def _put_step_timeout(self, step: str, timeout: dict[str, int] | None) -> WorkflowStep:
         step_uuid = uuid_from_iri(step) if "/" in step else step
         step_uuid = _require_uuid(step_uuid, "set_step_timeout")
         current = self.client.get(f"/api/3/workflow_steps/{step_uuid}")
@@ -1320,7 +1326,9 @@ class PlaybooksAPI(BaseAPI):
             args.pop("timeout", None)
         else:
             args["timeout"] = timeout
-        return self.client.put(f"/api/3/workflow_steps/{step_uuid}", data={"arguments": args})
+        resp = self.client.put(f"/api/3/workflow_steps/{step_uuid}", data={"arguments": args})
+        assert isinstance(resp, dict)
+        return WorkflowStep(**resp)
 
     def ensure_active(self, playbook: str | dict[str, Any] | BaseRecord, *, active: bool = True) -> Workflow:
         """Idempotently ensure a playbook's ``isActive`` flag is set; no-op if already correct.

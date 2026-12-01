@@ -61,6 +61,7 @@ verifier.
 | `client.playbooks.historical_steps(task_id)` | `list[HistoricalStep]` | -- |
 | `client.playbooks.query(query)` | `list[Workflow]` / `HydraPage` / `Projection` (dict-compatible) | -- |
 | `client.playbooks.diagnose_run(...)` | `DiagnoseReport` | -- |
+| `client.playbooks.set_step_timeout(step) / clear_step_timeout(step)` | `WorkflowStep` | -- |
 | `client.audit.activities()` | `RecordPage[AuditActivity]` | -- |
 | `client.audit.lifecycle(uuid)` | `RecordLifecycle` | -- |
 | `client.users.whoami()` | `WhoAmI` | -- |

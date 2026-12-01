@@ -67,6 +67,7 @@ from pyfsr.models import (
     UpsertSummary,
     WhoAmI,
     Workflow,
+    WorkflowStep,
 )
 from pyfsr.pagination import HydraPage
 
@@ -564,6 +565,50 @@ def v_playbooks_diagnose_run() -> None:
     assert report.run is not None and report.run.pk == "1001"
 
 
+_STEP_RECORD = {
+    "@id": "/api/3/workflow_steps/s-1",
+    "@type": "WorkflowStep",
+    "name": "Ask Checkbox",
+    "arguments": {"connector": "cyops_utilities", "operation": "api_call"},
+    "stepType": {"displayName": "Manual Input"},
+    "top": "380",
+    "left": "1900",
+    "uuid": "s-1",
+}
+
+
+def v_playbooks_step_timeout() -> None:
+    args = _STEP_RECORD["arguments"]
+    with_timeout = {
+        **_STEP_RECORD,
+        "arguments": {**args, "timeout": {"operation_timeout": 60, "retry": 1}},
+    }
+
+    api = PlaybooksAPI(
+        FakeClient(
+            [
+                ("GET", "/api/3/workflow_steps/s-1", dict(_STEP_RECORD)),
+                ("PUT", "/api/3/workflow_steps/s-1", with_timeout),
+            ]
+        )
+    )
+    stepped = api.set_step_timeout("s-1", operation_timeout=60, retry=1)
+    assert isinstance(stepped, WorkflowStep)
+    assert stepped["arguments"]["timeout"] == {"operation_timeout": 60, "retry": 1}
+    assert stepped.step_type["displayName"] == "Manual Input"  # wire alias
+
+    api = PlaybooksAPI(
+        FakeClient(
+            [
+                ("GET", "/api/3/workflow_steps/s-1", with_timeout),
+                ("PUT", "/api/3/workflow_steps/s-1", dict(_STEP_RECORD)),
+            ]
+        )
+    )
+    cleared = api.clear_step_timeout("/api/3/workflow_steps/s-1")
+    assert isinstance(cleared, WorkflowStep) and "timeout" not in cleared["arguments"]
+
+
 def v_audit_activities() -> None:
     api = AuditAPI(FakeClient([("POST", "/api/gateway/audit/activities", _audit_page())]))
     page = api.activities()
@@ -672,6 +717,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.playbooks.historical_steps(task_id)": v_playbooks_historical_steps,
     "client.playbooks.query(query)": v_playbooks_query,
     "client.playbooks.diagnose_run(...)": v_playbooks_diagnose_run,
+    "client.playbooks.set_step_timeout(step) / clear_step_timeout(step)": v_playbooks_step_timeout,
     "client.audit.activities()": v_audit_activities,
     "client.audit.lifecycle(uuid)": v_audit_lifecycle,
     "client.users.whoami()": v_users_whoami,
