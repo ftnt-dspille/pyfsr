@@ -32,6 +32,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 import time
@@ -217,13 +218,26 @@ def step_investigation_wait(c, ctx: dict) -> tuple[str, str]:
     """Poll the investigation triggered earlier to its verdict."""
     from fsr_agentic_toolkit.verbs.tools import dispatch
 
+    def status_of(result: dict) -> str | None:
+        # A completed investigation's result can exceed the ~4 KB tool-output cap;
+        # the toolkit then returns {_truncated, tool, original_chars, preview} and
+        # the structured keys are gone. Read status from the preview, as an agent
+        # would have to.
+        status = result.get("status")
+        if status:
+            return status
+        m = re.search(r'"status"\s*:\s*"([a-z]+)"', result.get("preview") or "")
+        return m.group(1) if m else None
+
     task_id = ctx.get("task_id")
     if not task_id:
         return SKIP, "no investigation was triggered"
     deadline = time.time() + 1800
+    truncated = False
     while time.time() < deadline:
         result = dispatch(c, "get_investigation_result", {"task_id": task_id})
-        status = result.get("status")
+        truncated = bool(result.get("_truncated"))
+        status = status_of(result)
         if status in ("completed", "failed", "error"):
             break
         time.sleep(30)
@@ -231,9 +245,13 @@ def step_investigation_wait(c, ctx: dict) -> tuple[str, str]:
         payload = result.get("result") or {}
         phases = [p.get("state") for p in (payload.get("phases") or [])]
         classification = (payload.get("summary") or {}).get("classification")
+        note = "" if not truncated else (
+            f" (result payload was {result.get('original_chars')} chars -- arrives "
+            f"truncated by the ~4KB tool cap; classification/phases not readable, "
+            f"status read from the preview)")
         return PASS, (
             f"investigation {task_id} completed: classification={classification}, "
-            f"{len(phases)} phases ({', '.join(phases[:3])}, ...)"
+            f"{len(phases)} phases ({', '.join(phases[:3])}, ...)" + note
         )
     return FAIL, f"investigation ended as {status}: {str(result)[:200]}"
 

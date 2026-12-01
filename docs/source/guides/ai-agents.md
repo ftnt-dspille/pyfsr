@@ -318,9 +318,12 @@ picklist tools for field-specific facts.
 `wait=false` (default) it returns a `{"task_id", "status"}` handle immediately;
 poll it with `get_investigation_result`, which returns the status plus the full
 verdict payload (per-phase progress, summary with classification and key
-findings, hypotheses, recommended next actions). Captured from a live 8.0
-appliance; the verdict is trimmed (one representative finding/hypothesis/log;
-all nine phase states kept):
+findings, hypotheses, recommended next actions). A completed verdict can exceed
+the ~4 KB tool-output cap: the toolkit then returns a `{"_truncated": true,
+"preview": ...}` wrapper instead of the structured payload, so read `status`
+from the preview (it appears in the first bytes) rather than as a key. Captured
+from a live 8.0 appliance; the verdict is trimmed (one representative
+finding/hypothesis/log; all nine phase states kept):
 
 ```{code-block} pycon
 >>> client = demo_client()
