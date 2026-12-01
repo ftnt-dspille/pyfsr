@@ -400,7 +400,9 @@ request shape does not match the agent's.)
 It can pause a turn for a **clarification** (a missing value) or an
 **approval** (a state-changing action it inferred). A paused turn has
 `turn.is_paused`; answer it on the same session so the plan resumes rather than
-starting over.
+starting over. A pause requires a recognized capability: when the box has none
+for the request (no firewall integration, say), the orchestrator answers
+directly instead and executes nothing.
 
 ```{doctest}
 >>> s = client.ai.orchestrate()                                        # doctest: +SKIP
