@@ -19,6 +19,8 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel, model_validator
 
+from ._integration import ApiResult
+
 if TYPE_CHECKING:
     from ._system import Actor, User
 
@@ -330,6 +332,23 @@ class HydraCollection(BaseRecord, Generic[T]):
 
     members: list[T] = Field(default_factory=list, alias="hydra:member")
     total_items: int | None = Field(default=None, alias="hydra:totalItems")
+
+
+class Projection(ApiResult):
+    """The token-efficient projection envelope :func:`pyfsr.projection.project` builds for a page.
+
+    ``members`` holds the projected (trimmed/summarized) records as plain
+    dicts, alongside the page's ``total``/``page``/``has_next``. Returned by
+    projection-aware queries -- e.g.
+    :meth:`pyfsr.api.playbooks.PlaybooksAPI.query` with ``fields``/``summary``
+    -- instead of a bare dict. Dict-compatible: ``projected["members"]``
+    keeps working.
+    """
+
+    members: list[Any] = Field(default_factory=list)
+    total: int | None = None
+    page: int | None = None
+    has_next: bool | None = None
 
 
 class RecordPage(BaseRecord, Generic[T]):

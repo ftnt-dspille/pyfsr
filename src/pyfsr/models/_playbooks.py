@@ -326,6 +326,96 @@ class TerminateResult(ApiResult):
     message: str | None = None
 
 
+class UpsertSummary(ApiResult):
+    """What :meth:`~pyfsr.api.playbooks.PlaybooksAPI.upsert_playbooks` did, per workflow uuid.
+
+    The upsert pass is orchestrated client-side (create-empty-then-fill vs.
+    update-in-place), so this is a derived summary, not a wire envelope --
+    each list holds the workflow uuids that were created vs. updated.
+    Unrelated to :class:`pyfsr.records.BulkUpsertResult` (the bulk write
+    endpoints' ``success``/``failure`` multi-status envelope).
+    """
+
+    created: list[str] = []
+    updated: list[str] = []
+
+
+class HistoricalStep(ApiResult):
+    """One executed step (``GET /api/wf/api/historical-steps/``).
+
+    The step's inputs, result and timing inside its parent run. ``args``/
+    ``data``/``input``/``result``/``initial`` are free-form step payloads;
+    ``metadata`` nests the step's design metadata (``template_iri``, canvas
+    position, the step's ``stepType`` display info). ``@id``/``@type`` stay
+    reachable as extras (``row["@id"]``).
+
+    Live-verified on 8.0.0: the ``task_id`` filter resolves a run's steps
+    precisely; ``status``/``name`` also filter; query params the endpoint
+    does not know (e.g. ``workflow_id``) are silently ignored.
+    """
+
+    name: str | None = None
+    status: str | None = None
+    task_id: str | None = None
+    workflow_id: str | int | None = None
+    parent_id: str | int | None = None
+    input: Any | None = None
+    result: Any | None = None
+    args: dict[str, Any] | None = None
+    data: dict[str, Any] | None = None
+    initial: Any | None = None
+    started: str | None = None
+    completed: str | None = None
+    created: str | None = None
+    modified: str | None = None
+    metadata: dict[str, Any] | None = None
+
+
+class DiagnoseStep(ApiResult):
+    """One step row inside a :class:`DiagnoseReport`.
+
+    ``definition_steps`` rows carry ``step_type``; ``executed_not_defined``
+    (drift) rows carry only ``name``/``status``.
+    """
+
+    name: str | None = None
+    step_type: str | None = None
+    status: str | None = None
+
+
+class DiagnosePlaybook(ApiResult):
+    """The playbook reference inside a :class:`DiagnoseReport`."""
+
+    name: str | None = None
+    uuid: str | None = None
+
+
+class DiagnoseReport(ApiResult):
+    """The structured comparison :meth:`~pyfsr.api.playbooks.PlaybooksAPI.diagnose_run` returns.
+
+    Diff of the playbook's **definition** (step graph) against a **run**
+    (executed steps): every defined step with the status the run recorded for
+    it (``None`` = the engine never reached it), steps the run recorded that
+    the definition lacks (``executed_not_defined`` -- drift, e.g. after a
+    re-publish), and the first failing step + its error message.
+
+    ``verdict`` is one of ``completed``/``failed``/``running``/``no_run``/
+    ``no_definition`` (or the raw run status when it maps to none of those);
+    :attr:`summary` is a one-line human rendering. The report states facts --
+    whether the reached/skipped set matches intent is the caller's judgement.
+    """
+
+    verdict: str
+    summary: str
+    playbook: DiagnosePlaybook
+    definition_steps: list[DiagnoseStep]
+    executed_not_defined: list[DiagnoseStep]
+    not_reached: list[str]
+    run: RunSummary | None = None
+    failing_step: str | None = None
+    error_message: str | None = None
+
+
 # ------------------------------------------------------------- input requests
 class _RequestModel(BaseModel):
     """Base for typed write-request bodies. Forbids unknown keys so a typo'd

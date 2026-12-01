@@ -140,7 +140,7 @@ def test_adding_a_step_attaches_it_and_rewires_routes():
     srv = FakeServer(V1_STEPS, V1_ROUTES)
     res = PlaybooksAPI(srv).upsert_playbooks([_row(V2_STEPS, V2_ROUTES)])
 
-    assert res == {"created": [], "updated": [WF]}
+    assert res["created"] == [] and res["updated"] == [WF]  # dict-compatible UpsertSummary
     assert srv.attached["steps"] == ["s-start", "s-a", "s-x", "s-b"]
     assert srv.attached["routes"] == ["r-start-a", "r-a-x", "r-x-b"]
     assert "r-a-b" not in srv.rows["workflow_routes"]  # the replaced route is gone
@@ -202,7 +202,7 @@ def test_new_playbook_is_created_as_a_shell_then_filled():
     srv = FakeServer([], [], wf_state=None)
     res = PlaybooksAPI(srv).upsert_playbooks([_row(V2_STEPS, V2_ROUTES)])
 
-    assert res == {"created": [WF], "updated": []}
+    assert res["created"] == [WF] and res["updated"] == []  # dict-compatible UpsertSummary
     assert srv.attached["steps"] == ["s-start", "s-a", "s-x", "s-b"]
     assert not [c for c in srv.calls if c[0] == "POST" and "bulkupsert" in c[1]]
 
@@ -223,7 +223,7 @@ def test_playbook_in_recycle_bin_is_restored_and_updated():
     res = PlaybooksAPI(srv).upsert_playbooks([_row(V2_STEPS, V2_ROUTES)])
 
     assert srv.wf_state == "live"
-    assert res == {"created": [], "updated": [WF]}
+    assert res["created"] == [] and res["updated"] == [WF]  # dict-compatible UpsertSummary
     assert srv.attached["steps"] == ["s-start", "s-a", "s-x", "s-b"]
     assert not [c for c in srv.calls if c[0] == "POST"]
 

@@ -44,12 +44,15 @@ from ..models import (
     BaseRecord,
     CreatePlaybookRequest,
     CreateVersionRequest,
+    DiagnoseReport,
+    HistoricalStep,
     HydraCollection,
     ManualInput,
     ManualInputOption,
     ManualInputResume,
     ManualTriggerInfo,
     PlaybookVersion,
+    Projection,
     ResumeRequest,
     RetryResult,
     RunCount,
@@ -64,6 +67,7 @@ from ..models import (
     TriggerActionRequest,
     TriggerRequest,
     TriggerResponse,
+    UpsertSummary,
     VersionDiff,
     VersionStepDelta,
     WaitProgress,
@@ -1616,7 +1620,7 @@ class PlaybooksAPI(BaseAPI):
         *,
         collection: str | dict[str, Any] | None = None,
         ensure_collection: bool = True,
-    ) -> dict[str, Any]:
+    ) -> HydraCollection[Workflow]:
         """Create many playbook definitions (``POST /api/3/bulkupsert/workflows``).
 
         Pass the workflow rows exactly as they would appear in a collection payload.
@@ -1626,6 +1630,10 @@ class PlaybooksAPI(BaseAPI):
         first-time deploy does not fail on a collection that does not exist yet. With
         ``ensure_collection=True`` (default) any collection referenced by a row's
         ``collection`` IRI is created as a placeholder if absent.
+
+        Returns a typed :class:`~pyfsr.models.HydraCollection` of the created
+        :class:`~pyfsr.models.Workflow` records (live-verified on 8.0.0; a clean
+        batch answers a plain hydra collection of the full records).
 
         Raises :class:`~pyfsr.exceptions.APIError` when the server reports per-row
         ``failure`` entries -- the endpoint can answer HTTP 200 with a partly failed
@@ -1642,6 +1650,8 @@ class PlaybooksAPI(BaseAPI):
         Example::
 
             result = client.playbooks.create_playbooks(rows, collection="SOC Starter")
+            for wf in result.members:
+                print(wf.uuid)
             # Create-only: a row whose uuid already exists fails. Use upsert_playbooks() to update.
         """
         if collection is not None:
@@ -1684,9 +1694,10 @@ class PlaybooksAPI(BaseAPI):
                 None,
                 error_type="BulkUpsertFailure",
             )
-        return resp
+        assert isinstance(resp, dict)
+        return HydraCollection[Workflow].model_validate(resp)
 
-    def upsert_playbooks(self, rows: builtins.list[dict[str, Any]]) -> dict[str, Any]:
+    def upsert_playbooks(self, rows: builtins.list[dict[str, Any]]) -> UpsertSummary:
         """Create-or-update playbook definitions, keyed by workflow ``uuid``.
 
         For each row: if no workflow with that ``uuid`` exists, an empty playbook
@@ -1729,12 +1740,14 @@ class PlaybooksAPI(BaseAPI):
         adopts those stranded rows like any other leftover, and plain POST/PUT
         works with API keys.
 
-        Returns ``{"created": [uuids], "updated": [uuids]}``.
+        Returns a typed :class:`~pyfsr.models.UpsertSummary` -- ``created``/
+        ``updated`` uuid lists (dict-compatible; not the bulk endpoints'
+        :class:`pyfsr.records.BulkUpsertResult` error envelope).
 
         Example::
 
             result = client.playbooks.upsert_playbooks(rows)  # rows as in a collection payload
-            print(result["created"], result["updated"])
+            print(result.created, result.updated)
         """
         created: builtins.list[str] = []
         updated: builtins.list[str] = []
@@ -1794,7 +1807,7 @@ class PlaybooksAPI(BaseAPI):
             self._verify_relations(wf_uuid, relations)
             (updated if existing else created).append(wf_uuid)
 
-        return {"created": created, "updated": updated}
+        return UpsertSummary(created=created, updated=updated)
 
     _SHELL_EXCLUDE = frozenset(
         {"steps", "routes", "groups", "versions", "triggerStep", "@context", "@id", "id", "createDate", "modifyDate"}
@@ -1935,14 +1948,16 @@ class PlaybooksAPI(BaseAPI):
         fields: builtins.list[str] | tuple[str, ...] | None = None,
         summary: bool = False,
         show_deleted: bool = False,
-    ) -> Any:
+    ) -> builtins.list[Workflow] | HydraPage[Workflow] | Projection:
         """Run a structured query against ``/api/query/workflows``.
 
         Mirrors :meth:`pyfsr.records.RecordSet.query` for the workflow-definition
         surface. Members come back as typed :class:`~pyfsr.models.Workflow` objects;
         ``raw=True`` returns the whole :class:`~pyfsr.pagination.HydraPage` instead of
         just its members, and ``fields``/``summary`` apply a token-efficient
-        projection (returning trimmed dicts) for agent reads.
+        projection -- returning a typed :class:`~pyfsr.models.Projection` envelope
+        (``members``/``total``/``page``/``has_next``; dict-compatible) of trimmed
+        records for agent reads.
 
         ``relationships=True`` inlines each workflow's ``steps``/``routes``/
         ``groups`` (heavier, but needed when inspecting step-level shape -- e.g.
@@ -2626,7 +2641,7 @@ class PlaybooksAPI(BaseAPI):
         *,
         playbook_uuid: str | None = None,
         run: str | int | RunSummary | None = None,
-    ) -> dict[str, Any]:
+    ) -> DiagnoseReport:
         """Diff a playbook's **definition** (step graph) against a **run** (executed steps).
 
         Answers the agent question "did my playbook run do what I defined?" without
@@ -2671,31 +2686,31 @@ class PlaybooksAPI(BaseAPI):
         if not playbook_uuid and playbook:
             playbook_uuid = self._resolve_uuid(playbook)
         if not playbook_uuid:
-            return {
-                "verdict": "no_definition",
-                "summary": f"playbook {playbook!r} not found",
-                "playbook": {"name": playbook, "uuid": None},
-                "definition_steps": [],
-                "executed_not_defined": [],
-                "not_reached": [],
-                "run": None,
-                "failing_step": None,
-                "error_message": None,
-            }
+            return DiagnoseReport(
+                verdict="no_definition",
+                summary=f"playbook {playbook!r} not found",
+                playbook={"name": playbook, "uuid": None},
+                definition_steps=[],
+                executed_not_defined=[],
+                not_reached=[],
+                run=None,
+                failing_step=None,
+                error_message=None,
+            )
         try:
             wf = self.get_definition(playbook_uuid, relationships=True)
         except Exception as exc:  # noqa: BLE001 - surface a clean verdict, not a crash
-            return {
-                "verdict": "no_definition",
-                "summary": f"could not fetch definition for {playbook_uuid!r}: {exc}",
-                "playbook": {"name": playbook, "uuid": playbook_uuid},
-                "definition_steps": [],
-                "executed_not_defined": [],
-                "not_reached": [],
-                "run": None,
-                "failing_step": None,
-                "error_message": None,
-            }
+            return DiagnoseReport(
+                verdict="no_definition",
+                summary=f"could not fetch definition for {playbook_uuid!r}: {exc}",
+                playbook={"name": playbook, "uuid": playbook_uuid},
+                definition_steps=[],
+                executed_not_defined=[],
+                not_reached=[],
+                run=None,
+                failing_step=None,
+                error_message=None,
+            )
         # Imported lazily to avoid a circular import: playbook_match imports
         # STEP_TYPE_NAMES/TRIGGER_TYPE_NAMES from this module.
         from ..playbook_match import parse_playbook
@@ -2726,17 +2741,17 @@ class PlaybooksAPI(BaseAPI):
                     "modified": latest.get("modified"),
                 }
         if not run_pk:
-            return {
-                "verdict": "no_run",
-                "summary": f"no executions found for playbook {parsed.name!r}",
-                "playbook": {"name": parsed.name, "uuid": playbook_uuid},
-                "definition_steps": defined,
-                "executed_not_defined": [],
-                "not_reached": [d["name"] for d in defined if d["name"]],
-                "run": None,
-                "failing_step": None,
-                "error_message": None,
-            }
+            return DiagnoseReport(
+                verdict="no_run",
+                summary=f"no executions found for playbook {parsed.name!r}",
+                playbook={"name": parsed.name, "uuid": playbook_uuid},
+                definition_steps=defined,
+                executed_not_defined=[],
+                not_reached=[d["name"] for d in defined if d["name"]],
+                run=None,
+                failing_step=None,
+                error_message=None,
+            )
 
         # --- fetch the run's executed steps + failure detail -----------------
         env = self.run_env(str(run_pk))
@@ -2797,17 +2812,17 @@ class PlaybooksAPI(BaseAPI):
             summary += f"; failed at {failing_step!r}"
         summary += ")"
 
-        return {
-            "verdict": verdict,
-            "summary": summary,
-            "playbook": {"name": parsed.name, "uuid": playbook_uuid},
-            "run": run_meta,
-            "definition_steps": defined,
-            "executed_not_defined": executed_not_defined,
-            "not_reached": not_reached,
-            "failing_step": failing_step,
-            "error_message": error_message,
-        }
+        return DiagnoseReport(
+            verdict=verdict,
+            summary=summary,
+            playbook={"name": parsed.name, "uuid": playbook_uuid},
+            run=run_meta,
+            definition_steps=defined,
+            executed_not_defined=executed_not_defined,
+            not_reached=not_reached,
+            failing_step=failing_step,
+            error_message=error_message,
+        )
 
     # --------------------------------------------------------------- trigger
     def trigger(
@@ -4115,21 +4130,25 @@ class PlaybooksAPI(BaseAPI):
         limit: int = 200,
         status: str | None = None,
         name: str | None = None,
-    ) -> builtins.list[dict[str, Any]]:
+    ) -> builtins.list[HistoricalStep]:
         """Fetch per-step execution records for a run from ``/api/wf/api/historical-steps/``.
 
-        Keyed by ``task_id`` (what :meth:`trigger` returns). Steps are ordered
+        Keyed by ``task_id`` (what :meth:`trigger` returns -- it resolves a
+        run's steps precisely, live-verified on 8.0.0). Steps are ordered
         by creation time (oldest first). This endpoint only populates after a run
         reaches a terminal state -- on a live run, check :meth:`get` with
         ``step_detail=True`` instead.
 
-        Supported filters beyond ``task_id``: ``status``, ``name`` (step display
-        name), ``func`` (step function key). Pass additional filters as keyword
-        args via the ``name``/``status`` params or extend with ``**params`` if
-        you need others.
+        Supported filters beyond ``task_id``: ``status`` and ``name`` (step
+        display name) also filter (live-verified); ``func`` (step function
+        key) is a registered filter whose value space is undocumented. Query
+        params the endpoint does not know are silently ignored, not rejected
+        (live-verified).
 
-        Returns the ``hydra:member`` list; each item carries ``name``, ``status``,
-        ``func``, ``result``, ``input``, ``created``, ``modified``.
+        Returns typed :class:`~pyfsr.models.HistoricalStep` rows carrying
+        ``name``, ``status``, ``task_id``, ``input``/``result``/``args``/
+        ``data``, timing (``started``/``completed``/``created``/``modified``)
+        and the step's design ``metadata``.
 
         Example::
 
@@ -4149,7 +4168,7 @@ class PlaybooksAPI(BaseAPI):
         if name is not None:
             params["name"] = name
         resp = self.client.get("/api/wf/api/historical-steps/", params=params)
-        return extract_members(resp)
+        return [HistoricalStep.model_validate(m) for m in extract_members(resp)]
 
     def render_jinja(
         self,

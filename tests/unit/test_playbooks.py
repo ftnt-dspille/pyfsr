@@ -3,7 +3,7 @@
 import pytest
 
 from pyfsr.api.playbooks import PlaybooksAPI, _shape_run
-from pyfsr.models import Workflow
+from pyfsr.models import HistoricalStep, HydraCollection, Workflow
 
 _UUID = "11111111-1111-1111-1111-111111111111"
 
@@ -601,13 +601,23 @@ def test_delete_definition_hard_and_soft():
 
 
 def test_create_playbooks_posts_rows_to_bulk_path():
-    c = CrudClient()
+    class _BulkClient(CrudClient):
+        def post(self, endpoint, data=None, params=None, **kw):
+            self.calls.append(("POST", endpoint, data))
+            return {
+                "@type": "hydra:Collection",
+                "hydra:member": [{"uuid": "w-1", "name": "Block IP", "isActive": True}],
+                "hydra:totalItems": 1,
+            }
+
+    c = _BulkClient()
     payload = [{"uuid": "w-1", "name": "Block IP"}]
     out = PlaybooksAPI(c).create_playbooks(payload)
     method, endpoint, data = c.calls[-1]
     assert method == "POST" and endpoint == "/api/3/bulkupsert/workflows"
     assert data == payload
-    assert out["ok"] is True
+    assert isinstance(out, HydraCollection) and isinstance(out.members[0], Workflow)
+    assert out.members[0]["name"] == "Block IP"
 
 
 def test_query_posts_to_workflow_query_endpoint():
@@ -1296,7 +1306,8 @@ def test_historical_steps_calls_correct_endpoint():
     assert params["task_id"] == "task-abc"
     assert params["limit"] == 50
     assert params["ordering"] == "created"
-    assert steps == [{"name": "Start", "status": "finished"}]
+    assert isinstance(steps[0], HistoricalStep)  # dict-compatible: steps[0]["name"] keeps working
+    assert steps[0]["name"] == "Start" and steps[0].status == "finished"
 
 
 def test_historical_steps_passes_status_and_name_filters():

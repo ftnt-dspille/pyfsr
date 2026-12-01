@@ -18,6 +18,18 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+# the upsert/diagnose fakes live with their behaviour tests; reuse, don't re-script
+from test_diagnose_run import DiagnoseClient, _definition, _run, _run_step, _step
+from test_playbook_upsert_in_place import (
+    V1_ROUTES,
+    V1_STEPS,
+    V2_ROUTES,
+    V2_STEPS,
+    WF,
+    FakeServer,
+    _row,
+)
+
 from pyfsr import Query, RecordSet
 from pyfsr.api.alerts import AlertsAPI
 from pyfsr.api.audit import AuditAPI
@@ -34,6 +46,8 @@ from pyfsr.models import (
     Alert,
     AuditActivity,
     Comment,
+    DiagnoseReport,
+    HistoricalStep,
     HydraCollection,
     JinjaRender,
     ManualInput,
@@ -42,6 +56,7 @@ from pyfsr.models import (
     NameUuidMap,
     PicklistItem,
     PicklistResolution,
+    Projection,
     RecordLifecycle,
     RecordPage,
     RetryResult,
@@ -49,6 +64,7 @@ from pyfsr.models import (
     SystemViewTemplate,
     TerminateResult,
     TriggerResponse,
+    UpsertSummary,
     WhoAmI,
     Workflow,
 )
@@ -453,6 +469,101 @@ def v_playbooks_update_manual_input() -> None:
     assert isinstance(out, ManualInput) and out["id"] == 5
 
 
+def v_playbooks_bulk_writes() -> None:
+    api = PlaybooksAPI(
+        FakeClient(
+            [
+                (
+                    "POST",
+                    "/api/3/bulkupsert/workflows",
+                    {
+                        "@type": "hydra:Collection",
+                        "hydra:member": [{"uuid": "w-1", "name": "Block IP"}],
+                        "hydra:totalItems": 1,
+                    },
+                )
+            ]
+        )
+    )
+    created = api.create_playbooks([{"uuid": "w-1", "name": "Block IP"}])
+    assert isinstance(created, HydraCollection) and isinstance(created.members[0], Workflow)
+    assert created.members[0]["name"] == "Block IP"
+
+    srv = FakeServer(V1_STEPS, V1_ROUTES)
+    summary = PlaybooksAPI(srv).upsert_playbooks([_row(V2_STEPS, V2_ROUTES)])
+    assert isinstance(summary, UpsertSummary)
+    assert summary.created == [] and summary["updated"] == [WF]
+
+
+def v_playbooks_historical_steps() -> None:
+    api = PlaybooksAPI(
+        FakeClient(
+            [
+                (
+                    "GET",
+                    "/api/wf/api/historical-steps/",
+                    {
+                        "hydra:member": [
+                            {
+                                "@id": "/wf/api/historical-steps/9/",
+                                "name": "Fetch",
+                                "status": "finished",
+                                "task_id": "t-1",
+                                "workflow_id": 42,
+                                "result": {"ok": True},
+                                "started": "2026-07-13T10:30:00Z",
+                                "completed": "2026-07-13T10:30:04Z",
+                            }
+                        ],
+                        "hydra:totalItems": 1,
+                    },
+                )
+            ]
+        )
+    )
+    steps = api.historical_steps("t-1")
+    assert isinstance(steps[0], HistoricalStep)
+    assert (steps[0].name, steps[0]["status"], steps[0].task_id) == ("Fetch", "finished", "t-1")
+    assert steps[0]["@id"] == "/wf/api/historical-steps/9/"  # wire extras stay reachable
+
+
+def v_playbooks_query() -> None:
+    api = PlaybooksAPI(
+        FakeClient([("POST", "/api/query/workflows", _workflows_page({"uuid": "w-1", "name": "Block IP"}))])
+    )
+    members = api.query({"logic": "AND", "filters": []})
+    assert isinstance(members, list) and isinstance(members[0], Workflow) and members[0].uuid == "w-1"
+    projected = api.query({"logic": "AND", "filters": []}, fields=["name"])
+    assert isinstance(projected, Projection) and projected["members"][0]["name"] == "Block IP"
+
+
+def v_playbooks_diagnose_run() -> None:
+    client = DiagnoseClient(
+        definition=_definition(
+            "u1",
+            "Block IP",
+            [
+                _step("Start", "cybersponse.abstract_trigger"),
+                _step("Fetch", "FindRecords"),
+                _step("Block", "Connectors", connector="fortigate-firewall"),
+            ],
+        ),
+        runs=[_run("1001", "finished", [])],
+        run_by_pk={
+            "1001": _run(
+                "1001",
+                "finished",
+                [_run_step("Start", "finished"), _run_step("Fetch", "finished"), _run_step("Block", "finished")],
+            )
+        },
+    )
+    report = client.playbooks.diagnose_run(playbook_uuid="u1")
+    assert isinstance(report, DiagnoseReport)
+    assert report.verdict == "completed" and "3/3" in report["summary"]
+    assert [s.name for s in report.definition_steps] == ["Start", "Fetch", "Block"]
+    assert report.run is not None and report.run.pk == "1001"
+
+
 def v_audit_activities() -> None:
     api = AuditAPI(FakeClient([("POST", "/api/gateway/audit/activities", _audit_page())]))
     page = api.activities()
@@ -557,6 +668,10 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.playbooks.count()": v_playbooks_terminate_count,
     "client.playbooks.log_list(...) / query_logs(...)": v_playbooks_log_queries,
     "client.playbooks.update_manual_input(pk, fields)": v_playbooks_update_manual_input,
+    "client.playbooks.create_playbooks(rows) / upsert_playbooks(rows)": v_playbooks_bulk_writes,
+    "client.playbooks.historical_steps(task_id)": v_playbooks_historical_steps,
+    "client.playbooks.query(query)": v_playbooks_query,
+    "client.playbooks.diagnose_run(...)": v_playbooks_diagnose_run,
     "client.audit.activities()": v_audit_activities,
     "client.audit.lifecycle(uuid)": v_audit_lifecycle,
     "client.users.whoami()": v_users_whoami,

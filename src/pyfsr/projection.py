@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .models import ApiResult, BaseRecord
+from .models import ApiResult, BaseRecord, Projection
 from .pagination import HydraPage
 
 #: Fields kept by ``summary=True`` when present on a record — identity plus the
@@ -170,20 +170,20 @@ def project(
     """Project a record, a list of records, or a :class:`HydraPage`.
 
     Dispatches :func:`project_record` over the members of a page / list and
-    preserves the page envelope (``total``/``page``/``has_next``). A bare record
-    is projected directly. With no ``fields``/``summary`` this is just
-    :func:`to_jsonable`.
+    preserves the page envelope (``total``/``page``/``has_next``) as a typed
+    :class:`~pyfsr.models.Projection`. A bare record is projected directly.
+    With no ``fields``/``summary`` this is just :func:`to_jsonable`.
     """
     if not fields and not summary:
         return to_jsonable(obj)
 
     if isinstance(obj, HydraPage):
-        return {
-            "members": [project_record(m, fields=fields, summary=summary) for m in obj.members],
-            "total": obj.total,
-            "page": obj.page,
-            "has_next": obj.has_next,
-        }
+        return Projection(
+            members=[project_record(m, fields=fields, summary=summary) for m in obj.members],
+            total=obj.total,
+            page=obj.page,
+            has_next=obj.has_next,
+        )
     if isinstance(obj, list):
         return [project_record(m, fields=fields, summary=summary) for m in obj]
     return project_record(obj, fields=fields, summary=summary)

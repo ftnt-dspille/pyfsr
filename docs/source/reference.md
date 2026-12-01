@@ -57,6 +57,10 @@ verifier.
 | `client.playbooks.count()` | `RunCount` | -- |
 | `client.playbooks.log_list(...) / query_logs(...)` | `HydraCollection` of `RunSummary` | -- |
 | `client.playbooks.update_manual_input(pk, fields)` | `ManualInput` (full-record PUT) | -- |
+| `client.playbooks.create_playbooks(rows) / upsert_playbooks(rows)` | `HydraCollection` of `Workflow` / `UpsertSummary` | -- |
+| `client.playbooks.historical_steps(task_id)` | `list[HistoricalStep]` | -- |
+| `client.playbooks.query(query)` | `list[Workflow]` / `HydraPage` / `Projection` (dict-compatible) | -- |
+| `client.playbooks.diagnose_run(...)` | `DiagnoseReport` | -- |
 | `client.audit.activities()` | `RecordPage[AuditActivity]` | -- |
 | `client.audit.lifecycle(uuid)` | `RecordLifecycle` | -- |
 | `client.users.whoami()` | `WhoAmI` | -- |

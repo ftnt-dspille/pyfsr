@@ -455,8 +455,9 @@ class RecordSet(Generic[T]):
     ) -> Any:
         """Free-text search via ``GET /api/3/<module>?$search=<term>``.
 
-        With ``fields=``/``summary=`` the page members are trimmed to a plain
-        ``{members, total, page, has_next}`` dict (see :mod:`pyfsr.projection`).
+        With ``fields=``/``summary=`` the page members are trimmed into a
+        typed :class:`~pyfsr.models.Projection` envelope (dict-compatible;
+        see :mod:`pyfsr.projection`).
         """
         query = dict(params or {})
         if term:
@@ -565,8 +566,8 @@ class RecordSet(Generic[T]):
         pass ``resolve_picklists=False`` to keep the raw picklist IRIs.
 
         Returns a :class:`~pyfsr.pagination.HydraPage`; with ``fields=``/``summary=``
-        the members are trimmed and a plain ``{members, total, page, has_next}``
-        dict is returned instead (see :mod:`pyfsr.projection`).
+        the members are trimmed into a typed :class:`~pyfsr.models.Projection`
+        envelope instead (dict-compatible; see :mod:`pyfsr.projection`).
         """
         if page is None:
             page = getattr(query, "_page", None) or 1

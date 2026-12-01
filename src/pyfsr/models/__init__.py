@@ -111,6 +111,10 @@ from ._playbooks import (
     ApprovalRequest,
     CreatePlaybookRequest,
     CreateVersionRequest,
+    DiagnosePlaybook,
+    DiagnoseReport,
+    DiagnoseStep,
+    HistoricalStep,
     PlaybookVersion,
     ResumeRequest,
     RetryResult,
@@ -126,6 +130,7 @@ from ._playbooks import (
     TriggerActionRequest,
     TriggerRequest,
     TriggerResponse,
+    UpsertSummary,
     VersionDiff,
     VersionStepDelta,
     WaitProgress,
@@ -220,7 +225,7 @@ from ._taxii import (
 )
 from ._wf import DynamicVariable, JinjaRender
 from ._widgets import WidgetRecord
-from .base import BaseRecord, HydraCollection, NameUuidMap, RecordPage
+from .base import BaseRecord, HydraCollection, NameUuidMap, Projection, RecordPage
 from .types import PicklistIRI, RecordIRI
 
 # Module (collection) name → model. Keys are the FortiSOAR plural module slugs
@@ -363,6 +368,11 @@ __all__ = [
     "RunCount",
     "RetryResult",
     "TerminateResult",
+    "HistoricalStep",
+    "DiagnoseReport",
+    "DiagnoseStep",
+    "DiagnosePlaybook",
+    "UpsertSummary",
     "RunEnv",
     "RunNode",
     "RunFailure",
@@ -437,6 +447,7 @@ __all__ = [
     "PicklistItem",
     "PicklistName",
     "PicklistResolution",
+    "Projection",
     "AggregateRow",
     "MODEL_REGISTRY",
     "NameUuidMap",
