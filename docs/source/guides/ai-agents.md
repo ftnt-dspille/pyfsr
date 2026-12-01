@@ -400,9 +400,12 @@ request shape does not match the agent's.)
 It can pause a turn for a **clarification** (a missing value) or an
 **approval** (a state-changing action it inferred). A paused turn has
 `turn.is_paused`; answer it on the same session so the plan resumes rather than
-starting over. A pause requires a recognized capability: when the box has none
-for the request (no firewall integration, say), the orchestrator answers
-directly instead and executes nothing.
+starting over. The pause needs a working planner, and on 8.0.1 that means a
+FortiAI-proxy LLM profile: on a native provider profile the planner's model
+response comes back unusable (the agent log shows `Unplannable ...
+Expecting value: line 1 column 1`), the orchestrator answers directly, and
+nothing executes. The same request pauses for clarification on a
+proxy-backed profile and answers directly on a native one.
 
 ```{doctest}
 >>> s = client.ai.orchestrate()                                        # doctest: +SKIP
