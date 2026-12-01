@@ -1,0 +1,415 @@
+"""The "Typed vs raw returns" table in ``docs/source/reference.md``, executed.
+
+That table is the public contract: one precise type per surface, no bare dicts,
+no ``typed=`` switches. Every row is verified here against a scripted fake
+client, so a return type that drifts from its documented row fails CI -- and a
+row added to the table without a verifier fails the coupling tests at the
+bottom. Fix a return type, or change the row, in the same commit.
+
+The fakes script the exact wire shapes live appliances answer with (hydra
+envelopes, the audit gateway's ``{"content": [...]}`` page, the bare
+``{"task_id": ...}`` trigger reply, ...). Nothing here touches the network.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from pyfsr import Query, RecordSet
+from pyfsr.api.alerts import AlertsAPI
+from pyfsr.api.audit import AuditAPI
+from pyfsr.api.comments import CommentsAPI
+from pyfsr.api.picklists import PicklistsAPI
+from pyfsr.api.playbooks import PlaybooksAPI
+from pyfsr.api.roles import RolesAPI
+from pyfsr.api.search import GlobalSearchResult, SearchAPI
+from pyfsr.api.users import UsersAPI
+from pyfsr.api.views import ViewsAPI
+from pyfsr.api.wf_tools import WfToolsAPI
+from pyfsr.models import (
+    Alert,
+    AuditActivity,
+    Comment,
+    HydraCollection,
+    JinjaRender,
+    NameUuidMap,
+    PicklistItem,
+    PicklistResolution,
+    RecordLifecycle,
+    RecordPage,
+    SystemViewTemplate,
+    TriggerResponse,
+    WhoAmI,
+)
+from pyfsr.pagination import HydraPage
+
+REFERENCE_MD = Path(__file__).resolve().parents[2] / "docs" / "source" / "reference.md"
+
+ALERT = {"uuid": "a-1", "name": "scratch alert", "severity": "/api/3/picklists/sev-high"}
+ALERT_ROW = {"uuid": "a-2", "name": "page alert", "severity": "/api/3/picklists/sev-high"}
+
+
+class _NoopPicklists:
+    """Identity picklist resolver: mechanics under test, not resolution."""
+
+    def resolve_record_fields(self, module, fields, **kwargs):
+        return fields
+
+    def reverse_resolve_record_fields(self, module, data):
+        return data
+
+
+class _RecordsStub:
+    """Just enough of RecordSet for SearchAPI's hydration path."""
+
+    def __init__(self, rows: list[dict[str, Any]]):
+        self._rows = rows
+
+    def get_many(self, refs, on_error="raise", **kwargs):
+        return [Alert.model_validate(dict(self._rows[0])) for _ in refs]
+
+
+class FakeClient:
+    """Routes (method, endpoint-prefix) -> response; records every call."""
+
+    def __init__(self, routes: list[tuple[str, str, Any]]):
+        self.routes = routes
+        self.calls: list[tuple[str, str, Any, Any]] = []
+        self.picklists = _NoopPicklists()
+
+    def _respond(self, method: str, endpoint: str) -> Any:
+        for route_method, prefix, response in self.routes:
+            if route_method == method and endpoint.startswith(prefix):
+                if isinstance(response, list) and response and callable(response[0]):
+                    return response[0](endpoint)
+                return response
+        raise AssertionError(f"unscripted call: {method} {endpoint}")
+
+    def get(self, endpoint, params=None, **kwargs):
+        self.calls.append(("GET", endpoint, params, kwargs))
+        return self._respond("GET", endpoint)
+
+    def post(self, endpoint, data=None, params=None, **kwargs):
+        self.calls.append(("POST", endpoint, params, data))
+        return self._respond("POST", endpoint)
+
+    def put(self, endpoint, data=None, **kwargs):
+        self.calls.append(("PUT", endpoint, None, data))
+        return self._respond("PUT", endpoint)
+
+    def delete(self, endpoint, **kwargs):
+        self.calls.append(("DELETE", endpoint, None, kwargs))
+        return self._respond("DELETE", endpoint)
+
+    def records(self, module: str) -> _RecordsStub:
+        return _RecordsStub([ALERT])
+
+
+_HYDRA_PAGE = {"hydra:member": [dict(ALERT_ROW)], "hydra:totalItems": 7}
+
+
+# iterate() walks pages itself: page 1 answers one row, page 2 answers empty
+# so the stream ends. A plain FakeClient cannot count calls, so iterate uses
+# this subclass.
+class _PagingFakeClient(FakeClient):
+    def post(self, endpoint, data=None, params=None, **kwargs):
+        self.calls.append(("POST", endpoint, params, data))
+        if endpoint == "/api/query/alerts":
+            page = (params or {}).get("$page", 1)
+            return dict(_HYDRA_PAGE) if page == 1 else {"hydra:member": [], "hydra:totalItems": 7}
+        return self._respond("POST", endpoint)
+
+
+# ----------------------------------------------------------------- verifiers
+# Keyed by the exact first-column text of the reference.md row.
+
+
+def v_records_get() -> None:
+    rs = RecordSet(FakeClient([("GET", "/api/3/alerts/a-1", dict(ALERT))]), "alerts")
+    assert isinstance(rs.get("a-1"), Alert)
+    assert isinstance(rs.get("a-1", raw=True), dict)
+
+
+def v_records_list() -> None:
+    rs = RecordSet(FakeClient([("GET", "/api/3/alerts", dict(_HYDRA_PAGE))]), "alerts")
+    page = rs.list()
+    assert isinstance(page, HydraPage) and isinstance(page.members[0], Alert)
+    raw = rs.list(raw=True)
+    assert isinstance(raw.members[0], dict)
+
+
+def v_records_query() -> None:
+    rs = RecordSet(FakeClient([("POST", "/api/query/alerts", dict(_HYDRA_PAGE))]), "alerts")
+    page = rs.query(Query().eq("name", "x"))
+    assert isinstance(page, HydraPage) and isinstance(page.members[0], Alert)
+    assert isinstance(rs.query(Query().eq("name", "x"), raw=True).members[0], dict)
+
+
+def v_records_iterate() -> None:
+    rs = RecordSet(_PagingFakeClient([]), "alerts")
+    out = list(rs.iterate(Query().eq("name", "x")))
+    assert len(out) == 1 and isinstance(out[0], Alert)
+    raw = list(rs.iterate(Query().eq("name", "x"), raw=True))
+    assert len(raw) == 1 and isinstance(raw[0], dict)
+
+
+def v_records_first() -> None:
+    rs = RecordSet(FakeClient([("POST", "/api/query/alerts", dict(_HYDRA_PAGE))]), "alerts")
+    assert isinstance(rs.first(Query().eq("name", "x")), Alert)
+    assert isinstance(rs.first(Query().eq("name", "x"), raw=True), dict)
+    empty = FakeClient(
+        [
+            ("POST", "/api/query/alerts", {"hydra:member": [], "hydra:totalItems": 0}),
+            ("GET", "/api/3/alerts", {"hydra:member": [], "hydra:totalItems": 0}),
+        ]
+    )
+    assert RecordSet(empty, "alerts").first() is None
+    assert RecordSet(empty, "alerts").first(raw=True) is None
+
+
+def v_records_count() -> None:
+    rs = RecordSet(FakeClient([("GET", "/api/3/alerts", dict(_HYDRA_PAGE))]), "alerts")
+    assert rs.count() == 7
+    bare = FakeClient([("GET", "/api/3/alerts", {"hydra:member": []})])
+    assert RecordSet(bare, "alerts").count() is None
+
+
+def v_records_exists() -> None:
+    rs = RecordSet(FakeClient([("GET", "/api/3/alerts", dict(_HYDRA_PAGE))]), "alerts")
+    assert rs.exists() is True
+    empty = FakeClient([("GET", "/api/3/alerts", {"hydra:member": [], "hydra:totalItems": 0})])
+    assert RecordSet(empty, "alerts").exists() is False
+
+
+def v_records_create() -> None:
+    rs = RecordSet(FakeClient([("POST", "/api/3/alerts", dict(ALERT))]), "alerts")
+    assert isinstance(rs.create({"name": "scratch alert"}), Alert)
+
+
+def v_records_update() -> None:
+    rs = RecordSet(FakeClient([("PUT", "/api/3/alerts/a-1", dict(ALERT))]), "alerts")
+    assert isinstance(rs.update("a-1", {"name": "renamed"}), Alert)
+
+
+def v_records_delete() -> None:
+    rs = RecordSet(FakeClient([("DELETE", "/api/3/alerts/a-1", {})]), "alerts")
+    assert rs.delete("a-1") is None
+
+
+def v_alerts_get() -> None:
+    alert = AlertsAPI(FakeClient([("GET", "/api/3/alerts/a-1", dict(ALERT))])).get("a-1")
+    assert isinstance(alert, Alert) and alert["name"] == "scratch alert"
+
+
+def v_alerts_list() -> None:
+    page = AlertsAPI(FakeClient([("GET", "/api/3/alerts", dict(_HYDRA_PAGE))])).list()
+    assert isinstance(page, HydraCollection) and isinstance(page.members[0], Alert)
+    assert page["hydra:totalItems"] == 7
+
+
+def v_comments_get() -> None:
+    comment = CommentsAPI(FakeClient([("GET", "/api/3/comments/c-1", {"uuid": "c-1", "content": "hi"})])).get("c-1")
+    assert isinstance(comment, Comment) and comment["content"] == "hi"
+
+
+def v_picklists_values() -> None:
+    api = PicklistsAPI(_picklist_fake())
+    items = api.values("Severity")
+    assert isinstance(items, list) and isinstance(items[0], PicklistItem)
+    assert items[0]["itemValue"] == "High"
+
+
+def v_picklists_reverse_resolve() -> None:
+    info = PicklistsAPI(_picklist_fake()).reverse_resolve("/api/3/picklists/sev-high")
+    assert isinstance(info, PicklistResolution)
+    assert (info["picklist"], info["itemValue"]) == ("Severity", "High")
+
+
+def _picklist_fake() -> FakeClient:
+    return FakeClient(
+        [
+            (
+                "GET",
+                "/api/3/picklist_names",
+                {"hydra:member": [{"name": "Severity", "@id": "/api/3/picklist_names/sev"}]},
+            ),
+            (
+                "GET",
+                "/api/3/picklists",
+                {
+                    "hydra:member": [
+                        {
+                            "itemValue": "High",
+                            "uuid": "sev-high",
+                            "orderIndex": 1,
+                            "listName": "/api/3/picklist_names/sev",
+                        }
+                    ]
+                },
+            ),
+            ("GET", "/api/3/staging_model_metadatas", {"hydra:member": []}),
+        ]
+    )
+
+
+def v_search() -> None:
+    client = FakeClient([("POST", "/api/search", _search_hits())])
+    result = SearchAPI(client).search("malware", index=["alerts"])
+    assert isinstance(result, GlobalSearchResult)
+    assert result.total == 2
+    assert isinstance(result.records[0], Alert)
+    raw = SearchAPI(client).search("malware", index=["alerts"], hydrate=False)
+    assert isinstance(raw, GlobalSearchResult) and raw.records == []
+
+
+def _search_hits() -> dict[str, Any]:
+    return {
+        "totalItems": 2,
+        "context_code": 200,
+        "results": [
+            {"_index": "cyops_alerts", "_id": "a-1", "_score": 9.0, "_source": {"@id": "/api/3/alerts/a-1"}},
+            {"_index": "cyops_alerts", "_id": "a-2", "_score": 8.0, "_source": {"@id": "/api/3/alerts/a-2"}},
+        ],
+    }
+
+
+def v_playbooks_trigger_by_name() -> None:
+    api = PlaybooksAPI(FakeClient([("POST", "/api/triggers/1/my_route", {"task_id": "task-1"})]))
+    response = api.trigger_by_name("my_route")
+    assert isinstance(response, TriggerResponse)
+    assert response.task_ids == ["task-1"] and response.ok is True
+
+
+def v_audit_activities() -> None:
+    api = AuditAPI(FakeClient([("POST", "/api/gateway/audit/activities", _audit_page())]))
+    page = api.activities()
+    assert isinstance(page, RecordPage) and isinstance(page.content[0], AuditActivity)
+    assert page["content"][0]["operation"] == "Update"
+
+
+def _audit_page() -> dict[str, Any]:
+    return {
+        "number": 0,
+        "content": [
+            {
+                "operation": "Update",
+                "transactionDate": 1767000000000,
+                "user": "csadmin",
+                "entityType": "alerts",
+                "entityUuid": "a-1",
+                "title": "scratch alert",
+            }
+        ],
+    }
+
+
+def v_audit_lifecycle() -> None:
+    api = AuditAPI(FakeClient([("POST", "/api/gateway/audit/activities", _audit_page())]))
+    life = api.lifecycle("a-1", include_executions=False)
+    assert isinstance(life, RecordLifecycle)
+    assert life.entries[0].operation == "Update"
+
+
+def v_users_whoami() -> None:
+    client = FakeClient(
+        [
+            (
+                "GET",
+                "/api/3/actors/current",
+                {"uuid": "p-1", "userId": "u-1", "email": "admin@example.com", "firstname": "CS", "lastname": "Admin"},
+            ),
+            ("GET", "/api/auth/users", {"usersresp": [{"uuid": "u-1", "loginid": "csadmin"}]}),
+        ]
+    )
+    me = UsersAPI(client).whoami()
+    assert isinstance(me, WhoAmI)
+    assert (me["loginid"], me["person_uuid"]) == ("csadmin", "p-1")
+
+
+def v_roles_role_map() -> None:
+    client = FakeClient([("GET", "/api/3/roles", {"hydra:member": [{"name": "Admin", "uuid": "r-1"}]})])
+    role_map = RolesAPI(client).role_map()
+    assert isinstance(role_map, NameUuidMap)
+    assert role_map["Admin"] == "r-1"
+
+
+def v_views_resolve() -> None:
+    client = FakeClient(
+        [
+            (
+                "GET",
+                "/api/views/1/modules-alerts-detail",
+                {"uuid": "v-1", "type": "rows", "module": "alerts", "isDefault": True, "config": {"tabs": []}},
+            )
+        ]
+    )
+    view = ViewsAPI(client).resolve("alerts")
+    assert isinstance(view, SystemViewTemplate)
+    assert view["config"] == {"tabs": []}
+
+
+def v_wf_tools_render() -> None:
+    client = FakeClient([("POST", "/api/wf/api/jinja-editor/", {"result": 3})])
+    assert WfToolsAPI(client).render("{{ 1 + 2 }}") == 3
+    raw = WfToolsAPI(client).render_raw("{{ 1 + 2 }}")
+    assert isinstance(raw, JinjaRender) and raw["result"] == 3
+
+
+VERIFIERS: dict[str, Callable[[], None]] = {
+    "client.records(module).get(ref)": v_records_get,
+    "client.records(module).list()": v_records_list,
+    "client.records(module).query(q)": v_records_query,
+    "client.records(module).iterate(q)": v_records_iterate,
+    "client.records(module).first(q)": v_records_first,
+    "client.records(module).count(q)": v_records_count,
+    "client.records(module).exists(q)": v_records_exists,
+    "client.records(module).create(data)": v_records_create,
+    "client.records(module).update(ref, data)": v_records_update,
+    "client.records(module).delete(ref)": v_records_delete,
+    "client.alerts.get(ref)": v_alerts_get,
+    "client.alerts.list()": v_alerts_list,
+    "client.comments.get(ref)": v_comments_get,
+    "client.picklists.values(name)": v_picklists_values,
+    "client.picklists.reverse_resolve(iri)": v_picklists_reverse_resolve,
+    "client.search(term)": v_search,
+    "client.playbooks.trigger_by_name(name)": v_playbooks_trigger_by_name,
+    "client.audit.activities()": v_audit_activities,
+    "client.audit.lifecycle(uuid)": v_audit_lifecycle,
+    "client.users.whoami()": v_users_whoami,
+    "client.roles.role_map()": v_roles_role_map,
+    "client.views.resolve(module)": v_views_resolve,
+    "client.wf_tools.render(expr)": v_wf_tools_render,
+}
+
+
+# ------------------------------------------------------------------- coupling
+
+
+def _table_rows() -> list[str]:
+    text = REFERENCE_MD.read_text(encoding="utf-8")
+    section = text.split("## Typed vs raw returns", 1)[1].split("## Full reference", 1)[0]
+    return re.findall(r"^\|\s*`([^`]+)`", section, flags=re.MULTILINE)
+
+
+def test_every_documented_row_has_a_verifier() -> None:
+    rows = _table_rows()
+    assert rows, "the contract table vanished from reference.md?"
+    missing = [row for row in rows if row not in VERIFIERS]
+    assert not missing, f"rows without a verifier in {Path(__file__).name}: {missing}"
+
+
+def test_no_verifier_without_a_row() -> None:
+    rows = set(_table_rows())
+    orphans = [key for key in VERIFIERS if key not in rows]
+    assert not orphans, f"verifiers for rows the table no longer documents: {orphans}"
+
+
+def test_each_row_verifies() -> None:
+    for surface, verify in VERIFIERS.items():
+        try:
+            verify()
+        except Exception as exc:  # noqa: BLE001 - name the failing row
+            raise AssertionError(f"contract row {surface!r} failed its verifier") from exc

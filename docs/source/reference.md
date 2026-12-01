@@ -15,6 +15,44 @@ The complete, auto-generated reference for every pyfsr module and class.
   package (`pyfsr-mcp` hands off to it); setup and usage in
   [AI & Agents](guides/ai-agents.md)
 
+## Typed vs raw returns
+
+One precise type per surface: record reads return the module's Pydantic model,
+list/query return a `HydraPage` of models, and every model keeps dict-style
+access (`rec["name"]`, `.get(...)`) so key-reading callers keep working. The
+untouched wire shape is one `raw=True` away on the surfaces that offer it.
+
+This table is the **contract**: `tests/unit/test_documented_contracts.py`
+executes every row against fakes, so a change to a return type fails CI until
+this table is updated in the same commit. Add a row only together with its
+verifier.
+
+| Surface | Returns | Raw escape |
+|---|---|---|
+| `client.records(module).get(ref)` | the module's model (`Alert` for alerts) | `raw=True` → plain dict |
+| `client.records(module).list()` | `HydraPage` of models | `raw=True` → page of dicts |
+| `client.records(module).query(q)` | `HydraPage` of models | `raw=True` → page of dicts |
+| `client.records(module).iterate(q)` | iterator of models | `raw=True` → iterator of dicts |
+| `client.records(module).first(q)` | model or `None` | `raw=True` → dict or `None` |
+| `client.records(module).count(q)` | `int` (`None` when the server omits the total) | -- |
+| `client.records(module).exists(q)` | `bool` | -- |
+| `client.records(module).create(data)` | the module's model | -- |
+| `client.records(module).update(ref, data)` | the module's model | -- |
+| `client.records(module).delete(ref)` | `None` | -- |
+| `client.alerts.get(ref)` -- every legacy module accessor | the same typed model, dict-compatible (`raw["name"]` works) | -- |
+| `client.alerts.list()` | `HydraCollection` page of models | -- |
+| `client.comments.get(ref)` | `Comment` | -- |
+| `client.picklists.values(name)` | `list[PicklistItem]` | -- |
+| `client.picklists.reverse_resolve(iri)` | `PicklistResolution` | -- |
+| `client.search(term)` | `GlobalSearchResult` | -- |
+| `client.playbooks.trigger_by_name(name)` | `TriggerResponse` | -- |
+| `client.audit.activities()` | `RecordPage[AuditActivity]` | -- |
+| `client.audit.lifecycle(uuid)` | `RecordLifecycle` | -- |
+| `client.users.whoami()` | `WhoAmI` | -- |
+| `client.roles.role_map()` | `NameUuidMap` | -- |
+| `client.views.resolve(module)` | `SystemViewTemplate` | -- |
+| `client.wf_tools.render(expr)` | the Jinja result value itself -- any JSON shape by design (allowlisted) | `render_raw()` → `JinjaRender` |
+
 ## Full reference
 
 The per-module pages below are auto-generated. They're listed flat (instead of

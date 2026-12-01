@@ -17,8 +17,9 @@ from .base import BaseAPI
 class AlertsAPI(BaseAPI):
     """Typed shortcut for the alerts module.
 
-    ``client.alerts`` is a thin wrapper over :class:`~pyfsr.records.RecordSet`
-    that returns raw dicts (Hydra envelopes) instead of typed models - see
+    ``client.alerts`` returns the same typed, dict-compatible models as
+    ``client.records("alerts")`` (:class:`~pyfsr.models.Alert`,
+    :class:`~pyfsr.models.HydraCollection[Alert]`) -- see
     :doc:`/guides/records` for the dict-vs-model distinction.
 
     >>> client = demo_client()
