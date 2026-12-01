@@ -156,6 +156,9 @@ nitpick_ignore = [
     # runtime but not under `-n`.
     ("py:class", "pyfsr.models.ApiResult"),
     ("py:obj", "pyfsr.models.ApiResult"),
+    # pydantic's RootModel generic renders this unresolvable base-class xref
+    # in autoapi for the mapping-style models (PicklistCatalog, NameUuidMap).
+    ("py:class", "RootModelRootType"),
     ("py:obj", "pyfsr.models._generated"),
     ("py:mod", "pyfsr.models._generated"),
     # Same shape: the instances CLI docstring cites the module that implements

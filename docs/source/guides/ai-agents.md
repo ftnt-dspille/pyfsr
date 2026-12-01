@@ -465,10 +465,10 @@ On 8.0.1 the assistant's own import step fails (its `info.json` serialization
 breaks the upload). Ask it to show the files instead, then install them with
 `client.connectors.install_from_dir`:
 
-```{doctest}
->>> files = ca.ask("Show me the files you wrote.")                      # doctest: +SKIP
->>> # files.answer contains the connector source; save it to a directory, then:
->>> # client.connectors.install_from_dir("./acme-threat-feed")          # doctest: +SKIP
+```python
+files = ca.ask("Show me the files you wrote.")
+# files.answer contains the connector source; save it to a directory, then:
+# client.connectors.install_from_dir("./acme-threat-feed")
 ```
 
 ### Insights (8.0.1)

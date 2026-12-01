@@ -1,0 +1,234 @@
+# MCP
+
+FortiSOAR 8.0+ speaks MCP (Model Context Protocol) in **two directions**, and
+pyfsr covers both:
+
+| Direction | What it means | pyfsr surface |
+|---|---|---|
+| **SOAR as an MCP server** | The appliance's native `mcp-server` gateway exposes SOAR's own functions (records, playbooks, SOC operations, connectors) as MCP tools. Any MCP client -- Claude Code, Cursor, FortiAgent, your own agent -- connects to it. | `client.mcp` (`NativeMCPApi`) + the `pyfsr mcp` CLI |
+| **SOAR as an MCP client** | FortiSOAR's FortiAI agents call *external* MCP servers that an admin registers on the appliance (a FortiManager wrapper, FortiSIEM's MCP, ...). | `client.ai.*_mcp_*` methods (register, validate, allowlist per agent) |
+| **The SDK as an MCP server** | Expose pyfsr's tool registry over stdio to an external agent. | Moved to [`fsr-agentic-toolkit`](https://pypi.org/project/fsr-agentic-toolkit/); `pyfsr-mcp` hands off to it |
+
+```{seealso}
+End-to-end example:
+[`fortisiem_mcp_setup_and_test.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/fortisiem_mcp_setup_and_test.py)
+registers an external MCP server on the appliance and exercises it. For the
+agentic pipeline itself (trigger an investigation, poll, read the trace), see
+[AI & Agents](ai-agents.md).
+```
+
+## SOAR as an MCP server: `client.mcp`
+
+FortiSOAR's native gateway answers at `https://<soar>/mcp/<family>/` -- one
+MCP server per family, **no combined endpoint**:
+
+| `server` argument | Family | Typical tools |
+|---|---|---|
+| `"soc"` | `/mcp/soc/` | `get_alert`, `get_indicators`, `enrich_indicator`, `block_indicator`, `escalate_to_case`, `hunt_ioc_siem`, ... |
+| `"modules"` | `/mcp/modules/` | `query_records`, `get_module_schema`, `create_record`, `update_record`, `get_picklists`, ... |
+| `"playbooks"` | `/mcp/playbooks/` | `get_available_playbooks`, `execute_playbook`, `get_playbook_execution_result` |
+| `"utility"` | `/mcp/utility/` | `get_current_datetime`, `global_search`, `get_installed_connectors`, ... |
+| `"connector:<name>"` | `/mcp/connector/<name>/` | One auto-generated server per published connector (8.0.1+) |
+
+Tool **names differ between appliance builds** -- always enumerate with
+`list_tools` rather than hard-coding a list.
+
+Requirements:
+
+```bash
+pip install 'pyfsr[mcp]'
+```
+
+Auth is the client's own FortiSOAR credential: the gateway validates the
+`Authorization` header and every tool call runs with that identity's real
+RBAC -- no service account, no separate credential. `client.mcp` reuses the
+client's auth object, including its 401/403 refresh-and-retry, so a long-lived
+script survives a stale session the same way its REST calls already do.
+
+```python
+client = FortiSOAR("soar.example.com", token=api_key)
+
+# Discover what the appliance exposes
+for tool in client.mcp.list_tools("soc"):
+    print(tool.name, "-", tool.description)
+
+# Call a tool. Each MCP content block is JSON-encoded text; call_tool
+# concatenates the blocks and JSON-decodes the result for you.
+alert = client.mcp.call_tool("soc", "get_alert", {"uuid": ["<alert-uuid>"]})
+
+# Typed envelope: {"status", "result", "error"} -> .ok / .result / .error
+res = client.mcp.call_tool_result("soc", "get_alert", {"uuid": ["<alert-uuid>"]})
+if not res.ok:
+    print(res.error)
+```
+
+`call_tool` returns the raw decoded payload; `call_tool_result` always
+returns an `MCPToolResult` (with dict-style access, `res["result"]`), even
+when an in-band failure comes back as a bare string.
+
+### Reusing a session for a batch of calls
+
+Each top-level call performs the MCP handshake (initialize, session id,
+initialized notification). For a burst of calls, open one session:
+
+```python
+with client.mcp.session("modules") as mcp:
+    for tool in mcp.list_tools():
+        print(tool.name)
+    row = mcp.call_tool("query_records", {"params": {...}})
+```
+
+### Per-connector servers
+
+Installed connectors can be published as their own MCP servers (see
+[Hosting a connector as an MCP server](#hosting-a-connector-as-an-mcp-server)).
+Address them with the `connector:` prefix -- the connector's **install name**,
+not its display label:
+
+```python
+for tool in client.mcp.list_tools("connector:fortisiem"):
+    print(tool.name)
+```
+
+A connector that is not exposed as an MCP server answers the handshake with
+`404 "Connector not found"`, which surfaces here as `McpError("Session
+terminated")` -- the stream closes before the handshake completes. The four
+fixed families are always present.
+
+### Any other MCP server
+
+`list_tools_at` / `call_tool_at` talk to **any** Streamable-HTTP MCP server
+with explicit headers -- useful for testing a third-party server before
+registering it on the appliance:
+
+```python
+tools = client.mcp.list_tools_at(
+    "https://mcp.example.com/mcp/",
+    headers={"Authorization": "Bearer <token>"},
+)
+```
+
+## CLI: `pyfsr mcp`
+
+The CLI wraps the same API for quick checks against an instance from your
+instances registry (see Getting started):
+
+```bash
+pyfsr mcp list-tools --instance lab --mcp-server soc
+pyfsr mcp call --instance lab --mcp-server soc get_alert \
+    --args '{"uuid": ["<alert-uuid>"]}'
+pyfsr mcp list-registered --instance lab "Bridge: FortiSIEM"
+pyfsr mcp call-registered --instance lab "Bridge: FortiSIEM" get_incident \
+    --args '{"<arg>": "<value>"}'
+```
+
+## Managing registered MCP servers: `client.ai`
+
+This is the *other* direction: MCP servers that FortiSOAR's own agents are
+allowed to call. Registration is validate-then-persist, and the pyfsr methods
+handle the wire quirks (e.g. `register_mcp_server` JSON-encodes the
+`authentication` dict automatically -- sending it as a nested object poisons
+the row and breaks `/api/ai/mcp/status` for *all* servers).
+
+```python
+# What is registered, and is it healthy?
+for s in client.ai.list_mcp_servers():
+    print(s.id, s.name)
+for s in client.ai.mcp_status():
+    if not s.valid:
+        print(s.name, "-", s.error)
+
+# Probe a new config before persisting: opens the connection and runs
+# tools/list, returning the discovered tools.
+config = {
+    "name": "FortiManager",
+    "description": "Device queries as MCP tools",
+    "type": "external",
+    "transport": "http",
+    "url": "https://fmg-mcp.example.com/mcp/",
+    "active": True,
+    "timeout": 30,
+    "authentication": {"type": "bearer", "value": "<long-lived-token>"},
+}
+check = client.ai.validate_mcp_server(config)
+print(check.valid, check.tools)
+
+# Persist (validate=True first), then re-read
+saved = client.ai.register_mcp_server(config)
+print(saved.uuid)
+
+# Later: update, or remove
+client.ai.update_mcp_server(saved.uuid, {**config, "active": False})
+client.ai.delete_mcp_server(saved.uuid)
+```
+
+`save_mcp_server` / `upsert_mcp_server` wrap validate+register with
+create-or-update semantics (`upsert` matches on name).
+
+### Granting an agent access to a server
+
+Each FortiAI agent carries a per-server tool allowlist (`memory.yaml`).
+Through the API:
+
+```python
+print(client.ai.list_agent_mcp_servers("alert-investigation", "1.0.0"))
+client.ai.allow_mcp_server_for_agent("alert-investigation", "1.0.0", saved.uuid)
+client.ai.disallow_mcp_server_for_agent("alert-investigation", "1.0.0", saved.uuid)
+```
+
+## Hosting a connector as an MCP server
+
+An installed connector's operations can be published as MCP tools -- that is
+how a connector's API surface becomes callable by external MCP clients at
+`/mcp/connector/<name>/`:
+
+```python
+# Which installed connectors can be hosted?
+print(client.ai.mcp_connector_candidates())
+
+# Publish (choose the operations to expose; all enabled operations by default)
+hosted = client.ai.host_connector_as_mcp_server(
+    "fortisiem",
+    operations=["get_events", "list_alerts"],
+)
+
+# Replace the exposed tool set later (the full desired list)
+client.ai.update_connector_mcp_server_tools(
+    hosted.uuid, connector_name="fortisiem", operations=["get_events"],
+)
+
+# Remove specific tools by name or uuid (a no-op on some 8.0.0 builds --
+# prefer the update call above for a full replacement)
+client.ai.delete_mcp_tools(["get_events"])
+
+# Inspect what a hosted server currently exposes
+print(client.ai.export_mcp_server_tools([{"name": "fortisiem"}]))
+```
+
+External MCP clients then connect to `https://<soar>/mcp/connector/<name>/`
+with an API key or JWT; every call executes as the calling user under RBAC.
+The appliance's `connectors_registry.restricted` list excludes connectors
+from hosting entirely.
+
+## Gotchas
+
+- **`params` must be an object, not a JSON string.** The generated tool
+  schemas wrap arguments in a `params` object; models often stringify it and
+  the server rejects it.
+- **Tool names are not stable across appliance versions** -- enumerate with
+  `list_tools`.
+- **API keys work on `/mcp/*` but not on `/ai/*`.** The agentic REST surface
+  accepts a Bearer JWT or CS HMAC only. Related: the built-in MCP servers
+  authenticate with the caller's JWT, so `mcp_status()` from an API-key
+  client reports their status as 401 -- check them with a user login.
+- **A `0`-record result may be RBAC.** The gateway forwards the caller's
+  identity; a key whose team cannot see a module returns empty results, not
+  an error.
+- **`pyfsr-mcp` (stdio) moved.** Point MCP configs at
+  `fsr-agentic-toolkit mcp`; the pyfsr entry point hands off when the toolkit
+  is installed.
+
+```{seealso}
+[AI & Agents](ai-agents.md) -- the tool registry and the FortiAI
+investigation pipeline (trigger, wait, traces).
+```
