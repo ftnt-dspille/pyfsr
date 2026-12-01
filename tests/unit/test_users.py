@@ -333,10 +333,14 @@ class _WithMaps:
 
 
 def test_whoami_returns_typed_identity():
-    api = UsersAPI(_Route([
-        ("/api/auth/users", {"usersresp": [_DAS_JSMITH]}),
-        ("/api/3/actors/current", _ACTOR),
-    ]))
+    api = UsersAPI(
+        _Route(
+            [
+                ("/api/auth/users", {"usersresp": [_DAS_JSMITH]}),
+                ("/api/3/actors/current", _ACTOR),
+            ]
+        )
+    )
     me = api.whoami()
     assert isinstance(me, WhoAmI)
     assert me.loginid == "j.smith"
@@ -347,10 +351,14 @@ def test_whoami_returns_typed_identity():
 
 
 def test_lookup_returns_typed_identity():
-    api = UsersAPI(_Route([
-        ("/api/auth/users", {"usersresp": [_DAS_JSMITH]}),
-        ("/api/3/people", _PEOPLE_ENVELOPE),
-    ]))
+    api = UsersAPI(
+        _Route(
+            [
+                ("/api/auth/users", {"usersresp": [_DAS_JSMITH]}),
+                ("/api/3/people", _PEOPLE_ENVELOPE),
+            ]
+        )
+    )
     ids = api.lookup("j.smith")
     assert isinstance(ids, UserIdentity)
     assert ids.user_id == "das-uuid-1"
@@ -359,10 +367,14 @@ def test_lookup_returns_typed_identity():
 
 
 def test_identify_jwt_mode():
-    api = UsersAPI(_Route([
-        ("/api/auth/users", {"usersresp": [_DAS_JSMITH]}),
-        ("/api/3/actors/current", _ACTOR),
-    ]))
+    api = UsersAPI(
+        _Route(
+            [
+                ("/api/auth/users", {"usersresp": [_DAS_JSMITH]}),
+                ("/api/3/actors/current", _ACTOR),
+            ]
+        )
+    )
     who = api.identify()
     assert isinstance(who, CallerIdentity)
     assert who.auth_mode == "jwt"
@@ -371,9 +383,13 @@ def test_identify_jwt_mode():
 
 
 def test_identify_api_key_mode(mocker):
-    api = UsersAPI(_Route([
-        ("/api/3/actors/current", {"@type": "ApiKey", "name": "lab key", "uuid": "k-1", "userId": "ku-1"}),
-    ]))
+    api = UsersAPI(
+        _Route(
+            [
+                ("/api/3/actors/current", {"@type": "ApiKey", "name": "lab key", "uuid": "k-1", "userId": "ku-1"}),
+            ]
+        )
+    )
     mocker.patch.object(UsersAPI, "whoami", side_effect=UnsupportedAuthOperationError("whoami", "api_key"))
     who = api.identify()
     assert isinstance(who, CallerIdentity)
@@ -390,7 +406,8 @@ def test_reset_password_returns_the_server_string(mocker):
 
     api = UsersAPI(_Post())
     mocker.patch.object(
-        api, "lookup",
+        api,
+        "lookup",
         return_value=UserIdentity(loginid="j.smith", user_id="u1", person_uuid="p1"),
     )
     assert api.reset_password("j.smith", "N3w-Passw0rd!") == "Password Changed sucessfully"

@@ -122,10 +122,18 @@ def step_query_records(c, ctx: dict) -> tuple[str, str]:
     # WORKS: everything under a single "params" OBJECT (not a JSON string),
     # module_id is the plural slug ("alerts"), filters is required (pass []),
     # and select/limit keep the answer under the gateway's 1MB SSE cap.
-    page = c.mcp.call_tool("modules", "query_records", {
-        "params": {"module_id": "alerts", "filters": [], "limit": 2,
-                   "select": ["name", "uuid", "severity", "status"]},
-    })
+    page = c.mcp.call_tool(
+        "modules",
+        "query_records",
+        {
+            "params": {
+                "module_id": "alerts",
+                "filters": [],
+                "limit": 2,
+                "select": ["name", "uuid", "severity", "status"],
+            },
+        },
+    )
     rows = _hydra_rows(page)
     if rows:
         ctx["alert_uuid"] = rows[0]["uuid"]
@@ -135,15 +143,16 @@ def step_query_records(c, ctx: dict) -> tuple[str, str]:
     # arrives IN-BAND as a string result (or as a raised MCPError, depending
     # on where the server fails), which is exactly why call_tool_result exists.
     try:
-        outcome = c.mcp.call_tool("modules", "query_records",
-                                  {"module_id": "alerts", "filters": [], "limit": 2})
+        outcome = c.mcp.call_tool("modules", "query_records", {"module_id": "alerts", "filters": [], "limit": 2})
         text = outcome if isinstance(outcome, str) else json.dumps(outcome, default=str)
     except Exception as exc:  # noqa: BLE001 - the failure IS the expected outcome
         text = _note_first(exc)
     if "params" not in text:
         return FAIL, f"bare-args call neither raised nor returned the documented error: {text[:200]}"
-    return PASS, (f"query_records returned {len(rows)} row(s) via the params object; "
-                  f"bare-args call rejected in-band with the documented 'params' validation error")
+    return PASS, (
+        f"query_records returned {len(rows)} row(s) via the params object; "
+        f"bare-args call rejected in-band with the documented 'params' validation error"
+    )
 
 
 def step_get_alert(c, ctx: dict) -> tuple[str, str]:
@@ -186,8 +195,7 @@ def step_session(c) -> tuple[str, str]:
 
 def step_connector_servers(c, ctx: dict) -> tuple[str, str]:
     """connector:<install-name> servers -- hosted ones answer, others 404."""
-    hosted = [cfg for cfg in c.ai.mcp_configs()
-              if "/mcp/connector/" in (getattr(cfg, "url", "") or "")]
+    hosted = [cfg for cfg in c.ai.mcp_configs() if "/mcp/connector/" in (getattr(cfg, "url", "") or "")]
     if hosted:
         name = hosted[0].url.rstrip("/").rsplit("/", 1)[-1]
         tools = c.mcp.list_tools(f"connector:{name}")
@@ -210,16 +218,16 @@ def step_connector_servers(c, ctx: dict) -> tuple[str, str]:
         if "Session terminated" not in _note_first(exc):
             return FAIL, f"failed, but not with the documented symptom: {_note_first(exc)[:200]}"
         ctx["unhosted_connector"] = first
-        return PASS, (f"no connector hosted (normal): connector:{first} answered the "
-                      f"documented 404-as-'Session terminated' symptom")
+        return PASS, (
+            f"no connector hosted (normal): connector:{first} answered the "
+            f"documented 404-as-'Session terminated' symptom"
+        )
 
 
 def step_list_tools_at(c) -> tuple[str, str]:
     """list_tools_at reaches ANY streamable-HTTP MCP server with explicit headers."""
     base = c.base_url.rstrip("/")
-    tools = c.mcp.list_tools_at(f"{base}/mcp/soc/",
-                                headers=c.auth.get_auth_headers(),
-                                verify=c.verify_ssl)
+    tools = c.mcp.list_tools_at(f"{base}/mcp/soc/", headers=c.auth.get_auth_headers(), verify=c.verify_ssl)
     if not tools:
         return FAIL, "explicit-header call returned no tools"
     return PASS, f"list_tools_at reached {base}/mcp/soc/ with explicit headers ({len(tools)} tools)"
@@ -238,13 +246,15 @@ def step_cli(c, ctx: dict) -> tuple[str, str]:
         # The registry profile's credentials are not in our env; hand them to
         # the child process the same way -- through FSR_* env, never argv.
         auth = c.auth
-        env.update({
-            "FSR_BASE_URL": c.base_url,
-            "FSR_USERNAME": str(getattr(auth, "username", "") or ""),
-            "FSR_PASSWORD": str(getattr(auth, "password", "") or ""),
-            "FSR_VERIFY_SSL": "true" if c.verify_ssl else "false",
-            "FSR_SUPPRESS_INSECURE_WARNINGS": "1",
-        })
+        env.update(
+            {
+                "FSR_BASE_URL": c.base_url,
+                "FSR_USERNAME": str(getattr(auth, "username", "") or ""),
+                "FSR_PASSWORD": str(getattr(auth, "password", "") or ""),
+                "FSR_VERIFY_SSL": "true" if c.verify_ssl else "false",
+                "FSR_SUPPRESS_INSECURE_WARNINGS": "1",
+            }
+        )
         if not env["FSR_USERNAME"]:
             return SKIP, "registry client carries no username/password to hand the CLI"
     cmd = [str(exe), "mcp", "list-tools", "--mcp-server", "utility"]
@@ -254,15 +264,16 @@ def step_cli(c, ctx: dict) -> tuple[str, str]:
     if proc.returncode != 0:
         return FAIL, f"pyfsr mcp list-tools failed: {(proc.stderr or proc.stdout)[:300]}"
     listing = [line for line in proc.stdout.splitlines() if line.strip()]
-    cmd2 = [str(exe), "mcp", "call", "--mcp-server", "utility",
-            "get_current_datetime", "--args", "{}"]
+    cmd2 = [str(exe), "mcp", "call", "--mcp-server", "utility", "get_current_datetime", "--args", "{}"]
     if not c.verify_ssl:
         cmd2.append("--no-verify-ssl")
     proc2 = subprocess.run(cmd2, capture_output=True, text=True, timeout=120, env=env)
     if proc2.returncode != 0:
         return FAIL, f"pyfsr mcp call failed: {(proc2.stderr or proc2.stdout)[:300]}"
-    return PASS, (f"pyfsr mcp list-tools listed {len(listing)} row(s); "
-                  f"pyfsr mcp call get_current_datetime -> {proc2.stdout.strip()[:80]}")
+    return PASS, (
+        f"pyfsr mcp list-tools listed {len(listing)} row(s); "
+        f"pyfsr mcp call get_current_datetime -> {proc2.stdout.strip()[:80]}"
+    )
 
 
 # --- guide section: "Managing registered MCP servers: client.ai" -------------
@@ -373,8 +384,9 @@ def step_host_connector(c, ctx: dict) -> tuple[str, str]:
     endpoint reports servers already in memory, not candidates).
     """
     restricted = set(c.ai.mcp_connector_candidates().restricted or [])
-    already = {cfg.url.rstrip("/").rsplit("/", 1)[-1]
-               for cfg in c.ai.mcp_configs() if "/mcp/connector/" in (cfg.url or "")}
+    already = {
+        cfg.url.rstrip("/").rsplit("/", 1)[-1] for cfg in c.ai.mcp_configs() if "/mcp/connector/" in (cfg.url or "")
+    }
 
     target, ops, unusable = None, None, []
     for conn in c.connectors.list_configured():
@@ -390,8 +402,10 @@ def step_host_connector(c, ctx: dict) -> tuple[str, str]:
             target = name
             break
     if not target:
-        return SKIP, ("every installed, configured connector is already hosted or its "
-                      f"definition is not fetchable: {', '.join(unusable) or 'none listed'}")
+        return SKIP, (
+            "every installed, configured connector is already hosted or its "
+            f"definition is not fetchable: {', '.join(unusable) or 'none listed'}"
+        )
 
     hosted = c.ai.host_connector_as_mcp_server(target, operations=ops)
     uuid = hosted.uuid
@@ -408,8 +422,10 @@ def step_host_connector(c, ctx: dict) -> tuple[str, str]:
         shrunk = c.mcp.list_tools(f"connector:{target}")
         if len(shrunk) != 1:
             return FAIL, f"PUT to one operation left {len(shrunk)} tools"
-        return PASS, (f"hosted {target} ({len(ops)} ops) -> external tools/list saw them -> "
-                      f"export saw them -> PUT shrank to 1 ({uuid}; removed in cleanup)")
+        return PASS, (
+            f"hosted {target} ({len(ops)} ops) -> external tools/list saw them -> "
+            f"export saw them -> PUT shrank to 1 ({uuid}; removed in cleanup)"
+        )
     finally:
         # Unhost FIRST (delete_mcp_tools takes the server's config uuid and
         # drops its tool rows + in-memory server), then the FSR config row --
@@ -435,8 +451,7 @@ def step_host_connector(c, ctx: dict) -> tuple[str, str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--instance", help="registry alias (overrides FSR_* env)")
-    parser.add_argument("--skip-host", action="store_true",
-                        help="skip the host-a-connector-as-MCP-server demo")
+    parser.add_argument("--skip-host", action="store_true", help="skip the host-a-connector-as-MCP-server demo")
     args = parser.parse_args()
 
     import warnings
@@ -456,16 +471,14 @@ def main() -> int:
         return 1
 
     if not c.supports_native_mcp():
-        print("this appliance does not run the native MCP gateway (FortiSOAR 8.0+ needed)",
-              file=sys.stderr)
+        print("this appliance does not run the native MCP gateway (FortiSOAR 8.0+ needed)", file=sys.stderr)
         return 1
 
     ctx: dict[str, Any] = {"via_instance": bool(args.instance)}
 
     # Net-zero baseline: what is registered / hosted before we touch anything.
     baseline_registered = sorted(s.name for s in c.ai.list_mcp_servers())
-    baseline_hosted = sorted(cfg.url for cfg in c.ai.mcp_configs()
-                             if "/mcp/connector/" in (cfg.url or ""))
+    baseline_hosted = sorted(cfg.url for cfg in c.ai.mcp_configs() if "/mcp/connector/" in (cfg.url or ""))
 
     steps: list[tuple[str, Callable]] = [
         ("list_tools on the four fixed families", step_families),
@@ -495,20 +508,15 @@ def main() -> int:
 
     # Net-zero verification.
     after_registered = sorted(s.name for s in c.ai.list_mcp_servers())
-    after_hosted = sorted(cfg.url for cfg in c.ai.mcp_configs()
-                          if "/mcp/connector/" in (cfg.url or ""))
+    after_hosted = sorted(cfg.url for cfg in c.ai.mcp_configs() if "/mcp/connector/" in (cfg.url or ""))
     if after_registered != baseline_registered:
-        results.append(Result("net-zero: registered servers", FAIL,
-                              f"{baseline_registered} -> {after_registered}"))
+        results.append(Result("net-zero: registered servers", FAIL, f"{baseline_registered} -> {after_registered}"))
     else:
-        results.append(Result("net-zero: registered servers", PASS,
-                              f"{len(after_registered)} unchanged"))
+        results.append(Result("net-zero: registered servers", PASS, f"{len(after_registered)} unchanged"))
     if after_hosted != baseline_hosted:
-        results.append(Result("net-zero: hosted connector servers", FAIL,
-                              f"{baseline_hosted} -> {after_hosted}"))
+        results.append(Result("net-zero: hosted connector servers", FAIL, f"{baseline_hosted} -> {after_hosted}"))
     else:
-        results.append(Result("net-zero: hosted connector servers", PASS,
-                              f"{len(after_hosted)} unchanged"))
+        results.append(Result("net-zero: hosted connector servers", PASS, f"{len(after_hosted)} unchanged"))
     for leftover in ctx.get("residue", []):
         results.append(Result("cleanup residue", FAIL, leftover))
 
@@ -517,8 +525,7 @@ def main() -> int:
     skipped = [r for r in results if r.status == SKIP]
     for r in failed:
         print(f"[FAIL] {r.label}: {r.note}")
-    print(f"\n{len(results) - len(failed) - len(skipped)} passed, "
-          f"{len(skipped)} skipped, {len(failed)} failed")
+    print(f"\n{len(results) - len(failed) - len(skipped)} passed, {len(skipped)} skipped, {len(failed)} failed")
     return 1 if failed else 0
 
 
