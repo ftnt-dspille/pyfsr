@@ -147,18 +147,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "import_config.py:ImportConfigAPI.set_options",
         "import_config.py:ImportConfigAPI.trigger",
         "import_config.py:ImportConfigAPI.wait_for_options",
-        "modules_admin.py:ModulesAdminAPI.add_field",
-        "modules_admin.py:ModulesAdminAPI.create_module",
-        "modules_admin.py:ModulesAdminAPI.create_view_templates",
-        "modules_admin.py:ModulesAdminAPI.delete_module",
-        "modules_admin.py:ModulesAdminAPI.field_from_spec",
-        "modules_admin.py:ModulesAdminAPI.fields_from_specs",
-        "modules_admin.py:ModulesAdminAPI.get_view_templates",
-        "modules_admin.py:ModulesAdminAPI.publish",
-        "modules_admin.py:ModulesAdminAPI.remove_field",
-        "modules_admin.py:ModulesAdminAPI.revert",
-        "modules_admin.py:ModulesAdminAPI.set_field_type",
-        "modules_admin.py:ModulesAdminAPI.set_module_settings",
         "multitenancy.py:MultitenancyAPI.push_playbooks",
         # push_playbooks() deploys playbooks to real tenant appliances; the
         # reference appliance's only tenant record ("Self", a sample) is not

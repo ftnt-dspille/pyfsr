@@ -1,6 +1,7 @@
 """Unit tests for module/schema administration (create, alter, publish)."""
 
 from pyfsr.api.modules_admin import ModulesAdminAPI
+from pyfsr.models import StagingModelMetadata
 
 
 class RecordingClient:
@@ -819,7 +820,7 @@ def test_delete_module_detaches_then_deletes(monkeypatch):
     res = api.delete_module("widgets", detach_relationships=True)
     assert res["detached"] == ["alerts.widgets"]
     assert res["orphan_table"] == "widgets"
-    assert res["published"] is published
+    assert res["published"].sentinel == "published"  # the publish result lands in the report
     # the reverse field was PUT-removed from alerts, and the target staging DELETEd
     assert any(call[0] == "PUT" and "a-1" in call[1] for call in c.calls)
     assert any(call[0] == "DELETE" and "w-1" in call[1] for call in c.calls)
@@ -1439,10 +1440,18 @@ def test_add_field_accepts_typed_field():
     api = ModulesAdminAPI(c)
     # staging lookup is via get; RecordingClient returns {} so stub get_staging
     api._get_staging_raw = lambda m: {"@id": "/api/3/staging_model_metadatas/x", "attributes": []}
-    api._put_attributes = lambda mod, attrs: {"attributes": attrs}
+    seen = {}
+
+    def fake_put(mod, attrs):
+        seen["attrs"] = attrs
+        return {"attributes": attrs}
+
+    api._put_attributes = fake_put
     result = api.add_field("widgets", api.integer_field("count"), create_reverse=False)
+    # the PUT still carries plain dicts (the wire shape), the return is the typed row
+    assert all(type(a) is dict for a in seen["attrs"])
+    assert isinstance(result, StagingModelMetadata)
     posted = result["attributes"]
-    assert all(type(a) is dict for a in posted)
     assert posted[-1]["name"] == "count" and posted[-1]["type"] == "integer"
 
 

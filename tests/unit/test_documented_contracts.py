@@ -47,6 +47,7 @@ from pyfsr.api.incidents import IncidentsAPI
 from pyfsr.api.log_forwarding import LogForwardingAPI
 from pyfsr.api.manual_input import ManualInputAPI
 from pyfsr.api.modules import ModulesAPI
+from pyfsr.api.modules_admin import ModulesAdminAPI
 from pyfsr.api.multitenancy import MultitenancyAPI
 from pyfsr.api.picklists import PicklistsAPI
 from pyfsr.api.playbooks import PlaybooksAPI
@@ -68,6 +69,7 @@ from pyfsr.models import (
     AgentHeartbeat,
     Alert,
     ApiKeyGrants,
+    AttributeMetadata,
     AuditActivity,
     AuthConfigSetResult,
     BaseRecord,
@@ -77,6 +79,7 @@ from pyfsr.models import (
     ConfigSchemaField,
     ConfigurationLocation,
     ConnectorDefinition,
+    DeleteModuleReport,
     DependencyInstallResult,
     DeployReport,
     DevelopmentMode,
@@ -111,6 +114,7 @@ from pyfsr.models import (
     PicklistResolution,
     PlaybookAlias,
     Projection,
+    PublishResult,
     RecordLifecycle,
     RecordPage,
     RepublishResult,
@@ -120,6 +124,7 @@ from pyfsr.models import (
     ScheduleAudit,
     ScheduleAuditRun,
     ScheduledTask,
+    StagingModelMetadata,
     SyslogConfig,
     SystemSettings,
     SystemViewTemplate,
@@ -1284,6 +1289,171 @@ def v_query_engine_pages() -> None:
     assert isinstance(run, HydraPage) and run.total == 1 and len(run.members) == 1
 
 
+# ------------------------------------------------------------ modules_admin
+_MA_STAGING_ROW = {
+    "@id": "/api/3/staging_model_metadatas/u-1",
+    "@type": "StagingModelMetadata",
+    "uuid": "u-1",
+    "type": "zz_mod",
+    "tableName": "zz_mod",
+    "ownable": True,
+    "taggable": False,
+    "attributes": [
+        {"name": "name", "type": "string", "formType": "text"},
+        {"name": "probe_label", "type": "string", "formType": "text"},
+    ],
+}
+
+
+def _ma_svt_row(view_options: str, uuid: str) -> dict:
+    return {
+        "uuid": uuid,
+        "module": "zz_mod",
+        "name": "Default Layout",
+        "viewOptions": view_options,
+        "isDefault": True,
+        "type": "rows",
+        "config": {},
+    }
+
+
+def v_modules_admin_create() -> None:
+    ma = ModulesAdminAPI(
+        FakeClient(
+            [
+                ("GET", "/api/3/staging_model_metadatas/u-1", dict(_MA_STAGING_ROW)),
+                ("GET", "/api/3/staging_model_metadatas", {"hydra:member": [dict(_MA_STAGING_ROW)]}),
+                ("POST", "/api/3/staging_model_metadatas", dict(_MA_STAGING_ROW)),
+            ]
+        )
+    )
+    mod = ma.create_module("zz_mod", create_view_templates=False)
+    assert isinstance(mod, StagingModelMetadata) and mod.type == "zz_mod"
+
+
+def v_modules_admin_field_edits() -> None:
+    ma = ModulesAdminAPI(
+        FakeClient(
+            [
+                ("GET", "/api/3/staging_model_metadatas/u-1", dict(_MA_STAGING_ROW)),
+                ("GET", "/api/3/staging_model_metadatas", {"hydra:member": [dict(_MA_STAGING_ROW)]}),
+                ("PUT", "/api/3/staging_model_metadatas/u-1", dict(_MA_STAGING_ROW)),
+            ]
+        )
+    )
+    spec = ma.field_from_spec({"name": "probe_label", "type": "text"})
+    assert isinstance(spec, AttributeMetadata)
+    assert isinstance(ma.add_field("zz_mod", spec), StagingModelMetadata)
+    assert isinstance(ma.set_field_type("zz_mod", "probe_label", db_type="text"), StagingModelMetadata)
+    assert isinstance(ma.set_module_settings("zz_mod", taggable=False), StagingModelMetadata)
+    assert isinstance(ma.remove_field("zz_mod", "probe_label", missing_ok=True), StagingModelMetadata)
+
+
+def v_modules_admin_builders() -> None:
+    ma = ModulesAdminAPI(FakeClient([]))
+    spec = ma.field_from_spec({"name": "probe_x", "type": "text", "label": "Probe X"})
+    assert isinstance(spec, AttributeMetadata) and spec.name == "probe_x"
+    fields = ma.fields_from_specs("zz_mod", [{"name": "probe_y", "type": "text"}])
+    assert isinstance(fields[0], AttributeMetadata) and fields[0].name == "probe_y"
+
+
+def v_modules_admin_view_templates() -> None:
+    created = {
+        "@type": "hydra:Collection",
+        "hydra:member": [_ma_svt_row("list", "s1"), _ma_svt_row("detail", "s2"), _ma_svt_row("form", "s3")],
+    }
+    ma = ModulesAdminAPI(
+        FakeClient(
+            [
+                ("GET", "/api/3/system_view_templates", {"hydra:member": []}),
+                ("POST", "/api/3/bulkupsert/system_view_templates", created),
+            ]
+        )
+    )
+    assert ma.get_view_templates("zz_mod") == []
+    coll = ma.create_view_templates("zz_mod")
+    assert isinstance(coll, HydraCollection) and len(coll.members) == 3
+    assert all(isinstance(r, SystemViewTemplate) for r in coll.members)
+    # Nothing missing -> no POST (an unscripted POST would raise) and the
+    # existing rows come back as the typed collection.
+    ma2 = ModulesAdminAPI(
+        FakeClient(
+            [
+                (
+                    "GET",
+                    "/api/3/system_view_templates",
+                    {
+                        "hydra:member": [
+                            _ma_svt_row("list", "s1"),
+                            _ma_svt_row("detail", "s2"),
+                            _ma_svt_row("form", "s3"),
+                        ]
+                    },
+                ),
+            ]
+        )
+    )
+    again = ma2.create_view_templates("zz_mod")
+    assert isinstance(again, HydraCollection) and len(again.members) == 3
+
+
+def v_modules_admin_publish() -> None:
+    ma = ModulesAdminAPI(
+        FakeClient(
+            [
+                ("GET", "/api/publish/error", {"status": "Success", "last_publish_time": 100}),
+                ("GET", "/api/3/staging_model_metadatas", {"hydra:member": []}),
+                ("GET", "/api/3/model_metadatas", {"hydra:member": []}),
+                ("PUT", "/api/publish/revert", {"@type": "Publish", "status": "reverted"}),
+                ("PUT", "/api/publish", {"status": "started"}),
+            ]
+        )
+    )
+    res = ma.publish(precheck=False)
+    assert isinstance(res, PublishResult) and res.status == "Success" and res.last_publish_time == 100
+    rev = ma.revert()
+    assert isinstance(rev, PublishResult) and rev.status == "reverted"
+
+
+def v_modules_admin_delete() -> None:
+    published = {
+        "@id": "/api/3/model_metadatas/p-1",
+        "@type": "ModelMetadata",
+        "uuid": "p-1",
+        "type": "zz_mod",
+        "tableName": "zz_mod",
+        "attributes": [],
+    }
+    ma = ModulesAdminAPI(
+        FakeClient(
+            [
+                ("GET", "/api/3/model_metadatas/p-1", dict(published)),
+                ("GET", "/api/3/model_metadatas", {"hydra:member": [dict(published)]}),
+                ("GET", "/api/3/staging_model_metadatas/u-1", dict(_MA_STAGING_ROW)),
+                ("GET", "/api/3/staging_model_metadatas", {"hydra:member": [dict(_MA_STAGING_ROW)]}),
+                (
+                    "GET",
+                    "/api/3/system_view_templates",
+                    {
+                        "hydra:member": [
+                            _ma_svt_row("list", "s1"),
+                            _ma_svt_row("detail", "s2"),
+                            _ma_svt_row("form", "s3"),
+                        ]
+                    },
+                ),
+                ("DELETE", "/api/3/staging_model_metadatas/u-1", {}),
+                ("DELETE", "/api/3/system_view_templates/s1", {}),
+                ("DELETE", "/api/3/system_view_templates/s2", {}),
+                ("DELETE", "/api/3/system_view_templates/s3", {}),
+            ]
+        )
+    )
+    rep = ma.delete_module("zz_mod", publish=False)
+    assert isinstance(rep, DeleteModuleReport)
+    assert rep.module == "zz_mod" and rep.orphan_table == "zz_mod" and rep.published is None
+
+
 def v_agent_heartbeat() -> None:
     row = {
         "id": 89,
@@ -1689,6 +1859,13 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.multitenancy.playbook_alias(name) / users.change_password(old, new)": v_small_surfaces,
     "client.export_config.create_template(tmpl) and the simplified/internal creators": v_export_template_row,
     "client.agents.heartbeat(agentId)": v_agent_heartbeat,
+    "client.modules_admin.create_module(...)": v_modules_admin_create,
+    "client.modules_admin.add_field(...) / set_field_type(...)": v_modules_admin_field_edits,
+    "client.modules_admin.set_module_settings(...) / remove_field(...)": v_modules_admin_field_edits,
+    "client.modules_admin.field_from_spec(spec) / fields_from_specs(...)": v_modules_admin_builders,
+    "client.modules_admin.get_view_templates(module) / create_view_templates(module)": v_modules_admin_view_templates,
+    "client.modules_admin.publish() / revert()": v_modules_admin_publish,
+    "client.modules_admin.delete_module(...)": v_modules_admin_delete,
     "client.auth_config.set(...) and the set_* helpers": v_auth_config_set_result,
     "client.app_config.get() / update_navigation(...) and the nav helpers": v_app_config_types,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,

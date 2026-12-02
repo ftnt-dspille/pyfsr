@@ -72,11 +72,15 @@ from ..exceptions import FortiSOARException, describe_migrate_failure, is_migrat
 from ..models import (
     NO_LENGTH_LIMIT,
     AttributeMetadata,
+    DeleteModuleReport,
+    HydraCollection,
     NavItem,
     NavRequire,
     NavState,
     PublishedModelMetadata,
+    PublishResult,
     StagingModelMetadata,
+    SystemViewTemplate,
     length_limit_problem,
 )
 from ..pagination import extract_members
@@ -754,7 +758,7 @@ class ModulesAdminAPI(BaseAPI):
         return cls.field(*args, **kwargs).model_dump(by_alias=True, exclude_unset=True)
 
     @classmethod
-    def field_from_spec(cls, spec: dict[str, Any]) -> dict[str, Any]:
+    def field_from_spec(cls, spec: dict[str, Any]) -> AttributeMetadata:
         """Build one field from a simple spec: ``{name[, type][, picklist][, required][, label]...}``.
 
         ``type`` (default ``text``) is a display type (``text``, ``datetime``, ``picklist``, ...) or a common
@@ -776,7 +780,7 @@ class ModulesAdminAPI(BaseAPI):
         if not isinstance(spec, dict):
             raise ValueError(f"a field spec must be a dict, got {type(spec).__name__}")
         if "formType" in spec:
-            return cls._to_field_dict(spec)
+            return AttributeMetadata.model_validate(cls._to_field_dict(spec))
         spec = dict(spec)
         name = spec.pop("name", None)
         raw_type = str(spec.pop("type", "") or "text").strip().lower()  # create_module's own default
@@ -790,14 +794,16 @@ class ModulesAdminAPI(BaseAPI):
                     f"field {name!r}: a picklist field needs 'picklist' set to a picklist name "
                     "(fields_from_specs also accepts a list of values and creates the list)"
                 )
-            return cls._to_field_dict(cls.picklist_field(name, picklist, multi=ftype == "multiselectpicklist", **spec))
+            return AttributeMetadata.model_validate(
+                cls._to_field_dict(cls.picklist_field(name, picklist, multi=ftype == "multiselectpicklist", **spec))
+            )
         if ftype not in DISPLAY_STORAGE_TYPE:
             raise ValueError(
                 f"field {name!r}: unknown type {raw_type!r}; use one of " + ", ".join(sorted(DISPLAY_STORAGE_TYPE))
             )
-        return cls._to_field_dict(cls.typed_field(name, ftype, **spec))
+        return AttributeMetadata.model_validate(cls._to_field_dict(cls.typed_field(name, ftype, **spec)))
 
-    def fields_from_specs(self, module: str, specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def fields_from_specs(self, module: str, specs: list[dict[str, Any]]) -> list[AttributeMetadata]:
         """Build fields from simple specs, creating any picklist given as a list of values.
 
         A spec like ``{"name": "status", "type": "picklist", "picklist": ["Open", "Closed"]}``
@@ -1390,7 +1396,7 @@ class ModulesAdminAPI(BaseAPI):
             },
         ]
 
-    def get_view_templates(self, module: str) -> list[dict[str, Any]]:
+    def get_view_templates(self, module: str) -> list[SystemViewTemplate]:
         """Return the ``system_view_templates`` (list/detail/form layouts) for ``module``.
 
         Example::
@@ -1400,19 +1406,40 @@ class ModulesAdminAPI(BaseAPI):
         """
         want = module.strip().lower()
         data = self.client.get(_VIEW_TEMPLATES, params=_ALL) or {}
-        return [m for m in extract_members(data) if str(m.get("module", "")).lower() == want]
+        return [
+            SystemViewTemplate.model_validate(m)
+            for m in extract_members(data)
+            if str(m.get("module", "")).lower() == want
+        ]
 
-    def create_view_templates(self, module: str) -> dict[str, Any]:
-        """Create the default list/detail/form layouts for ``module`` (idempotent upsert).
+    def create_view_templates(self, module: str) -> HydraCollection[SystemViewTemplate]:
+        """Create the default list/detail/form layouts for ``module`` (idempotent).
+
+        Only the ``viewOptions`` the module does not have yet are posted —
+        re-running after a partial create completes the set instead of hitting
+        the server's ``(module, viewOptions, name)`` uniqueness constraint
+        (a full re-post 500s; live-verified on 8.0.1). Returns a typed
+        :class:`~pyfsr.models.HydraCollection` of the created (or, when
+        nothing is missing, the existing) :class:`~pyfsr.models.SystemViewTemplate`
+        rows.
 
         Example::
 
             client.modules_admin.create_view_templates("ticket")  # list, detail and form layouts
         """
-        return self.client.post(
+        existing = {str(r.get("viewOptions", "")).lower() for r in self.get_view_templates(module)}
+        rows = [
+            r for r in self._default_view_templates(module) if str(r.get("viewOptions", "")).lower() not in existing
+        ]
+        if not rows:
+            current = self.get_view_templates(module)
+            return HydraCollection[SystemViewTemplate].model_validate({"hydra:member": current})
+        result = self.client.post(
             _VIEW_TEMPLATES_BULK,
-            data={"__data": self._default_view_templates(module), "__unique": ["uuid"]},
+            data={"__data": rows, "__unique": ["uuid"]},
         )
+        assert isinstance(result, dict)
+        return HydraCollection[SystemViewTemplate].model_validate(result)
 
     # ----------------------------------------------------- change tracking
     def pending_changes(self) -> list[PendingChange]:
@@ -1559,7 +1586,7 @@ class ModulesAdminAPI(BaseAPI):
         nav_position: Literal["top", "bottom"] = "bottom",
         facts: Any | None = None,
         **opts: Any,
-    ) -> dict[str, Any]:
+    ) -> StagingModelMetadata:
         """Create a new module in **staging** (not yet live — call :meth:`publish`).
 
         ``module`` is the type/table name. ``fields`` is a list of attribute dicts (use
@@ -1700,7 +1727,7 @@ class ModulesAdminAPI(BaseAPI):
                 "parent": nav_parent,
                 "position": nav_position,
             }
-        return created
+        return StagingModelMetadata.model_validate(created)
 
     def get_or_create_module(
         self,
@@ -2060,7 +2087,7 @@ class ModulesAdminAPI(BaseAPI):
         "default_sort": "defaultSort",
     }
 
-    def set_module_settings(self, module: str, **settings: Any) -> dict[str, Any]:
+    def set_module_settings(self, module: str, **settings: Any) -> StagingModelMetadata:
         """Edit a staged module's **Additional Settings** (and display template / sort).
 
         Accepts the same friendly names as :meth:`create_module` — ``ownable``,
@@ -2105,7 +2132,7 @@ class ModulesAdminAPI(BaseAPI):
             if friendly == "ownable":
                 payload["userOwnable"] = value
         if not payload:
-            return mod
+            return StagingModelMetadata.model_validate(mod)
         try:
             self.client.put(f"{_STAGING}/{mod['uuid']}", data=payload, params=_REL)
         except FortiSOARException:
@@ -2114,7 +2141,7 @@ class ModulesAdminAPI(BaseAPI):
         not_applied = {k: v for k, v in payload.items() if updated.get(k) != v}
         if not_applied:
             raise FortiSOARException(f"module settings did not apply for {module!r}: {sorted(not_applied)}")
-        return updated
+        return StagingModelMetadata.model_validate(updated)
 
     def _appliance_version(self) -> tuple[int, int, int] | None:
         """The appliance's ``(major, minor, patch)``, fetched once and cached, or ``None``.
@@ -2220,7 +2247,7 @@ class ModulesAdminAPI(BaseAPI):
 
     def add_field(
         self, module: str, field: dict[str, Any] | AttributeMetadata, *, create_reverse: bool = True
-    ) -> dict[str, Any]:
+    ) -> StagingModelMetadata:
         """Append a field (build it with :meth:`field`) to ``module`` in staging.
 
         When ``field`` is a relationship whose reverse side FortiSOAR does **not**
@@ -2256,7 +2283,7 @@ class ModulesAdminAPI(BaseAPI):
             reverse = self._reverse_attr_for(module, field)
             if reverse is not None:
                 self._ensure_reverse_field(*reverse, source_module=module, source_field=field)
-        return result
+        return StagingModelMetadata.model_validate(result)
 
     def ensure_field(
         self,
@@ -2264,7 +2291,7 @@ class ModulesAdminAPI(BaseAPI):
         field: dict[str, Any] | AttributeMetadata,
         *,
         create_reverse: bool = True,
-    ) -> None:
+    ) -> StagingModelMetadata | None:
         """Append ``field`` to ``module`` in staging if it isn't there yet.
 
         Idempotent wrapper around :meth:`add_field`: if a field with the same
@@ -2275,7 +2302,7 @@ class ModulesAdminAPI(BaseAPI):
         semantics are identical to :meth:`add_field`.
 
         Returns ``None`` when the field was already present; the staged module
-        metadata dict when it was newly added.
+        metadata when it was newly added.
 
         Example::
 
@@ -2323,7 +2350,9 @@ class ModulesAdminAPI(BaseAPI):
             return
         self.add_field(target_module, reverse_attr, create_reverse=False)
 
-    def set_field_type(self, module: str, field: str, *, db_type: str, form_type: str | None = None) -> dict[str, Any]:
+    def set_field_type(
+        self, module: str, field: str, *, db_type: str, form_type: str | None = None
+    ) -> StagingModelMetadata:
         """Change a staged field's storage ``type`` (and ``formType``).
 
         Edits go through a PUT of the whole staging record — individual
@@ -2342,9 +2371,9 @@ class ModulesAdminAPI(BaseAPI):
             raise ValueError(f"field {field!r} not found on module {module!r}")
         attr["type"] = db_type
         attr["formType"] = form_type or db_type
-        return self._put_attributes(mod, mod["attributes"])
+        return StagingModelMetadata.model_validate(self._put_attributes(mod, mod["attributes"]))
 
-    def remove_field(self, module: str, field: str, *, missing_ok: bool = False) -> dict[str, Any]:
+    def remove_field(self, module: str, field: str, *, missing_ok: bool = False) -> StagingModelMetadata:
         """Remove a field from ``module`` in **staging** (staged until :meth:`publish`).
 
         The inverse of :meth:`add_field`. Removing a **relationship** field also removes its
@@ -2366,9 +2395,9 @@ class ModulesAdminAPI(BaseAPI):
         kept = [a for a in attrs if a.get("name") != field]
         if len(kept) == len(attrs):
             if missing_ok:
-                return mod
+                return StagingModelMetadata.model_validate(mod)
             raise ValueError(f"field {field!r} not found on module {module!r}")
-        return self._put_attributes(mod, kept)
+        return StagingModelMetadata.model_validate(self._put_attributes(mod, kept))
 
     def find_relationship_referrers(self, module: str) -> list[tuple[str, list[str]]]:
         """Return every *staged* module that has a relationship field pointing **at**
@@ -2413,7 +2442,7 @@ class ModulesAdminAPI(BaseAPI):
         timeout: float = 600.0,
         poll_interval: float = 10.0,
         reset_stale_log: bool | Any = False,
-    ) -> dict[str, Any]:
+    ) -> DeleteModuleReport:
         """Delete a module — the **only** API path that actually removes one, verified live.
 
         FortiSOAR exposes **no** ``DELETE`` on the published endpoint
@@ -2483,10 +2512,13 @@ class ModulesAdminAPI(BaseAPI):
                 other. Requires ``publish=True`` to have any effect.
 
         Returns:
-            A dict with keys ``module``, ``detached`` (list), ``orphan_table``
-            (``str`` or ``None``), ``published`` (publish result or ``None``),
-            ``dropped_tables`` (``list`` or ``None``), and ``nav_removed``
-            (``True`` if a nav entry was removed, else ``None``).
+            The typed, dict-compatible
+            :class:`~pyfsr.models.DeleteModuleReport` with keys ``module``,
+            ``detached`` (list), ``orphan_table`` (``str`` or ``None``),
+            ``published`` (a :class:`~pyfsr.models.PublishResult` when
+            ``publish=True`` ran, else ``None``), ``dropped_tables``
+            (``list`` or ``None``), and ``nav_removed`` (``True`` if a nav
+            entry was removed, else ``None``).
 
         Raises:
             ValueError: if the module is not found.
@@ -2532,6 +2564,7 @@ class ModulesAdminAPI(BaseAPI):
             "dropped_tables": None,
             "nav_removed": None,
         }
+
         if publish:
             result["published"] = self.publish(
                 timeout=timeout, poll_interval=poll_interval, reset_stale_log=reset_stale_log
@@ -2548,7 +2581,7 @@ class ModulesAdminAPI(BaseAPI):
 
                 drop = _appliance_db.drop_module_tables(facts, orphan_table, yes=True)
                 result["dropped_tables"] = drop["dropped"]
-        return result
+        return DeleteModuleReport.model_validate(result)
 
     def _resolve_drop_facts(self, drop_orphan_tables: Any) -> Any:
         """Normalize a ``drop_orphan_tables`` value to a ``Facts`` for the DROP.
@@ -2649,7 +2682,7 @@ class ModulesAdminAPI(BaseAPI):
         precheck: bool = True,
         reset_stale_log: bool | Any = False,
         progress: Callable[[str], None] | None = None,
-    ) -> dict[str, Any]:
+    ) -> PublishResult:
         """Commit all pending staged schema changes to live; see ``_publish`` for details.
 
         Whatever the outcome, the client's cached schema for this instance is dropped
@@ -2689,7 +2722,7 @@ class ModulesAdminAPI(BaseAPI):
         precheck: bool = True,
         reset_stale_log: bool | Any = False,
         progress: Callable[[str], None] | None = None,
-    ) -> dict[str, Any]:
+    ) -> PublishResult:
         """Commit **all** pending staged schema changes to live (``PUT /api/publish``).
 
         **A box already mid-publish is waited out, not reported as an error.** While a
@@ -2782,7 +2815,8 @@ class ModulesAdminAPI(BaseAPI):
                 log intact.
 
         Returns:
-            The final ``/api/publish/error`` body
+            The typed :class:`~pyfsr.models.PublishResult` parsed from the final
+            ``/api/publish/error`` body
             (``{"status": "Success", "last_publish_time": ...}``).
 
         Raises:
@@ -2827,7 +2861,7 @@ class ModulesAdminAPI(BaseAPI):
             self._flush_pending_grants()
             self._flush_pending_nav()
             noop = self._publish_status() or {"status": "Success", "note": "no pending changes"}
-            return self._maybe_reset_stale_log(noop, reset_stale_log)
+            return PublishResult.model_validate(self._maybe_reset_stale_log(noop, reset_stale_log))
         result = self._wait_for_publish(prev_time, timeout, poll_interval, prev_errors=prev_errors)
         # The schema is now live — apply role grants and nav entries deferred from create_module.
         self._flush_pending_grants()
@@ -2836,7 +2870,7 @@ class ModulesAdminAPI(BaseAPI):
         invalidate = getattr(getattr(self.client, "roles", None), "invalidate_module_cache", None)
         if invalidate is not None:
             invalidate()
-        return self._maybe_reset_stale_log(result, reset_stale_log)
+        return PublishResult.model_validate(self._maybe_reset_stale_log(result, reset_stale_log))
 
     def _wait_until_idle(self, deadline: float, poll_interval: float, progress: Callable[[str], None] | None) -> None:
         """Block while the box answers with migrate progress states (a publish in flight).
@@ -2880,7 +2914,7 @@ class ModulesAdminAPI(BaseAPI):
         self.reset_publish_log(reset_stale_log, backup=True)
         return self._publish_status() or result
 
-    def revert(self) -> dict[str, Any]:
+    def revert(self) -> PublishResult:
         """Discard **all** pending staged schema changes (``PUT /api/publish/revert``).
 
         The inverse of :meth:`publish`: rather than committing staging to live, this
@@ -2897,8 +2931,8 @@ class ModulesAdminAPI(BaseAPI):
         the 503 outage window.
 
         Returns:
-            The decoded API response (commonly ``{"status": ...}``), or an empty
-            dict if the endpoint returns no body.
+            The typed :class:`~pyfsr.models.PublishResult` (``status="reverted"``;
+            live-verified on 8.0.0), or an empty one if the endpoint returns no body.
 
         Example::
 
@@ -2906,7 +2940,7 @@ class ModulesAdminAPI(BaseAPI):
             client.modules_admin.revert()
         """
         result = self.client.put(_REVERT, data={})
-        return result if isinstance(result, dict) else {}
+        return PublishResult.model_validate(result if isinstance(result, dict) else {})
 
     def _wait_for_publish(
         self,

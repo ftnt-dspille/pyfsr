@@ -1748,3 +1748,34 @@ class ChangePasswordResult(ApiResult):
     """
 
     message: str | None = None
+
+
+class PublishResult(ApiResult):
+    """The ``/api/publish`` migrate answer (live-verified on 8.0.0).
+
+    ``{"@type": "Publish", "status": "Success", "last_publish_time": <epoch>}``.
+    :meth:`~pyfsr.api.modules_admin.ModulesAdminAPI.revert` answers the same
+    envelope with ``status="reverted"`` and no ``last_publish_time``.
+    """
+
+    status: str | None = None
+    last_publish_time: int | None = None
+
+
+class DeleteModuleReport(ApiResult):
+    """What :meth:`~pyfsr.api.modules_admin.ModulesAdminAPI.delete_module` returns.
+
+    **Derived, not a wire entity**: the client assembles the report from the
+    detach/discard/publish steps it performs. ``published`` carries the
+    :class:`PublishResult` when ``publish=True`` ran (None otherwise);
+    ``orphan_table`` names the physical table the API cannot drop; the
+    ``dropped_tables``/``nav_removed`` blocks stay untyped (shape depends on
+    the options passed). Dict-compatible.
+    """
+
+    module: str | None = None
+    detached: list[Any] = Field(default_factory=list)
+    orphan_table: str | None = None
+    published: PublishResult | None = None
+    dropped_tables: Any = None
+    nav_removed: Any = None
