@@ -128,8 +128,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "ai.py:AITracesAPI.span_children",
         "ai.py:AITracesAPI.span_lineage",
         "ai.py:AITracesAPI.tokens",
-        "api_keys.py:ApiKeysAPI.ensure_team",
-        "api_keys.py:ApiKeysAPI.grants",
         "app_config.py:AppConfigAPI.add_navigation_item",
         "app_config.py:AppConfigAPI.ensure_navigation_item",
         "app_config.py:AppConfigAPI.get",
@@ -183,8 +181,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         # passthrough shape.
         "picklists.py:PicklistsAPI.resolve_record_fields",
         "picklists.py:PicklistsAPI.reverse_resolve_record_fields",
-        "routers.py:RoutersAPI.first",
-        "routers.py:RoutersAPI.list",
         "rules.py:RulesAPI.rule_engine_get",
         # rule_engine_get() returns whatever JSON the rule-engine collection holds
         # -- shape varies by subpath (rules/, channels/, ...) by design, like render().
@@ -212,7 +208,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "system_settings.py:SystemSettingsAPI.set_playbook_debug_logging",
         "system_settings.py:SystemSettingsAPI.set_workflow_log_filter",
         "system_settings.py:SystemSettingsAPI.update",
-        "tags.py:TagsAPI.map_names",
         "user_settings.py:UserSettingsAPI.all",
         "user_settings.py:UserSettingsAPI.clear_view_template",
         "user_settings.py:UserSettingsAPI.delete",

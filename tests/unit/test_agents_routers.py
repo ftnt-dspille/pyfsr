@@ -147,14 +147,14 @@ def test_connector_install_status_unwraps_dict_payload():
 def test_routers_list():
     c = RecordingClient(members=[{"uuid": "r1", "name": "broker"}])
     out = RoutersAPI(c).list()
-    assert out == [{"uuid": "r1", "name": "broker"}]
+    assert [r["name"] for r in out] == ["broker"] and out[0].name == "broker"
     assert c.calls[-1] == ("GET", "/api/3/routers", {"$limit": 2147483647})
 
 
 def test_routers_first_orders_by_name():
     c = RecordingClient(members=[{"uuid": "r1", "name": "broker"}])
     out = RoutersAPI(c).first()
-    assert out["uuid"] == "r1"
+    assert out.name == "broker"  # uuid rides in extra ("uuid": "r1")
     assert c.calls[-1][2] == {"$limit": 1, "$orderby": "+name"}
 
 

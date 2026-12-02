@@ -52,7 +52,7 @@ def test_tags_map_names_dual_shape_iris():
             {"uuid": "malware", "@id": "/api/3/tags/abc-123"},  # dict with explicit IRI
         ]
     )
-    assert TagsAPI(c).map_names() == {
+    assert TagsAPI(c).map_names().model_dump() == {
         "phishing": "/api/3/tags/phishing",
         "malware": "/api/3/tags/abc-123",
     }

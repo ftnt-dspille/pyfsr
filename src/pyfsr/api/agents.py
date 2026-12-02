@@ -41,7 +41,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ..models._agents import Agent, AgentConnectorStatus
+from ..models._agents import Agent, AgentConnectorStatus, Router
 from ..pagination import extract_members
 from .api_keys import DEFAULT_TEAM
 from .base import BaseAPI
@@ -110,7 +110,7 @@ class AgentsAPI(BaseAPI):
         self,
         name: str,
         *,
-        router: str | dict[str, Any],
+        router: str | dict[str, Any] | Router,
         installer_type: str = "docker",
         description: str = "",
         teams: list[str] | None = None,
@@ -183,7 +183,7 @@ class AgentsAPI(BaseAPI):
         self,
         name: str,
         *,
-        router: str | dict[str, Any],
+        router: str | dict[str, Any] | Router,
         installer_type: str = "docker",
         description: str = "",
     ) -> tuple[Agent, bool]:
@@ -471,13 +471,13 @@ def _require_uuid(uuid: str, op: str) -> str:
     return uuid.strip()
 
 
-def _as_router_iri(router: str | dict[str, Any]) -> str:
-    """Normalize a router (record dict, ``@id`` IRI, or bare uuid) to its ``/api/3/routers``
+def _as_router_iri(router: str | dict[str, Any] | Router) -> str:
+    """Normalize a router (record, ``@id`` IRI, or bare uuid) to its ``/api/3/routers``
     IRI for the agent create payload."""
-    if isinstance(router, dict):
+    if not isinstance(router, str):
         iri = router.get("@id") or router.get("uuid")
         if not iri:
-            raise ValueError("router dict has neither '@id' nor 'uuid'")
+            raise ValueError("router record has neither '@id' nor 'uuid'")
         router = iri
     if not isinstance(router, str) or not router.strip():
         raise ValueError("create() requires a router (record, @id IRI, or uuid)")

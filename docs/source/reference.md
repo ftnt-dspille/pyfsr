@@ -86,6 +86,9 @@ verifier.
 | `client.workflow_collections.deploy(...)` | `DeployReport` (derived; `dry_run=True` plans without changes) | -- |
 | `client.workflow_collections.import_export_zip(...)` | `ImportZipReport` (derived) | -- |
 | `client.log_forwarding.list() / get(ref) / create(...) / update(...) / delete(ref)` | `list[SyslogConfig]` / `SyslogConfig \| None` / `SyslogConfig` / `SyslogConfig` / `None` | -- |
+| `client.routers.list() / first()` | `list[Router]` / `Router \| None` | -- |
+| `client.tags.map_names()` | `TagIriMap` (`{name: IRI}` mapping view) | -- |
+| `client.api_keys.grants(name) / ensure_team(name)` | `ApiKeyGrants` (derived names) / `ApiKeyGrants` | -- |
 
 ## Full reference
 

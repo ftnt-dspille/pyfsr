@@ -17,6 +17,7 @@ import re
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 # the upsert/diagnose fakes live with their behaviour tests; reuse, don't re-script
@@ -33,6 +34,7 @@ from test_playbook_upsert_in_place import (
 
 from pyfsr import Query, RecordSet
 from pyfsr.api.alerts import AlertsAPI
+from pyfsr.api.api_keys import ApiKeysAPI
 from pyfsr.api.audit import AuditAPI
 from pyfsr.api.comments import CommentsAPI
 from pyfsr.api.connectors import ConnectorsAPI
@@ -41,14 +43,17 @@ from pyfsr.api.manual_input import ManualInputAPI
 from pyfsr.api.picklists import PicklistsAPI
 from pyfsr.api.playbooks import PlaybooksAPI
 from pyfsr.api.roles import RolesAPI
+from pyfsr.api.routers import RoutersAPI
 from pyfsr.api.schedules import SchedulesAPI
 from pyfsr.api.search import GlobalSearchResult, SearchAPI
+from pyfsr.api.tags import TagsAPI
 from pyfsr.api.users import UsersAPI
 from pyfsr.api.views import ViewsAPI
 from pyfsr.api.wf_tools import WfToolsAPI
 from pyfsr.api.workflow_collections import WorkflowCollectionsAPI
 from pyfsr.models import (
     Alert,
+    ApiKeyGrants,
     AuditActivity,
     Comment,
     ConfigSchemaField,
@@ -81,12 +86,14 @@ from pyfsr.models import (
     RecordPage,
     RepublishResult,
     RetryResult,
+    Router,
     RunSummary,
     ScheduleAudit,
     ScheduleAuditRun,
     ScheduledTask,
     SyslogConfig,
     SystemViewTemplate,
+    TagIriMap,
     TerminateResult,
     TriggerNowResult,
     TriggerResponse,
@@ -1052,6 +1059,52 @@ def v_log_forwarding_crud() -> None:
     assert api.delete("u-1") is None
 
 
+def v_small_catalog_types() -> None:
+    # routers: the single configured SME router (live-verified shape)
+    router_row = {
+        "@id": "/api/3/routers/r-1",
+        "@type": "Router",
+        "name": "Default (Embedded)",
+        "address": "sme",
+        "sni": "",
+        "apiPort": 15671,
+        "intraTCPPort": 5672,
+        "tcpPort": 5671,
+        "username": "sme-user",
+        "certificate": "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
+    }
+    # api_keys: binding with IRI-only teams/roles + the teams/roles catalogs
+    binding = {"uuid": "b1", "name": "automation", "roles": ["/api/3/roles/r-1"], "teams": ["/api/3/teams/t-1"]}
+    client = FakeClient(
+        [
+            ("GET", "/api/3/routers", {"hydra:member": [dict(router_row)], "hydra:totalItems": 1}),
+            ("GET", "/api/3/api_keys/b1", dict(binding, teams=["/api/3/teams/t-1"], roles=["/api/3/roles/r-1"])),
+            ("PUT", "/api/3/api_keys/b1", {"uuid": "b1"}),
+            ("GET", "/api/3/api_keys", {"hydra:member": [dict(binding)], "hydra:totalItems": 1}),
+            ("GET", "/api/3/teams", {"hydra:member": [{"uuid": "t-1", "name": "SOC Team"}]}),
+            ("GET", "/api/3/roles", {"hydra:member": [{"uuid": "r-1", "name": "Full App Permissions"}]}),
+            ("GET", "/api/3/tags", ["phishing", {"uuid": "malware", "@id": "/api/3/tags/abc-123"}]),
+        ]
+    )
+    client.teams = SimpleNamespace(list=lambda: [{"name": "SOC Team"}])
+
+    routers = RoutersAPI(client).list()
+    assert isinstance(routers[0], Router) and routers[0].name == "Default (Embedded)"
+    assert routers[0]["@id"] == "/api/3/routers/r-1" and routers[0].api_port == 15671
+    assert RoutersAPI(client).first().name == "Default (Embedded)"
+
+    tags = TagsAPI(client).map_names()
+    assert isinstance(tags, TagIriMap) and tags["phishing"] == "/api/3/tags/phishing"
+    assert tags["malware"] == "/api/3/tags/abc-123"
+
+    api = ApiKeysAPI(client)
+    grants = api.grants("automation")
+    assert isinstance(grants, ApiKeyGrants) and grants.uuid == "b1"
+    assert grants["teams"] == ["SOC Team"] and grants["roles"] == ["Full App Permissions"]
+    after = api.ensure_team("automation")  # already on the team: no PUT, grants returned as-is
+    assert isinstance(after, ApiKeyGrants) and after["teams"] == ["SOC Team"]
+
+
 def v_collections_bulk_and_reports() -> None:
     col = {
         "@id": "/api/3/workflow_collections/c-9",
@@ -1164,6 +1217,9 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.workflow_collections.deploy(...)": v_collections_bulk_and_reports,
     "client.workflow_collections.import_export_zip(...)": v_collections_bulk_and_reports,
     "client.log_forwarding.list() / get(ref) / create(...) / update(...) / delete(ref)": v_log_forwarding_crud,
+    "client.routers.list() / first()": v_small_catalog_types,
+    "client.tags.map_names()": v_small_catalog_types,
+    "client.api_keys.grants(name) / ensure_team(name)": v_small_catalog_types,
 }
 
 

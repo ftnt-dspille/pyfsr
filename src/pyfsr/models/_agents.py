@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import Field
+
+from ._integration import ApiResult
 from .base import BaseRecord
 from .types import PicklistIRI, RecordIRI
 
@@ -46,3 +49,23 @@ class AgentConnectorStatus(BaseRecord):
     label: str | None = None
     errorMessage: str | None = None
     progressPercent: int | None = None
+
+
+class Router(ApiResult):
+    """A secure-message-exchange router (``/api/3/routers``).
+
+    The endpoint an execution agent dials into. Live-verified shape on 8.0.0:
+    ``name`` (e.g. ``"Default (Embedded)"``), ``address``, ``sni``, the ports
+    the agent uses (``apiPort``, ``intraTCPPort``, ``tcpPort``), the
+    ``username`` it authenticates as, and the broker CA ``certificate`` PEM.
+    The record's IRI rides in ``@id`` (extra).
+    """
+
+    name: str | None = None
+    address: str | None = None
+    sni: str | None = None
+    api_port: int | None = Field(default=None, alias="apiPort")
+    intra_tcp_port: int | None = Field(default=None, alias="intraTCPPort")
+    tcp_port: int | None = Field(default=None, alias="tcpPort")
+    username: str | None = None
+    certificate: str | None = None

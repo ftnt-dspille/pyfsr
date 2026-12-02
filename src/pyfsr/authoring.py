@@ -40,7 +40,7 @@ from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
     from .models._integration import ConnectorConfig, ConnectorConfigSummary, ConnectorDefinition, InstalledConnector
-    from .models._system import PicklistCatalog
+    from .models._system import PicklistCatalog, TagIriMap
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +88,7 @@ class _PicklistsLike(Protocol):
 
 
 class _TagsLike(Protocol):
-    def map_names(self, *, limit: int = ...) -> dict[str, str]: ...
+    def map_names(self, *, limit: int = ...) -> TagIriMap: ...
 
 
 class _ConnectorsLike(Protocol):

@@ -54,11 +54,10 @@ class _Client:
 
 def test_grants_resolves_team_and_role_names():
     c = _Client(TEAMS, ["Content Development Team"])
-    assert ApiKeysAPI(c).grants("k") == {
-        "uuid": "b1",
-        "teams": ["Content Development Team"],
-        "roles": ["Full App Permissions"],
-    }
+    out = ApiKeysAPI(c).grants("k")
+    assert out.uuid == "b1"
+    assert out["teams"] == ["Content Development Team"]
+    assert out["roles"] == ["Full App Permissions"]
 
 
 def test_grants_is_none_for_an_unknown_key():

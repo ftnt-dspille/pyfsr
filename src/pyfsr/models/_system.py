@@ -19,7 +19,7 @@ from typing import Any
 from pydantic import Field, RootModel, field_validator
 
 from ._integration import ApiResult
-from .base import BaseRecord
+from .base import BaseRecord, NameUuidMap
 from .types import PicklistIRI
 
 
@@ -1534,3 +1534,27 @@ class SyslogConfig(ApiResult):
     @classmethod
     def _coerce_port(cls, v):
         return int(v) if isinstance(v, str) and v.isdigit() else v
+
+
+class ApiKeyGrants(ApiResult):
+    """The team and role *names* an API key carries.
+
+    Derived by :meth:`~pyfsr.api.api_keys.ApiKeysAPI.grants`: the binding's
+    ``teams``/``roles`` come back as IRIs and are resolved to names against
+    the teams and roles catalogs. ``uuid`` is the binding's.
+    """
+
+    uuid: str | None = None
+    teams: list[str] = Field(default_factory=list)
+    roles: list[str] = Field(default_factory=list)
+
+
+class TagIriMap(NameUuidMap):
+    """A ``{tag_name: IRI}`` lookup over every tag on the appliance.
+
+    From :meth:`~pyfsr.api.tags.TagsAPI.map_names` -- the IRI is what a
+    writer stores on a record's ``tags`` field. A tag's name doubles as its
+    uuid (FortiSOAR keeps the name in the ``uuid`` column), so dict members
+    map by their ``@id`` and bare-string members map to
+    ``/api/3/tags/<name>``. Same mapping view as :class:`NameUuidMap`.
+    """

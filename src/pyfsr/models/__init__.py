@@ -12,7 +12,7 @@ falling back to ``BaseRecord`` for modules without a curated model.
 
 from __future__ import annotations
 
-from ._agents import Agent, AgentConnectorStatus
+from ._agents import Agent, AgentConnectorStatus, Router
 from ._ai import (
     AgentConfig,
     AgentConfigDTO,
@@ -168,6 +168,7 @@ from ._system import (
     AggregateRow,
     AIAgent,
     ApiKey,
+    ApiKeyGrants,
     ApiKeyMaterial,
     ApiKeyUser,
     Appliance,
@@ -217,6 +218,7 @@ from ._system import (
     SyslogConfig,
     SystemQuery,
     SystemViewTemplate,
+    TagIriMap,
     Team,
     TeamRef,
     User,
@@ -438,7 +440,9 @@ __all__ = [
     "Role",
     "ModulePermission",
     "SyslogConfig",
+    "TagIriMap",
     "ApiKey",
+    "ApiKeyGrants",
     "ApiKeyMaterial",
     "ApiKeyUser",
     "ContentHubItem",
@@ -496,6 +500,7 @@ __all__ = [
     "NavRequire",
     "NavState",
     # scheduled (periodic) tasks
+    "Router",
     "ScheduledTask",
     "ScheduleAudit",
     "ScheduleAuditRun",

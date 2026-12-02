@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import urllib.parse
 
+from ..models._system import TagIriMap
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -74,9 +75,13 @@ class TagsAPI(BaseAPI):
         members = extract_members(self.client.get(_BASE, params=params))
         return [name for name in (_tag_name(m) for m in members) if name]
 
-    def map_names(self, *, limit: int = 2147483647) -> dict[str, str]:
+    def map_names(self, *, limit: int = 2147483647) -> TagIriMap:
         """Return ``{tag_name: IRI}`` for every tag — what a writer needs to set a
         record's ``tags`` to ``/api/3/tags/<uuid>`` from a friendly name.
+
+        Returns a typed :class:`~pyfsr.models.TagIriMap` -- the same mapping
+        view as ``role_map()`` (``tags["phishing"]``, ``.items()``,
+        ``model_dump()`` for the plain dict).
 
         Same ``$export=true`` quirk as :meth:`list`. Tolerates both wire shapes:
         a dict member's IRI is its ``@id``; a bare-string member maps to
@@ -94,4 +99,4 @@ class TagsAPI(BaseAPI):
             name = _tag_name(m)
             if name:
                 out[name] = _tag_iri(m, name)
-        return out
+        return TagIriMap(root=out)

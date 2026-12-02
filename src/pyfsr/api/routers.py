@@ -13,8 +13,7 @@ Example::
 
 from __future__ import annotations
 
-from typing import Any
-
+from ..models._agents import Router
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -24,9 +23,12 @@ _BASE = "/api/3/routers"
 class RoutersAPI(BaseAPI):
     """List the agent secure-message routers."""
 
-    def list(self, *, limit: int = 2147483647) -> list[dict[str, Any]]:
-        """Return router records (the ``hydra:member`` array). Each carries ``@id``,
-        ``uuid``, ``name``, ``address``, ``sni``, and the broker ``certificate`` PEM.
+    def list(self, *, limit: int = 2147483647) -> list[Router]:
+        """Return router records (the ``hydra:member`` array) as typed
+        :class:`~pyfsr.models.Router` rows. Each carries ``name``, ``address``,
+        ``sni``, the agent ports (``api_port``/``intra_tcp_port``/``tcp_port``),
+        the ``username``, and the broker ``certificate`` PEM; the record's IRI
+        rides in ``@id`` (live-verified shape).
 
         Doctest:
 
@@ -36,9 +38,9 @@ class RoutersAPI(BaseAPI):
             >>> len(routers)
             0
         """
-        return extract_members(self.client.get(_BASE, params={"$limit": limit}))
+        return [Router.model_validate(m) for m in extract_members(self.client.get(_BASE, params={"$limit": limit}))]
 
-    def first(self) -> dict[str, Any] | None:
+    def first(self) -> Router | None:
         """Return the first router by name (the usual single configured router), or None.
 
         Raises nothing if none exist — callers that require one (e.g. creating an agent)
@@ -50,5 +52,8 @@ class RoutersAPI(BaseAPI):
             if router is None:
                 print("enable secure message exchange before creating agents")
         """
-        members = extract_members(self.client.get(_BASE, params={"$limit": 1, "$orderby": "+name"}))
+        members = [
+            Router.model_validate(m)
+            for m in extract_members(self.client.get(_BASE, params={"$limit": 1, "$orderby": "+name"}))
+        ]
         return members[0] if members else None

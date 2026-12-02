@@ -48,6 +48,7 @@ from typing import Any
 from ..auth.base import BaseAuth
 from ..auth.guards import requires_jwt
 from ..models import ApiKey
+from ..models._system import ApiKeyGrants
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -405,12 +406,13 @@ class ApiKeysAPI(BaseAPI):
         return binding, plaintext
 
     # --------------------------------------------------------------- helpers
-    def grants(self, name: str) -> dict[str, Any] | None:
+    def grants(self, name: str) -> ApiKeyGrants | None:
         """Team and role *names* of the API key ``name``, or ``None`` when no such key exists.
 
         The list view omits them and the binding returns IRIs only with
-        ``$relationships=true``; this resolves both to names. Returns
-        ``{"uuid", "teams": [...], "roles": [...]}``.
+        ``$relationships=true``; this resolves both to names. Returns a typed
+        :class:`~pyfsr.models.ApiKeyGrants` (dict-compatible:
+        ``{"uuid", "teams": [...], "roles": [...]}``).
 
         Example:
             >>> client = demo_client()
@@ -427,13 +429,13 @@ class ApiKeysAPI(BaseAPI):
             by_id = {m["uuid"]: m["name"] for m in members}
             return [by_id.get(str(i).rsplit("/", 1)[-1], str(i)) for i in iris or []]
 
-        return {
-            "uuid": binding["uuid"],
-            "teams": names("teams", full.get("teams")),
-            "roles": names("roles", full.get("roles")),
-        }
+        return ApiKeyGrants(
+            uuid=binding["uuid"],
+            teams=names("teams", full.get("teams")),
+            roles=names("roles", full.get("roles")),
+        )
 
-    def ensure_team(self, name: str, team: str = DEFAULT_TEAM) -> dict[str, Any]:
+    def ensure_team(self, name: str, team: str = DEFAULT_TEAM) -> ApiKeyGrants:
         """Make sure the key ``name`` is on ``team``, keeping the teams it already has.
 
         Does not regenerate the key, so the plaintext in use stays valid. Returns the
