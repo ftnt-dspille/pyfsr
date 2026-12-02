@@ -13,6 +13,7 @@ envelopes, the audit gateway's ``{"content": [...]}`` page, the bare
 
 from __future__ import annotations
 
+import copy
 import re
 import tempfile
 from collections.abc import Callable
@@ -35,6 +36,7 @@ from test_playbook_upsert_in_place import (
 from pyfsr import Query, RecordSet
 from pyfsr.api.alerts import AlertsAPI
 from pyfsr.api.api_keys import ApiKeysAPI
+from pyfsr.api.app_config import AppConfigAPI
 from pyfsr.api.audit import AuditAPI
 from pyfsr.api.auth_config import AuthConfigAPI
 from pyfsr.api.comments import CommentsAPI
@@ -88,6 +90,7 @@ from pyfsr.models import (
     ModuleEntry,
     ModuleField,
     NameUuidMap,
+    NavItem,
     Operation,
     OutputSchemaResult,
     PicklistItem,
@@ -1071,6 +1074,47 @@ def v_log_forwarding_crud() -> None:
     assert api.delete("u-1") is None
 
 
+def v_app_config_types() -> None:
+    doc = {
+        "uuid": "app-uuid-1",
+        "type": "app",
+        "name": "app",
+        "viewOptions": "app",
+        "system": True,
+        "isDefault": True,
+        "visible": True,
+        "config": {
+            "navigation": [
+                {
+                    "title": "Alerts",
+                    "require": [],
+                    "state": {"name": "main.modules.list", "parameters": {"module": "alerts"}},
+                }
+            ]
+        },
+    }
+    client = FakeClient(
+        [
+            ("GET", "/api/views/1/app", copy.deepcopy(doc)),
+            ("PUT", "/api/views/1/app", dict(doc, owner={"id": 1})),
+        ]
+    )
+    api = AppConfigAPI(client)
+
+    got = api.get()
+    assert isinstance(got, SystemViewTemplate) and got.type == "app" and got.uuid == "app-uuid-1"
+    nav = api.get_navigation()
+    assert isinstance(nav[0], NavItem) and nav[0].title == "Alerts"
+
+    updated = api.update_navigation(nav)  # same-value write-back
+    assert isinstance(updated, SystemViewTemplate) and updated["owner"] == {"id": 1}
+
+    found = api.find_navigation_item(module="alerts")
+    assert isinstance(found, NavItem) and found.title == "Alerts"
+    assert api.find_navigation_item(module="nope") is None
+    assert api.remove_navigation_item(module="nope") is None  # missing_ok no-op
+
+
 def v_auth_config_set_result() -> None:
     client = FakeClient(
         [
@@ -1407,6 +1451,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.system_settings.set_development_mode(...) / get_development_mode()": v_system_settings_types,
     "client.user_settings.delete(key) / clear_view_template(module)": v_user_settings_delete_returns_none,
     "client.auth_config.set(...) and the set_* helpers": v_auth_config_set_result,
+    "client.app_config.get() / update_navigation(...) and the nav helpers": v_app_config_types,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,
     "client.search.run_persisted(...) / query_related(...) / system_queries.run(uuid)": v_query_engine_pages,
 }

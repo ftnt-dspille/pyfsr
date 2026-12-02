@@ -128,12 +128,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "ai.py:AITracesAPI.span_children",
         "ai.py:AITracesAPI.span_lineage",
         "ai.py:AITracesAPI.tokens",
-        "app_config.py:AppConfigAPI.add_navigation_item",
-        "app_config.py:AppConfigAPI.ensure_navigation_item",
-        "app_config.py:AppConfigAPI.get",
-        "app_config.py:AppConfigAPI.remove_navigation_item",
-        "app_config.py:AppConfigAPI.set_navigation_visibility",
-        "app_config.py:AppConfigAPI.update_navigation",
         "auth_config.py:AuthConfigAPI.get",
         # get() returns the section's {key: value} map -- the key set is
         # section-specific and the values heterogeneous, arbitrary-map by design.

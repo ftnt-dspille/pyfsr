@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from ..models import NavItem, NavRequire, NavState
+from ..models import NavItem, NavRequire, NavState, SystemViewTemplate
 from .base import BaseAPI
 
 #: Fixed endpoint for application configuration (navigation, module visibility).
@@ -112,19 +112,25 @@ class AppConfigAPI(BaseAPI):
     to inspect or modify navigation items and their visibility constraints.
     """
 
-    def get(self) -> dict[str, Any]:
-        """Fetch the full application configuration document (the raw envelope).
+    def get(self) -> SystemViewTemplate:
+        """Fetch the application configuration document.
 
-        Returns:
-            dict[str, Any]: The full application configuration document
-            (``{"id": "app", "type": "app", "config": {"navigation": [...]}}``).
-            For just the navigation tree, use :meth:`get_navigation`.
+        The "app config" is stored as a ``system_view_templates``-style row
+        (``GET /api/views/1/app``): ``type="app"``, a ``uuid``, and the
+        navigation tree under ``config.navigation`` (live-verified on 8.0.0 --
+        there is no ``id`` key). Returns a typed
+        :class:`~pyfsr.models.SystemViewTemplate`; for just the navigation
+        tree, use :meth:`get_navigation`.
 
         Example::
 
             doc = client.app_config.get()
-            print(doc["id"], doc["type"])
+            print(doc.type, len(doc["config"]["navigation"]))
         """
+        return SystemViewTemplate.model_validate(self._get_raw_doc())
+
+    def _get_raw_doc(self) -> dict[str, Any]:
+        """The raw app-config dict (what the writes PUT back verbatim)."""
         result = self.client.get(_APP_CONFIG)
         assert isinstance(result, dict)
         return result
@@ -178,7 +184,7 @@ class AppConfigAPI(BaseAPI):
             raise ValueError("find_navigation_item() requires module or title")
         return _find(self.get_navigation(), module, title)
 
-    def update_navigation(self, items: list[NavItem]) -> dict[str, Any]:
+    def update_navigation(self, items: list[NavItem]) -> SystemViewTemplate:
         """Replace the entire ``navigation`` array and commit via PUT.
 
         Full replacement, not a merge: the whole ``navigation`` array is
@@ -190,7 +196,9 @@ class AppConfigAPI(BaseAPI):
             items: New list of :class:`~pyfsr.models.NavItem`.
 
         Returns:
-            The API response (the updated configuration document).
+            The updated configuration document as a typed
+            :class:`~pyfsr.models.SystemViewTemplate` (the PUT answers the
+            full row, live-verified on 8.0.0).
 
         Raises:
             ValueError: if ``items`` is empty.
@@ -206,11 +214,11 @@ class AppConfigAPI(BaseAPI):
         if not items:
             raise ValueError("items list cannot be empty")
 
-        config = self.get()
+        config = self._get_raw_doc()
         config["config"]["navigation"] = [it.to_dict(by_alias=True, exclude_none=True) for it in items]
         result = self.client.put(_APP_CONFIG, data=config)
         assert isinstance(result, dict)
-        return result
+        return SystemViewTemplate.model_validate(result)
 
     def add_navigation_item(
         self,
@@ -218,7 +226,7 @@ class AppConfigAPI(BaseAPI):
         *,
         parent: str | None = None,
         position: Literal["top", "bottom"] = "bottom",
-    ) -> dict[str, Any]:
+    ) -> SystemViewTemplate:
         """Add a single item to the navigation, then commit via PUT.
 
         Reads the current navigation, inserts ``item`` at the requested location,
@@ -236,7 +244,8 @@ class AppConfigAPI(BaseAPI):
                 the target array (top-level or the parent group's children).
 
         Returns:
-            The API response (the updated configuration document).
+            The updated configuration document as a typed
+            :class:`~pyfsr.models.SystemViewTemplate`.
 
         Raises:
             ValueError: if ``position`` is invalid, or ``parent`` is given but no
@@ -282,7 +291,7 @@ class AppConfigAPI(BaseAPI):
         *,
         parent: str | None = None,
         position: Literal["top", "bottom"] = "bottom",
-    ) -> dict[str, Any] | None:
+    ) -> SystemViewTemplate | None:
         """Add ``item`` to the navigation only if it isn't already present.
 
         Idempotent wrapper around :meth:`add_navigation_item`: if an item
@@ -321,7 +330,7 @@ class AppConfigAPI(BaseAPI):
 
     def remove_navigation_item(
         self, module: str | None = None, title: str | None = None, *, missing_ok: bool = True
-    ) -> dict[str, Any] | None:
+    ) -> SystemViewTemplate | None:
         """Remove navigation entries matching ``module`` or ``title``, then commit via PUT.
 
         The inverse of :meth:`add_navigation_item`. Removes **every** matching entry from the
@@ -361,7 +370,7 @@ class AppConfigAPI(BaseAPI):
 
     def set_navigation_visibility(
         self, module: str, *, require: NavRequire | dict[str, str] | list[Any] | None = None
-    ) -> dict[str, Any]:
+    ) -> SystemViewTemplate:
         """Update the visibility gate (``require``) for a single navigation item.
 
         Finds the item for ``module``, updates its ``require``, and commits.
@@ -373,7 +382,8 @@ class AppConfigAPI(BaseAPI):
                 to gate by permission.
 
         Returns:
-            The API response (the updated configuration document).
+            The updated configuration document as a typed
+            :class:`~pyfsr.models.SystemViewTemplate`.
 
         Raises:
             ValueError: if no navigation item is found for the module.
