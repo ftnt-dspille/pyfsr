@@ -268,5 +268,6 @@ def test_find_investigations_falls_back_to_traces():
 
 def test_find_investigations_keeps_activity_log_rows_when_present():
     c = FakeClient({("GET", "/api/3/llm_activity_logs"): {"hydra:member": [{"correlationID": TASK}]}})
-    assert AIApi(c).find_investigations(ALERT) == [{"task_id": TASK, "log_count": 1}]
+    runs = AIApi(c).find_investigations(ALERT)
+    assert [(r.task_id, r.log_count) for r in runs] == [(TASK, 1)]
     assert not any(call[1].startswith("/api/ai/traces") for call in c.calls)

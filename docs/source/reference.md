@@ -109,6 +109,16 @@ verifier.
 | `client.modules_admin.get_view_templates(module) / create_view_templates(module)` | `list[SystemViewTemplate]` / `HydraCollection[SystemViewTemplate]` | -- |
 | `client.modules_admin.publish() / revert()` | `PublishResult` (`status` `Success`/`reverted`, `last_publish_time`) | -- |
 | `client.modules_admin.delete_module(...)` | `DeleteModuleReport` (derived client-side report; `published` carries a `PublishResult`) | -- |
+| `client.ai.tokens(tid) / session_tokens(sid) / span_children(spid)` | `TokenUsage \| None` (None when the totals are absent) / `list[TraceSpan]` | -- |
+| `client.ai.traces().purge_older_than(...)` | `None` (the endpoint answers no body) | -- |
+| `client.ai.llm_assignments() / assign_llm(...) / create_llm_config(...)` | `LLMAssignmentMap` (`{agent: LLMAssignment}`, mapping-style) / `list[LLMConfig]` | -- |
+| `client.ai.enable_features(...) / activate_agent(...)` | `SystemSettings` (the updated root record) / `AgentActivateResult` | -- |
+| `client.ai.mcp_server_names() / mcp_tool_catalog()` | `MCPServerNameMap` / `MCPToolCatalog` (both mapping-style) | -- |
+| `client.ai.register_and_verify(cfg) / export_mcp_server_tools(...)` | `RegisteredMCPServer` (derived merge) / `list[MCPToolsExport]` | -- |
+| `client.ai.describe_agent_mcp_servers(...)` | `list[AgentMCPServerRef]` | -- |
+| `client.ai.insights.templates() / find_investigations(alert)` | `list[InsightTemplate]` / `list[InvestigationRunRef]` | -- |
+| `client.ai.hypothesis_evidence(task) / agent_input_schema(...)` | `HypothesisEvidence` (derived) / `AgentInputSchema` (mapping-style) | -- |
+| `client.ai.import_agent(path)` | `ImportedAgent` (the import echo: agent record + raw manifest under `data`) | -- |
 
 ## Full reference
 

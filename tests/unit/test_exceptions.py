@@ -46,6 +46,32 @@ def test_generic_400_without_validation_type():
     assert exc.value.error_type == ""
 
 
+def test_fastapi_validation_detail_list_rolls_up_instead_of_crashing():
+    """FastAPI 422 bodies (the fsr-ai /api/ai/* routes) carry ``detail`` as a LIST of
+    {loc, msg} items. Returning it raw crashed handle_api_error's own guardrail
+    check (``message.lower()`` on a list -> AttributeError) instead of raising the
+    real APIError -- live-hit on ``GET /api/ai/llm/config/{uuid}/verify``."""
+    resp = FakeResponse(
+        422,
+        {"detail": [{"type": "missing", "loc": ["query", "model_id"], "msg": "Field required", "input": None}]},
+    )
+    with pytest.raises(APIError) as exc:
+        handle_api_error(resp)
+    assert exc.value.status_code == 422
+    assert "model_id" in str(exc.value) and "Field required" in str(exc.value)
+
+
+def test_fsr_ai_error_key_surfaces_message():
+    """fsr-ai routes answer failures with ``{"error": "..."}`` (the LLM-config
+    verify endpoint's 500); without this the message degraded to "Unknown
+    error occurred"."""
+    resp = FakeResponse(500, {"error": "Internal server error"})
+    with pytest.raises(APIError) as exc:
+        handle_api_error(resp)
+    assert exc.value.status_code == 500
+    assert "Internal server error" in str(exc.value)
+
+
 def test_teamless_actor_message_becomes_permission_error_with_hint():
     """FSR's 'must be on at least one team' 403 is translated to an actionable hint."""
     resp = FakeResponse(

@@ -327,7 +327,8 @@ def test_list_agent_mcp_servers_friendly_resolves_names():
         "FortiSIEM",
         "ghost",
     ]
-    assert ai.describe_agent_mcp_servers("siem", "1_0_0")[1] == {"uuid": "b", "name": "FortiSIEM"}
+    row = ai.describe_agent_mcp_servers("siem", "1_0_0")[1]
+    assert (row.uuid, row.name) == ("b", "FortiSIEM")
 
 
 def test_allow_mcp_server_appends_and_dedupes():
@@ -453,11 +454,8 @@ def test_mcp_tool_catalog_maps_tools_to_servers():
     )
     cat = AIApi(c).mcp_tool_catalog()
     assert cat["get_incident_by_id"]["server"] == "FortiSIEM"
-    assert cat["hunt_ioc_siem"] == {
-        "server": "SOC Framework",
-        "server_uuid": "s2",
-        "description": "hunt",
-    }
+    entry = cat["hunt_ioc_siem"]
+    assert (entry.server, entry.server_uuid, entry.description) == ("SOC Framework", "s2", "hunt")
 
 
 def test_mcp_tool_catalog_skips_unreachable_server():

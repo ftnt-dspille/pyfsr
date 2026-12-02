@@ -114,8 +114,11 @@ from ..auth.guards import ensure_jwt, requires_jwt
 from ..exceptions import APIError, ResourceNotFoundError
 from ..exceptions import PermissionError as FortiSOARPermissionError
 from ..models._ai import (
+    AgentActivateResult,
     AgentConfig,
     AgentConfigDTO,
+    AgentInputSchema,
+    AgentMCPServerRef,
     AgentRecord,
     AgentRun,
     AgentRunResult,
@@ -123,23 +126,33 @@ from ..models._ai import (
     ConnectorMcpCandidates,
     ExecutionTree,
     FortiAITokenBalance,
+    HypothesisEvidence,
+    ImportedAgent,
     InsightExecution,
     InsightPlan,
     InsightRecord,
+    InsightTemplate,
     InvestigationHandle,
     InvestigationQuestion,
     InvestigationReport,
     InvestigationResult,
+    InvestigationRunRef,
     InvestigationTool,
     InvestigationTrace,
+    LLMAssignmentMap,
     LLMConfig,
     LLMProvider,
     MCPServerConfig,
+    MCPServerNameMap,
     MCPServerRef,
     MCPServerStatus,
     MCPTool,
+    MCPToolCatalog,
     MCPToolResult,
+    MCPToolsExport,
     MCPValidateResult,
+    RegisteredMCPServer,
+    TokenUsage,
     ToolCall,
     TracedToolCall,
     TraceNode,
@@ -148,6 +161,7 @@ from ..models._ai import (
     sum_tokens,
 )
 from ..models._ai_agent_package import AgentPackage
+from ..models._system import SystemSettings
 from ..pagination import extract_members
 from ..utils.iri import uuid_from_iri
 from ..utils.validation import is_uuid as _is_uuid
@@ -460,7 +474,7 @@ class AIInsightsAPI(BaseAPI):
         resp = self.client.post(f"{_INSIGHT}/trigger/schedule", data={"referenceid": insight_id, "createUser": user_id})
         return str((resp or {}).get("message", ""))
 
-    def templates(self) -> list[Any]:
+    def templates(self) -> list[InsightTemplate]:
         """The ``insight_templates`` records: ready-made questions with plans.
 
         Example::
@@ -718,7 +732,7 @@ class AITracesAPI(BaseAPI):
                 raise
             return match
 
-    def span_children(self, span_id: str) -> list[dict[str, Any]]:
+    def span_children(self, span_id: str) -> list[TraceSpan]:
         """Direct children of a span (``.../spans/{span_id}/children``).
 
         Example::
@@ -727,7 +741,8 @@ class AITracesAPI(BaseAPI):
                 print(child)
         """
         resp = self._get(f"{_TRACES}/spans/{span_id}/children")
-        return resp.get("children", []) if isinstance(resp, dict) else []
+        rows = resp.get("children", []) if isinstance(resp, dict) else []
+        return [TraceSpan.model_validate(r) for r in rows if isinstance(r, dict)]
 
     def span_lineage(self, span_id: str, *, direction: str = "both", max_hops: int = 5) -> dict[str, Any]:
         """Data lineage around a span: which spans fed it / consumed its output.
@@ -750,23 +765,25 @@ class AITracesAPI(BaseAPI):
             raise ValueError(f"direction must be both/upstream/downstream, got {direction!r}")
         return self._get(f"{_TRACES}/spans/{span_id}/lineage", params={"direction": direction, "max_hops": max_hops})
 
-    def tokens(self, trace_id: str) -> dict[str, Any]:
+    def tokens(self, trace_id: str) -> TokenUsage:
         """Token totals for one trace (``.../tokens/{trace_id}``).
 
         Example::
 
             print(client.ai.traces().tokens("<trace-id>"))
         """
-        return self._get(f"{_TRACES}/tokens/{trace_id}")
+        data = self._get(f"{_TRACES}/tokens/{trace_id}")
+        return TokenUsage.model_validate(data if isinstance(data, dict) else {})
 
-    def session_tokens(self, session_id: str) -> dict[str, Any]:
+    def session_tokens(self, session_id: str) -> TokenUsage:
         """Token totals across a chat session (``.../tokens/session/{session_id}``).
 
         Example::
 
             print(client.ai.traces().session_tokens("<session-id>"))
         """
-        return self._get(f"{_TRACES}/tokens/session/{session_id}")
+        data = self._get(f"{_TRACES}/tokens/session/{session_id}")
+        return TokenUsage.model_validate(data if isinstance(data, dict) else {})
 
     def llm_calls(self, trace_id: str) -> list[TraceSpan]:
         """Every LLM call in a run and its sub-runs, with provider/model/usage filled in.
@@ -828,8 +845,8 @@ class AITracesAPI(BaseAPI):
             try:
                 tokens = self.tokens(run.trace_id)
             except APIError:
-                tokens = {}
-            run.tokens = tokens if isinstance(tokens, dict) else {}
+                tokens = None
+            run.tokens = tokens.model_dump() if isinstance(tokens, TokenUsage) else {}
         total = runs[0].tokens if runs else {}
         if runs and total:
             # the root trace's totals already cover every sub-run; keep only its own share
@@ -842,13 +859,14 @@ class AITracesAPI(BaseAPI):
             tokens=total,
         )
 
-    def purge_older_than(self, *, days: int | None = None, before: str | None = None) -> dict[str, Any]:
+    def purge_older_than(self, *, days: int | None = None, before: str | None = None) -> None:
         """Delete **every** trace older than a cutoff (``DELETE /api/ai/traces/delete``).
 
         There is no per-trace delete: the endpoint queues a background cleanup of
         all traces older than ``days`` days, or older than the ISO date/time
-        ``before``. Pass exactly one. Returns ``{"task_id", "success"}``; the
-        purge itself runs asynchronously.
+        ``before``. Pass exactly one. The endpoint answers **no body** (the
+        docstring's earlier ``{"task_id", "success"}`` claim was wrong -- 8.0.0
+        and 8.0.1 both answer ``None``); the purge itself runs asynchronously.
 
         Example::
 
@@ -1191,7 +1209,7 @@ class AIApi(BaseAPI):
         ai = (self.client.system_settings.get_public_values() or {}).get("ai_feature") or {}
         return bool(ai.get("enable"))
 
-    def enable_features(self, enabled: bool = True, *, modified_by: str | None = None) -> dict[str, Any]:
+    def enable_features(self, enabled: bool = True, *, modified_by: str | None = None) -> SystemSettings:
         """Enable (or disable) FortiAI features -- the AI terms-acceptance gate.
 
         This is the programmatic equivalent of toggling *Enable AI Features* in
@@ -1515,7 +1533,7 @@ class AIApi(BaseAPI):
             )
         return out
 
-    def hypothesis_evidence(self, task_id: str) -> dict[str, Any]:
+    def hypothesis_evidence(self, task_id: str) -> HypothesisEvidence:
         """Reconstruct how tool-derived evidence weighted each hypothesis → verdict.
 
         This is the **provenance/weighting view**: it shows, per hypothesis, the
@@ -1574,11 +1592,13 @@ class AIApi(BaseAPI):
                     "weakened_by": weakened,
                 }
             )
-        return {
-            "classification": summary.get("classification"),
-            "key_findings": summary.get("key_findings"),
-            "hypotheses": hyps,
-        }
+        return HypothesisEvidence.model_validate(
+            {
+                "classification": summary.get("classification"),
+                "key_findings": summary.get("key_findings"),
+                "hypotheses": hyps,
+            }
+        )
 
     def wait_for_result(self, task_id: str, *, interval: float = 5.0, timeout: float = 600.0) -> InvestigationResult:
         """Poll a triage task until it reaches a terminal status, then return it.
@@ -1638,7 +1658,7 @@ class AIApi(BaseAPI):
             result.task_id = task_id
         return result
 
-    def agent_input_schema(self, agent_name: str, version: str = "1.0.0") -> dict[str, Any]:
+    def agent_input_schema(self, agent_name: str, version: str = "1.0.0") -> AgentInputSchema:
         """Return an agent's declared input contract (its ``inputformat``).
 
         Every agent publishes the exact keys :meth:`run_agent` expects, with per-key
@@ -1653,7 +1673,7 @@ class AIApi(BaseAPI):
         """
         agent = self.get_agent(agent_name, version)
         raw = agent.inputformat if isinstance(agent.inputformat, dict) else {}
-        return dict(raw)
+        return AgentInputSchema.model_validate(dict(raw))
 
     @staticmethod
     def _missing_required_inputs(schema: dict[str, Any], data: dict[str, Any]) -> list[str]:
@@ -1810,7 +1830,7 @@ class AIApi(BaseAPI):
         resp = self.client.get(f"/api/ai/llm/config/{uuid}")
         return LLMConfig.model_validate(resp if isinstance(resp, dict) else {})
 
-    def create_llm_config(self, configs: list[dict[str, Any]]) -> Any:
+    def create_llm_config(self, configs: list[dict[str, Any]]) -> list[LLMConfig]:
         """Create one or more reasoning-profile configs (``POST /api/ai/llm/config``).
 
         The endpoint takes a *list* of config objects, mirroring the UI's bulk
@@ -1827,7 +1847,8 @@ class AIApi(BaseAPI):
             client.ai.create_llm_config([{"name": "Low", "provider": "fortisoar"}])
         """
         body = configs if isinstance(configs, list) else [configs]
-        return self.client.post("/api/ai/llm/config", data=body)
+        resp = self.client.post("/api/ai/llm/config", data=body)
+        return [LLMConfig.model_validate(c) for c in _as_list(resp)]
 
     def upsert_llm_config(
         self,
@@ -2042,13 +2063,14 @@ class AIApi(BaseAPI):
         """Delete a reasoning-profile config by uuid.
 
         .. warning::
-           On fsr-ai 8.0.0 the ``DELETE /api/ai/llm/config/{uuid}`` handler is a
-           **known no-op bug** -- it calls ``get_llm_config_by_uuid`` (a read)
-           instead of the service's ``delete_llm_configuration``. The profile is
-           not deleted and the endpoint returns 200. To actually remove a
-           profile you must delete it from the ``venom.llm_configuration`` table
-           directly (requires root on the appliance) or overwrite it via an
-           upsert. See :meth:`upsert_llm_config` for the safe overwrite path.
+           Profile deletion is broken server-side on both reference builds: on
+           fsr-ai 8.0.0 the handler is a **known no-op bug** (it calls
+           ``get_llm_config_by_uuid`` -- a read -- instead of the service's
+           ``delete_llm_configuration``, answering 200 without deleting), and on
+           8.0.1 the same route answers **400** ``{"type": "TypeError", ...}``
+           (live-verified). To actually remove a profile, delete it from the
+           ``venom.llm_configuration`` table (requires root) or overwrite it via
+           an upsert. See :meth:`upsert_llm_config` for the safe overwrite path.
 
         Example::
 
@@ -2299,7 +2321,7 @@ class AIApi(BaseAPI):
         payload = self.client.mcp.call_tool_at(url, headers, tool, arguments, verify=verify)
         return _to_tool_result(payload)
 
-    def mcp_tool_catalog(self) -> dict[str, dict[str, Any]]:
+    def mcp_tool_catalog(self) -> MCPToolCatalog:
         """Map every advertised tool to the MCP server that owns it.
 
         Probes *each* registered MCP server's ``tools/list`` (via its stored
@@ -2345,7 +2367,7 @@ class AIApi(BaseAPI):
                         "server_uuid": uuid,
                         "description": t.description,
                     }
-        return catalog
+        return MCPToolCatalog.model_validate(catalog)
 
     def attribute_tool_calls(self, task_id: str, *, catalog: dict[str, dict[str, Any]] | None = None) -> list[ToolCall]:
         """Tool calls of one investigation, each tagged with its owning MCP server.
@@ -2533,7 +2555,7 @@ class AIApi(BaseAPI):
         """
         self.client.delete(f"/api/3/mcp_configurations/{uuid}")
 
-    def register_and_verify(self, config: dict[str, Any]) -> dict[str, Any]:
+    def register_and_verify(self, config: dict[str, Any]) -> RegisteredMCPServer:
         """Validate, register, and learn the tool list -- the one-liner for
         the "validate → check tools → upsert → print uuid" every MCP setup
         script hand-rolls today (this repo's ``fortisiem_mcp_setup_and_test.py``
@@ -2564,7 +2586,8 @@ class AIApi(BaseAPI):
         if not validation.valid:
             raise ValueError(f"MCP server did not validate, not saving: {validation.message or validation}")
         saved = self.upsert_mcp_server(config, validate=False)
-        return {**saved.to_dict(by_alias=False), "tools": [t.name for t in validation.tools if t.name]}
+        merged = {**saved.to_dict(by_alias=False), "tools": [t.name for t in validation.tools if t.name]}
+        return RegisteredMCPServer.model_validate(merged)
 
     # ------------------------------------------- connector -> MCP server
     def mcp_connector_candidates(self) -> ConnectorMcpCandidates:
@@ -2592,7 +2615,7 @@ class AIApi(BaseAPI):
         resp = self.client.get("/mcp/servers/connector", params={"restricted": "true"})
         return ConnectorMcpCandidates.model_validate(resp if isinstance(resp, dict) else {})
 
-    def export_mcp_server_tools(self, servers: list[dict[str, str]]) -> list[dict[str, Any]]:
+    def export_mcp_server_tools(self, servers: list[dict[str, str]]) -> list[MCPToolsExport]:
         """Fetch the currently-registered tool list of one or more hosted MCP
         servers (``POST /mcp/config/export``). ``servers`` is
         ``[{"uuid", "name"}, ...]`` (see :meth:`mcp_configs`).
@@ -2602,7 +2625,8 @@ class AIApi(BaseAPI):
             tools = client.ai.export_mcp_server_tools([{"uuid": "<mcp-uuid>", "name": "FortiSIEM"}])
         """
         resp = self.client.post("/mcp/config/export", data=servers)
-        return resp if isinstance(resp, list) else []
+        rows = resp if isinstance(resp, list) else []
+        return [MCPToolsExport.model_validate(r) for r in rows if isinstance(r, dict)]
 
     def host_connector_as_mcp_server(
         self,
@@ -2862,7 +2886,7 @@ class AIApi(BaseAPI):
         *,
         replace: bool = False,
         validate: bool = True,
-    ) -> dict[str, Any]:
+    ) -> ImportedAgent:
         """Install an AI agent package onto the appliance.
 
         ``POST /ai/agent/import`` (multipart ``file``), sent straight to fsr-ai:
@@ -2873,10 +2897,11 @@ class AIApi(BaseAPI):
         name+version (``?replace=true``); without it, re-importing an existing
         name+version is rejected by the service.
 
-        The uploaded agent lands **inactive** -- call :meth:`activate_agent` with
-        its uuid (from the response or :meth:`list_agents`) to make the
-        orchestrator eligible to route to it, and give it an LLM/MCP config via
-        :meth:`update_agent_config` if it isn't using the default.
+        On 8.0.1 the imported agent is **already active** (both the import
+        response and :meth:`list_agents` report ``active=True``); give it an
+        LLM/MCP config via :meth:`update_agent_config` if it isn't using the
+        default, and call :meth:`activate_agent` only if it reports inactive
+        (as earlier builds did).
 
         Set ``validate=False`` to skip local package validation (e.g. to upload a
         vendor ``.zip`` you don't want re-inspected). Ignored when ``path`` is a
@@ -2919,9 +2944,10 @@ class AIApi(BaseAPI):
             if cleanup is not None and cleanup.exists() and src.is_dir():
                 cleanup.unlink()
         try:
-            return resp.json()
+            body = resp.json()
         except ValueError:
-            return {}
+            body = {}
+        return ImportedAgent.model_validate(body if isinstance(body, dict) else {})
 
     def install_agent(
         self,
@@ -3137,14 +3163,15 @@ class AIApi(BaseAPI):
             body["name"] = name
         return self.client.post("/api/ai/agent/config/default", data=body)
 
-    def activate_agent(self, uuids: list[str], *, active: bool = True) -> Any:
+    def activate_agent(self, uuids: list[str], *, active: bool = True) -> AgentActivateResult:
         """Activate or deactivate agents by uuid (``POST /api/ai/agent/activate``).
 
         Example::
 
             client.ai.activate_agent(["<agent-uuid>"])  # active=False deactivates
         """
-        return self.client.post("/api/ai/agent/activate", data={"uuids": uuids}, params={"active": active})
+        resp = self.client.post("/api/ai/agent/activate", data={"uuids": uuids}, params={"active": active})
+        return AgentActivateResult.model_validate(resp if isinstance(resp, dict) else {})
 
     def uninstall_agent(self, name: str, *, force: bool = False) -> None:
         """Delete an installed agent: its record, its config and its files.
@@ -3268,7 +3295,7 @@ class AIApi(BaseAPI):
             records.update(record.uuid, {"content": content})
 
     # -------------------------------------------------- agent ↔ MCP binding
-    def mcp_server_names(self) -> dict[str, str]:
+    def mcp_server_names(self) -> MCPServerNameMap:
         """Return a ``{uuid: name}`` map of every registered MCP server.
 
         Handy for turning an agent's raw ``mcp_server`` UUID allowlist into
@@ -3280,11 +3307,13 @@ class AIApi(BaseAPI):
             names = client.ai.mcp_server_names()
             print(names.get("<mcp-uuid>", "unknown server"))
         """
-        return {
-            (m.get("id") or m.get("uuid")): m.get("name")
-            for m in self.list_mcp_servers()
-            if (m.get("id") or m.get("uuid"))
-        }
+        return MCPServerNameMap.model_validate(
+            {
+                (m.get("id") or m.get("uuid")): m.get("name")
+                for m in self.list_mcp_servers()
+                if (m.get("id") or m.get("uuid"))
+            }
+        )
 
     def list_agent_mcp_servers(self, name: str, version: str, *, friendly: bool = False) -> list[str]:
         """Return the MCP servers an agent is currently allowed to call.
@@ -3304,7 +3333,7 @@ class AIApi(BaseAPI):
         names = self.mcp_server_names()
         return [names.get(u, u) for u in uuids]
 
-    def describe_agent_mcp_servers(self, name: str, version: str) -> list[dict[str, str]]:
+    def describe_agent_mcp_servers(self, name: str, version: str) -> list[AgentMCPServerRef]:
         """Return the agent's allowed MCP servers as ``[{"uuid", "name"}, ...]``.
 
         Pairs each allowlisted UUID with its registered name (``name`` falls
@@ -3318,7 +3347,7 @@ class AIApi(BaseAPI):
         config = self.get_agent_config(name, version).config
         uuids = list(config.mcp_server or [])
         names = self.mcp_server_names()
-        return [{"uuid": u, "name": names.get(u, u)} for u in uuids]
+        return [AgentMCPServerRef.model_validate({"uuid": u, "name": names.get(u, u)}) for u in uuids]
 
     def allow_mcp_server_for_agent(self, name: str, version: str, mcp_uuid: str) -> AgentConfigDTO:
         """Grant one agent access to an MCP server (read-modify-write of its config).
@@ -3380,7 +3409,7 @@ class AIApi(BaseAPI):
             raise ValueError(f"no LLM profile {profile!r}")
         return found
 
-    def llm_assignments(self) -> dict[str, dict[str, Any]]:
+    def llm_assignments(self) -> LLMAssignmentMap:
         """Which LLM profile every agent uses, keyed by agent name.
 
         Each value is ``{"uuid", "version", "llmconfig", "config_type",
@@ -3407,9 +3436,9 @@ class AIApi(BaseAPI):
                 "config_type": cfg.config_type if cfg else None,
                 "llm_provider": cfg.llm_provider if cfg else None,
             }
-        return out
+        return LLMAssignmentMap.model_validate(out)
 
-    def assign_llm(self, profile: str, agents: list[str] | None = None) -> dict[str, dict[str, Any]]:
+    def assign_llm(self, profile: str, agents: list[str] | None = None) -> LLMAssignmentMap:
         """Point agents at an LLM profile (a name or uuid); default: every agent.
 
         Writes the ``llm_provider`` of each agent's config row (forked from the
@@ -3444,7 +3473,7 @@ class AIApi(BaseAPI):
             return False
         return True
 
-    def restore_llm_assignments(self, snapshot: dict[str, dict[str, Any]]) -> None:
+    def restore_llm_assignments(self, snapshot: LLMAssignmentMap | dict[str, dict[str, Any]]) -> None:
         """Put agents back on the profiles recorded by :meth:`llm_assignments`.
 
         Example::
@@ -3624,7 +3653,7 @@ class AIApi(BaseAPI):
             )
         return calls
 
-    def find_investigations(self, alert: str, *, limit: int = 500) -> list[dict[str, Any]]:
+    def find_investigations(self, alert: str, *, limit: int = 500) -> list[InvestigationRunRef]:
         """Recover the ``task_id``\\ s of **all** past investigations of an alert.
 
         The alert's ``triagetaskid`` field (see
@@ -3662,8 +3691,11 @@ class AIApi(BaseAPI):
             if cid:
                 counts[cid] = counts.get(cid, 0) + 1
         if counts:
-            return [{"task_id": cid, "log_count": n} for cid, n in counts.items()]
-        return self._find_investigations_in_traces(uuid, limit=min(limit, 500))
+            return [InvestigationRunRef.model_validate({"task_id": cid, "log_count": n}) for cid, n in counts.items()]
+        return [
+            InvestigationRunRef.model_validate(r)
+            for r in self._find_investigations_in_traces(uuid, limit=min(limit, 500))
+        ]
 
     def _find_investigations_in_traces(self, alert_uuid: str, *, limit: int = 500) -> list[dict[str, Any]]:
         """8.0.1: investigations of an alert, from the tracer store.

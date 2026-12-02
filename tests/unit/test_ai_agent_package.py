@@ -185,7 +185,7 @@ def test_import_agent_from_source_dir_packs_and_posts_multipart(tmp_path):
 
     result = api.import_agent(str(root), replace=True)
 
-    assert result == {"uuid": "a-1", "active": False}
+    assert result.model_dump(exclude_unset=True) == {"uuid": "a-1", "active": False}
     (call,) = client.requests
     assert call["method"] == "POST"
     assert call["endpoint"] == "/ai/agent/import"

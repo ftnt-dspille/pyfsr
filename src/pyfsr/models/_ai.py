@@ -9,9 +9,10 @@ installed; unknown keys are preserved (``extra="allow"``).
 
 from __future__ import annotations
 
+from collections.abc import ItemsView, Iterator, KeysView, ValuesView
 from typing import Any
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, RootModel, field_validator
 
 from .base import BaseRecord
 
@@ -937,3 +938,215 @@ class InsightRecord(_Lenient):
     socrole: str | None = None
     scheduleid: str | None = None
     createuser: str | None = None
+
+
+class _MappingView(RootModel):
+    """Shared mapping facade for RootModel dict views (the ``NameUuidMap`` pattern).
+
+    Mapping-style: ``m[key]``, ``len(m)``, ``key in m``, iteration over the keys,
+    ``.keys()``/``.items()``/``.values()``/``.get()``. ``model_dump()`` gives the
+    plain dict.
+    """
+
+    root: dict[str, Any]
+
+    def __getitem__(self, key: str) -> Any:
+        return self.root[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.root)
+
+    def __len__(self) -> int:
+        return len(self.root)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self.root
+
+    def keys(self) -> KeysView[str]:
+        return self.root.keys()
+
+    def items(self) -> ItemsView[str, Any]:
+        return self.root.items()
+
+    def values(self) -> ValuesView[Any]:
+        return self.root.values()
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self.root.get(key, default)
+
+
+class LLMAssignment(_Lenient):
+    """One agent's LLM assignment row (keyed by agent name in
+    :meth:`~pyfsr.api.ai.AIApi.llm_assignments`).
+
+    ``llmconfig`` is the agent record's profile (what the AI Configuration
+    wizard writes); ``llm_provider`` is the profile in the agent's config row;
+    either may be ``None``. Live-verified on 8.0.1.
+    """
+
+    uuid: str | None = None
+    version: str | None = None
+    llmconfig: str | None = None
+    config_type: str | None = None
+    llm_provider: str | None = None
+
+
+class LLMAssignmentMap(_MappingView):
+    """``{agent_name: LLMAssignment}`` -- the snapshot
+    :meth:`~pyfsr.api.ai.AIApi.llm_assignments` returns and
+    :meth:`~pyfsr.api.ai.AIApi.restore_llm_assignments` accepts back."""
+
+    root: dict[str, LLMAssignment]
+
+
+class MCPServerNameMap(_MappingView):
+    """``{mcp_server_uuid: server_name}`` --
+    :meth:`~pyfsr.api.ai.AIApi.mcp_server_names`'s lookup view."""
+
+    root: dict[str, str]
+
+
+class MCPToolCatalogEntry(_Lenient):
+    """One tool's owning server in :meth:`~pyfsr.api.ai.AIApi.mcp_tool_catalog`."""
+
+    server: str | None = None
+    server_uuid: str | None = None
+    description: Any = None
+
+
+class MCPToolCatalog(_MappingView):
+    """``{tool_name: MCPToolCatalogEntry}`` -- the vendor-neutral
+    tool -> owning-server attribution."""
+
+    root: dict[str, MCPToolCatalogEntry]
+
+
+class InvestigationRunRef(_Lenient):
+    """One past investigation of an alert
+    (:meth:`~pyfsr.api.ai.AIApi.find_investigations`).
+
+    The ``llm_activity_logs`` path answers ``{task_id, log_count}``; the 8.0.1
+    tracer-store fallback adds ``source="traces"`` plus ``status``/``start_time``.
+    """
+
+    task_id: str | None = None
+    log_count: int = 0
+    source: str | None = None
+    status: str | None = None
+    start_time: str | None = None
+
+
+class TokenUsage(_Lenient):
+    """Token totals for a trace or a chat session
+    (:meth:`~pyfsr.api.ai.AITracesAPI.tokens` /
+    :meth:`~pyfsr.api.ai.AITracesAPI.session_tokens`; live-verified on 8.0.1)."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+    llm_calls: int = 0
+
+
+class AgentActivateResult(_Lenient):
+    """The ``POST /api/ai/agent/activate`` echo
+    (:meth:`~pyfsr.api.ai.AIApi.activate_agent`; live-verified on 8.0.1)."""
+
+    uuids: list[str] = Field(default_factory=list)
+
+
+class RegisteredMCPServer(MCPServerConfig):
+    """What :meth:`~pyfsr.api.ai.AIApi.register_and_verify` returns: the saved
+    ``MCPServerConfig`` record plus the ``tools`` list the validation probe
+    reported. **Derived, not a wire entity** (client-side merge)."""
+
+    tools: list[str] = Field(default_factory=list)
+
+
+class MCPToolsExport(_Lenient):
+    """One server's entry in ``POST /mcp/config/export``
+    (:meth:`~pyfsr.api.ai.AIApi.export_mcp_server_tools`).
+
+    ``tools`` elements vary by caller path: the connector-tools flow answers
+    tool objects (``{"name": ...}``), a public server probed directly answered
+    an empty list -- left untyped rather than guessed.
+    """
+
+    uuid: str | None = None
+    name: str | None = None
+    tools: list[Any] = Field(default_factory=list)
+
+
+class AgentMCPServerRef(_Lenient):
+    """``{"uuid", "name"}`` pair --
+    :meth:`~pyfsr.api.ai.AIApi.describe_agent_mcp_servers` rows."""
+
+    uuid: str | None = None
+    name: str | None = None
+
+
+class EvidenceCitation(_Lenient):
+    """One question's citation of a hypothesis
+    (:meth:`~pyfsr.api.ai.AIApi.hypothesis_evidence` trails)."""
+
+    index: int | None = None
+    question: str | None = None
+    agent: str | None = None
+    evidence: Any = None
+
+
+class HypothesisTrail(_Lenient):
+    """One hypothesis's evidence weighting
+    (:meth:`~pyfsr.api.ai.AIApi.hypothesis_evidence`)."""
+
+    id: str | None = None
+    name: str | None = None
+    status: str | None = None
+    attention_needed: bool | None = None
+    support_count: int = 0
+    weaken_count: int = 0
+    supported_by: list[EvidenceCitation] = Field(default_factory=list)
+    weakened_by: list[EvidenceCitation] = Field(default_factory=list)
+
+
+class HypothesisEvidence(_Lenient):
+    """The derived verdict-provenance trail
+    :meth:`~pyfsr.api.ai.AIApi.hypothesis_evidence` assembles from the typed
+    :class:`InvestigationResult` + :class:`InvestigationQuestion` rows.
+    **Derived, not a wire entity.**"""
+
+    classification: Any = None
+    key_findings: Any = None
+    hypotheses: list[HypothesisTrail] = Field(default_factory=list)
+
+
+class InsightTemplate(BaseRecord):
+    """An ``insight_templates`` record: a ready-made insight question with its
+    query/plan (live-verified key set on 8.0.1: ``title``, ``query``, ``plan``,
+    ``socrole``, ``recordTags``)."""
+
+    title: str | None = None
+    query: str | None = None
+    plan: dict[str, Any] | None = None
+    socrole: str | None = None
+    record_tags: list[Any] = Field(default_factory=list, alias="recordTags")
+
+
+class AgentInputSchema(_MappingView):
+    """An agent's declared input schema (``inputformat`` --
+    :meth:`~pyfsr.api.ai.AIApi.agent_input_schema`).
+
+    Values are heterogeneous: some agents declare plain description strings
+    (``{"data": "Raw alert"}``), others full spec dicts
+    (``{"question": {"type": "string", "required": True, ...}}``). Only
+    dict-valued specs carry ``required`` (see ``AIApi._missing_required_inputs``).
+    """
+
+    root: dict[str, Any]
+
+
+class ImportedAgent(AgentRecord):
+    """What :meth:`~pyfsr.api.ai.AIApi.import_agent` returns: the freshly
+    installed agent's record plus the raw parsed manifest under ``data``.
+    **Echo shape, not a stored wire entity** (fsr-ai's import response)."""
+
+    data: dict[str, Any] | None = None

@@ -106,29 +106,23 @@ ALLOWLIST: frozenset[str] = frozenset(
         "agents.py:AgentsAPI.install_connector",
         "agents.py:AgentsAPI.uninstall_connector",
         "agents.py:AgentsAPI.upgrade_connector",
-        "ai.py:AIApi.activate_agent",
-        "ai.py:AIApi.agent_input_schema",
-        "ai.py:AIApi.assign_llm",
-        "ai.py:AIApi.create_llm_config",
-        "ai.py:AIApi.describe_agent_mcp_servers",
-        "ai.py:AIApi.enable_features",
-        "ai.py:AIApi.export_mcp_server_tools",
-        "ai.py:AIApi.find_investigations",
-        "ai.py:AIApi.hypothesis_evidence",
-        "ai.py:AIApi.import_agent",
-        "ai.py:AIApi.llm_assignments",
-        "ai.py:AIApi.mcp_server_names",
-        "ai.py:AIApi.mcp_tool_catalog",
-        "ai.py:AIApi.register_and_verify",
-        "ai.py:AIApi.submit_feedback",
+        # fsr-ai surfaces where no success shape is observable on the reference
+        # appliances (live evidence noted) -- stays by design:
+        # verify/test_llm_config: the server-side verify only implements
+        # OpenAI-provider profiles; the reference appliances' fortisoar-provider
+        # profiles answer 500 {"error": "Internal server error"} on the retried
+        # verify GET, and the test route is refused for the API principal
+        # (PermissionError: Access Denied) before any probe runs.
         "ai.py:AIApi.test_llm_config",
         "ai.py:AIApi.verify_llm_config",
-        "ai.py:AIInsightsAPI.templates",
-        "ai.py:AITracesAPI.purge_older_than",
-        "ai.py:AITracesAPI.session_tokens",
-        "ai.py:AITracesAPI.span_children",
+        # submit_feedback needs a real triage task id; the reference appliances
+        # hold none (find_investigations()' rows 404 "Task ID not found" on
+        # /status) and running a live investigation to mint one exceeds the
+        # harmless-write budget.
+        "ai.py:AIApi.submit_feedback",
+        # span_lineage: the endpoint 500s server-side ("TracerStoreService" has
+        # no attribute 'get_lineage') -- broken in fsr-ai, nothing to model.
         "ai.py:AITracesAPI.span_lineage",
-        "ai.py:AITracesAPI.tokens",
         "auth_config.py:AuthConfigAPI.get",
         # get() returns the section's {key: value} map -- the key set is
         # section-specific and the values heterogeneous, arbitrary-map by design.

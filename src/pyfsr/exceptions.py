@@ -486,12 +486,35 @@ def _extract_message(error_data):
     if error_data.get("message"):
         return error_data["message"]
     if error_data.get("detail"):
-        return error_data["detail"]
+        detail = error_data["detail"]
+        if isinstance(detail, str):
+            return detail
+        if isinstance(detail, list):
+            # FastAPI/Starlette validation errors (the fsr-ai /api/ai/* routes):
+            # [{"loc": ["query", "model_id"], "msg": "Field required", ...}] --
+            # returning the raw list crashed callers that str/lowers the message
+            # (handle_api_error's guardrail check) with AttributeError instead of
+            # raising the real APIError.
+            parts = []
+            for item in detail:
+                if isinstance(item, dict) and item.get("msg"):
+                    loc = ".".join(str(p) for p in item.get("loc", []) or [])
+                    parts.append(f"{loc}: {item['msg']}" if loc else str(item["msg"]))
+                else:
+                    parts.append(str(item))
+            rolled = "; ".join(p for p in parts if p)
+            if rolled:
+                return rolled
+        return str(detail)
     # DAS (/api/auth/*) bodies carry the message under a capital "Error" key
     # (e.g. the license endpoints' {"Error": "The server encountered an error
     # ..."}); without this they degraded to "Unknown error occurred".
     if error_data.get("Error"):
-        return error_data["Error"]
+        return error_data["Error"] if isinstance(error_data["Error"], str) else str(error_data["Error"])
+    # fsr-ai routes answer failures with {"error": "..."} (e.g. the LLM-config
+    # verify endpoint's 500 {"error": "Internal server error"}).
+    if error_data.get("error"):
+        return error_data["error"] if isinstance(error_data["error"], str) else str(error_data["error"])
     violations = error_data.get("violations")
     if isinstance(violations, list) and violations:
         parts = []

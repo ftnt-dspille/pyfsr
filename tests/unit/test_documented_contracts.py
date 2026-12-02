@@ -14,6 +14,7 @@ envelopes, the audit gateway's ``{"content": [...]}`` page, the bare
 from __future__ import annotations
 
 import copy
+import json
 import re
 import tempfile
 from collections.abc import Callable
@@ -35,6 +36,7 @@ from test_playbook_upsert_in_place import (
 
 from pyfsr import Query, RecordSet
 from pyfsr.api.agents import AgentsAPI
+from pyfsr.api.ai import AIApi, AIInsightsAPI, AITracesAPI
 from pyfsr.api.alerts import AlertsAPI
 from pyfsr.api.api_keys import ApiKeysAPI
 from pyfsr.api.app_config import AppConfigAPI
@@ -66,7 +68,10 @@ from pyfsr.api.views import ViewsAPI
 from pyfsr.api.wf_tools import WfToolsAPI
 from pyfsr.api.workflow_collections import WorkflowCollectionsAPI
 from pyfsr.models import (
+    AgentActivateResult,
     AgentHeartbeat,
+    AgentInputSchema,
+    AgentMCPServerRef,
     Alert,
     ApiKeyGrants,
     AttributeMetadata,
@@ -94,14 +99,23 @@ from pyfsr.models import (
     HealthcheckReport,
     HistoricalStep,
     HydraCollection,
+    HypothesisEvidence,
+    ImportedAgent,
     ImportZipReport,
     IngestionMetadata,
+    InsightTemplate,
     InstalledConnector,
     InstallJobStatus,
+    InvestigationRunRef,
     JinjaRender,
+    LLMAssignmentMap,
+    LLMConfig,
     ManualInput,
     ManualInputResume,
     ManualTriggerInfo,
+    MCPServerNameMap,
+    MCPToolCatalog,
+    MCPToolsExport,
     ModuleDescribe,
     ModuleEntry,
     ModuleField,
@@ -117,6 +131,7 @@ from pyfsr.models import (
     PublishResult,
     RecordLifecycle,
     RecordPage,
+    RegisteredMCPServer,
     RepublishResult,
     RetryResult,
     Router,
@@ -130,6 +145,8 @@ from pyfsr.models import (
     SystemViewTemplate,
     TagIriMap,
     TerminateResult,
+    TokenUsage,
+    TraceSpan,
     TriggerNowResult,
     TriggerResponse,
     UpsertSummary,
@@ -202,6 +219,10 @@ class FakeClient:
     def delete(self, endpoint, **kwargs):
         self.calls.append(("DELETE", endpoint, None, kwargs))
         return self._respond("DELETE", endpoint)
+
+    def request(self, method, endpoint, **kwargs):
+        self.calls.append((method, endpoint, kwargs.get("params"), kwargs))
+        return self._respond(method, endpoint)
 
     def records(self, module: str) -> _RecordsStub:
         return _RecordsStub([ALERT])
@@ -1789,6 +1810,318 @@ def v_collections_bulk_and_reports() -> None:
     assert res["picklists_patched"] == 0 and res.collections[0]["name"] == "Probe"
 
 
+class _InsightQueryClient(FakeClient):
+    """RecordSet.iterate() pages itself: page 1 answers two insight templates,
+    page 2 answers empty so the stream ends (the _PagingFakeClient pattern)."""
+
+    def records(self, module: str):
+        if module == "insight_templates":
+            return RecordSet(self, module)  # real hydration: model_for("insight_templates")
+        return super().records(module)
+
+    def post(self, endpoint, data=None, params=None, **kwargs):
+        self.calls.append(("POST", endpoint, params, data))
+        if endpoint == "/api/query/insight_templates":
+            page = (params or {}).get("$page", 1)
+            if page == 1:
+                rows = [
+                    {
+                        "@id": "/api/3/insight_templates/t-1",
+                        "uuid": "t-1",
+                        "title": "Weekly SLA Breach Assessment",
+                        "query": "sla breached",
+                        "plan": {"steps": []},
+                        "socrole": "SOC Manager",
+                        "recordTags": ["sla"],
+                    },
+                    {
+                        "@id": "/api/3/insight_templates/t-2",
+                        "uuid": "t-2",
+                        "title": "Top Alert Types",
+                        "query": "top alerts",
+                        "plan": {"steps": []},
+                        "socrole": "SOC Analyst",
+                        "recordTags": [],
+                    },
+                ]
+                return {"hydra:member": rows, "hydra:totalItems": 2}
+            return {"hydra:member": [], "hydra:totalItems": 2}
+        return self._respond("POST", endpoint)
+
+
+def v_ai_traces_types() -> None:
+    traces = AITracesAPI(
+        FakeClient(
+            [
+                (
+                    "GET",
+                    "/api/ai/traces/tokens/t-1",
+                    {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12, "llm_calls": 1},
+                ),
+                (
+                    "GET",
+                    "/api/ai/traces/tokens/session/s-1",
+                    {"input_tokens": 5, "output_tokens": 1, "total_tokens": 6, "llm_calls": 1},
+                ),
+                (
+                    "GET",
+                    "/api/ai/traces/spans/sp-1/children",
+                    {"children": [{"span_id": "sp-2", "trace_id": "t-1", "span_type": "LLM"}]},
+                ),
+                ("DELETE", "/api/ai/traces/delete", None),
+            ]
+        )
+    )
+    tok = traces.tokens("t-1")
+    assert isinstance(tok, TokenUsage) and tok.total_tokens == 12 and tok.llm_calls == 1
+    sess = traces.session_tokens("s-1")
+    assert isinstance(sess, TokenUsage) and sess.input_tokens == 5
+    kids = traces.span_children("sp-1")
+    assert isinstance(kids, list) and kids and isinstance(kids[0], TraceSpan) and kids[0].span_id == "sp-2"
+    # the endpoint answers no body
+    assert traces.purge_older_than(before="2000-01-01") is None
+
+
+def v_ai_llm_types() -> None:
+    fake = FakeClient(
+        [
+            # get_agent_config must be listed BEFORE /api/ai/agent/ (prefix match)
+            (
+                "GET",
+                "/api/ai/agent/config/alert-investigation/1.0.1",
+                {
+                    "agent_name": "alert-investigation",
+                    "agent_version": "1.0.1",
+                    "config": {"config_type": "custom", "llm_provider": "lc-1", "mcp_server": []},
+                    "config_id": "cfg-1",
+                },
+            ),
+            (
+                "GET",
+                "/api/ai/agent/",
+                [
+                    {
+                        "uuid": "ag-1",
+                        "name": "alert-investigation",
+                        "version": "1.0.1",
+                        "llmconfig": "lc-1",
+                        "active": True,
+                    }
+                ],
+            ),
+            ("POST", "/api/ai/agent/llm/config", True),
+            (
+                "POST",
+                "/api/ai/agent/config",
+                {
+                    "agent_name": "alert-investigation",
+                    "agent_version": "1.0.1",
+                    "config": {"config_type": "custom", "llm_provider": "lc-1", "mcp_server": []},
+                    "config_id": "cfg-1",
+                },
+            ),
+            ("POST", "/api/ai/agent/activate", {"uuids": ["ag-1"]}),
+            ("GET", "/api/ai/llm/config", [{"uuid": "lc-1", "name": "Low", "provider": "fortisoar"}]),
+            ("POST", "/api/ai/llm/config", [{"uuid": "lc-1", "name": "Low", "provider": "fortisoar"}]),
+        ]
+    )
+    fake.system_settings = SimpleNamespace(
+        get_public_values=lambda: {"ai_feature": {"enable": False}},
+        update=lambda patch: SystemSettings.model_validate(
+            {"uuid": "root-uuid", "publicValues": {"ai_feature": {"enable": True}}}
+        ),
+    )
+    ai = AIApi(fake)
+    made = ai.create_llm_config([{"name": "Low", "provider": "fortisoar"}])
+    assert isinstance(made, list) and made and isinstance(made[0], LLMConfig) and made[0].uuid == "lc-1"
+    snap = ai.llm_assignments()
+    assert isinstance(snap, LLMAssignmentMap)
+    assert snap["alert-investigation"].llmconfig == "lc-1" and snap["alert-investigation"].llm_provider == "lc-1"
+    after = ai.assign_llm("lc-1", agents=["alert-investigation"])
+    assert isinstance(after, LLMAssignmentMap) and "alert-investigation" in after
+    act = ai.activate_agent(["ag-1"])
+    assert isinstance(act, AgentActivateResult) and act.uuids == ["ag-1"]
+    settings = ai.enable_features(True)
+    assert isinstance(settings, SystemSettings)
+
+
+def v_ai_mcp_types() -> None:
+    cfg_row = {
+        "uuid": "mcp-1",
+        "name": "Example MCP",
+        "url": "https://mcp.example.com/mcp",
+        "transport": "http",
+        "type": "external",
+        "authentication": '{"type": "none"}',
+    }
+    fake = FakeClient(
+        [
+            (
+                "GET",
+                "/api/ai/agent/config/alert-investigation/1.0.1",
+                {
+                    "agent_name": "alert-investigation",
+                    "agent_version": "1.0.1",
+                    "config": {"config_type": "custom", "llm_provider": None, "mcp_server": ["mcp-1"]},
+                    "config_id": "cfg-1",
+                },
+            ),
+            ("GET", "/api/ai/mcp", [{"id": "mcp-1", "name": "Example MCP"}]),
+            ("GET", "/api/3/mcp_configurations", {"hydra:member": [dict(cfg_row)]}),
+            (
+                "POST",
+                "/api/ai/mcp/validate",
+                {"valid": True, "tools": [{"name": "ask_question", "description": "Ask the wiki"}], "message": ""},
+            ),
+            (
+                "POST",
+                "/api/3/mcp_configurations",
+                {
+                    "uuid": "mcp-9",
+                    "name": "Probe MCP",
+                    "url": "https://probe.example.com/mcp",
+                    "transport": "http",
+                    "type": "external",
+                    "authentication": '{"type": "none"}',
+                },
+            ),
+            ("POST", "/mcp/config/export", [{"uuid": "mcp-1", "name": "Example MCP", "tools": ["ask_question"]}]),
+        ]
+    )
+    ai = AIApi(fake)
+    names = ai.mcp_server_names()
+    assert isinstance(names, MCPServerNameMap) and names["mcp-1"] == "Example MCP"
+    catalog = ai.mcp_tool_catalog()
+    assert isinstance(catalog, MCPToolCatalog)
+    assert catalog["ask_question"].server == "Example MCP" and catalog["ask_question"].server_uuid == "mcp-1"
+    # a name not among mcp_configs() rows -> the create path (POST), as live-verified
+    saved = ai.register_and_verify(
+        {
+            "name": "Probe MCP",
+            "url": "https://probe.example.com/mcp",
+            "transport": "http",
+            "authentication": {"type": "none"},
+        }
+    )
+    assert isinstance(saved, RegisteredMCPServer) and saved.uuid == "mcp-9" and saved.tools == ["ask_question"]
+    exported = ai.export_mcp_server_tools([{"uuid": "mcp-1", "name": "Example MCP"}])
+    assert (
+        isinstance(exported, list)
+        and exported
+        and isinstance(exported[0], MCPToolsExport)
+        and exported[0].tools == ["ask_question"]
+    )
+    desc = ai.describe_agent_mcp_servers("alert-investigation", "1.0.1")
+    assert isinstance(desc, list) and desc and isinstance(desc[0], AgentMCPServerRef) and desc[0].name == "Example MCP"
+
+
+def v_ai_misc_types() -> None:
+    insights = AIInsightsAPI(_InsightQueryClient([]))
+    tpl = insights.templates()
+    assert isinstance(tpl, list) and len(tpl) == 2 and all(isinstance(x, InsightTemplate) for x in tpl)
+    assert tpl[0].title == "Weekly SLA Breach Assessment" and tpl[0].socrole == "SOC Manager"
+
+    result_payload = {
+        "task_id": "task-9",
+        "status": "completed",
+        "summary": {"classification": "Malicious", "key_findings": ["C2 beaconing"]},
+        "hypotheses": [{"id": "h-1", "name": "C2 beaconing", "intentStatus": "confirmed", "attentionNeeded": False}],
+        "logs": [
+            {
+                "index": 0,
+                "question": "Does the alert indicate C2?",
+                "agent_label": "Investigation Verdict",
+                "evidence": "beacon pattern",
+                "supports": ["h-1"],
+                "weakens": [],
+            },
+            {
+                "index": 1,
+                "question": "Is the IP known-bad?",
+                "agent_label": "Threat Intel",
+                "evidence": "blocklist hit",
+                "supports": [],
+                "weakens": ["h-1"],
+            },
+        ],
+    }
+    ai = AIApi(
+        FakeClient(
+            [
+                (
+                    "GET",
+                    "/api/3/llm_activity_logs",
+                    {
+                        "hydra:member": [
+                            {"correlationID": "task-9", "prompt": "x"},
+                            {"correlationID": "task-9", "prompt": "y"},
+                        ]
+                    },
+                ),
+                ("GET", "/api/ai/agents/task-9/result", result_payload),
+                (
+                    "GET",
+                    "/api/ai/agent/alert-investigation/1.0.1",
+                    {
+                        "uuid": "ag-1",
+                        "name": "alert-investigation",
+                        "version": "1.0.1",
+                        "inputformat": {"data": "Raw alert"},
+                    },
+                ),
+            ]
+        )
+    )
+    runs = ai.find_investigations("a-1")
+    assert isinstance(runs, list) and runs and isinstance(runs[0], InvestigationRunRef)
+    assert runs[0].task_id == "task-9" and runs[0].log_count == 2
+    trail = ai.hypothesis_evidence("task-9")
+    assert isinstance(trail, HypothesisEvidence)
+    assert trail.classification == "Malicious"
+    h = trail.hypotheses[0]
+    assert h.support_count == 1 and h.weaken_count == 1
+    assert h.supported_by[0].question == "Does the alert indicate C2?"
+    schema = ai.agent_input_schema("alert-investigation", "1.0.1")
+    assert isinstance(schema, AgentInputSchema) and schema["data"] == "Raw alert"
+
+
+def v_ai_import_agent() -> None:
+    row = {
+        "uuid": "ag-9",
+        "name": "zz_probe_agent",
+        "label": "zz probe",
+        "version": "0.0.1",
+        "active": True,
+        "classpath": "ZZProbeAgent",
+        "category": "Utility",
+        "status": "Completed",
+        "system": False,
+        "installed": True,
+        "publisher": "probe",
+        "data": {"name": "zz_probe_agent", "agentclass": "ZZProbeAgent"},
+    }
+    fake = FakeClient([("POST", "/ai/agent/import", SimpleNamespace(json=lambda: dict(row)))])
+    ai = AIApi(fake)
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "zz_probe_agent"
+        src.mkdir()
+        (src / "info.json").write_text(
+            json.dumps(
+                {
+                    "name": "zz_probe_agent",
+                    "label": "zz probe",
+                    "agentclass": "ZZProbeAgent",
+                    "category": "Utility",
+                    "publisher": "probe",
+                    "version": "0.0.1",
+                }
+            )
+        )
+        (src / "agent.py").write_text("class ZZProbeAgent:\n    def __init__(self, *args, **kwargs):\n        pass\n")
+        out = ai.import_agent(str(src))
+    assert isinstance(out, ImportedAgent) and out.uuid == "ag-9" and out.data["name"] == "zz_probe_agent"
+
+
 VERIFIERS: dict[str, Callable[[], None]] = {
     "client.records(module).get(ref)": v_records_get,
     "client.records(module).list()": v_records_list,
@@ -1866,6 +2199,16 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.modules_admin.get_view_templates(module) / create_view_templates(module)": v_modules_admin_view_templates,
     "client.modules_admin.publish() / revert()": v_modules_admin_publish,
     "client.modules_admin.delete_module(...)": v_modules_admin_delete,
+    "client.ai.tokens(tid) / session_tokens(sid) / span_children(spid)": v_ai_traces_types,
+    "client.ai.traces().purge_older_than(...)": v_ai_traces_types,
+    "client.ai.llm_assignments() / assign_llm(...) / create_llm_config(...)": v_ai_llm_types,
+    "client.ai.enable_features(...) / activate_agent(...)": v_ai_llm_types,
+    "client.ai.mcp_server_names() / mcp_tool_catalog()": v_ai_mcp_types,
+    "client.ai.register_and_verify(cfg) / export_mcp_server_tools(...)": v_ai_mcp_types,
+    "client.ai.describe_agent_mcp_servers(...)": v_ai_mcp_types,
+    "client.ai.insights.templates() / find_investigations(alert)": v_ai_misc_types,
+    "client.ai.hypothesis_evidence(task) / agent_input_schema(...)": v_ai_misc_types,
+    "client.ai.import_agent(path)": v_ai_import_agent,
     "client.auth_config.set(...) and the set_* helpers": v_auth_config_set_result,
     "client.app_config.get() / update_navigation(...) and the nav helpers": v_app_config_types,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,
