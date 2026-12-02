@@ -1,9 +1,9 @@
 # Audit trail
 
-{obj}`client.audit` ({class}`~pyfsr.api.audit.AuditAPI`) reads the appliance's
-audit log (the gateway audit store behind the UI's audit-log widget): who
-changed which record, when, through which playbook -- plus the record history
-and playbook-run context views built on top of it.
+{class}`~pyfsr.api.audit.AuditAPI` (reached as `client.audit`) reads the
+appliance's audit log (the gateway audit store behind the UI's audit-log
+widget): who changed which record, when, through which playbook -- plus the
+record history and playbook-run context views built on top of it.
 
 ## Querying audit activities
 
