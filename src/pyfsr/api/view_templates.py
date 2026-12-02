@@ -58,6 +58,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ..models._system import SystemViewTemplate
+from ..models.base import HydraCollection
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -368,7 +369,7 @@ class ViewTemplatesAPI(BaseAPI):
         templates: list[dict[str, Any] | SystemViewTemplate],
         *,
         unique_fields: list[str] | None = None,
-    ) -> dict[str, Any]:
+    ) -> HydraCollection[SystemViewTemplate]:
         """Bulk upsert system view templates (``POST /api/3/bulkupsert/system_view_templates``).
 
         Args:
@@ -381,7 +382,11 @@ class ViewTemplatesAPI(BaseAPI):
                 Change to ``["name"]`` or ``["module", "viewOptions"]`` if needed.
 
         Returns:
-            The bulk operation result (typically ``{"upserted": N}`` or similar).
+            A typed :class:`~pyfsr.models.HydraCollection` envelope -- the
+            server answers the standard JSON-LD collection whose
+            ``hydra:member`` rows are the **full upserted**
+            :class:`~pyfsr.models.SystemViewTemplate` records (live-verified on
+            8.0.0: upsert-by-uuid create, default flip, and revert).
 
         Raises:
             FortiSOARException: on validation or API failures.
@@ -401,11 +406,11 @@ class ViewTemplatesAPI(BaseAPI):
 
         result = self.client.post(_SYSTEM_TEMPLATES_BULK, data=body)
         assert isinstance(result, dict)
-        return result
+        return HydraCollection[SystemViewTemplate].model_validate(result)
 
     def set_default_template(
         self, template: dict[str, Any] | SystemViewTemplate, *, isDefault: bool = True
-    ) -> dict[str, Any]:
+    ) -> HydraCollection[SystemViewTemplate]:
         """Mark a ``system_view_templates`` row as the default for its module/layout.
 
         A default is the ``isDefault`` flag on an SVT row, not a separate resource -
@@ -423,7 +428,9 @@ class ViewTemplatesAPI(BaseAPI):
             isDefault: Flag value to write (default ``True``; ``False`` to unset).
 
         Returns:
-            The bulk-upsert response.
+            The bulk-upsert response, typed as
+            :class:`~pyfsr.models.HydraCollection[SystemViewTemplate]` (the
+            full promoted row comes back in ``hydra:member``).
 
         Raises:
             ValueError: if ``template`` has no ``uuid``.

@@ -57,6 +57,7 @@ from pyfsr.api.system_settings import SystemSettingsAPI
 from pyfsr.api.tags import TagsAPI
 from pyfsr.api.user_settings import UserSettingsAPI
 from pyfsr.api.users import UsersAPI
+from pyfsr.api.view_templates import ViewTemplatesAPI
 from pyfsr.api.views import ViewsAPI
 from pyfsr.api.wf_tools import WfToolsAPI
 from pyfsr.api.workflow_collections import WorkflowCollectionsAPI
@@ -1274,6 +1275,34 @@ def v_query_engine_pages() -> None:
     assert isinstance(run, HydraPage) and run.total == 1 and len(run.members) == 1
 
 
+def v_view_templates_bulk() -> None:
+    row = {
+        "name": "zz_probe_view",
+        "module": "alerts",
+        "viewOptions": "detail",
+        "type": "rows",
+        "config": {"rows": []},
+        "uuid": "probe-uuid-1",
+        "isDefault": False,
+        "visible": True,
+    }
+    envelope = {
+        "@type": "hydra:Collection",
+        "hydra:member": [dict(row, system=True)],
+        "hydra:totalItems": 1,
+    }
+    client = FakeClient([("POST", "/api/3/bulkupsert/system_view_templates", dict(envelope))])
+    api = ViewTemplatesAPI(client)
+
+    out = api.bulk_upsert_templates([dict(row)])
+    assert isinstance(out, HydraCollection) and isinstance(out.members[0], SystemViewTemplate)
+    assert out.members[0].uuid == "probe-uuid-1" and out["hydra:member"]
+
+    out2 = api.set_default_template(dict(row))
+    assert isinstance(out2, HydraCollection) and out2.members[0].isDefault is False
+    assert client.calls[-1][1] == "/api/3/bulkupsert/system_view_templates"
+
+
 def v_modules_schema_types() -> None:
     meta_page = {
         "hydra:member": [
@@ -1556,6 +1585,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.user_settings.delete(key) / clear_view_template(module)": v_user_settings_delete_returns_none,
     "client.system.version() / permissions() / feature_access() / cluster_health()": v_system_introspection_types,
     "client.system.flex_license_status() / deploy_flex_license(...)": v_system_introspection_types,
+    "client.view_templates.bulk_upsert_templates(rows) / set_default_template(row)": v_view_templates_bulk,
     "client.auth_config.set(...) and the set_* helpers": v_auth_config_set_result,
     "client.app_config.get() / update_navigation(...) and the nav helpers": v_app_config_types,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,

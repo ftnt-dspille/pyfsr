@@ -191,8 +191,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "user_settings.py:UserSettingsAPI.set",
         "user_settings.py:UserSettingsAPI.set_view_template",
         "users.py:UsersAPI.change_password",
-        "view_templates.py:ViewTemplatesAPI.bulk_upsert_templates",
-        "view_templates.py:ViewTemplatesAPI.set_default_template",
         # render() returns the Jinja result value itself - any JSON shape by
         # design (scalars, lists, dicts); render_raw() returns the typed
         # JinjaRender envelope for callers that need the wire response.

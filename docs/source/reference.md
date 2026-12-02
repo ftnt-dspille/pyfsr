@@ -96,10 +96,12 @@ verifier.
 | `client.app_config.get() / update_navigation(...) and the nav helpers` | `SystemViewTemplate` (the app-config row; `remove`/`ensure` return `None` on no-op) | -- |
 | `client.system.version() / permissions() / feature_access() / cluster_health()` | `VersionInfo` / `PermissionMap` / `FeatureAccess` / `list[ClusterNodeHealth]` | -- |
 | `client.system.flex_license_status() / deploy_flex_license(...)` | `FlexLicenseStatus` / `FlexDeployResult` (deploy report is derived) | -- |
+| `client.view_templates.bulk_upsert_templates(rows) / set_default_template(row)` | `HydraCollection[SystemViewTemplate]` (the full upserted/promoted row in `hydra:member`) | -- |
 | `client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)` | `list[ModuleEntry]` / `list[ModuleEntry]` / `ModuleDescribe` / `list[ModuleField]` / `list[FieldHit]` (derived schema summaries) | -- |
 | `client.search.run_persisted(...) / query_related(...) / system_queries.run(uuid)` | `HydraPage` (query-engine JSON-LD envelope; members stay dicts) | -- |
 | `client.system.version() / permissions() / feature_access() / cluster_health()` | `VersionInfo` / `PermissionMap` / `FeatureAccess` / `list[ClusterNodeHealth]` | -- |
 | `client.system.flex_license_status() / deploy_flex_license(...)` | `FlexLicenseStatus` / `FlexDeployResult` (deploy report is derived) | -- |
+| `client.view_templates.bulk_upsert_templates(rows) / set_default_template(row)` | `HydraCollection[SystemViewTemplate]` (the full upserted/promoted row in `hydra:member`) | -- |
 
 ## Full reference
 
