@@ -1502,3 +1502,35 @@ class LicenseIdentity(ApiResult):
     edition: str | None = None
     product_name: str | None = None
     fsr_version: str | None = None
+
+
+class SyslogConfig(ApiResult):
+    """One log-forwarding config from the gateway config store (``/api/gateway/config/syslog``).
+
+    Live-verified stored-row shape on 8.0.0: ``uuid``, ``config_name``,
+    ``server``, ``port`` (the store keeps it as a string; coerced to ``int``
+    here), ``protocol`` (``udp``/``tcp``/``relp``), ``syslog_filters``,
+    ``enabled``, ``tls`` -- and the cert fields only when they are set
+    (empty PEMs are not stored). The appliance stores ``enabled: true``
+    regardless of what create was sent, and a PUT of ``enabled: false`` does
+    not take: the UI's disable is a DELETE. ``audit_filter_setting`` rides
+    through untyped when present.
+    """
+
+    uuid: str | None = None
+    config_name: str | None = None
+    server: str | None = None
+    port: int | None = None
+    protocol: str | None = None
+    syslog_filters: list[str] = Field(default_factory=list)
+    enabled: bool | None = None
+    tls: bool | None = None
+    ca_cert: str | None = None
+    client_cert: str | None = None
+    client_key: str | None = None
+    audit_filter_setting: Any = None
+
+    @field_validator("port", mode="before")
+    @classmethod
+    def _coerce_port(cls, v):
+        return int(v) if isinstance(v, str) and v.isdigit() else v

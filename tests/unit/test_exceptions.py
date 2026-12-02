@@ -76,3 +76,14 @@ def test_non_json_body_degrades_gracefully():
     with pytest.raises(APIError) as exc:
         handle_api_error(Bad(500, "boom"))
     assert exc.value.status_code == 500
+
+
+def test_json_string_body_degrades_gracefully():
+    """Some gateways answer errors with a bare JSON string (the syslog config
+    store returns the TCP-validation transcript quoted). Used to crash with
+    AttributeError inside handle_api_error instead of raising the APIError."""
+    resp = FakeResponse(400, "Validating TCP connection ... Connection refused")
+    with pytest.raises(APIError) as exc:
+        handle_api_error(resp)
+    assert exc.value.status_code == 400
+    assert "Connection refused" in exc.value.message

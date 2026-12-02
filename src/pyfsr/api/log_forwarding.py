@@ -49,6 +49,7 @@ import re
 import uuid as uuid_mod
 from typing import Any
 
+from ..models._system import SyslogConfig
 from .base import BaseAPI
 
 LOG_FILTERS = ("application", "audit")
@@ -63,8 +64,12 @@ class LogForwardingAPI(BaseAPI):
 
     _ENDPOINT = "/api/gateway/config/syslog"
 
-    def list(self) -> list[dict[str, Any]]:
+    def list(self) -> list[SyslogConfig]:
         """Return every forwarding config (``[]`` when none exist).
+
+        Returns typed, dict-compatible :class:`~pyfsr.models.SyslogConfig` rows
+        (live-verified stored shape on 8.0.0; the empty cert fields are absent
+        from the stored row).
 
         Example::
 
@@ -72,9 +77,10 @@ class LogForwardingAPI(BaseAPI):
                 print(cfg["config_name"], cfg["server"], cfg["protocol"])
         """
         resp = self.client.get(self._ENDPOINT)
-        return resp if isinstance(resp, list) else []
+        rows = resp if isinstance(resp, list) else []
+        return [SyslogConfig.model_validate(r) for r in rows]
 
-    def get(self, config_uuid: str) -> dict[str, Any] | None:
+    def get(self, config_uuid: str) -> SyslogConfig | None:
         """Return the config with ``config_uuid``, or ``None``.
 
         Example::
@@ -83,7 +89,7 @@ class LogForwardingAPI(BaseAPI):
             if cfg is None:
                 print("no such forwarding config")
         """
-        return next((c for c in self.list() if c.get("uuid") == config_uuid), None)
+        return next((c for c in self.list() if c.uuid == config_uuid), None)
 
     def create(
         self,
@@ -99,7 +105,7 @@ class LogForwardingAPI(BaseAPI):
         client_cert: str = "",
         client_key: str = "",
         audit_filter_setting: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+    ) -> SyslogConfig:
         """Add a forwarding destination.
 
         Args:
@@ -109,7 +115,9 @@ class LogForwardingAPI(BaseAPI):
             protocol: ``udp``, ``tcp`` or ``relp``.
             filters: Any of ``application`` / ``audit``; defaults to ``["application"]``
                 like the UI.
-            enabled: Whether forwarding is active.
+            enabled: Whether forwarding is active. **Ignored by the appliance**:
+                it stores ``enabled: true`` no matter what is sent (live-verified
+                on 8.0.0), and the UI's disable is a DELETE, not a PUT.
             tls: Use TLS (requires ``ca_cert``).
             ca_cert: CA chain PEM text, for TLS.
             client_cert: Client certificate PEM text, for mutual TLS.
@@ -118,7 +126,15 @@ class LogForwardingAPI(BaseAPI):
                 (``{"auditFilter": {"filters": [...]}}``); omit to forward all audit events.
 
         Returns:
-            The created config as stored by the appliance.
+            The stored config as a typed :class:`~pyfsr.models.SyslogConfig`
+            (live-verified shape; the empty cert fields are absent from the
+            stored row, and ``port`` comes back as a string but reads as int).
+
+        .. warning::
+           Live-verified on 8.0.0: for ``tcp``/``relp`` the appliance validates
+           the target at create time -- it connects to ``server:port`` and
+           relabels the port in SELinux -- so a refused target 400s with the
+           validation transcript as the body. ``udp`` skips that check.
 
         Example::
 
@@ -162,11 +178,16 @@ class LogForwardingAPI(BaseAPI):
             payload["audit_filter_setting"] = audit_filter_setting
         resp = self.client.post(self._ENDPOINT, data=payload)
         if isinstance(resp, list) and resp:
-            return resp[0]
-        return self.get(payload["uuid"]) or payload
+            return SyslogConfig.model_validate(resp[0])
+        return self.get(payload["uuid"]) or SyslogConfig.model_validate(payload)
 
-    def update(self, config_uuid: str, **changes: Any) -> dict[str, Any]:
+    def update(self, config_uuid: str, **changes: Any) -> SyslogConfig:
         """Change fields on an existing config (read, merge, PUT the whole object).
+
+        The PUT answers an empty body (live-verified on 8.0.0), so the updated
+        row is re-read and returned as a typed
+        :class:`~pyfsr.models.SyslogConfig`. Note the appliance ignores
+        ``enabled`` changes on this store: the UI's disable is a DELETE.
 
         Raises:
             KeyError: no config has ``config_uuid``.
@@ -183,14 +204,15 @@ class LogForwardingAPI(BaseAPI):
             raise KeyError(f"no log-forwarding config with uuid {config_uuid!r}")
         if "filters" in changes:
             changes["syslog_filters"] = changes.pop("filters")
-        body = {**current, **changes, "uuid": config_uuid}
-        return self.client.put(self._ENDPOINT, data=body)
+        body = {**current.to_dict(), **changes, "uuid": config_uuid}
+        self.client.put(self._ENDPOINT, data=body)
+        return self.get(config_uuid) or SyslogConfig.model_validate(body)
 
-    def delete(self, config_uuid: str) -> Any:
-        """Remove a forwarding config.
+    def delete(self, config_uuid: str) -> None:
+        """Remove a forwarding config. The DELETE answers no body.
 
         Example::
 
             client.log_forwarding.delete("00000000-0000-4000-8000-000000000004")  # removes the destination
         """
-        return self.client.delete(f"{self._ENDPOINT}/{config_uuid}")
+        self.client.delete(f"{self._ENDPOINT}/{config_uuid}")

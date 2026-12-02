@@ -525,6 +525,10 @@ def handle_api_error(response):
         error_data = response.json()
     except Exception:
         error_data = {"message": response.text}
+    # Some gateways answer errors with a bare JSON string (e.g. the syslog
+    # config store returns the validation transcript as a quoted string).
+    if not isinstance(error_data, dict):
+        error_data = {"message": str(error_data)}
 
     error_type = error_data.get("type", "")
     message = _extract_message(error_data) or "Unknown error occurred"

@@ -174,7 +174,8 @@ def test_create_builds_ui_payload_and_returns_stored_config():
     assert body["enabled"] is True and body["tls"] is False
     assert len(body["uuid"]) == 36
     assert "audit_filter_setting" not in body
-    assert out == _CFG
+    assert out["uuid"] == _CFG["uuid"] and out["config_name"] == _CFG["config_name"]
+    assert out["port"] == 514  # stored as a string on the wire, reads as int
 
 
 @pytest.mark.parametrize(
@@ -197,12 +198,28 @@ def test_create_enforces_gateway_constraints(kwargs, match):
 
 
 def test_update_merges_and_puts_whole_object():
-    rec = _Rec(get=[dict(_CFG)], put={})
-    LogForwardingAPI(rec).update("u-1", port=6514, filters=["audit"])
-    verb, endpoint, body = rec.calls[-1]
+    stored = dict(_CFG)
+
+    class _C:
+        def __init__(self):
+            self.calls = []
+
+        def get(self, endpoint, params=None, **kw):
+            return [dict(stored)]
+
+        def put(self, endpoint, data=None, **kw):
+            self.calls.append(("put", endpoint, data))
+            stored.update(data)  # the appliance stores it; the PUT itself answers {}
+            return {}
+
+    c = _C()
+    out = LogForwardingAPI(c).update("u-1", port=6514, filters=["audit"])
+    verb, endpoint, body = c.calls[0]
     assert (verb, endpoint) == ("put", "/api/gateway/config/syslog")
     assert body["port"] == 6514 and body["syslog_filters"] == ["audit"]
     assert body["server"] == "10.0.0.5" and body["uuid"] == "u-1"
+    # the PUT answers an empty body; the updated row is re-read (live-verified)
+    assert out["port"] == 6514
 
 
 def test_update_unknown_uuid_raises():

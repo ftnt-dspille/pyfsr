@@ -85,6 +85,7 @@ verifier.
 | `client.workflow_collections.create_collections(rows)` | `HydraCollection` of `WorkflowCollection` | -- |
 | `client.workflow_collections.deploy(...)` | `DeployReport` (derived; `dry_run=True` plans without changes) | -- |
 | `client.workflow_collections.import_export_zip(...)` | `ImportZipReport` (derived) | -- |
+| `client.log_forwarding.list() / get(ref) / create(...) / update(...) / delete(ref)` | `list[SyslogConfig]` / `SyslogConfig \| None` / `SyslogConfig` / `SyslogConfig` / `None` | -- |
 
 ## Full reference
 

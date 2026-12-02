@@ -36,6 +36,7 @@ from pyfsr.api.alerts import AlertsAPI
 from pyfsr.api.audit import AuditAPI
 from pyfsr.api.comments import CommentsAPI
 from pyfsr.api.connectors import ConnectorsAPI
+from pyfsr.api.log_forwarding import LogForwardingAPI
 from pyfsr.api.manual_input import ManualInputAPI
 from pyfsr.api.picklists import PicklistsAPI
 from pyfsr.api.playbooks import PlaybooksAPI
@@ -84,6 +85,7 @@ from pyfsr.models import (
     ScheduleAudit,
     ScheduleAuditRun,
     ScheduledTask,
+    SyslogConfig,
     SystemViewTemplate,
     TerminateResult,
     TriggerNowResult,
@@ -1020,6 +1022,36 @@ def v_schedules_enable_and_trigger() -> None:
     assert isinstance(report.runs[0], ScheduleAuditRun) and report.runs[0].status == "finished"
 
 
+def v_log_forwarding_crud() -> None:
+    row = {
+        "uuid": "u-1",
+        "config_name": "lab",
+        "server": "192.0.2.10",
+        "port": "514",
+        "protocol": "udp",
+        "syslog_filters": ["application"],
+        "enabled": True,
+        "tls": False,
+    }
+    client = FakeClient(
+        [
+            ("POST", "/api/gateway/config/syslog", [dict(row)]),
+            ("PUT", "/api/gateway/config/syslog", {}),  # live: the PUT answers an empty body
+            ("DELETE", "/api/gateway/config/syslog", None),
+            ("GET", "/api/gateway/config/syslog", [dict(row)]),
+        ]
+    )
+    api = LogForwardingAPI(client)
+    cfg = api.create("192.0.2.10", 514, config_name="lab", protocol="udp")
+    assert isinstance(cfg, SyslogConfig) and cfg.port == 514 and cfg["config_name"] == "lab"
+    got = api.get("u-1")
+    assert isinstance(got, SyslogConfig) and got.uuid == "u-1"
+    upd = api.update("u-1", server="192.0.2.11")  # re-reads the row after the PUT
+    assert isinstance(upd, SyslogConfig) and upd.uuid == "u-1"
+    assert len(api.list()) == 1 and isinstance(api.list()[0], SyslogConfig)
+    assert api.delete("u-1") is None
+
+
 def v_collections_bulk_and_reports() -> None:
     col = {
         "@id": "/api/3/workflow_collections/c-9",
@@ -1131,6 +1163,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.workflow_collections.create_collections(rows)": v_collections_bulk_and_reports,
     "client.workflow_collections.deploy(...)": v_collections_bulk_and_reports,
     "client.workflow_collections.import_export_zip(...)": v_collections_bulk_and_reports,
+    "client.log_forwarding.list() / get(ref) / create(...) / update(...) / delete(ref)": v_log_forwarding_crud,
 }
 
 
