@@ -156,8 +156,11 @@ ALLOWLIST: frozenset[str] = frozenset(
         "modules_admin.py:ModulesAdminAPI.revert",
         "modules_admin.py:ModulesAdminAPI.set_field_type",
         "modules_admin.py:ModulesAdminAPI.set_module_settings",
-        "multitenancy.py:MultitenancyAPI.playbook_alias",
         "multitenancy.py:MultitenancyAPI.push_playbooks",
+        # call_tool()/call_tool_at() return the called tool's own payload
+        # (JSON-decoded content blocks -- each tool defines its own shape),
+        # arbitrary by design like wf_tools.render(). call_tool_result() is
+        # the typed wrapper for callers who want one shape.
         "native_mcp.py:NativeMCPApi.call_tool",
         "native_mcp.py:NativeMCPApi.call_tool_at",
         # resolve_record_fields / reverse_resolve_record_fields return the caller's
@@ -190,7 +193,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "user_settings.py:UserSettingsAPI.get_view_template_name",
         "user_settings.py:UserSettingsAPI.set",
         "user_settings.py:UserSettingsAPI.set_view_template",
-        "users.py:UsersAPI.change_password",
         # render() returns the Jinja result value itself - any JSON shape by
         # design (scalars, lists, dicts); render_raw() returns the typed
         # JinjaRender envelope for callers that need the wire response.

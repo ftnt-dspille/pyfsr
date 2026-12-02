@@ -662,6 +662,13 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
 ```
 
 ```{eval-rst}
+.. autoclass:: pyfsr.models.ChangePasswordResult
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
 .. autoclass:: pyfsr.models.ClusterNodeHealth
    :members:
    :undoc-members:
@@ -1472,6 +1479,13 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
 ```
 
 ## Multitenancy
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.PlaybookAlias
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
 
 ```{eval-rst}
 .. autoclass:: pyfsr.models.Tenant

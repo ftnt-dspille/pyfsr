@@ -45,6 +45,7 @@ from pyfsr.api.incidents import IncidentsAPI
 from pyfsr.api.log_forwarding import LogForwardingAPI
 from pyfsr.api.manual_input import ManualInputAPI
 from pyfsr.api.modules import ModulesAPI
+from pyfsr.api.multitenancy import MultitenancyAPI
 from pyfsr.api.picklists import PicklistsAPI
 from pyfsr.api.playbooks import PlaybooksAPI
 from pyfsr.api.roles import RolesAPI
@@ -67,6 +68,7 @@ from pyfsr.models import (
     AuditActivity,
     AuthConfigSetResult,
     BaseRecord,
+    ChangePasswordResult,
     ClusterNodeHealth,
     Comment,
     ConfigSchemaField,
@@ -104,6 +106,7 @@ from pyfsr.models import (
     PermissionMap,
     PicklistItem,
     PicklistResolution,
+    PlaybookAlias,
     Projection,
     RecordLifecycle,
     RecordPage,
@@ -1275,6 +1278,53 @@ def v_query_engine_pages() -> None:
     assert isinstance(run, HydraPage) and run.total == 1 and len(run.members) == 1
 
 
+def v_small_surfaces() -> None:
+    client = FakeClient(
+        [
+            (
+                "GET",
+                "/api/postman/wf-alias/",
+                {
+                    "count": 1,
+                    "results": [{"name": "MT Marker", "uuid": "alias-1", "remote_wfs": [{"tenant_id": "t-1"}]}],
+                },
+            ),
+            (
+                "PUT",
+                "/api/3/changepassword",
+                {"message": "Password Changed successfully, mail not sent due to smtp connector failure"},
+            ),
+        ]
+    )
+    alias = MultitenancyAPI(client).playbook_alias("MT Marker")
+    assert isinstance(alias, PlaybookAlias) and alias.uuid == "alias-1" and alias.tenants == ["t-1"]
+
+    class _Me:
+        """Fake client scripting the two reads whoami() makes, plus the PUT."""
+
+        auth = None
+
+        def __init__(self) -> None:
+            self.calls: list[tuple] = []
+
+        def get(self, endpoint, params=None, **kw):
+            self.calls.append(("GET", endpoint))
+            if endpoint == "/api/3/actors/current":
+                return {"uuid": "p-1", "userId": "u-1", "firstname": "Probe"}
+            if endpoint == "/api/auth/users":
+                return {"usersresp": [{"loginid": "probe"}]}
+            raise AssertionError(f"unscripted call: GET {endpoint}")
+
+        def put(self, endpoint, data=None, **kw):
+            self.calls.append(("PUT", endpoint, data))
+            return {"message": "Password Changed successfully, mail not sent due to smtp connector failure"}
+
+    api = UsersAPI(_Me())
+    out = api.change_password("old", "new")
+    assert isinstance(out, ChangePasswordResult) and "Password Changed successfully" in out.message
+    assert out["message"].startswith("Password")
+
+
 def v_view_templates_bulk() -> None:
     row = {
         "name": "zz_probe_view",
@@ -1586,6 +1636,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.system.version() / permissions() / feature_access() / cluster_health()": v_system_introspection_types,
     "client.system.flex_license_status() / deploy_flex_license(...)": v_system_introspection_types,
     "client.view_templates.bulk_upsert_templates(rows) / set_default_template(row)": v_view_templates_bulk,
+    "client.multitenancy.playbook_alias(name) / users.change_password(old, new)": v_small_surfaces,
     "client.auth_config.set(...) and the set_* helpers": v_auth_config_set_result,
     "client.app_config.get() / update_navigation(...) and the nav helpers": v_app_config_types,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,

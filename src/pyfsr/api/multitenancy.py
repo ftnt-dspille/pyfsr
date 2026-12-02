@@ -55,7 +55,7 @@ from typing import Any
 
 from ..exceptions import FortiSOARException, ResourceNotFoundError
 from ..models._agents import Agent
-from ..models._multitenancy import Tenant, TenantStatus
+from ..models._multitenancy import PlaybookAlias, Tenant, TenantStatus
 from ..pagination import extract_members
 from .agents import _as_router_iri, resolve_agent_id
 from .api_keys import DEFAULT_TEAM
@@ -644,15 +644,18 @@ class MultitenancyAPI(BaseAPI):
             data={"collectionIds": coll_ids, "tenants": tenant_ids, "replace": bool(replace)},
         )
 
-    def playbook_alias(self, name: str) -> dict[str, Any]:
-        """The playbook alias named ``name``: ``{"uuid", "name", "tenants": [32-hex ids]}``.
+    def playbook_alias(self, name: str) -> PlaybookAlias:
+        """The playbook alias named ``name``.
 
-        ``uuid`` is what a Trigger Tenant Playbook step takes as ``playbook_alias_id``;
-        ``tenants`` lists the tenants the alias is mapped on.
+        Returns a typed :class:`~pyfsr.models.PlaybookAlias` (derived
+        client-side from the ``/api/postman/wf-alias/`` listing, dict-compatible):
+        ``uuid`` is what a Trigger Tenant Playbook step takes as
+        ``playbook_alias_id``; ``tenants`` lists the 32-hex tenant ids the alias
+        is mapped on.
 
         Example:
             >>> client = demo_client()
-            >>> client.multitenancy.playbook_alias("MT Health Marker")["uuid"]  # doctest: +SKIP
+            >>> client.multitenancy.playbook_alias("MT Health Marker").uuid  # doctest: +SKIP
         """
         name = _require_text(name, "playbook_alias()")
         resp = self.client.get("/api/postman/wf-alias/", params={"format": "json"})
@@ -662,11 +665,13 @@ class MultitenancyAPI(BaseAPI):
         if len(hits) > 1:
             raise MultitenancyError(f"{len(hits)} playbook aliases are named {name!r}")
         a = hits[0]
-        return {
-            "uuid": a.get("uuid"),
-            "name": a.get("name"),
-            "tenants": [w.get("tenant_id") for w in a.get("remote_wfs") or [] if isinstance(w, dict)],
-        }
+        return PlaybookAlias.model_validate(
+            {
+                "uuid": a.get("uuid"),
+                "name": a.get("name"),
+                "tenants": [w.get("tenant_id") for w in a.get("remote_wfs") or [] if isinstance(w, dict)],
+            }
+        )
 
     def _collection_uuid(self, ref: str) -> str:
         ref = _require_text(ref, "collection")

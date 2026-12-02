@@ -26,7 +26,7 @@ from typing import Any, cast
 import requests as _requests
 
 from ..exceptions import handle_api_error
-from ..models import Role, Team, User
+from ..models import ChangePasswordResult, Role, Team, User
 from ..models._system import CallerIdentity, UserIdentity, WhoAmI
 from ..models.base import NameUuidMap
 from ..pagination import extract_members
@@ -765,7 +765,7 @@ class UsersAPI(BaseAPI):
             name=me.name,
         )
 
-    def change_password(self, old_password: str, new_password: str) -> dict[str, Any]:
+    def change_password(self, old_password: str, new_password: str) -> ChangePasswordResult:
         """Change the calling user's own application password (``PUT /api/3/changepassword``).
 
         Only the two passwords are needed: the People UUID and login ID the
@@ -784,7 +784,12 @@ class UsersAPI(BaseAPI):
             new_password: The new password.
 
         Returns:
-            The raw response body.
+            A typed :class:`~pyfsr.models.ChangePasswordResult` (live-verified
+            on 8.0.0 with a scratch user: ``{"message": "Password Changed
+            successfully, mail not sent due to smtp connector failure"}`` -- the
+            change succeeds even when the trailing notification-mail clause
+            reports the SMTP failure; the new password authenticates and the
+            old one is rejected afterwards).
 
         Example::
 
@@ -807,7 +812,7 @@ class UsersAPI(BaseAPI):
         auth = getattr(self.client, "auth", None)
         if getattr(auth, "username", None) == me["loginid"] and hasattr(auth, "password"):
             auth.password = new_password
-        return resp
+        return ChangePasswordResult.model_validate(resp)
 
     def list_roles(self, params: dict | None = None) -> list[Role]:
         """List all roles available for assignment (delegates to :class:`~pyfsr.api.roles.RolesAPI`).

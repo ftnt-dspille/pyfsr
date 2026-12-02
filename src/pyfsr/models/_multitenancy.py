@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from .base import BaseRecord
+from .base import ApiResult, BaseRecord
 
 
 class Tenant(BaseRecord):
@@ -37,3 +37,18 @@ class TenantStatus(BaseModel):
     active: bool | None = None
     configurationHealth: str | None = None
     configstatus: str | None = None
+
+
+class PlaybookAlias(ApiResult):
+    """The playbook-alias summary :meth:`~pyfsr.api.multitenancy.MultitenancyAPI.playbook_alias` returns.
+
+    **Derived, not a wire entity**: the client picks the named alias out of the
+    ``/api/postman/wf-alias/`` listing and flattens it. ``uuid`` is what a
+    Trigger Tenant Playbook step takes as ``playbook_alias_id``; ``tenants``
+    lists the 32-hex tenant ids the alias is mapped on (empty when the alias
+    exists but is mapped to no tenant). Dict-compatible.
+    """
+
+    uuid: str | None = None
+    name: str | None = None
+    tenants: list[str] = Field(default_factory=list)

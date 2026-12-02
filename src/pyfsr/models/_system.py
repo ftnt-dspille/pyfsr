@@ -1735,3 +1735,16 @@ class FlexDeployResult(ApiResult):
     depl_message: str | None = None
     install: Any = None
     polls: int = 0
+
+
+class ChangePasswordResult(ApiResult):
+    """What ``PUT /api/3/changepassword`` answers (live-verified on 8.0.0).
+
+    ``{"message": "Password Changed successfully, mail not sent due to smtp
+    connector failure"}`` -- the password IS changed even when the trailing
+    notification-mail clause reports an SMTP connector failure. The caller's
+    own password change; a wrong old password or a policy violation raises
+    instead.
+    """
+
+    message: str | None = None

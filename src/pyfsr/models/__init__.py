@@ -116,7 +116,7 @@ from ._modules_admin import (
     StagingModelMetadata,
     length_limit_problem,
 )
-from ._multitenancy import Tenant, TenantStatus
+from ._multitenancy import PlaybookAlias, Tenant, TenantStatus
 from ._playbooks import (
     ApprovalRequest,
     CreatePlaybookRequest,
@@ -176,6 +176,7 @@ from ._system import (
     Attachment,
     AuthConfigSetResult,
     CallerIdentity,
+    ChangePasswordResult,
     ClusterNodeHealth,
     ConnectorOperation,
     ConnectorVersionInfo,
@@ -321,6 +322,7 @@ __all__ = [
     "ViewTemplateSelection",
     # multitenancy
     "Tenant",
+    "PlaybookAlias",
     "TenantStatus",
     # agent records
     "Agent",
@@ -477,6 +479,7 @@ __all__ = [
     "PostInstallConfig",
     "PostInstallWidget",
     "SystemQuery",
+    "ChangePasswordResult",
     "SystemSettings",
     "LicenseIdentity",
     "QueryFilter",

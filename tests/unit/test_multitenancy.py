@@ -10,6 +10,7 @@ from pyfsr._testing import demo_client
 from pyfsr.api import multitenancy as mt
 from pyfsr.api.multitenancy import ExportedConfig, MultitenancyAPI, MultitenancyError
 from pyfsr.exceptions import APIError, ResourceNotFoundError
+from pyfsr.models import PlaybookAlias
 
 TENANT_ID = "0123456789abcdef0123456789abcdef"
 SELF_TENANT_ID = "fedcba9876543210fedcba9876543210"
@@ -694,11 +695,9 @@ def test_playbook_alias_returns_uuid_and_mapped_tenants():
             }
         }
     )
-    assert MultitenancyAPI(client).playbook_alias("MT Health Marker") == {
-        "uuid": ALIAS_UUID,
-        "name": "MT Health Marker",
-        "tenants": [TENANT_ID, SELF_TENANT_ID],
-    }
+    alias = MultitenancyAPI(client).playbook_alias("MT Health Marker")
+    assert isinstance(alias, PlaybookAlias)
+    assert (alias.uuid, alias.name, alias.tenants) == (ALIAS_UUID, "MT Health Marker", [TENANT_ID, SELF_TENANT_ID])
 
 
 def test_playbook_alias_missing_says_to_push_first():
