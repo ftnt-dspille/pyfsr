@@ -138,9 +138,10 @@ ALLOWLIST: frozenset[str] = frozenset(
         # 405 (GET) / 500 (POST {}) -- the working request shape is unknown
         # (live-verified), so its return type cannot be verified either.
         "connectors.py:ConnectorsAPI.dev_list",
-        "export_config.py:ExportConfigAPI.create_export_template",
-        "export_config.py:ExportConfigAPI.create_simplified_template",
-        "export_config.py:ExportConfigAPI.create_template",
+        # import_config set_options/trigger/wait_for_options operate on an
+        # import JOB, which only exists after a solution-pack file upload
+        # (import_file installs it) -- no verified shape without that heavy
+        # prerequisite.
         "import_config.py:ImportConfigAPI.set_options",
         "import_config.py:ImportConfigAPI.trigger",
         "import_config.py:ImportConfigAPI.wait_for_options",

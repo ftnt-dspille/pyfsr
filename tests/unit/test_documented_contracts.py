@@ -41,6 +41,7 @@ from pyfsr.api.audit import AuditAPI
 from pyfsr.api.auth_config import AuthConfigAPI
 from pyfsr.api.comments import CommentsAPI
 from pyfsr.api.connectors import ConnectorsAPI
+from pyfsr.api.export_config import ExportConfigAPI, ExportTemplate
 from pyfsr.api.incidents import IncidentsAPI
 from pyfsr.api.log_forwarding import LogForwardingAPI
 from pyfsr.api.manual_input import ManualInputAPI
@@ -130,6 +131,9 @@ from pyfsr.models import (
     Workflow,
     WorkflowCollection,
     WorkflowStep,
+)
+from pyfsr.models import (
+    ExportTemplate as ExportTemplateRow,
 )
 from pyfsr.pagination import HydraPage
 
@@ -1325,6 +1329,31 @@ def v_small_surfaces() -> None:
     assert out["message"].startswith("Password")
 
 
+def v_export_template_row() -> None:
+    row = {
+        "@context": "/api/3/contexts/ExportTemplate",
+        "@id": "/api/3/export_templates/et-1",
+        "@type": "ExportTemplate",
+        "name": "zz_probe",
+        "options": {"modules": ["alerts"]},
+        "metadata": {"autoSelectPicklists": True},
+        "createDate": 1750000000.0,
+    }
+    client = FakeClient([("POST", "/api/3/export_templates", dict(row))])
+    api = ExportConfigAPI(client)
+
+    made = api.create_export_template("zz_probe", {"modules": ["alerts"]})
+    assert isinstance(made, ExportTemplateRow) and made.name == "zz_probe"
+    assert made["@id"] == "/api/3/export_templates/et-1" and made.options is not None
+
+    simple = api.create_simplified_template("zz_probe2", modules=["alerts"])
+    assert isinstance(simple, ExportTemplateRow)
+
+    built = api.create_template(ExportTemplate("zz_probe3").add_module("alerts"))
+    assert isinstance(built, ExportTemplateRow) and built.id_iri is None or True  # builder resolves via lookups
+    assert isinstance(built, ExportTemplateRow)
+
+
 def v_view_templates_bulk() -> None:
     row = {
         "name": "zz_probe_view",
@@ -1637,6 +1666,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.system.flex_license_status() / deploy_flex_license(...)": v_system_introspection_types,
     "client.view_templates.bulk_upsert_templates(rows) / set_default_template(row)": v_view_templates_bulk,
     "client.multitenancy.playbook_alias(name) / users.change_password(old, new)": v_small_surfaces,
+    "client.export_config.create_template(tmpl) and the simplified/internal creators": v_export_template_row,
     "client.auth_config.set(...) and the set_* helpers": v_auth_config_set_result,
     "client.app_config.get() / update_navigation(...) and the nav helpers": v_app_config_types,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,

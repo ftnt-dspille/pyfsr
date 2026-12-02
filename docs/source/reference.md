@@ -98,12 +98,14 @@ verifier.
 | `client.system.flex_license_status() / deploy_flex_license(...)` | `FlexLicenseStatus` / `FlexDeployResult` (deploy report is derived) | -- |
 | `client.view_templates.bulk_upsert_templates(rows) / set_default_template(row)` | `HydraCollection[SystemViewTemplate]` (the full upserted/promoted row in `hydra:member`) | -- |
 | `client.multitenancy.playbook_alias(name) / users.change_password(old, new)` | `PlaybookAlias` (derived) / `ChangePasswordResult` | -- |
+| `client.export_config.create_template(tmpl) and the simplified/internal creators` | `ExportTemplate` row (typed; `options` as `ExportOptions`) | -- |
 | `client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)` | `list[ModuleEntry]` / `list[ModuleEntry]` / `ModuleDescribe` / `list[ModuleField]` / `list[FieldHit]` (derived schema summaries) | -- |
 | `client.search.run_persisted(...) / query_related(...) / system_queries.run(uuid)` | `HydraPage` (query-engine JSON-LD envelope; members stay dicts) | -- |
 | `client.system.version() / permissions() / feature_access() / cluster_health()` | `VersionInfo` / `PermissionMap` / `FeatureAccess` / `list[ClusterNodeHealth]` | -- |
 | `client.system.flex_license_status() / deploy_flex_license(...)` | `FlexLicenseStatus` / `FlexDeployResult` (deploy report is derived) | -- |
 | `client.view_templates.bulk_upsert_templates(rows) / set_default_template(row)` | `HydraCollection[SystemViewTemplate]` (the full upserted/promoted row in `hydra:member`) | -- |
 | `client.multitenancy.playbook_alias(name) / users.change_password(old, new)` | `PlaybookAlias` (derived) / `ChangePasswordResult` | -- |
+| `client.export_config.create_template(tmpl) and the simplified/internal creators` | `ExportTemplate` row (typed; `options` as `ExportOptions`) | -- |
 
 ## Full reference
 

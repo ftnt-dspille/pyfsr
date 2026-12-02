@@ -29,6 +29,7 @@ from ..models._export import (
     ViewTemplateSelection,
 )
 from ..models._integration import ExportJobResult
+from ..models._system import ExportTemplate as ExportTemplateRow
 from ..models._system import PostInstallConfig, PostInstallWidget
 from ..pagination import extract_members
 from ..utils.validation import is_uuid as _is_uuid
@@ -858,7 +859,7 @@ class ExportConfigAPI(BaseAPI):
         connectors: list[str] | None = None,
         playbook_collections: list[str] | None = None,
         view_templates: list[str] | None = None,
-    ) -> dict[str, Any]:
+    ) -> ExportTemplateRow:
         """
         Create an export template with simplified inputs - automatically looks up complex values.
 
@@ -972,22 +973,28 @@ class ExportConfigAPI(BaseAPI):
     @requires_jwt(BaseAuth.OPERATION_CONFIG_EXPORT, "creating export templates is not available to API keys")
     def create_export_template(
         self, name: str, options: dict[str, Any], metadata: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
+    ) -> ExportTemplateRow:
         """Create the actual export template - internal method
 
         Example::
 
             # Internal building block; use create_template() for a named, ready-to-run template.
             tmpl = client.export_config.create_export_template("Nightly", {"modules": ["alerts"]})
+
+        Returns a typed :class:`~pyfsr.models.ExportTemplate` row (live-verified
+        on 8.0.0: the POST answers the full stored row -- JSON-LD envelope,
+        ``options`` manifest, bookkeeping keys -- and ``delete_template(uuid)``
+        removes it again, net zero).
         """
         template_data = {
             "name": name,
             "options": options,
             "metadata": metadata or {"autoSelectPicklists": True},
         }
-        return self.client.post("/api/3/export_templates", data=template_data)
+        resp = self.client.post("/api/3/export_templates", data=template_data)
+        return ExportTemplateRow.model_validate(resp)
 
-    def create_template(self, template: ExportTemplate) -> dict[str, Any]:
+    def create_template(self, template: ExportTemplate) -> ExportTemplateRow:
         """Create an export template from a typed :class:`ExportTemplate` builder.
 
         Resolves any name-based categories (picklists / connectors / playbook
