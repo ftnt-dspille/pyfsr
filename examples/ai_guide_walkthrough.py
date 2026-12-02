@@ -245,10 +245,15 @@ def step_investigation_wait(c, ctx: dict) -> tuple[str, str]:
         payload = result.get("result") or {}
         phases = [p.get("state") for p in (payload.get("phases") or [])]
         classification = (payload.get("summary") or {}).get("classification")
-        note = "" if not truncated else (
-            f" (result payload was {result.get('original_chars')} chars -- arrives "
-            f"truncated by the ~4KB tool cap; classification/phases not readable, "
-            f"status read from the preview)")
+        note = (
+            ""
+            if not truncated
+            else (
+                f" (result payload was {result.get('original_chars')} chars -- arrives "
+                f"truncated by the ~4KB tool cap; classification/phases not readable, "
+                f"status read from the preview)"
+            )
+        )
         return PASS, (
             f"investigation {task_id} completed: classification={classification}, "
             f"{len(phases)} phases ({', '.join(phases[:3])}, ...)" + note
