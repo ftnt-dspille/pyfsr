@@ -1349,10 +1349,13 @@ PERMISSIONS_RESPONSE = {
     "people": {"create": False, "read": True, "update": False, "delete": False, "execute": False},
 }
 
-# GET /api/product/feature-access -- license-tier feature-flag map.
+# GET /api/product/feature-access -- the license-tier feature map (live-verified
+# on 8.0.0): productType names the edition, the restricted_* lists name the UI
+# areas the tier does NOT unlock (empty when nothing is restricted).
 FEATURE_ACCESS_RESPONSE = {
-    "automation": True,
-    "endpoint_management": False,
+    "productType": "FortiSOAR Enterprise",
+    "restricted_url_states": [],
+    "restricted_feature": [],
 }
 
 # GET /api/auth/cluster/health -- per-node HA cluster health (JWT-auth only).

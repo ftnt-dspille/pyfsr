@@ -50,6 +50,7 @@ from pyfsr.api.roles import RolesAPI
 from pyfsr.api.routers import RoutersAPI
 from pyfsr.api.schedules import SchedulesAPI
 from pyfsr.api.search import GlobalSearchResult, SearchAPI
+from pyfsr.api.system import SystemAPI
 from pyfsr.api.system_queries import SystemQueriesAPI
 from pyfsr.api.system_settings import SystemSettingsAPI
 from pyfsr.api.tags import TagsAPI
@@ -63,6 +64,7 @@ from pyfsr.models import (
     ApiKeyGrants,
     AuditActivity,
     AuthConfigSetResult,
+    ClusterNodeHealth,
     Comment,
     ConfigSchemaField,
     ConfigurationLocation,
@@ -74,7 +76,10 @@ from pyfsr.models import (
     DevFileWriteResult,
     DevWorkspace,
     DiagnoseReport,
+    FeatureAccess,
     FieldHit,
+    FlexDeployResult,
+    FlexLicenseStatus,
     HealthcheckReport,
     HistoricalStep,
     HydraCollection,
@@ -93,6 +98,7 @@ from pyfsr.models import (
     NavItem,
     Operation,
     OutputSchemaResult,
+    PermissionMap,
     PicklistItem,
     PicklistResolution,
     Projection,
@@ -113,6 +119,7 @@ from pyfsr.models import (
     TriggerNowResult,
     TriggerResponse,
     UpsertSummary,
+    VersionInfo,
     WhoAmI,
     Workflow,
     WorkflowCollection,
@@ -1074,6 +1081,81 @@ def v_log_forwarding_crud() -> None:
     assert api.delete("u-1") is None
 
 
+def v_system_introspection_types() -> None:
+    polls = iter(
+        [
+            {},  # install_flex_license ack
+            {"depl_status": "in_progress"},
+            {"depl_status": "finished", "depl_message": None},
+            {"depl_status": "finished", "depl_message": None},  # the standalone status read
+        ]
+    )
+
+    def _poll(endpoint):
+        return next(polls)
+
+    client = FakeClient(
+        [
+            ("GET", "/api/version", {"version": "8.0.1-6095"}),
+            (
+                "GET",
+                "/api/permissions/current",
+                {
+                    "alerts": {
+                        "create": True,
+                        "read": True,
+                        "update": False,
+                        "delete": False,
+                        "execute": True,
+                        "fields": [],
+                    }
+                },
+            ),
+            (
+                "GET",
+                "/api/product/feature-access",
+                {"productType": "FortiSOAR Enterprise", "restricted_url_states": [], "restricted_feature": []},
+            ),
+            (
+                "GET",
+                "/api/auth/cluster/health",
+                [
+                    {
+                        "node_id": "n1",
+                        "node_name": "node-1",
+                        "mode": "standalone",
+                        "status": "green",
+                        "services": [{"name": "API", "status": "running"}],
+                    }
+                ],
+            ),
+            ("POST", "/api/public/license", [_poll]),
+        ]
+    )
+    api = SystemAPI(client)
+
+    v = api.version()
+    assert isinstance(v, VersionInfo) and v.version == "8.0.1-6095"
+
+    perms = api.permissions()
+    assert isinstance(perms, PermissionMap) and "alerts" in perms and len(perms) == 1
+    assert perms["alerts"].read is True and perms["alerts"]["create"] is True
+
+    fa = api.feature_access()
+    assert isinstance(fa, FeatureAccess) and fa.product_type == "FortiSOAR Enterprise"
+    assert fa.restricted_url_states == [] and fa["restricted_feature"] == []
+
+    health = api.cluster_health()
+    assert isinstance(health, list) and isinstance(health[0], ClusterNodeHealth)
+    assert health[0].status == "green" and health[0].services[0]["name"] == "API"
+
+    res = api.deploy_flex_license("TOKEN", poll_interval=0)  # polls in_progress -> finished
+    assert isinstance(res, FlexDeployResult) and res.ok is True and res.depl_status == "finished" and res.polls == 2
+
+    status = api.flex_license_status()
+    assert isinstance(status, FlexLicenseStatus) and status.depl_status == "finished"
+
+
 def v_app_config_types() -> None:
     doc = {
         "uuid": "app-uuid-1",
@@ -1450,6 +1532,8 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.system_settings.get_root() / get_named(name) / update(...)": v_system_settings_types,
     "client.system_settings.set_development_mode(...) / get_development_mode()": v_system_settings_types,
     "client.user_settings.delete(key) / clear_view_template(module)": v_user_settings_delete_returns_none,
+    "client.system.version() / permissions() / feature_access() / cluster_health()": v_system_introspection_types,
+    "client.system.flex_license_status() / deploy_flex_license(...)": v_system_introspection_types,
     "client.auth_config.set(...) and the set_* helpers": v_auth_config_set_result,
     "client.app_config.get() / update_navigation(...) and the nav helpers": v_app_config_types,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,

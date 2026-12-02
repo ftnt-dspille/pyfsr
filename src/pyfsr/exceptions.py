@@ -487,6 +487,11 @@ def _extract_message(error_data):
         return error_data["message"]
     if error_data.get("detail"):
         return error_data["detail"]
+    # DAS (/api/auth/*) bodies carry the message under a capital "Error" key
+    # (e.g. the license endpoints' {"Error": "The server encountered an error
+    # ..."}); without this they degraded to "Unknown error occurred".
+    if error_data.get("Error"):
+        return error_data["Error"]
     violations = error_data.get("violations")
     if isinstance(violations, list) and violations:
         parts = []

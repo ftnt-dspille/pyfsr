@@ -172,17 +172,15 @@ ALLOWLIST: frozenset[str] = frozenset(
         "rules.py:RulesAPI.rule_engine_get",
         # rule_engine_get() returns whatever JSON the rule-engine collection holds
         # -- shape varies by subpath (rules/, channels/, ...) by design, like render().
-        "system.py:SystemAPI.cluster_health",
-        "system.py:SystemAPI.deploy_flex_license",
         "system.py:SystemAPI.deploy_license",
         "system.py:SystemAPI.deploy_license_public",
-        "system.py:SystemAPI.feature_access",
-        "system.py:SystemAPI.flex_license_status",
         "system.py:SystemAPI.install_flex_license",
+        # deploy_license/deploy_license_public/install_flex_license need real
+        # license material to answer (a failed redemption spends a FortiFlex
+        # token), and license()/license_info_public() 400 on the reference
+        # appliance -- no verified shape to name yet.
         "system.py:SystemAPI.license",
         "system.py:SystemAPI.license_info_public",
-        "system.py:SystemAPI.permissions",
-        "system.py:SystemAPI.version",
         "system_settings.py:SystemSettingsAPI.get_public_values",
         # get_public_values() returns the root record's publicValues -- free-form,
         # appliance-defined settings JSON by design (like default_config()).

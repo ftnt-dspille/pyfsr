@@ -94,8 +94,12 @@ verifier.
 | `client.user_settings.delete(key) / clear_view_template(module)` | `None` (DELETE answers no body) | -- |
 | `client.auth_config.set(...) and the set_* helpers` | `AuthConfigSetResult` (`{"response": "Success"}` on change, HTTP-200 WARN on same value) | -- |
 | `client.app_config.get() / update_navigation(...) and the nav helpers` | `SystemViewTemplate` (the app-config row; `remove`/`ensure` return `None` on no-op) | -- |
+| `client.system.version() / permissions() / feature_access() / cluster_health()` | `VersionInfo` / `PermissionMap` / `FeatureAccess` / `list[ClusterNodeHealth]` | -- |
+| `client.system.flex_license_status() / deploy_flex_license(...)` | `FlexLicenseStatus` / `FlexDeployResult` (deploy report is derived) | -- |
 | `client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)` | `list[ModuleEntry]` / `list[ModuleEntry]` / `ModuleDescribe` / `list[ModuleField]` / `list[FieldHit]` (derived schema summaries) | -- |
 | `client.search.run_persisted(...) / query_related(...) / system_queries.run(uuid)` | `HydraPage` (query-engine JSON-LD envelope; members stay dicts) | -- |
+| `client.system.version() / permissions() / feature_access() / cluster_health()` | `VersionInfo` / `PermissionMap` / `FeatureAccess` / `list[ClusterNodeHealth]` | -- |
+| `client.system.flex_license_status() / deploy_flex_license(...)` | `FlexLicenseStatus` / `FlexDeployResult` (deploy report is derived) | -- |
 
 ## Full reference
 

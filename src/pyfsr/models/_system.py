@@ -1607,3 +1607,131 @@ class AuthConfigSetResult(ApiResult):
     response: str | None = None
     status: str | None = None
     message: str | None = None
+
+
+class VersionInfo(ApiResult):
+    """The build-version probe ``GET /api/version`` answers (public, no auth).
+
+    Live-verified shape: ``{"version": "8.0.1-6095"}``.
+    """
+
+    version: str | None = None
+
+
+class EffectivePermission(ApiResult):
+    """One module's effective grants in ``GET /api/permissions/current``.
+
+    Live-verified value shape: the five CRUD/execute booleans plus
+    ``fields`` (a list -- usually empty; the field-level grants when set).
+    """
+
+    create: bool = False
+    read: bool = False
+    update: bool = False
+    delete: bool = False
+    execute: bool = False
+    fields: list[Any] = Field(default_factory=list)
+
+
+class PermissionMap(RootModel):
+    """The ``module -> :class:`EffectivePermission`` map from ``GET /api/permissions/current``.
+
+    Mapping-style like :class:`NameUuidMap`: ``perms["alerts"]["read"]``,
+    ``.items()``, ``.get(module)``. Keys are module types (100+ on a loaded
+    box).
+    """
+
+    root: dict[str, EffectivePermission]
+
+    def __getitem__(self, module: str) -> EffectivePermission:
+        return self.root[module]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.root)
+
+    def __len__(self) -> int:
+        return len(self.root)
+
+    def __contains__(self, module: object) -> bool:
+        return module in self.root
+
+    def keys(self) -> KeysView[str]:
+        return self.root.keys()
+
+    def items(self) -> ItemsView[str, EffectivePermission]:
+        return self.root.items()
+
+    def get(self, module: str, default: EffectivePermission | None = None) -> EffectivePermission | None:
+        return self.root.get(module, default)
+
+
+class FeatureAccess(ApiResult):
+    """The license-tier feature map ``GET /api/product/feature-access`` answers.
+
+    Live-verified on 8.0.0 (the historical "every key is a boolean feature
+    flag" reading was wrong): ``productType`` names the licensed edition and
+    ``restricted_url_states``/``restricted_feature`` list the UI areas the
+    tier does NOT unlock (empty lists when nothing is restricted).
+    """
+
+    product_type: str | None = Field(default=None, alias="productType")
+    restricted_url_states: list[Any] = Field(default_factory=list)
+    restricted_feature: list[Any] = Field(default_factory=list)
+
+
+class ClusterNodeHealth(ApiResult):
+    """One node's HA cluster-health row from ``GET /api/auth/cluster/health``.
+
+    Live-verified key set: ``node_id``/``node_name``/``mode``, the overall
+    ``status`` (e.g. ``green``), ``connectivity``, resource blocks (``cpu``,
+    ``memory``, ``disk``, ``misc_stat``, ``workflow``, ``workflow_vacuum``,
+    ``resource_consuming_process``), ``services``, ``replication_stat``,
+    ``remote_node_communication``, and the sample ``timestamp``/
+    ``health_details_collect_time``. The nested stat blocks vary in shape and
+    stay untyped.
+    """
+
+    node_id: str | None = None
+    node_name: str | None = None
+    mode: str | None = None
+    status: str | None = None
+    connectivity: Any = None
+    cpu: Any = None
+    memory: Any = None
+    disk: Any = None
+    misc_stat: Any = None
+    workflow: Any = None
+    workflow_vacuum: Any = None
+    resource_consuming_process: Any = None
+    services: list[Any] = Field(default_factory=list)
+    replication_stat: Any = None
+    remote_node_communication: Any = None
+    timestamp: Any = None
+    health_details_collect_time: Any = None
+
+
+class FlexLicenseStatus(ApiResult):
+    """The FortiFlex deployment status ``POST /api/public/license`` ``get_status`` answers.
+
+    Live-verified on 8.0.0: ``{"depl_status": "finished", "depl_message": null}``.
+    ``depl_status`` is ``in_progress`` / ``finished`` / ``failed``.
+    """
+
+    depl_status: str | None = None
+    depl_message: str | None = None
+
+
+class FlexDeployResult(ApiResult):
+    """The report :meth:`~pyfsr.api.system.SystemAPI.deploy_flex_license` returns.
+
+    **Derived, not a wire entity**: ``ok`` is True only on a ``finished``
+    deployment, ``install`` carries the raw ``install_flex_license`` response
+    (untyped -- its shape depends on the redemption), ``polls`` counts the
+    status polls performed. Dict-compatible.
+    """
+
+    ok: bool = False
+    depl_status: str | None = None
+    depl_message: str | None = None
+    install: Any = None
+    polls: int = 0

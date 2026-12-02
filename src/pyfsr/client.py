@@ -82,6 +82,7 @@ from .models import (
     Task,
     Team,
     User,
+    VersionInfo,
     Workflow,
     WorkflowCollection,
 )
@@ -1427,7 +1428,15 @@ class FortiSOAR:
         # Fallback 3: public version endpoint (via system API)
         try:
             version_info = self.system.version()
-            if isinstance(version_info, dict):
+            # system.version() returns the typed VersionInfo (live-verified
+            # shape: {"version": "..."}); unwrap it, then keep the legacy
+            # dict handling for anything else the endpoint might answer.
+            if isinstance(version_info, VersionInfo):
+                if version_info.version:
+                    return version_info.version
+                if version_info.get("build"):
+                    return version_info["build"]
+            elif isinstance(version_info, dict):
                 # Extract version string if present
                 for key in ("version", "build", "@version"):
                     if key in version_info:

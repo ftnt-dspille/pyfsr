@@ -5,10 +5,10 @@ as ``client.system``.
 
 Example:
     >>> client = demo_client()
-    >>> client.system.version()["version"]
+    >>> client.system.version().version
     '8.0.0-6034'
-    >>> client.system.feature_access()["automation"]
-    True
+    >>> client.system.feature_access().product_type
+    'FortiSOAR Enterprise'
 """
 
 from __future__ import annotations
@@ -17,28 +17,42 @@ from typing import Any
 
 from ..auth.base import BaseAuth
 from ..auth.guards import requires_jwt
-from ..models._system import DailyActionCount, LicenseIdentity
+from ..models._system import (
+    ClusterNodeHealth,
+    DailyActionCount,
+    FeatureAccess,
+    FlexDeployResult,
+    FlexLicenseStatus,
+    LicenseIdentity,
+    PermissionMap,
+    VersionInfo,
+)
 from .base import BaseAPI
 
 
 class SystemAPI(BaseAPI):
     """Version, permissions, feature flags, cluster health, and licensing."""
 
-    def version(self) -> dict[str, Any]:
+    def version(self) -> VersionInfo:
         """Build version (``GET /api/version``). Public - no auth required.
+
+        Returns a typed :class:`~pyfsr.models.VersionInfo` (live-verified
+        shape: ``{"version": "8.0.1-6095"}``).
 
         Example:
             >>> client = demo_client()
-            >>> client.system.version()["version"]
+            >>> client.system.version().version
             '8.0.0-6034'
         """
-        return self.client.get("/api/version")
+        return VersionInfo.model_validate(self.client.get("/api/version"))
 
-    def permissions(self) -> dict[str, Any]:
+    def permissions(self) -> PermissionMap:
         """The caller's effective permissions (``GET /api/permissions/current``).
 
-        A module -> ``{create, read, update, delete, execute}`` boolean map -
-        authoritative for UI/automation gating.
+        A typed :class:`~pyfsr.models.PermissionMap`: ``module ->
+        :class:`~pyfsr.models.EffectivePermission`` (the five CRUD/execute
+        booleans plus ``fields``). Mapping-style -- ``perms["alerts"]["read"]``
+        and ``perms.get(module)`` keep working (live-verified value shape).
 
         Example:
             >>> client = demo_client()
@@ -48,30 +62,32 @@ class SystemAPI(BaseAPI):
             >>> perms["people"]["create"]
             False
         """
-        return self.client.get("/api/permissions/current")
+        return PermissionMap.model_validate(self.client.get("/api/permissions/current"))
 
-    def feature_access(self) -> dict[str, Any]:
-        """License-tier feature-flag map (``GET /api/product/feature-access``).
+    def feature_access(self) -> FeatureAccess:
+        """The license-tier feature map (``GET /api/product/feature-access``).
 
-        Each key is a product feature; the boolean says whether the current
-        license unlocks it. Gate paths off this instead of hard-coding tiers.
+        Returns a typed :class:`~pyfsr.models.FeatureAccess` -- live-verified
+        on 8.0.0 (the historical "every key is a boolean flag" reading was
+        wrong): ``product_type`` names the licensed edition and
+        ``restricted_url_states``/``restricted_feature`` list the UI areas the
+        tier does NOT unlock (empty when nothing is restricted). Gate paths
+        off this instead of hard-coding tiers.
 
         Example:
             >>> client = demo_client()
-            >>> features = client.system.feature_access()
-            >>> features["automation"]
-            True
-            >>> features["endpoint_management"]
-            False
+            >>> client.system.feature_access().product_type
+            'FortiSOAR Enterprise'
         """
-        return self.client.get("/api/product/feature-access")
+        return FeatureAccess.model_validate(self.client.get("/api/product/feature-access"))
 
     @requires_jwt(BaseAuth.OPERATION_AUTH, "the DAS /api/auth routes reject API keys")
-    def cluster_health(self) -> Any:
+    def cluster_health(self) -> list[ClusterNodeHealth]:
         """Per-node HA cluster health (``GET /api/auth/cluster/health``).
 
-        One object per node (status, services, connectivity, cpu/memory/disk,
-        replication, …). JWT auth only on tested appliances.
+        One typed :class:`~pyfsr.models.ClusterNodeHealth` row per node
+        (status, services, connectivity, cpu/memory/disk, replication, ...;
+        live-verified key set). JWT auth only on tested appliances.
 
         Example:
             >>> client = demo_client_jwt()
@@ -83,7 +99,9 @@ class SystemAPI(BaseAPI):
             Requires JWT auth - raises ``UnsupportedAuthOperationError`` under
             ``demo_client()``'s ``APIKeyAuth`` (hence ``demo_client_jwt()`` here).
         """
-        return self.client.get("/api/auth/cluster/health")
+        resp = self.client.get("/api/auth/cluster/health")
+        rows = resp if isinstance(resp, list) else []
+        return [ClusterNodeHealth.model_validate(r) for r in rows]
 
     # ----------------------------------------------------------------- license
     @requires_jwt(BaseAuth.OPERATION_AUTH, "the DAS /api/auth routes reject API keys")
@@ -252,10 +270,12 @@ class SystemAPI(BaseAPI):
             body["nodeId"] = node_id
         return self.client.post("/api/public/license", data=body)
 
-    def flex_license_status(self, *, node_id: str | None = None) -> dict[str, Any]:
+    def flex_license_status(self, *, node_id: str | None = None) -> FlexLicenseStatus:
         """Current FortiFlex deployment status (``POST /api/public/license``
-        ``get_status``). Carries ``depl_status`` (``in_progress`` / ``finished``
-        / ``failed``) and ``depl_message``.
+        ``get_status``). Returns a typed :class:`~pyfsr.models.FlexLicenseStatus`
+        -- ``depl_status`` (``in_progress`` / ``finished`` / ``failed``) and
+        ``depl_message`` (live-verified on 8.0.0: ``{"depl_status": "finished",
+        "depl_message": null}``).
 
         Example::
 
@@ -265,20 +285,21 @@ class SystemAPI(BaseAPI):
         body: dict[str, Any] = {"action": "get_status"}
         if node_id is not None:
             body["nodeId"] = node_id
-        return self.client.post("/api/public/license", data=body)
+        resp = self.client.post("/api/public/license", data=body)
+        return FlexLicenseStatus.model_validate(resp if isinstance(resp, dict) else {})
 
     def deploy_flex_license(
         self, license_token: str, *, node_id: str | None = None, timeout: float = 600, poll_interval: float = 5
-    ) -> dict[str, Any]:
+    ) -> FlexDeployResult:
         """Redeem a FortiFlex token and wait for the deployment to resolve.
 
         Submits the token (:meth:`install_flex_license`) then polls
         :meth:`flex_license_status` until ``depl_status`` is ``finished`` or
-        ``failed`` (or ``timeout`` seconds elapse). Returns
-        ``{"ok", "depl_status", "depl_message", "install", "polls"}`` - ``ok`` is
-        True only on a ``finished`` deployment. Never raises on a ``failed``
-        redemption; the failure is reported in the returned dict (the token is
-        spent regardless - mint a fresh one to retry).
+        ``failed`` (or ``timeout`` seconds elapse). Returns a typed
+        :class:`~pyfsr.models.FlexDeployResult` (derived client-side,
+        dict-compatible) -- ``ok`` is True only on a ``finished`` deployment.
+        Never raises on a ``failed`` redemption; the failure is reported in
+        the result (the token is spent regardless - mint a fresh one to retry).
 
         On a license-locked appliance no credential authenticates, so build the
         client with ``public=True`` (a no-auth client for the unauthenticated
@@ -300,15 +321,15 @@ class SystemAPI(BaseAPI):
         while time.monotonic() < deadline:
             polls += 1
             status = self.flex_license_status(node_id=node_id)
-            depl_status = (status or {}).get("depl_status")
-            depl_message = (status or {}).get("depl_message")
+            depl_status = status.depl_status
+            depl_message = status.depl_message
             if depl_status in ("finished", "failed"):
                 break
             time.sleep(poll_interval)
-        return {
-            "ok": depl_status == "finished",
-            "depl_status": depl_status,
-            "depl_message": depl_message,
-            "install": install,
-            "polls": polls,
-        }
+        return FlexDeployResult(
+            ok=depl_status == "finished",
+            depl_status=depl_status,
+            depl_message=depl_message,
+            install=install,
+            polls=polls,
+        )

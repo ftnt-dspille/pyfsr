@@ -11,7 +11,10 @@ from pyfsr.api.system import SystemAPI
 from pyfsr.api.taxii import TaxiiAPI
 from pyfsr.models import (
     ApiKeyUser,
+    ClusterNodeHealth,
+    FeatureAccess,
     LicenseIdentity,
+    PermissionMap,
     StixBundleResult,
     StixIndicator,
     StixMalware,
@@ -20,6 +23,7 @@ from pyfsr.models import (
     TaxiiDiscovery,
     TaxiiManifest,
     TaxiiObjectsEnvelope,
+    VersionInfo,
 )
 from pyfsr.models._stix import parse_stix_object
 
@@ -740,16 +744,30 @@ def test_system_license_identity_tolerates_a_missing_payload():
 
 
 def test_system_simple_gets():
-    c = FakeClient(get_resp={"ok": True})
+    class _Routed(FakeClient):
+        def get(self, endpoint, params=None, **kw):
+            self.calls.append(("GET", endpoint, params))
+            if endpoint == "/api/auth/cluster/health":
+                return [{"node_id": "n1", "node_name": "node-1", "status": "green"}]
+            if endpoint == "/api/permissions/current":
+                return {"alerts": {"read": True, "create": True}}
+            return {"ok": True, "version": "8.0.0", "productType": "FortiSOAR Enterprise"}
+
+    c = _Routed()
     s = SystemAPI(c)
-    s.version()
+    v = s.version()
     assert c.calls[-1][1] == "/api/version"
-    s.permissions()
+    assert isinstance(v, VersionInfo) and v.version == "8.0.0"
+    perms = s.permissions()
     assert c.calls[-1][1] == "/api/permissions/current"
-    s.feature_access()
+    assert isinstance(perms, PermissionMap) and perms["alerts"]["read"] is True
+    fa = s.feature_access()
     assert c.calls[-1][1] == "/api/product/feature-access"
-    s.cluster_health()
+    assert isinstance(fa, FeatureAccess) and fa.product_type == "FortiSOAR Enterprise"
+    health = s.cluster_health()
     assert c.calls[-1][1] == "/api/auth/cluster/health"
+    assert isinstance(health, list) and isinstance(health[0], ClusterNodeHealth)
+    assert health[0].status == "green"
 
 
 def test_system_deploy_license_public_action():

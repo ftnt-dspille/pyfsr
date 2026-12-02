@@ -87,3 +87,13 @@ def test_json_string_body_degrades_gracefully():
         handle_api_error(resp)
     assert exc.value.status_code == 400
     assert "Connection refused" in exc.value.message
+
+
+def test_das_error_key_is_surfaced():
+    """DAS (/api/auth/*) bodies carry the message under a capital 'Error' key;
+    without recognizing it the license endpoints degraded to 'Unknown error
+    occurred' (live body from GET /api/auth/license on a failing appliance)."""
+    resp = FakeResponse(400, {"Error": "The server encountered an error while handling the request."})
+    with pytest.raises(APIError) as exc:
+        handle_api_error(resp)
+    assert "server encountered an error" in exc.value.message
