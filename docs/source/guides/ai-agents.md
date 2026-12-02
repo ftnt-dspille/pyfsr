@@ -405,10 +405,12 @@ It can pause a turn for a **clarification** (a missing value) or an
 `turn.is_paused`; answer it on the same session so the plan resumes rather than
 starting over. The pause needs a working planner, and on 8.0.1 that means a
 FortiAI-proxy LLM profile: on a native provider profile the planner's model
-response comes back unusable (the agent log shows `Unplannable ...
-Expecting value: line 1 column 1`), the orchestrator answers directly, and
-nothing executes. The same request pauses for clarification on a
-proxy-backed profile and answers directly on a native one.
+response frequently comes back unusable (the agent log shows `Unplannable ...
+Expecting value: line 1 column 1` -- the shim's text extraction returns an
+empty string for tool-use model responses), the orchestrator answers
+directly, and nothing executes. It is unreliable rather than impossible on
+native profiles -- the same request paused once in three native-profile runs
+-- but only a proxy-backed profile pauses reliably.
 
 ```{doctest}
 >>> s = client.ai.orchestrate()                                        # doctest: +SKIP
