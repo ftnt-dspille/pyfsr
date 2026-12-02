@@ -46,7 +46,9 @@ from pyfsr.api.roles import RolesAPI
 from pyfsr.api.routers import RoutersAPI
 from pyfsr.api.schedules import SchedulesAPI
 from pyfsr.api.search import GlobalSearchResult, SearchAPI
+from pyfsr.api.system_settings import SystemSettingsAPI
 from pyfsr.api.tags import TagsAPI
+from pyfsr.api.user_settings import UserSettingsAPI
 from pyfsr.api.users import UsersAPI
 from pyfsr.api.views import ViewsAPI
 from pyfsr.api.wf_tools import WfToolsAPI
@@ -61,6 +63,7 @@ from pyfsr.models import (
     ConnectorDefinition,
     DependencyInstallResult,
     DeployReport,
+    DevelopmentMode,
     DevFileContent,
     DevFileWriteResult,
     DevWorkspace,
@@ -92,6 +95,7 @@ from pyfsr.models import (
     ScheduleAuditRun,
     ScheduledTask,
     SyslogConfig,
+    SystemSettings,
     SystemViewTemplate,
     TagIriMap,
     TerminateResult,
@@ -1059,6 +1063,73 @@ def v_log_forwarding_crud() -> None:
     assert api.delete("u-1") is None
 
 
+def v_system_settings_types() -> None:
+    root = {
+        "@id": "/api/3/system_settings/root-uuid",
+        "@type": "SystemSettings",
+        "uuid": "root-uuid",
+        "name": None,
+        "parent": None,
+        "publicValues": {"playbook": {"logs": {"tags": [], "filterOpration": "exclude"}}},
+        "privateValues": {"authentication": {"sitekey": "x"}},
+        "sections": [],
+    }
+    dev = {
+        "@id": "/api/3/system_settings/dev-uuid",
+        "@type": "SystemSettings",
+        "uuid": "dev-uuid",
+        "name": "Advanced Development Settings",
+        "parent": "/api/3/system_settings/root-uuid",
+        "privateValues": {"values": [{"allowCustomConnector": True, "allowCustomWidget": False}]},
+    }
+    client = FakeClient(
+        [
+            ("GET", "/api/3/system_settings", {"hydra:member": [dict(root), dict(dev)]}),
+            (
+                "PUT",
+                "/api/3/system_settings/dev-uuid",
+                dict(dev, privateValues={"values": [{"allowCustomConnector": True}]}),
+            ),
+            (
+                "PUT",
+                "/api/3/system_settings/root-uuid",
+                dict(root, publicValues={"playbook": {"logs": {"tags": ["t"]}}}),
+            ),
+        ]
+    )
+    api = SystemSettingsAPI(client)
+
+    got_root = api.get_root()
+    assert isinstance(got_root, SystemSettings) and got_root.uuid == "root-uuid" and got_root.name is None
+    assert got_root["publicValues"]["playbook"]["logs"]["filterOpration"] == "exclude"
+    dev_rec = api.get_named("Advanced Development Settings")
+    assert isinstance(dev_rec, SystemSettings) and dev_rec.parent == "/api/3/system_settings/root-uuid"
+
+    modes = api.get_development_mode()
+    assert isinstance(modes, DevelopmentMode) and modes.connectors is True and modes.widgets is False
+
+    updated = api.set_development_mode(widgets=True)
+    assert isinstance(updated, SystemSettings) and updated["@type"] == "SystemSettings"
+    filtered = api.set_workflow_log_filter(["t"])  # same-value write-back shape
+    assert isinstance(filtered, SystemSettings) and filtered.uuid == "root-uuid"
+
+
+def v_user_settings_delete_returns_none() -> None:
+    client = FakeClient(
+        [
+            ("GET", "/api/3/actors/current", {"@settings": {"user": {"view": {"theme": "deepSea"}}}}),
+            ("PUT", "/api/3/user_settings/current", {"user": {"view": {"theme": "deepSea"}}, "grid": {"alerts": {}}}),
+            ("DELETE", "/api/3/user_settings/current", None),
+        ]
+    )
+    api = UserSettingsAPI(client)
+    assert api.all() == {"user": {"view": {"theme": "deepSea"}}}
+    resp = api.set("grid/alerts/pageSize", 50)
+    assert isinstance(resp, dict) and resp["grid"]["alerts"] == {}
+    assert api.delete("grid/alerts/pageSize") is None
+    assert api.clear_view_template("alerts") is None
+
+
 def v_small_catalog_types() -> None:
     # routers: the single configured SME router (live-verified shape)
     router_row = {
@@ -1220,6 +1291,9 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.routers.list() / first()": v_small_catalog_types,
     "client.tags.map_names()": v_small_catalog_types,
     "client.api_keys.grants(name) / ensure_team(name)": v_small_catalog_types,
+    "client.system_settings.get_root() / get_named(name) / update(...)": v_system_settings_types,
+    "client.system_settings.set_development_mode(...) / get_development_mode()": v_system_settings_types,
+    "client.user_settings.delete(key) / clear_view_template(module)": v_user_settings_delete_returns_none,
 }
 
 

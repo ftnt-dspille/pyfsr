@@ -50,11 +50,11 @@ def test_get_named_missing_raises():
 
 def test_get_development_mode_maps_flags():
     api, _ = _api()
-    assert api.get_development_mode() == {
-        "connectors": False,
-        "widgets": False,
-        "agents": True,
-    }
+    modes = api.get_development_mode()
+    assert modes.connectors is False
+    assert modes.widgets is False
+    assert modes.agents is True
+    assert modes["agents"] is True  # dict-compatible
 
 
 def test_set_development_mode_flips_only_given_flags():

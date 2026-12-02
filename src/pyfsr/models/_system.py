@@ -1558,3 +1558,38 @@ class TagIriMap(NameUuidMap):
     map by their ``@id`` and bare-string members map to
     ``/api/3/tags/<name>``. Same mapping view as :class:`NameUuidMap`.
     """
+
+
+class SystemSettings(ApiResult):
+    """One ``system_settings`` record (the root appliance-settings blob or a named child).
+
+    The root record holds the appliance-wide toggles in ``publicValues`` /
+    ``privateValues`` (deeply nested, free-form JSON -- left as plain dicts);
+    named children such as ``Advanced Development Settings`` carry the dev
+    flags in ``privateValues.values[0]``. ``sections`` inlines the child
+    records on the root. ``name``/``parent`` are ``None`` on the root
+    (live-verified shape on 8.0.0).
+    """
+
+    uuid: str | None = None
+    name: str | None = None
+    parent: str | None = None
+    public_values: dict[str, Any] = Field(default_factory=dict, alias="publicValues")
+    private_values: dict[str, Any] = Field(default_factory=dict, alias="privateValues")
+    global_values: dict[str, Any] | None = Field(default=None, alias="globalValues")
+    restriction: Any = None
+    sections: list[Any] = Field(default_factory=list)
+
+
+class DevelopmentMode(ApiResult):
+    """The dev-edit toggles :meth:`~pyfsr.api.system_settings.SystemSettingsAPI.get_development_mode` reads.
+
+    Derived from the *Advanced Development Settings* record's
+    ``privateValues.values[0]``: ``connectors`` (``allowCustomConnector``,
+    the Custom Code Execution gate), ``widgets`` (``allowCustomWidget``) and
+    ``agents`` (``allow_ai_agent``, custom AI agent upload). Dict-compatible.
+    """
+
+    connectors: bool = False
+    widgets: bool = False
+    agents: bool = False

@@ -105,8 +105,9 @@ class UserSettingsAPI(BaseAPI):
 
         ``PUT /api/3/user_settings/current/<key>`` with ``value`` as the JSON
         body; FortiSOAR deep-merges it into the user's settings at ``key``.
-        ``key`` may be ``/``-separated to target a nested path. Returns the API
-        response.
+        ``key`` may be ``/``-separated to target a nested path. Returns the
+        full merged settings blob (live-verified on 8.0.0: the PUT answers
+        the whole ``@settings`` object, not just the written key).
 
         Note: do **not** try to persist user settings by PUTing ``@settings`` on
         ``actors/current`` — that returns 200 but silently drops the write.
@@ -139,12 +140,19 @@ class UserSettingsAPI(BaseAPI):
             raise ValueError("get_direct() requires a non-empty key")
         return self.client.get(f"{self._ENDPOINT}/current/{key}")
 
-    def delete(self, key: str) -> Any:
+    def delete(self, key: str) -> None:
         """Remove ``key`` (and everything nested under it) via ``DELETE /current/<key>``.
 
-        Raises :class:`~pyfsr.exceptions.ResourceNotFoundError` (404) if
-        ``key`` doesn't exist. Deleting an intermediate node also removes its
-        sibling keys — delete the most specific key you can.
+        The DELETE answers no body, so this returns ``None``. Raises
+        :class:`~pyfsr.exceptions.ResourceNotFoundError` (404) if ``key``
+        doesn't exist. Deleting an intermediate node also removes its sibling
+        keys — delete the most specific key you can.
+
+        .. note::
+           Live-verified on 8.0.0: deleting a **leaf** leaves an empty ``[]``
+           husk at its parent node (e.g. after deleting ``a/b`` the blob keeps
+           ``"a": []``). Deleting the parent key itself removes the husk, so
+           follow a leaf delete with a parent delete if the blob must stay tidy.
 
         Example::
 
@@ -153,7 +161,7 @@ class UserSettingsAPI(BaseAPI):
         """
         if not key:
             raise ValueError("delete() requires a non-empty key")
-        return self.client.delete(f"{self._ENDPOINT}/current/{key}")
+        self.client.delete(f"{self._ENDPOINT}/current/{key}")
 
     def get_view_template(self, module: str, default: Any = None) -> Any:
         """Return the saved detail-page view-template uuid for ``module``.
@@ -236,11 +244,13 @@ class UserSettingsAPI(BaseAPI):
         uuid = self.resolve_view_template(module, template)
         return self.set(f"user/view/details/{module}/viewTemplate", uuid)
 
-    def clear_view_template(self, module: str) -> Any:
+    def clear_view_template(self, module: str) -> None:
         """Clear the saved detail-page view-template for ``module`` (reverts to default).
+
+        The DELETE answers no body, so this returns ``None``.
 
         Example::
 
             client.user_settings.clear_view_template("alerts")  # back to the module default
         """
-        return self.delete(f"user/view/details/{module}/viewTemplate")
+        self.delete(f"user/view/details/{module}/viewTemplate")

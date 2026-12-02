@@ -89,6 +89,9 @@ verifier.
 | `client.routers.list() / first()` | `list[Router]` / `Router \| None` | -- |
 | `client.tags.map_names()` | `TagIriMap` (`{name: IRI}` mapping view) | -- |
 | `client.api_keys.grants(name) / ensure_team(name)` | `ApiKeyGrants` (derived names) / `ApiKeyGrants` | -- |
+| `client.system_settings.get_root() / get_named(name) / update(...)` | `SystemSettings` (PUT answers the full record) | -- |
+| `client.system_settings.set_development_mode(...) / get_development_mode()` | `SystemSettings` / `DevelopmentMode` | -- |
+| `client.user_settings.delete(key) / clear_view_template(module)` | `None` (DELETE answers no body) | -- |
 
 ## Full reference
 

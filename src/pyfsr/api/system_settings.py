@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from ..models import DevelopmentMode, SystemSettings
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -47,11 +48,15 @@ class SystemSettingsAPI(BaseAPI):
 
     _ENDPOINT = "/api/3/system_settings"
 
-    def get_root(self) -> dict[str, Any]:
+    def get_root(self) -> SystemSettings:
         """Return the root settings record (the one whose ``parent`` is null).
 
         ``GET /api/3/system_settings?$relationships=true`` returns the root plus
         its ``sections`` (TAXII, iframe, …); this picks out the root object.
+        Returns a typed :class:`~pyfsr.models.SystemSettings` (live-verified
+        shape on 8.0.0: ``name``/``parent`` are ``None`` on the root,
+        ``sections`` inlines the child records; ``publicValues``/``privateValues``
+        are free-form JSON and stay plain dicts).
 
         Example::
 
@@ -62,26 +67,30 @@ class SystemSettingsAPI(BaseAPI):
         members = extract_members(resp)
         for record in members:
             if record.get("parent") is None:
-                return record
+                return SystemSettings.model_validate(record)
         if members:
-            return members[0]
+            return SystemSettings.model_validate(members[0])
         raise ValueError("No system_settings root record returned")
 
     def get_public_values(self) -> dict[str, Any]:
         """Return just the root record's ``publicValues`` dict.
 
+        Free-form, appliance-defined JSON (arbitrary by design -- like the
+        connector ``default_config`` map), so this stays a plain dict.
+
         Example::
 
             values = client.system_settings.get_public_values()
         """
-        return self.get_root().get("publicValues") or {}
+        return self.get_root().public_values
 
-    def get_named(self, name: str) -> dict[str, Any]:
+    def get_named(self, name: str) -> SystemSettings:
         """Return a ``SystemSettings`` record by its ``name``.
 
         Some settings live in their own named records rather than the root blob
         (e.g. ``"Advanced Development Settings"``). Raises ``ValueError`` if no
-        record with that name is returned.
+        record with that name is returned. Returns a typed
+        :class:`~pyfsr.models.SystemSettings`.
 
         Example::
 
@@ -90,7 +99,7 @@ class SystemSettingsAPI(BaseAPI):
         resp = self.client.get(self._ENDPOINT, params=_RELATIONSHIPS)
         for record in extract_members(resp):
             if record.get("name") == name:
-                return record
+                return SystemSettings.model_validate(record)
         raise ValueError(f"No system_settings record named {name!r}")
 
     def update(
@@ -98,12 +107,13 @@ class SystemSettingsAPI(BaseAPI):
         public_values_patch: dict[str, Any] | None = None,
         *,
         private_values_patch: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+    ) -> SystemSettings:
         """Deep-merge patches into the root record and PUT the minimal body.
 
         Only ``publicValues`` / ``privateValues`` are sent (not the bulky
         ``sections`` array), which is all the API needs. Returns the updated
-        root record.
+        root record as a typed :class:`~pyfsr.models.SystemSettings` (the PUT
+        answers the full record, live-verified on 8.0.0).
 
         Args:
             public_values_patch: keys to merge into ``publicValues``.
@@ -118,13 +128,13 @@ class SystemSettingsAPI(BaseAPI):
             raise ValueError("update() needs at least one patch")
 
         root = self.get_root()
-        uuid = root["uuid"]
         body: dict[str, Any] = {}
         if public_values_patch:
-            body["publicValues"] = _deep_merge(root.get("publicValues") or {}, public_values_patch)
+            body["publicValues"] = _deep_merge(root.public_values or {}, public_values_patch)
         if private_values_patch:
-            body["privateValues"] = _deep_merge(root.get("privateValues") or {}, private_values_patch)
-        return self.client.put(f"{self._ENDPOINT}/{uuid}", data=body, params=_RELATIONSHIPS)
+            body["privateValues"] = _deep_merge(root.private_values or {}, private_values_patch)
+        resp = self.client.put(f"{self._ENDPOINT}/{root.uuid}", data=body, params=_RELATIONSHIPS)
+        return SystemSettings.model_validate(resp)
 
     # ------------------------------------------------------------- convenience
     _DEV_SETTINGS_NAME = "Advanced Development Settings"
@@ -134,19 +144,24 @@ class SystemSettingsAPI(BaseAPI):
         "agents": "allow_ai_agent",
     }
 
-    def get_development_mode(self) -> dict[str, bool]:
-        """Return the current dev-edit toggles as ``{connectors, widgets, agents}``.
+    def get_development_mode(self) -> DevelopmentMode:
+        """Return the current dev-edit toggles as a typed :class:`~pyfsr.models.DevelopmentMode`.
 
         Reads the *Advanced Development Settings* record (System Settings →
         Application Editor → *Advanced Development Settings* in the UI).
+        Dict-compatible: ``modes["connectors"]`` keeps working.
 
         Example::
 
             modes = client.system_settings.get_development_mode()
-            print(modes["connectors"], modes["widgets"], modes["agents"])
+            print(modes.connectors, modes.widgets, modes.agents)
         """
         entry = self._dev_entry(self.get_named(self._DEV_SETTINGS_NAME))
-        return {arg: bool(entry.get(key)) for arg, key in self._DEV_FLAGS.items()}
+        return DevelopmentMode(
+            connectors=bool(entry.get("allowCustomConnector")),
+            widgets=bool(entry.get("allowCustomWidget")),
+            agents=bool(entry.get("allow_ai_agent")),
+        )
 
     def set_development_mode(
         self,
@@ -154,7 +169,7 @@ class SystemSettingsAPI(BaseAPI):
         connectors: bool | None = None,
         widgets: bool | None = None,
         agents: bool | None = None,
-    ) -> dict[str, Any]:
+    ) -> SystemSettings:
         """Enable/disable editing custom connectors, widgets, and AI agents.
 
         Flips the *Advanced Development Settings* flags that gate the in-product
@@ -167,26 +182,30 @@ class SystemSettingsAPI(BaseAPI):
             >>> client.system_settings.set_development_mode(
             ...     connectors=True, widgets=True, agents=True)
 
-        Returns the updated record. Raises ``ValueError`` if no flag is given.
+        Returns the updated record as a typed
+        :class:`~pyfsr.models.SystemSettings` (the PUT answers the full
+        record, live-verified on 8.0.0). Raises ``ValueError`` if no flag is
+        given.
         """
         wanted = {"connectors": connectors, "widgets": widgets, "agents": agents}
         if all(v is None for v in wanted.values()):
             raise ValueError("set_development_mode() needs at least one flag")
 
         record = self._dev_settings_record()
-        values = list((record.get("privateValues") or {}).get("values") or [{}])
+        values = list((record.private_values or {}).get("values") or [{}])
         entry = dict(values[0])
         for arg, value in wanted.items():
             if value is not None:
                 entry[self._DEV_FLAGS[arg]] = value
         values[0] = entry
-        return self.client.put(
-            f"{self._ENDPOINT}/{record['uuid']}",
+        resp = self.client.put(
+            f"{self._ENDPOINT}/{record.uuid}",
             data={"privateValues": {"values": values}},
             params=_RELATIONSHIPS,
         )
+        return SystemSettings.model_validate(resp)
 
-    def set_custom_code_execution(self, enabled: bool = True) -> dict[str, Any]:
+    def set_custom_code_execution(self, enabled: bool = True) -> SystemSettings:
         """Enable/disable *Custom Code Execution* (the ``code_snippet`` gate).
 
         Convenience wrapper over :meth:`set_development_mode`: in FortiSOAR the
@@ -208,7 +227,7 @@ class SystemSettingsAPI(BaseAPI):
         """
         return self.set_development_mode(connectors=enabled)
 
-    def allow_agent_upload(self, enabled: bool = True) -> dict[str, Any]:
+    def allow_agent_upload(self, enabled: bool = True) -> SystemSettings:
         """Enable/disable custom AI agent upload (``allow_ai_agent``).
 
         The agent counterpart of the custom connector/widget toggles, and
@@ -233,7 +252,7 @@ class SystemSettingsAPI(BaseAPI):
         """
         return self.get_development_mode()["agents"]
 
-    def _dev_settings_record(self) -> dict[str, Any]:
+    def _dev_settings_record(self) -> SystemSettings:
         """The *Advanced Development Settings* record, created if it doesn't exist.
 
         On a freshly-installed appliance this record (an 8.0 child of the root
@@ -245,7 +264,7 @@ class SystemSettingsAPI(BaseAPI):
         try:
             return self.get_named(self._DEV_SETTINGS_NAME)
         except ValueError:
-            root_uuid = self.get_root()["uuid"]
+            root_uuid = self.get_root().uuid
             body = {
                 "name": self._DEV_SETTINGS_NAME,
                 "publicValues": {"values": []},
@@ -259,15 +278,15 @@ class SystemSettingsAPI(BaseAPI):
                 },
                 "parent": f"{self._ENDPOINT}/{root_uuid}",
             }
-            return self.client.post(self._ENDPOINT, data=body)
+            return SystemSettings.model_validate(self.client.post(self._ENDPOINT, data=body))
 
     @staticmethod
-    def _dev_entry(record: dict[str, Any]) -> dict[str, Any]:
+    def _dev_entry(record: SystemSettings) -> dict[str, Any]:
         """The first ``privateValues.values`` entry holding the dev flags."""
-        values = (record.get("privateValues") or {}).get("values") or []
+        values = (record.private_values or {}).get("values") or []
         return values[0] if values else {}
 
-    def set_workflow_log_filter(self, tags: list[str], operation: str = "exclude") -> dict[str, Any]:
+    def set_workflow_log_filter(self, tags: list[str], operation: str = "exclude") -> SystemSettings:
         """Set the playbook execution-log tag filter (Settings → Playbooks → Logs).
 
         ``operation`` is ``"exclude"`` or ``"include"``. Note the FortiSOAR key
@@ -284,7 +303,7 @@ class SystemSettingsAPI(BaseAPI):
 
     def set_playbook_debug_logging(
         self, enabled: bool = True, *, allow_playbook_override: bool = False
-    ) -> dict[str, Any]:
+    ) -> SystemSettings:
         """Set the global playbook execution-log verbosity (Settings → Playbooks).
 
         ``enabled`` turns on full debug logging for every run;
