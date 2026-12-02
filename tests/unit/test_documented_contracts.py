@@ -45,6 +45,7 @@ from pyfsr.api.auth_config import AuthConfigAPI
 from pyfsr.api.comments import CommentsAPI
 from pyfsr.api.connectors import ConnectorsAPI
 from pyfsr.api.export_config import ExportConfigAPI, ExportTemplate
+from pyfsr.api.import_config import ImportConfigAPI
 from pyfsr.api.incidents import IncidentsAPI
 from pyfsr.api.log_forwarding import LogForwardingAPI
 from pyfsr.api.manual_input import ManualInputAPI
@@ -101,6 +102,8 @@ from pyfsr.models import (
     HydraCollection,
     HypothesisEvidence,
     ImportedAgent,
+    ImportJobResult,
+    ImportTriggerResult,
     ImportZipReport,
     IngestionMetadata,
     InsightTemplate,
@@ -2122,6 +2125,33 @@ def v_ai_import_agent() -> None:
     assert isinstance(out, ImportedAgent) and out.uuid == "ag-9" and out.data["name"] == "zz_probe_agent"
 
 
+def v_import_config_roundtrip() -> None:
+    fake = FakeClient(
+        [
+            ("POST", "/api/3/import_jobs", {"uuid": "job-1", "status": "InProgress"}),
+            (
+                "GET",
+                "/api/3/import_jobs/job-1",
+                {
+                    "uuid": "job-1",
+                    "status": "Reviewing",
+                    "options": {"fixtures": {"values": {"include": True}, "include": True}},
+                },
+            ),
+            ("PUT", "/api/3/import_jobs/job-1", {"uuid": "job-1", "status": "Reviewing"}),
+            ("PUT", "/api/import/job-1", {"@type": "ImportJob", "status": {"result": "Started import", "progress": 0}}),
+        ]
+    )
+    ic = ImportConfigAPI(fake)
+    assert ic.create_job("/api/3/files/f-1") == "job-1"
+    opts = ic.wait_for_options("job-1")
+    assert opts["fixtures"]["include"] is True
+    back = ic.set_options("job-1", opts)
+    assert isinstance(back, ImportJobResult) and back.uuid == "job-1"
+    trig = ic.trigger("job-1")
+    assert isinstance(trig, ImportTriggerResult) and trig.status.result == "Started import"
+
+
 VERIFIERS: dict[str, Callable[[], None]] = {
     "client.records(module).get(ref)": v_records_get,
     "client.records(module).list()": v_records_list,
@@ -2199,6 +2229,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.modules_admin.get_view_templates(module) / create_view_templates(module)": v_modules_admin_view_templates,
     "client.modules_admin.publish() / revert()": v_modules_admin_publish,
     "client.modules_admin.delete_module(...)": v_modules_admin_delete,
+    "client.import_config.set_options(...) / trigger(...)": v_import_config_roundtrip,
     "client.ai.tokens(tid) / session_tokens(sid) / span_children(spid)": v_ai_traces_types,
     "client.ai.traces().purge_older_than(...)": v_ai_traces_types,
     "client.ai.llm_assignments() / assign_llm(...) / create_llm_config(...)": v_ai_llm_types,

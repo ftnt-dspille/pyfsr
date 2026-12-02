@@ -119,6 +119,7 @@ verifier.
 | `client.ai.insights.templates() / find_investigations(alert)` | `list[InsightTemplate]` / `list[InvestigationRunRef]` | -- |
 | `client.ai.hypothesis_evidence(task) / agent_input_schema(...)` | `HypothesisEvidence` (derived) / `AgentInputSchema` (mapping-style) | -- |
 | `client.ai.import_agent(path)` | `ImportedAgent` (the import echo: agent record + raw manifest under `data`) | -- |
+| `client.import_config.set_options(...) / trigger(...)` | `ImportJobResult` / `ImportTriggerResult` (`status.result` `Started import`) | -- |
 
 ## Full reference
 

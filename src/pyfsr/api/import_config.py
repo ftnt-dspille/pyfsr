@@ -63,7 +63,7 @@ from ..exceptions import (
     is_migrate_transient,
 )
 from ..exports import Export, ExportKind, Finding
-from ..models._integration import ImportJobResult
+from ..models._integration import ImportJobResult, ImportTriggerResult
 from .base import BaseAPI
 
 #: Import-job statuses that mean the import run itself has finished.
@@ -231,8 +231,10 @@ class ImportConfigAPI(BaseAPI):
         resp = self.client.get(f"/api/3/import_jobs/{job_uuid}")
         return ImportJobResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
 
-    def set_options(self, job_uuid: str, options: dict[str, Any]) -> dict[str, Any]:
+    def set_options(self, job_uuid: str, options: dict[str, Any]) -> ImportJobResult:
         """Overwrite an import job's ``options`` (``PUT /api/3/import_jobs/<job>``).
+
+        Returns the refreshed job record (``ImportJobResult``).
 
         Example::
 
@@ -240,7 +242,8 @@ class ImportConfigAPI(BaseAPI):
             # edit options here, then write them back
             client.import_config.set_options("<job-uuid>", options)
         """
-        return self.client.put(f"/api/3/import_jobs/{job_uuid}", data={"options": options})
+        resp = self.client.put(f"/api/3/import_jobs/{job_uuid}", data={"options": options})
+        return ImportJobResult.model_validate(resp if isinstance(resp, dict) else {})
 
     def wait_for_options(self, job_uuid: str, *, interval: float = 2.0, timeout: float = 120.0) -> dict[str, Any]:
         """Poll the job until option generation has populated ``options``.
@@ -272,14 +275,19 @@ class ImportConfigAPI(BaseAPI):
     @requires_jwt(
         BaseAuth.OPERATION_CONFIG_IMPORT, "an API key's import job is created but its options are never generated"
     )
-    def trigger(self, job_uuid: str) -> dict[str, Any]:
+    def trigger(self, job_uuid: str) -> ImportTriggerResult:
         """Start the import run (``PUT /api/import/<job>``; async).
+
+        Answers ``{"status": {"result": "Started import", "progress": 0}}``
+        (modeled as :class:`~pyfsr.models.ImportTriggerResult`); follow with
+        :meth:`wait_for_import`.
 
         Example::
 
             client.import_config.trigger("<job-uuid>")  # starts the import; wait_for_import() follows
         """
-        return self.client.put(f"/api/import/{job_uuid}")
+        resp = self.client.put(f"/api/import/{job_uuid}")
+        return ImportTriggerResult.model_validate(resp if isinstance(resp, dict) else {})
 
     def wait_for_import(self, job_uuid: str, *, interval: float = 3.0, timeout: float = 600.0) -> ImportJobResult:
         """Poll the import run until it reaches a terminal status.

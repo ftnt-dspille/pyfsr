@@ -103,6 +103,8 @@ from ._integration import (
     HealthcheckReport,
     HealthcheckResult,
     ImportJobResult,
+    ImportTriggerResult,
+    ImportTriggerStatus,
     IngestionMetadata,
     IngestionPlaybooks,
     IngestionSetupResult,
@@ -422,6 +424,8 @@ __all__ = [
     "InstallJobStatus",
     "EnsureVersionResult",
     "ImportJobResult",
+    "ImportTriggerStatus",
+    "ImportTriggerResult",
     "ExportJobResult",
     "LogMessage",
     # entity records

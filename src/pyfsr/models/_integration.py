@@ -859,6 +859,26 @@ class LogMessage(ApiResult):
     date: int | None = None
 
 
+class ImportTriggerStatus(BaseModel):
+    """The ``status`` object of an import-job trigger answer."""
+
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+    result: str | None = None
+    progress: int | None = None
+
+
+class ImportTriggerResult(BaseModel):
+    """What ``import_config.trigger()`` answers (``PUT /api/import/{job_uuid}``):
+    ``{"@type": "ImportJob", "status": {"result": "Started import", "progress": 0}}``
+    (live-verified on 8.0.1)."""
+
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+    record_type: str | None = Field(default=None, alias="@type")
+    status: ImportTriggerStatus | None = None
+
+
 class ImportJobResult(ApiResult):
     """A ``/api/3/import_jobs`` record.
 
