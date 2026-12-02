@@ -3101,6 +3101,29 @@ class AIApi(BaseAPI):
         """
         if isinstance(config, AgentConfig):
             config = config.model_dump(exclude_none=True)
+        if name is None and config_id is None:
+            # The documented bare-inner-dict call shape. An agent without a
+            # config row of its own cannot be created by POSTing
+            # ``{agent_name, agent_version, config}`` alone: the appliance
+            # inserts ``config_id NULL`` and the DB rejects it
+            # (NotNullViolation, live-verified on 8.0.0). Fork the default
+            # config with a client-minted config_id and merge the caller's
+            # keys over it -- exactly what :meth:`allow_mcp_server_for_agent`
+            # does for the same case via :meth:`_own_agent_config`. An agent
+            # that HAS a row gets that row's ids so the POST updates in place
+            # instead of inserting a duplicate.
+            dto = self.get_agent_config(agent_name, agent_version)
+            if dto.config_id is None or dto.default or (dto.config and dto.config.config_type == "default"):
+                seeded = self.get_default_agent_config().config
+                seeded.config_type = "custom"
+                seeded.name = CUSTOM_AGENT_CONFIG_NAME
+                merged = seeded.model_dump(exclude_none=True)
+                merged.update(config)
+                config = merged
+                name = CUSTOM_AGENT_CONFIG_NAME
+                config_id = str(_uuidlib.uuid4())
+            else:
+                name, config_id = dto.name, dto.config_id
         body: dict[str, Any] = {
             "agent_name": agent_name,
             "agent_version": agent_version,

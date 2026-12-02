@@ -56,6 +56,19 @@ The full parameter set: `name`, `name_contains`, `collection`, `tag`, `active`,
 `private`, `trigger_type`, `trigger_module`, `step_type`, `uses_connector`,
 `uses_operation`, `route`, `references`, `remote_executable`, `single_record`.
 
+Each of those parameters also has a one-call alias --
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_using_connector` (with an optional
+`operation=`), {meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_with_step_type`,
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_referencing`,
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_by_route`, and
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_by_trigger_type` -- same results,
+readable call sites:
+
+```python
+client.playbooks.find_using_connector("fortigate", operation="block_ip")
+client.playbooks.find_referencing("Enrich IOC")   # who calls this playbook?
+```
+
 ### Triggers
 
 `trigger_type` takes a friendly alias from `TRIGGER_TYPE_NAMES` -- `manual`,

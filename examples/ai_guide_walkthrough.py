@@ -10,17 +10,26 @@ What runs by default and what it costs:
 * registry/dispatch reads, the write-tools round trip (create -> update ->
   delete of one scratch alert, plus the strict-picklists error shape) --
   cheap, no LLM.
+* the non-LLM guide surfaces: registered-MCP list/call/register (DeepWiki),
+  the full custom-agent lifecycle on a scratch clone (export, validate,
+  import, configure, activate, export, uninstall, one-call install,
+  uninstall -- net zero), the investigation planner tool table (set +
+  reset, only when no custom table exists), the AI terms-acceptance gate
+  (re-affirmed, never flipped off->on), and set/clear_step_timeout on a
+  scratch playbook.
 * ONE single-agent run (``ioc-enrichment`` on 8.8.8.8), ONE full alert
   investigation, ONE insight (created and deleted again), and ONE opening
   ask to each 8.0.1 assistant (chat, orchestrator, playbook designer,
   connector wizard). These spend FortiAI tokens -- the guide's own cost
   notes apply (~40k tokens for an investigation, ~8k for an insight).
 
-Net-zero: the scratch alert and the insight are deleted; the orchestrator
-turn is never approved; ai_eval is NOT deployed unless ``--ai-eval`` is
-passed. Chat/orchestrator sessions linger as conversation state (the
-product exposes no session delete). Skipped by design: the LLM-profile
-switch and ``set_step_timeout`` blocks (they reconfigure the appliance).
+Net-zero: the scratch alert, the scratch agent and the insight are deleted;
+the orchestrator turn is never approved; ai_eval is NOT deployed unless
+``--ai-eval`` is passed. Chat/orchestrator sessions linger as conversation
+state (the product exposes no session delete). Skipped by design: the
+LLM-profile switch block (it reconfigures the appliance's LLM profiles);
+``connectors.install_from_dir`` (it needs the connector assistant's
+generated files) is covered as a pointer, not a run.
 
 Usage:
     python examples/ai_guide_walkthrough.py                  # FSR_* env
@@ -32,10 +41,13 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -86,10 +98,21 @@ def step_dispatch_reads(c, ctx: dict) -> tuple[str, str]:
     if "error" in alerts:
         return FAIL, f"query_records returned an error: {alerts['error']}"
     members = alerts.get("members") or []
-    if not members:
+    truncated = bool(alerts.get("_truncated"))
+    if not members and truncated:
+        # A busy box blows past the ~4KB tool-output cap: the envelope keeps a
+        # preview instead of members, so read the first uuid from it (an agent
+        # would have to do exactly this).
+        m = re.search(r"'uuid':\s*'([0-9a-f-]{36})", alerts.get("preview") or "")
+        uuid = m.group(1) if m else None
+        if not uuid:
+            return SKIP, "query_records truncated without a readable uuid in the preview"
+        ctx["alert_uuid"] = uuid
+    elif not members:
         return SKIP, "read tools work, but the appliance has no alerts for the later steps"
-    uuid = members[0].get("uuid") or members[0].get("@id", "").rsplit("/", 1)[-1]
-    ctx["alert_uuid"] = uuid
+    else:
+        uuid = members[0].get("uuid") or members[0].get("@id", "").rsplit("/", 1)[-1]
+        ctx["alert_uuid"] = uuid
 
     rec = dispatch(c, "get_record", {"module": "alerts", "ref": uuid})
     if "error" in rec:
@@ -120,6 +143,7 @@ def step_dispatch_reads(c, ctx: dict) -> tuple[str, str]:
     return PASS, (
         f"6 read tools OK (alert {uuid}; describe_module field_count={desc['field_count']} "
         f"truncated by the cap as designed; High -> {resolved['iri']})"
+        + ("; query_records arrived truncated by the cap (uuid read from the preview)" if truncated else "")
     )
 
 
@@ -418,6 +442,259 @@ def step_llm_config(c) -> tuple[str, str]:
     return PASS, note
 
 
+# --- guide: "Calling a registered MCP server's tools" -------------------------
+
+
+def step_registered_tools(c, ctx: dict) -> tuple[str, str]:
+    """list_registered_tools / call_registered_tool / register_and_verify.
+
+    DeepWiki is already registered on this box; the walkthrough lists and
+    calls its tools (client-side MCP -- the appliance is not in the tool-call
+    path) and proves register_and_verify by re-upserting the server's own
+    current values (keyed on name, so this is the documented idempotent
+    update, not a duplicate).
+    """
+    try:
+        record = c.ai.get_mcp_config("DeepWiki")
+    except Exception:  # noqa: BLE001
+        record = None
+    if not record:
+        return SKIP, "DeepWiki is not registered on this box; the external-server steps need it"
+    rec = record if isinstance(record, dict) else record.model_dump(by_alias=True, exclude_unset=True)
+    tools = c.ai.list_registered_tools("DeepWiki")
+    names = [t.name for t in tools]
+    if "read_wiki_structure" not in names:
+        return FAIL, f"DeepWiki's advertised tools drifted: {names}"
+    call = c.ai.call_registered_tool("DeepWiki", "read_wiki_structure", {"repoName": "modelcontextprotocol/servers"})
+    # .ok is FortiSOAR-native envelope convention; third-party servers return
+    # their own payload, so read .result/.error directly (the guide's note).
+    if not getattr(call, "result", None) and not call.error:
+        return FAIL, "call_registered_tool produced neither result nor error"
+    payload = {
+        "name": rec["name"],
+        "description": rec.get("description") or "DeepWiki public MCP server",
+        "type": rec.get("type") or "external",
+        "transport": rec.get("transport") or "http",
+        "url": rec["url"],
+        "active": bool(rec.get("active", True)),
+        "authentication": {"type": "none"},
+    }
+    saved = c.ai.register_and_verify(payload)
+    if not saved.get("uuid") or not saved.get("tools"):
+        return FAIL, f"register_and_verify did not return uuid+tools: {str(saved)[:120]}"
+    return (
+        PASS,
+        f"list -> {len(names)} tools; call read_wiki_structure returned {type(call.result).__name__}; "
+        f"register_and_verify re-upserted {saved['uuid'][:8]}... with {len(saved['tools'])} tools",
+    )
+
+
+# --- guide: "Authoring your own AI agent" (the whole lifecycle, on a clone) ----
+
+SCRATCH_AGENT = "pyfsr-wt-agent"
+SCRATCH_AGENT_CLASS = "PyFSRWtAgent"
+
+
+def step_agent_lifecycle(c, ctx: dict) -> tuple[str, str]:
+    """export -> clone -> validate -> import -> configure -> export -> uninstall -> install -> uninstall."""
+    agents = {a.name: a for a in c.ai.list_agents()}
+    source = agents.get("ioc-enrichment")
+    if source is None:
+        return SKIP, "the shipped ioc-enrichment agent is not installed to clone from"
+    tmp = Path(tempfile.mkdtemp())
+    zip_path = str(tmp / "source-agent.zip")
+    c.ai.export_agent(source.uuid, zip_path)
+    with zipfile.ZipFile(zip_path) as z:
+        z.extractall(tmp)
+    scratch = tmp / SCRATCH_AGENT
+    (tmp / "ioc-enrichment").rename(scratch)
+    info = json.loads((scratch / "info.json").read_text())
+    info["name"] = SCRATCH_AGENT
+    info["agentclass"] = SCRATCH_AGENT_CLASS
+    (scratch / "info.json").write_text(json.dumps(info))
+    py = (scratch / "agent.py").read_text()
+    (scratch / "agent.py").write_text(re.sub(r"\bIOCEnrichmentAgent\b", SCRATCH_AGENT_CLASS, py))
+
+    from pyfsr.models import AgentPackage
+
+    try:
+        AgentPackage.from_dir(str(scratch))
+    except Exception as exc:  # noqa: BLE001
+        return FAIL, f"AgentPackage.from_dir refused the clone: {str(exc)[:150]}"
+
+    try:
+        imported = c.ai.import_agent(str(scratch), replace=True)
+        uuid = imported.get("uuid")
+        if not uuid:
+            return FAIL, f"import_agent returned no uuid: {str(imported)[:120]}"
+        rows = {a.name: a for a in c.ai.list_agents()}
+        if SCRATCH_AGENT not in rows:
+            return FAIL, "the imported agent is not in list_agents"
+        c.ai.activate_agent([uuid])  # idempotent when the import landed active
+        cfg = c.ai.get_agent_config(SCRATCH_AGENT, "1.0.0")
+        dto = cfg.model_dump(by_alias=True, exclude_unset=True) if hasattr(cfg, "model_dump") else dict(cfg)
+        inner = dto.get("config") if isinstance(dto.get("config"), dict) else dto
+        llm_before = inner.get("llm_provider")
+        profiles = c.ai.list_llm_configs()
+        if not profiles:
+            return SKIP, "no LLM profiles configured; update_agent_config has nothing to assign"
+        p0 = profiles[0]
+        pd = p0.model_dump(by_alias=True, exclude_unset=True) if hasattr(p0, "model_dump") else dict(p0)
+        llm_uuid = pd.get("uuid") or pd.get("id")
+        c.ai.update_agent_config(SCRATCH_AGENT, "1.0.0", {"llm_provider": llm_uuid})
+        cfg2 = c.ai.get_agent_config(SCRATCH_AGENT, "1.0.0")
+        dto2 = cfg2.model_dump(by_alias=True, exclude_unset=True) if hasattr(cfg2, "model_dump") else dict(cfg2)
+        inner2 = dto2.get("config") if isinstance(dto2.get("config"), dict) else dto2
+        if inner2.get("llm_provider") not in (llm_uuid, str(llm_uuid)):
+            return FAIL, f"update_agent_config did not stick: {str(inner2.get('llm_provider'))[:60]}"
+        servers = c.ai.describe_agent_mcp_servers(SCRATCH_AGENT, "1.0.0")
+        backup = str(tmp / "scratch-backup.zip")
+        c.ai.export_agent(uuid, backup)
+        if Path(backup).stat().st_size < 200:
+            return FAIL, "the scratch agent's export zip is suspiciously small"
+        c.ai.uninstall_agent(SCRATCH_AGENT)
+        if SCRATCH_AGENT in {a.name for a in c.ai.list_agents()}:
+            return FAIL, "uninstall_agent left the agent listed"
+        agent = c.ai.install_agent(str(scratch), allow_upload=False)
+        if not getattr(agent, "active", False):
+            return FAIL, "install_agent did not return an active agent"
+        note = (
+            f"clone validated + imported ({uuid[:8]}...), config llm_provider "
+            f"{str(llm_before)[:8]}... -> {str(llm_uuid)[:8]}..., {len(servers)} MCP servers described, "
+            f"exported, uninstalled, one-call install_agent active"
+        )
+        c.ai.uninstall_agent(SCRATCH_AGENT)
+        if SCRATCH_AGENT in {a.name for a in c.ai.list_agents()}:
+            ctx.setdefault("residue", []).append(f"agent {SCRATCH_AGENT} survived the final uninstall")
+            return FAIL, note + "; final uninstall FAILED"
+        return PASS, note + "; net-zero"
+    except Exception as exc:  # noqa: BLE001
+        if "File exists" in str(exc):
+            return SKIP, (
+                "a previous crashed run left the clone's files on the appliance "
+                "(/opt/fsr-ai/ai-agents) -- clear them over SSH and re-run"
+            )
+        # best-effort cleanup so a failed step does not leave the agent behind
+        try:
+            c.ai.uninstall_agent(SCRATCH_AGENT)
+        except Exception:  # noqa: BLE001
+            ctx.setdefault("residue", []).append(f"agent {SCRATCH_AGENT} may remain after a failed step")
+        return FAIL, f"{type(exc).__name__}: {str(exc)[:160]}"
+
+
+# --- guide: "Ensuring your agent is actually used" (planner tool table) --------
+
+
+def step_investigation_tools(c, ctx: dict) -> tuple[str, str]:
+    """investigation_tools / set_investigation_tool / reset_investigation_tools.
+
+    The table replaces the built-in one, so the run only touches it when no
+    custom TOOL_LIST record exists -- otherwise a reset would wipe someone's
+    customization.
+    """
+    if c.ai._tool_list_record() is not None:
+        return SKIP, "a custom TOOL_LIST record exists on this box -- not touching it (reset would wipe it)"
+    rows = c.ai.investigation_tools()
+    if not rows:
+        return FAIL, "investigation_tools() returned no rows (built-in table unreadable)"
+    updated = c.ai.set_investigation_tool("Authorized security testing", "Pentest Registry", "host")
+    match = [r for r in updated if r.avenue == "Authorized security testing" and r.source == "Pentest Registry"]
+    if not match:
+        return FAIL, "set_investigation_tool's returned table lacks the new row"
+    c.ai.reset_investigation_tools()
+    if c.ai._tool_list_record() is not None:
+        ctx.setdefault("residue", []).append("TOOL_LIST record survived reset_investigation_tools")
+        return FAIL, "reset_investigation_tools left the custom record in place"
+    return PASS, (
+        f"built-in table has {len(rows)} rows; set added 'Pentest Registry' under "
+        f"'Authorized security testing'; reset removed the record (built-in table back)"
+    )
+
+
+# --- guide: the AI terms-acceptance gate ---------------------------------------
+
+
+def step_enable_features(c, ctx: dict) -> tuple[str, str]:
+    """enable_features() re-affirms the acceptance on a box that already has it."""
+
+    def gate() -> dict:
+        root = c.system_settings.get_root()
+        d = root if isinstance(root, dict) else root.model_dump(by_alias=True, exclude_unset=True)
+        return (d.get("publicValues") or {}).get("ai_feature") or d.get("ai_feature") or {}
+
+    state = gate().get("enable")
+    if state is False:
+        return SKIP, "FortiAI features are disabled on this box -- not enabling them as a walkthrough side effect"
+    before = gate()
+    c.ai.enable_features(True, modified_by="pyfsr walkthrough")
+    after = gate()
+    if not after.get("enable"):
+        return FAIL, "enable_features(True) left the gate off"
+    if after.get("lastModifiedBy") != "pyfsr walkthrough":
+        return FAIL, f"the acknowledgement was not stamped: {str(after.get('lastModifiedBy'))[:60]}"
+    return PASS, f"features stayed enabled; acknowledgement re-stamped (was {str(before.get('lastModifiedBy'))[:20]!r})"
+
+
+# --- guide: "Step timeout and retry (8.0.1)" -----------------------------------
+
+
+_TIMEOUT_YAML = """\
+collection: {collection}
+description: scratch collection for the AI guide's step-timeout block
+playbooks:
+  - name: {playbook}
+    is_active: false
+    triggers:
+      - type: manual
+    steps:
+      - name: Start
+        type: start
+        next: Call
+      - name: Call
+        type: connector
+        connector: virustotal
+        operation: query_ip
+        params:
+          ip: "8.8.8.8"
+"""
+
+
+def step_step_timeout(c, ctx: dict) -> tuple[str, str]:
+    """set_step_timeout / clear_step_timeout on a scratch playbook (net zero)."""
+    tag = str(int(time.time()))
+    collection = f"pyfsr-wt AI Timeout {tag}"
+    playbook = f"WT Timeout Scratch {tag}"
+    created = c.workflow_collections.import_from_yaml(_TIMEOUT_YAML.format(collection=collection, playbook=playbook))
+    ours = next((col for col in created if col["name"] == collection), None)
+    if ours is None:
+        return FAIL, f"the scratch collection did not import: {[col['name'] for col in created]}"
+    try:
+        defn = c.playbooks.get_definition(playbook)
+        steps = defn.get("steps") if isinstance(defn, dict) else getattr(defn, "steps", [])
+        call = next(
+            (s for s in steps if (s.get("name") if isinstance(s, dict) else getattr(s, "name", None)) == "Call"), None
+        )
+        if call is None:
+            return FAIL, "the scratch playbook's Call step is missing from its definition"
+        step_uuid = call.get("uuid") if isinstance(call, dict) else getattr(call, "uuid", None)
+        if not step_uuid:
+            return FAIL, "the Call step carries no uuid"
+        stept = c.playbooks.set_step_timeout(step_uuid, operation_timeout=60, retry=1)
+        timeout = (stept.get("arguments") if isinstance(stept, dict) else stept["arguments"]).get("timeout")
+        if timeout != {"operation_timeout": 60, "retry": 1}:
+            return FAIL, f"set_step_timeout wrote {timeout!r}"
+        cleared = c.playbooks.clear_step_timeout(step_uuid)
+        cleared_args = cleared.get("arguments") if isinstance(cleared, dict) else cleared["arguments"]
+        if "timeout" in cleared_args:
+            return FAIL, f"clear_step_timeout left {cleared_args.get('timeout')!r}"
+        return PASS, "timeout written (60s + 1 retry) then cleared on the scratch connector step"
+    finally:
+        try:
+            c.workflow_collections.delete(ours["uuid"], hard=True)
+        except Exception as exc:  # noqa: BLE001
+            ctx.setdefault("residue", []).append(f"collection {collection}: delete failed ({exc})")
+
+
 # --- guide: "Bundled MCP server" ---------------------------------------------
 
 
@@ -465,6 +742,11 @@ def main() -> int:
         ("dispatch: the six read/discovery tools", step_dispatch_reads),
         ("dispatch: write tools round trip + strict picklists", step_dispatch_writes),
         ("LLM profiles and token balance", step_llm_config),
+        ("registered MCP servers: list / call / register_and_verify", step_registered_tools),
+        ("agent lifecycle: clone, validate, import, configure, install", step_agent_lifecycle),
+        ("investigation planner tool table: set + reset", step_investigation_tools),
+        ("the AI terms-acceptance gate", step_enable_features),
+        ("step timeout and retry on a scratch playbook", step_step_timeout),
     ]
     if not args.skip_llm:
         steps += [

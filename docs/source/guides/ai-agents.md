@@ -1093,6 +1093,43 @@ Complete, runnable examples:
 (no-auth DeepWiki public server, minimal register-call-cleanup loop).
 ```
 
+## Run forensics: traces (8.0.1)
+
+Every agent run -- an investigation, a chat turn, an orchestrator request, a
+single-agent trigger -- records a **trace**: a tree of spans, one per agent
+step, LLM call, tool call, skill lookup or org-context search. A run's trace id
+is its task id. `client.ai.traces` is the tracer store behind the UI's Trace
+Flow panel, and it is the fastest way to answer "where did the tokens go" and
+"which tool call poisoned the answer":
+
+```python
+traces = client.ai.traces()
+if not traces.health():
+    ...  # 8.0.0 appliances answer 403/404 here -- this surface needs 8.0.1+
+
+for t in traces.list(status="ERROR", limit=20):   # newest first
+    print(t.trace_id, t.status, t.name)
+
+tree = traces.execution_tree(task_id)             # follows sub-agent runs too
+print(tree.total_steps, tree.count_by_type())     # e.g. {'AGENT': 57, 'LLM': 29, ...}
+for depth, node in tree.root.walk():              # the whole run, indented
+    print("  " * depth, node.name, node.duration_ms)
+
+traces.get(task_id, depth=2)                      # this trace only, as a tree
+spans = traces.spans(task_id)                     # flat, full I/O per span
+llm = traces.llm_calls(task_id)                   # just the LLM calls
+run = traces.agent_run(task_id)                   # question, answer, labelled tool calls
+print(traces.session_tokens(session_id))          # token totals for a chat session
+
+# data lineage around one span -- what fed it, what consumed its output:
+traces.span_lineage(span_id, direction="both", max_hops=5)
+```
+
+{meth}`~pyfsr.api.ai.AIInsightsAPI.chain_of_thought` on the insights sub-API
+(``client.ai.insights().chain_of_thought("Which hosts beaconed today?")``)
+returns the reasoning steps behind an Insight card's answer -- one LLM call, no
+run required.
+
 ## Authoring your own AI agent
 
 Everything above drives the agents FortiSOAR *already ships*. FortiSOAR 8.0 also
@@ -1194,6 +1231,18 @@ client.ai.export_agent(agent_uuid, "./incident-scorer-backup.zip")
 
 Unzip it, rename the folder + `info.json` `name`, edit `agent.py`/`prompt.yaml`,
 then `import_agent` the folder back.
+
+```{warning}
+Renaming the folder and `info.json` `name` is **not enough** when cloning a
+shipped agent: the appliance enforces a unique `classpath` per agent (the
+`agentclass`), so a clone that keeps the original class name 500s on import
+with `duplicate key value violates unique constraint "ai_agent_classpath_key"`
+-- and the failed import leaves the clone's files orphaned under
+`/opt/fsr-ai/ai-agents/` with no DB row, so even `uninstall_agent` can't clear
+them and every retry fails with `[Errno 17] File exists` (live-verified on
+8.0.0). Rename the class too: `agentclass` in `info.json` *and* the `class`
+statement in `agent.py`.
+```
 
 ### Ensuring your agent is actually used
 

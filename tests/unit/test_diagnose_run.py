@@ -157,7 +157,9 @@ def test_diagnose_run_failed_step_not_reached():
 # --- no run: playbook found but never executed -----------------------------
 def test_diagnose_run_no_executions():
     client = DiagnoseClient(
-        definition=_definition("d1d1d1d1-1111-4222-8333-444444444444", "Block IP", [_step("Start", "cybersponse.abstract_trigger")]),
+        definition=_definition(
+            "d1d1d1d1-1111-4222-8333-444444444444", "Block IP", [_step("Start", "cybersponse.abstract_trigger")]
+        ),
         runs=[],  # no executions
     )
     out = PlaybooksAPI(client).diagnose_run(playbook_uuid="d1d1d1d1-1111-4222-8333-444444444444")
@@ -198,7 +200,9 @@ def test_diagnose_run_detects_drift_step_not_in_definition():
 # --- explicit run arg skips the latest-run lookup --------------------------
 def test_diagnose_run_explicit_run_arg():
     client = DiagnoseClient(
-        definition=_definition("d1d1d1d1-1111-4222-8333-444444444444", "PB", [_step("Start", "cybersponse.abstract_trigger")]),
+        definition=_definition(
+            "d1d1d1d1-1111-4222-8333-444444444444", "PB", [_step("Start", "cybersponse.abstract_trigger")]
+        ),
         runs=[_run("2000", "finished", [])],  # should be ignored
         run_by_pk={
             "3000": _run("3000", "finished", [_run_step("Start", "finished")]),

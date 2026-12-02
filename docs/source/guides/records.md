@@ -208,3 +208,41 @@ reason, and the other rows are still sent. Without `parse=True` the refusal rais
 class doesn't surface. To delete a known set of records, the mirror of a bulk
 write is {meth}`~pyfsr.records.RecordSet.delete_many` (by IRI/ref list) or
 {meth}`~pyfsr.records.RecordSet.delete_by_query` (by filter).
+
+## Attachments
+
+`client.attachments.create_from_file` uploads a local file and creates its
+attachment record in one call — the two-step (upload to `/api/3/files`, then
+create the `attachments` record pointing at it) collapsed:
+
+```python
+attachment = client.attachments.create_from_file(
+    "./report.pdf",
+    name="IR report Q3",              # defaults to the file's name
+    description="Final report for the Q3 incident review",
+)
+attachment.uuid          # the attachments record
+attachment.file.href     # the backing file's IRI
+```
+
+Extra keyword arguments become fields on the attachment record, so the
+record's own picklists (e.g. `type`) resolve through the same
+`resolve_picklists` machinery as any other module. Attachments link back to
+their parent record through the parent's attachment field — query the
+`attachments` module like any other when you need to list what's attached.
+
+## Actors by title
+
+The `actors` module (people and groups) gets a small convenience API of its
+own because titles are **not unique** — a live appliance can carry several
+distinct actors under one title:
+
+```python
+matches = client.actors.find_by_title("Dylan Spille")   # exact match, all of them
+if len(matches) > 1:
+    # pick by uuid / email -- never assume the first row is the right one
+    ...
+```
+
+`find_by_title` returns **every** exact match; it does no fuzzy matching. `list()`
+and `get()` behave like any other module's.
