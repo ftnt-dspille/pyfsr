@@ -69,3 +69,26 @@ class Router(ApiResult):
     tcp_port: int | None = Field(default=None, alias="tcpPort")
     username: str | None = None
     certificate: str | None = None
+
+
+class AgentHeartbeat(ApiResult):
+    """The queued health-check row ``GET /api/integration/agent-heartbeat/{agentId}/`` answers.
+
+    Live-verified on 8.0.0: the 200 body is the request **row**, not an
+    immediate pong -- ``remote_status`` starts at ``{"status": "in-progress"}``
+    and even an unreachable agent records a row. ``agent`` echoes the 32-hex
+    agentId probed. The nested ``result``/``remote_status``/``request_payload``
+    blocks vary in shape and stay untyped. Dict-compatible.
+    """
+
+    id: int | None = None
+    action: str | None = None
+    agent: str | None = None
+    remote_status: Any = None
+    result: Any = None
+    request_payload: Any = None
+    created: str | None = None
+    modified: str | None = None
+    log_records: Any = None
+    connector: Any = None
+    configuration: Any = None

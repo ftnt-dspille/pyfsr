@@ -41,7 +41,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ..models._agents import Agent, AgentConnectorStatus, Router
+from ..models._agents import Agent, AgentConnectorStatus, AgentHeartbeat, Router
 from ..pagination import extract_members
 from .api_keys import DEFAULT_TEAM
 from .base import BaseAPI
@@ -376,7 +376,7 @@ class AgentsAPI(BaseAPI):
         except ValueError:
             return {}
 
-    def heartbeat(self, agent_id: str) -> dict[str, Any]:
+    def heartbeat(self, agent_id: str) -> AgentHeartbeat:
         """Probe a remote agent's liveness over the secure-message bus.
 
         ``GET /api/integration/agent-heartbeat/{agent}/`` - round-trips a
@@ -404,7 +404,7 @@ class AgentsAPI(BaseAPI):
         if not isinstance(agent_id, str) or not agent_id.strip():
             raise ValueError("heartbeat() requires a non-empty agent_id")
         resp = self.client.get(f"/api/integration/agent-heartbeat/{agent_id}/")
-        return resp if isinstance(resp, dict) else {"result": resp}
+        return AgentHeartbeat.model_validate(resp if isinstance(resp, dict) else {"result": resp})
 
     def connector_install_status(
         self,

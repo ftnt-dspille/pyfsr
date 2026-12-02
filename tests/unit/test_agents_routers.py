@@ -4,6 +4,7 @@ import pytest
 
 from pyfsr.api.agents import AgentsAPI
 from pyfsr.api.routers import RoutersAPI
+from pyfsr.models import AgentHeartbeat
 
 
 class _Resp:
@@ -198,7 +199,7 @@ def test_uninstall_connector_deletes_with_body():
 def test_heartbeat_hits_agent_path():
     c = RecordingClient(get_payload={"status": "alive"})
     out = AgentsAPI(c).heartbeat("hash-1")
-    assert out == {"status": "alive"}
+    assert isinstance(out, AgentHeartbeat) and out["status"] == "alive"  # payload rides through
     assert c.calls[-1] == ("GET", "/api/integration/agent-heartbeat/hash-1/", None)
 
 

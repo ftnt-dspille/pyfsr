@@ -34,6 +34,7 @@ from test_playbook_upsert_in_place import (
 )
 
 from pyfsr import Query, RecordSet
+from pyfsr.api.agents import AgentsAPI
 from pyfsr.api.alerts import AlertsAPI
 from pyfsr.api.api_keys import ApiKeysAPI
 from pyfsr.api.app_config import AppConfigAPI
@@ -64,6 +65,7 @@ from pyfsr.api.views import ViewsAPI
 from pyfsr.api.wf_tools import WfToolsAPI
 from pyfsr.api.workflow_collections import WorkflowCollectionsAPI
 from pyfsr.models import (
+    AgentHeartbeat,
     Alert,
     ApiKeyGrants,
     AuditActivity,
@@ -1282,6 +1284,25 @@ def v_query_engine_pages() -> None:
     assert isinstance(run, HydraPage) and run.total == 1 and len(run.members) == 1
 
 
+def v_agent_heartbeat() -> None:
+    row = {
+        "id": 89,
+        "result": {},
+        "action": "health-check",
+        "remote_status": {"status": "in-progress"},
+        "request_payload": {},
+        "created": "2025-01-01T00:00:00",
+        "modified": "2025-01-01T00:00:00",
+        "log_records": None,
+        "connector": None,
+        "configuration": None,
+        "agent": "fa4e15818d74f2f0a5829903a42570fb",
+    }
+    hb = AgentsAPI(FakeClient([("GET", "/api/integration/agent-heartbeat/abc123/", dict(row))])).heartbeat("abc123")
+    assert isinstance(hb, AgentHeartbeat) and hb.action == "health-check"
+    assert hb.remote_status == {"status": "in-progress"} and hb.agent == "fa4e15818d74f2f0a5829903a42570fb"
+
+
 def v_small_surfaces() -> None:
     client = FakeClient(
         [
@@ -1667,6 +1688,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.view_templates.bulk_upsert_templates(rows) / set_default_template(row)": v_view_templates_bulk,
     "client.multitenancy.playbook_alias(name) / users.change_password(old, new)": v_small_surfaces,
     "client.export_config.create_template(tmpl) and the simplified/internal creators": v_export_template_row,
+    "client.agents.heartbeat(agentId)": v_agent_heartbeat,
     "client.auth_config.set(...) and the set_* helpers": v_auth_config_set_result,
     "client.app_config.get() / update_navigation(...) and the nav helpers": v_app_config_types,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,

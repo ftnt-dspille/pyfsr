@@ -100,7 +100,8 @@ ALLOWLIST: frozenset[str] = frozenset(
         # (picklist values mapped) -- the shape mirrors the input by design, like
         # the picklists resolve/reverse pair below.
         "_record_module.py:RecordModuleAPI.resolve_bulk",
-        "agents.py:AgentsAPI.heartbeat",
+        # install/uninstall/upgrade_connector mutate real agent-side
+        # connector installs on a remote appliance -- not probeable safely.
         "agents.py:AgentsAPI.install_connector",
         "agents.py:AgentsAPI.uninstall_connector",
         "agents.py:AgentsAPI.upgrade_connector",
