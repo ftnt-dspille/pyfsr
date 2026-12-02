@@ -441,7 +441,6 @@ __all__ = [
     "PublishResult",
     "VersionInfo",
     "DeleteModuleReport",
-    "VersionInfo",
     "Alert",
     "Incident",
     "Task",

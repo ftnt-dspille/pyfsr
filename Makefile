@@ -40,12 +40,15 @@ check: lint format typecheck test ## Fast gates (no docs); `make ci` for all of 
 # `-W -n` is the gate pyproject.toml pins the Sphinx floor for: `-n` (nitpicky)
 # turns an unresolvable cross-reference into a warning and `-W` turns every
 # warning into an error, so a typo'd `:class:` fails the build instead of
-# rendering as plain text nobody notices.
+# rendering as plain text nobody notices. `-E -a` forces a fresh read + write:
+# without it an incremental build skips re-reading unchanged sources and no
+# longer re-emits their warnings, so a cached tree can report success on a
+# commit CI (which always builds fresh) fails on. That trap has bitten twice.
 docs: ## Build the HTML docs under the nitpicky -W -n gate
-	$(RUN) sphinx-build -b html -W -n docs/source docs/build/html
+	$(RUN) sphinx-build -b html -W -n -E -a docs/source docs/build/html
 
 docs-doctest: ## Run the doctests embedded in docs/source
-	DOCS_SKIP_AUTOAPI=1 $(RUN) sphinx-build -b doctest docs/source docs/build/doctest
+	DOCS_SKIP_AUTOAPI=1 $(RUN) sphinx-build -b doctest -E docs/source docs/build/doctest
 
 docs-examples: ## Fail if a file's {doctest} count dropped below its baseline
 	$(RUN) python scripts/check_doc_examples.py --check-floor
