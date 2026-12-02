@@ -509,7 +509,7 @@ def test_manual_on_module_extracts_label_name_and_resources():
     dialog button, and every tied module."""
     workflows = [
         {
-            "uuid": "w-1",
+            "uuid": "0a0a0a0a-1111-4222-8333-444444444444",
             "name": "Get IP Reputation",
             "steps": [
                 {
@@ -567,36 +567,36 @@ def test_get_definition_fetches_one_workflow():
     class _DefinitionClient(CrudClient):
         def get(self, endpoint, params=None, **kw):
             self.calls.append(("GET", endpoint, params))
-            return {"@id": endpoint, "uuid": "w-1", "name": "Block IP"}
+            return {"@id": endpoint, "uuid": "0a0a0a0a-1111-4222-8333-444444444444", "name": "Block IP"}
 
     c = _DefinitionClient()
-    out = PlaybooksAPI(c).get_definition("w-1")
-    assert out["uuid"] == "w-1"
+    out = PlaybooksAPI(c).get_definition("0a0a0a0a-1111-4222-8333-444444444444")
+    assert out["uuid"] == "0a0a0a0a-1111-4222-8333-444444444444"
     assert c.calls[-1][0] == "GET"
-    assert c.calls[-1][1] == "/api/3/workflows/w-1"
+    assert c.calls[-1][1] == "/api/3/workflows/0a0a0a0a-1111-4222-8333-444444444444"
     assert c.calls[-1][2] == {"$relationships": "true"}
 
 
 def test_update_definition_puts_partial_fields():
     c = CrudClient()
-    PlaybooksAPI(c).update("w-1", debug=True, isActive=False)
+    PlaybooksAPI(c).update("0a0a0a0a-1111-4222-8333-444444444444", debug=True, isActive=False)
     method, endpoint, data = c.calls[-1]
-    assert method == "PUT" and endpoint == "/api/3/workflows/w-1"
+    assert method == "PUT" and endpoint == "/api/3/workflows/0a0a0a0a-1111-4222-8333-444444444444"
     assert data == {"debug": True, "isActive": False}
 
 
 def test_update_requires_a_field():
     with pytest.raises(ValueError):
-        PlaybooksAPI(CrudClient()).update("w-1")
+        PlaybooksAPI(CrudClient()).update("0a0a0a0a-1111-4222-8333-444444444444")
 
 
 def test_delete_definition_hard_and_soft():
     c = CrudClient()
-    PlaybooksAPI(c).delete("w-1")
+    PlaybooksAPI(c).delete("0a0a0a0a-1111-4222-8333-444444444444")
     method, endpoint, params = c.calls[-1]
-    assert method == "DELETE" and endpoint == "/api/3/workflows/w-1"
+    assert method == "DELETE" and endpoint == "/api/3/workflows/0a0a0a0a-1111-4222-8333-444444444444"
     assert params == {"$hardDelete": "true", "$showDeleted": "true"}
-    PlaybooksAPI(c).delete("w-1", hard=False)
+    PlaybooksAPI(c).delete("0a0a0a0a-1111-4222-8333-444444444444", hard=False)
     assert c.calls[-1][2] is None
 
 
@@ -606,12 +606,14 @@ def test_create_playbooks_posts_rows_to_bulk_path():
             self.calls.append(("POST", endpoint, data))
             return {
                 "@type": "hydra:Collection",
-                "hydra:member": [{"uuid": "w-1", "name": "Block IP", "isActive": True}],
+                "hydra:member": [
+                    {"uuid": "0a0a0a0a-1111-4222-8333-444444444444", "name": "Block IP", "isActive": True}
+                ],
                 "hydra:totalItems": 1,
             }
 
     c = _BulkClient()
-    payload = [{"uuid": "w-1", "name": "Block IP"}]
+    payload = [{"uuid": "0a0a0a0a-1111-4222-8333-444444444444", "name": "Block IP"}]
     out = PlaybooksAPI(c).create_playbooks(payload)
     method, endpoint, data = c.calls[-1]
     assert method == "POST" and endpoint == "/api/3/bulkupsert/workflows"
@@ -2148,3 +2150,80 @@ def test_status_reports_the_parent_not_a_child(monkeypatch):
         ]
     )
     assert PlaybooksAPI(c).status("run-uuid") == "running"
+
+
+def test_list_relationship_scan_pages_large_limits():
+    """A relationships scan above _REL_SCAN_PAGE is fetched in $page batches the
+    appliance survives; the filters ride along on every page; small limits and
+    relationship-less scans stay a single GET."""
+    from pyfsr.api.playbooks import _REL_SCAN_PAGE
+
+    calls = []
+
+    class PagedClient:
+        def get(self, endpoint, params=None, **kw):
+            calls.append(dict(params or {}))
+            assert endpoint == "/api/3/workflows"
+            page = (params or {}).get("$page", 1)
+            if page == 1:
+                return {"hydra:member": [{"name": f"pb{i}", "uuid": str(i)} for i in range(_REL_SCAN_PAGE)]}
+            if page == 2:
+                return {"hydra:member": [{"name": "last", "uuid": "x"}]}  # short final page ends the scan
+            raise AssertionError("paged past the short final page")
+
+    api = PlaybooksAPI(PagedClient())
+    out = api.find(trigger_type="manual", relationships=True, limit=600)
+    assert len(out) == _REL_SCAN_PAGE + 1
+    assert calls[0]["$limit"] == _REL_SCAN_PAGE and calls[0]["$page"] == 1
+    assert calls[1]["$page"] == 2
+    for call in calls:
+        assert call["$relationships"] == "true"
+        from pyfsr.api.playbooks import TRIGGER_TYPE_NAMES
+
+        assert call["triggerStep.stepType.name"] == TRIGGER_TYPE_NAMES["manual"]  # filter rode along
+
+    calls.clear()
+    api.find(trigger_type="manual", relationships=True, limit=_REL_SCAN_PAGE)
+    assert len(calls) == 1 and "$page" not in calls[0]
+
+    calls.clear()
+    api.find(trigger_type="manual", limit=2000)  # no relationships: one GET, big limit is fine
+    assert len(calls) == 1 and calls[0]["$limit"] == 2000
+
+
+def test_get_definition_resolves_a_name_and_uuid_only_ops_reject_names():
+    """get_definition accepts uuid/IRI/name (like validate_jinja's docs promise);
+    the uuid-only operations (update/clone/delete) reject a NAME with an
+    actionable message instead of URL-appending it into a confusing 404."""
+    calls = []
+
+    class Client:
+        def get(self, endpoint, params=None, **kw):
+            calls.append(("GET", endpoint, params))
+            if endpoint.startswith("/api/3/workflows?"):
+                return {"hydra:member": [{"uuid": "u-1", "name": "Block IP"}]}
+            if endpoint.startswith("/api/3/workflows/"):
+                return {"uuid": "u-1", "name": "Block IP", "steps": []}
+            raise AssertionError(f"unexpected GET {endpoint}")
+
+        def put(self, endpoint, data=None, **kw):
+            raise AssertionError("update must be refused before any PUT")
+
+        def post(self, endpoint, data=None, **kw):
+            raise AssertionError("clone must be refused before any POST")
+
+        def delete(self, endpoint, **kw):
+            raise AssertionError("delete must be refused before any DELETE")
+
+    c = Client()
+    wf = PlaybooksAPI(c).get_definition("Block IP")
+    assert wf.uuid == "u-1"
+    assert calls[-1] == ("GET", "/api/3/workflows/u-1", {"$relationships": "true"})
+
+    for op in (
+        lambda: PlaybooksAPI(c).update("Block IP", name="x"),
+        lambda: PlaybooksAPI(c).clone("Block IP", "New Name"),
+        lambda: PlaybooksAPI(c).delete("Block IP"),
+    ):
+        with pytest.raises(ValueError, match="resolve a name first"):
+            op()

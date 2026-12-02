@@ -498,7 +498,7 @@ def v_playbooks_writes() -> None:
         )
     )
     assert isinstance(api.create_playbook("Block IP", "c-1"), Workflow)
-    assert isinstance(api.update("w-1", isActive=False), Workflow)
+    assert isinstance(api.update("0b0b0b0b-1111-4222-8333-444444444444", isActive=False), Workflow)
     # ensure_active(False-start) resolves, PUTs via update(), and returns the record
     assert isinstance(api.ensure_active(dict(record)), Workflow)
     assert api.ensure_active(Workflow.model_validate({**record, "isActive": True}))["isActive"] is True
@@ -658,7 +658,7 @@ def v_playbooks_query() -> None:
 def v_playbooks_diagnose_run() -> None:
     client = DiagnoseClient(
         definition=_definition(
-            "u1",
+            "e1e1e1e1-1111-4222-8333-444444444444",
             "Block IP",
             [
                 _step("Start", "cybersponse.abstract_trigger"),
@@ -675,7 +675,7 @@ def v_playbooks_diagnose_run() -> None:
             )
         },
     )
-    report = client.playbooks.diagnose_run(playbook_uuid="u1")
+    report = client.playbooks.diagnose_run(playbook_uuid="e1e1e1e1-1111-4222-8333-444444444444")
     assert isinstance(report, DiagnoseReport)
     assert report.verdict == "completed" and "3/3" in report["summary"]
     assert [s.name for s in report.definition_steps] == ["Start", "Fetch", "Block"]
@@ -683,14 +683,14 @@ def v_playbooks_diagnose_run() -> None:
 
 
 _STEP_RECORD = {
-    "@id": "/api/3/workflow_steps/s-1",
+    "@id": "/api/3/workflow_steps/f1f1f1f1-1111-4222-8333-444444444444",
     "@type": "WorkflowStep",
     "name": "Ask Checkbox",
     "arguments": {"connector": "cyops_utilities", "operation": "api_call"},
     "stepType": {"displayName": "Manual Input"},
     "top": "380",
     "left": "1900",
-    "uuid": "s-1",
+    "uuid": "f1f1f1f1-1111-4222-8333-444444444444",
 }
 
 
@@ -704,12 +704,12 @@ def v_playbooks_step_timeout() -> None:
     api = PlaybooksAPI(
         FakeClient(
             [
-                ("GET", "/api/3/workflow_steps/s-1", dict(_STEP_RECORD)),
-                ("PUT", "/api/3/workflow_steps/s-1", with_timeout),
+                ("GET", "/api/3/workflow_steps/f1f1f1f1-1111-4222-8333-444444444444", dict(_STEP_RECORD)),
+                ("PUT", "/api/3/workflow_steps/f1f1f1f1-1111-4222-8333-444444444444", with_timeout),
             ]
         )
     )
-    stepped = api.set_step_timeout("s-1", operation_timeout=60, retry=1)
+    stepped = api.set_step_timeout("f1f1f1f1-1111-4222-8333-444444444444", operation_timeout=60, retry=1)
     assert isinstance(stepped, WorkflowStep)
     assert stepped["arguments"]["timeout"] == {"operation_timeout": 60, "retry": 1}
     assert stepped.step_type["displayName"] == "Manual Input"  # wire alias
@@ -717,12 +717,12 @@ def v_playbooks_step_timeout() -> None:
     api = PlaybooksAPI(
         FakeClient(
             [
-                ("GET", "/api/3/workflow_steps/s-1", with_timeout),
-                ("PUT", "/api/3/workflow_steps/s-1", dict(_STEP_RECORD)),
+                ("GET", "/api/3/workflow_steps/f1f1f1f1-1111-4222-8333-444444444444", with_timeout),
+                ("PUT", "/api/3/workflow_steps/f1f1f1f1-1111-4222-8333-444444444444", dict(_STEP_RECORD)),
             ]
         )
     )
-    cleared = api.clear_step_timeout("/api/3/workflow_steps/s-1")
+    cleared = api.clear_step_timeout("/api/3/workflow_steps/f1f1f1f1-1111-4222-8333-444444444444")
     assert isinstance(cleared, WorkflowStep) and "timeout" not in cleared["arguments"]
 
 

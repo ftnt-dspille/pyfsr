@@ -86,8 +86,9 @@ docs = [
     "myst-parser>=4.0.0",
 ]
 
-# Optional generic MCP server: `python -m pyfsr.agent.mcp` over the tool registry.
-# Pulls in the Model Context Protocol SDK; the core library never imports it.
+# The agent tools + MCP server moved to fsr-agentic-toolkit (`fsr-agentic-toolkit mcp`).
+# This extra keeps the MCP SDK available for pyfsr itself (e.g. native_mcp tests);
+# the core library never imports it.
 # 2.x only: 2.0 renamed the client transport (streamable_http_client, httpx2)
 # and the lowlevel server handlers (constructor kwargs, not decorators).
 mcp = [

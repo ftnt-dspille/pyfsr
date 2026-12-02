@@ -117,3 +117,95 @@ config. The live validation call happens later, inside
 construct `FortiSOAR(...)` directly): constructing the client validates the
 credential against the appliance.
 ```
+
+## API keys
+
+`client.api_keys` manages FortiSOAR's API-key bindings — the machine accounts
+behind `Authorization: APIToken <key>`. `ensure_usable()` is the one-call
+lifecycle: find the binding by name or create the API-key user plus binding,
+and hand back the **plaintext key** (on a reused binding the old plaintext is
+gone, so it regenerates — minting a fresh key — and reconciles teams/roles):
+
+```python
+binding, plaintext = client.api_keys.ensure_usable(
+    name="soar-automation",
+    teams=["SOC Team"],
+    roles=["Full App Permissions"],   # omitted -> defaults to Full App Permissions
+)
+# build a second client that authenticates as the key:
+key_client = FortiSOAR("soar.example.com", token=plaintext)
+```
+
+`get_or_create` is the idempotent binding primitive (returns `(binding,
+created)`; matches on name only, so a stale binding is returned as-is), and
+`grants` resolves a binding's team/role *names* — the list view omits them:
+
+```python
+binding, created = client.api_keys.get_or_create(
+    name="soar-automation", user_uuid=binding["userId"],
+    roles=["Full App Permissions"], teams=["SOC Team"],
+)
+print(client.api_keys.grants("soar-automation"))
+# {'uuid': '...', 'teams': ['SOC Team'], 'roles': ['Full App Permissions']}
+client.api_keys.ensure_team("soar-automation", "IR Team")   # add a team, keep the rest
+```
+
+A key's plaintext is only recoverable later if it was minted while the
+`retrievable_mode` flag was on — `get_plaintext` returns `None` for masked
+keys (the signal to regenerate, not "no key"):
+
+```python
+client.auth_config.is_api_key_retrievable()          # the global flag
+client.api_keys.get_plaintext(binding["userId"])     # str | None
+```
+
+`client.api_users` runs the key-user lifecycle — all of it through one
+`PUT /api/auth/users` route:
+
+```python
+client.api_users.deactivate(binding["userId"])   # suspend, keep the binding
+client.api_users.activate(binding["userId"])
+client.api_users.reset_validity(binding["userId"], 90)   # new validity window
+client.api_users.regenerate(binding["userId"])   # new plaintext in the response
+client.api_users.revoke(binding["userId"])       # permanent -- orphan-key cleanup
+```
+
+## Session & token policy
+
+`client.auth_config` reads and writes the sign-in policy (JWT lifetime, idle
+auto-logout, absolute session cap, API-key recoverability):
+
+```python
+client.auth_config.set_token_lifetime(3600)   # seconds before refresh; cap 7200
+client.auth_config.set_idle_timeout(30)       # minutes; server cap 360
+client.auth_config.set_max_session(480)       # absolute cap, minutes
+```
+
+## SAML SSO
+
+`client.saml` drives the whole SAML sign-in configuration — the SP side first
+(what you hand the IdP), then the IdP settings, mappings and the switch:
+
+```python
+print(client.saml.sp_urls())        # entity ID, ACS and logout URLs as served
+metadata = client.saml.sp_metadata()  # the UI's Download button (XML)
+cert = client.saml.sp_certificate()
+
+client.saml.configure_idp(
+    entity_id="https://idp.example.com/sso",
+    sso_url="https://idp.example.com/sso/saml",
+    x509_cert=open("idp-cert.pem").read(),
+    slo_url="https://idp.example.com/sso/slo",   # optional
+)
+client.saml.set_role_mapping("SOC-Analyst", roles=["SOC Analyst"], teams=["Tier 1"])
+client.saml.set_defaults(roles=["Analyst (Read-only)"], teams=["SOC Team"])
+client.saml.set_attribute_mappings(userid="nameid", roles="groups")
+client.saml.enable(auto_redirect=True)
+print(client.saml.is_enabled(), client.saml.get_config())
+```
+
+```{note}
+`configure_idp`/`enable` change how every user signs in — run them from a
+change window, and keep a local password sign-in working until the first SAML
+sign-in is confirmed.
+```

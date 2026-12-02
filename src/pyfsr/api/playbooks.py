@@ -158,6 +158,12 @@ _STEP_FAILURE_STATUSES = frozenset({"failure", "failed", "error", "errored", "ca
 _RUN_PATHS = ("/api/wf/api/workflows/", "/api/wf/api/historical-workflows/")
 # Playbook *definitions* (the templates), distinct from the run-history tables above.
 _WORKFLOWS = "/api/3/workflows"
+
+# A relationships-expanded page of ~250 workflows answers in ~20-25 s. 500-row
+# expanded pages run ~90 s and get cut by the gateway; a 2000-row expanded query
+# can wedge the box entirely (live-verified on 8.0). Relationship scans above
+# this size are therefore delivered in pages of this many rows.
+_REL_SCAN_PAGE = 250
 _WORKFLOWS_BULKUPSERT = "/api/3/bulkupsert/workflows"
 # Saved playbook *snapshots* (the editor's "Versions" tab). A version is a
 # frozen copy of a workflow stringified into ``json`` -- not a revision/diff
@@ -319,9 +325,26 @@ def _step_snapshots(full: Any) -> list[RunStepSnapshot]:
 
 
 def _require_uuid(uuid: str, op: str) -> str:
+    """Validate a playbook reference that must be a uuid (or an IRI ending in one).
+
+    A playbook NAME is rejected with an actionable message instead of being
+    URL-appended into a confusing 404 (live-verified trap); methods that accept
+    names resolve them via ``_resolve_playbook_uuid`` instead.
+    """
     if not isinstance(uuid, str) or not uuid.strip():
         raise ValueError(f"{op}() requires a non-empty playbook uuid")
-    return uuid.strip()
+    ref = uuid.strip()
+    if ref.startswith("/api/"):
+        tail = ref.rstrip("/").rsplit("/", 1)[-1]
+        if _looks_like_uuid(tail):
+            return tail
+    if not _looks_like_uuid(ref):
+        raise ValueError(
+            f"{op}() requires a playbook uuid (or a /api/3/workflows/<uuid> IRI), got {ref!r} -- "
+            "resolve a name first, e.g. client.playbooks.find(name=...)[0].uuid, or use a "
+            "method that accepts names"
+        )
+    return ref
 
 
 def _pk(pk: str) -> str:
@@ -692,6 +715,11 @@ class PlaybooksAPI(BaseAPI):
         (heavier). Pass ``params=`` to forward additional API-Platform filters such as
         ``triggerStep.stepType.name=...`` or ``$fields=...``.
 
+        A relationships scan larger than {data}`~pyfsr.api.playbooks._REL_SCAN_PAGE` rows
+        is paged automatically: expanded pages beyond ~250 rows run past the gateway's
+        cut-off and can wedge the appliance, so the same rows are fetched in bounded
+        pages and concatenated.
+
         Returns typed :class:`~pyfsr.models.Workflow` records (dict-compatible:
         ``pb["name"]`` works; ``pb.to_dict()`` gives the plain wire dict).
 
@@ -701,13 +729,29 @@ class PlaybooksAPI(BaseAPI):
                 print(pb["name"], pb["isActive"])
         """
         query: dict[str, Any] = dict(params or {})
-        query["$limit"] = limit
         if name is not None:
             query["name"] = name
         if collection is not None:
             query["collection"] = collection.rstrip("/").rsplit("/", 1)[-1]
         if relationships:
             query["$relationships"] = "true"
+        if relationships and limit > _REL_SCAN_PAGE:
+            # Same rows, same order -- delivered in pages the appliance survives
+            # (see _REL_SCAN_PAGE). Each page re-reads the table, so a playbook
+            # created mid-scan can shift a boundary row; acceptable for a scan
+            # helper, and unavoidable without a server-side cursor.
+            rows: list[Any] = []
+            page = 1
+            while len(rows) < limit:
+                batch = extract_members(
+                    self.client.get(_WORKFLOWS, params=dict(query, **{"$limit": _REL_SCAN_PAGE, "$page": page}))
+                )
+                rows.extend(batch)
+                if len(batch) < _REL_SCAN_PAGE:
+                    break
+                page += 1
+            return [Workflow.model_validate(m) for m in rows[:limit]]
+        query["$limit"] = limit
         return [Workflow.model_validate(m) for m in extract_members(self.client.get(_WORKFLOWS, params=query))]
 
     def find(
@@ -1055,25 +1099,27 @@ class PlaybooksAPI(BaseAPI):
 
     def get_definition(
         self,
-        uuid: str,
+        playbook: str,
         *,
         relationships: bool = True,
     ) -> Workflow:
-        """Fetch one playbook definition by uuid (``GET /api/3/workflows/{uuid}``).
+        """Fetch one playbook definition by uuid, IRI, or name (``GET /api/3/workflows/{uuid}``).
 
         Returns a typed :class:`~pyfsr.models.Workflow`. It stays dict-compatible
         (``wf["name"]`` / ``wf.get(...)``) and round-trips to a plain dict via
         ``wf.to_dict()`` when a JSON-serializable copy is needed (e.g. by
         :meth:`clone`). ``relationships=True`` (default) inlines the workflow's
         steps/routes/groups, which is the usual shape callers want when inspecting
-        or cloning a playbook.
+        or cloning a playbook. A name is resolved server-side first (first exact
+        match), so ``get_definition("Block IP")`` and
+        ``get_definition(client.playbooks.find(name="Block IP")[0].uuid)`` agree.
 
         Example::
 
             wf = client.playbooks.get_definition("<playbook-uuid>")  # steps and routes inline
             print(wf["name"], wf["isActive"])
         """
-        uuid = _require_uuid(uuid, "get_definition")
+        uuid = self._resolve_playbook_uuid(playbook, "get_definition")
         params = {"$relationships": "true"} if relationships else None
         resp = self.client.get(f"{_WORKFLOWS}/{uuid}", params=params)
         assert isinstance(resp, dict)

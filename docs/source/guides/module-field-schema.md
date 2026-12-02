@@ -11,7 +11,9 @@ real fields) and verified by creating and publishing test modules.
 
 ```{seealso}
 [`examples/module_create_all_field_types.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/module_create_all_field_types.py)
-builds a module exercising every field type described here.
+builds a module exercising every field type described here;
+[`examples/module_guide_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/module_guide_walkthrough.py)
+proves this page and {doc}`module-admin` against a live appliance.
 ```
 
 ## The two axes of a field: `type` vs `formType`

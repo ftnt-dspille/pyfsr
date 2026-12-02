@@ -8,6 +8,11 @@ alter fields, track pending changes, and publish.
 All examples below were run against a live FortiSOAR appliance; the outputs shown are
 real (trimmed for length).
 
+A complete, runnable walkthrough lives in
+[`examples/module_guide_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/module_guide_walkthrough.py)
+-- it proves this guide and {doc}`module-field-schema` end to end (staging, both
+appliance-wide publishes, the relationship matrix, and the delete), netting to zero.
+
 ## How the editor really works
 
 FortiSOAR keeps schema in two parallel stores, and a separate physical layer:
@@ -27,6 +32,26 @@ which runs an appliance-wide backup + DB migrate cycle and creates the table.
 **Publish is appliance-wide.** `PUT /api/publish` promotes *every* pending staged
 change across the whole instance, not just modules you touched. On a shared box,
 check {meth}`~pyfsr.api.modules_admin.ModulesAdminAPI.pending_changes` first.
+```
+
+```{note}
+**Publish returns before everything settles.** `publish()` blocks for the
+backup + DB migrate (tens of seconds) and reports `Success`, but the published
+copies' `attributes` (fields) and the {meth}`~pyfsr.api.modules_admin.ModulesAdminAPI.pending_changes`
+diff keep settling for another ~15--30 s after that (measured on 8.0), and a
+brand-new module's record endpoints (`/api/3/<module>`) only route once that
+window closes. pyfsr's {meth}`~pyfsr.api.modules_admin.ModulesAdminAPI.publish`
+waits this window out by default (`settle=True` waits for
+{meth}`~pyfsr.api.modules_admin.ModulesAdminAPI.wait_for_settle` over the
+modules it committed -- detected from live signals (the pending diff draining,
+record routes answering), not a fixed sleep); pass `settle=False` for the old
+return-at-migrate-success behavior, or call `wait_for_settle(modules=[...])`
+yourself after a publish triggered elsewhere.
+
+A freshly published module also has **no role permissions** -- its record
+endpoints answer `403 Access Denied` until you grant one, e.g.
+{meth}`~pyfsr.api.roles.RolesAPI.grant_module_permissions`
+(the roles guide's post-create step) or `create_module(..., grant_to=...)`.
 ```
 
 ## Walkthrough: two linked modules (a heist tracker)
@@ -355,7 +380,7 @@ admin.create_module(
 #                    'module': 'widgets', 'displayName': '{{ name }}'}
 
 admin.get_view_templates("widgets")
-# ['detail', 'form', 'list']
+# [{'viewOptions': 'list', ...}, {'viewOptions': 'detail', ...}, {'viewOptions': 'form', ...}]
 ```
 
 Edit staged fields before publishing:

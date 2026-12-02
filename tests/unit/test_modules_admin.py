@@ -2020,3 +2020,188 @@ def test_publish_times_out_naming_the_state_when_the_box_stays_busy():
 
     with pytest.raises(TimeoutError, match="Generating Models"):
         ModulesAdminAPI(StuckClient()).publish(timeout=0, poll_interval=0)
+
+
+def test_publish_waits_for_settle_before_returning():
+    """publish(settle=True, default) returns only after the post-migrate window closes:
+    the modules it committed drain out of pending_changes() and their record routes
+    answer. The migrate itself reports Success immediately (the measured 8.0 lag)."""
+    from types import SimpleNamespace
+
+    class LaggingClient(RecordingClient):
+        def __init__(self):
+            super().__init__()
+            self._ts = 100
+            self.pending_polls = 0
+
+        def get(self, endpoint, params=None, raise_on_status=True, **kw):
+            self.calls.append(("GET", endpoint, params))
+            if endpoint == "/api/publish/error":
+                self._ts += 1  # advances on first read: migrate reports Success at once
+                return {"status": "Success", "last_publish_time": self._ts}
+            return super().get(endpoint, params=params, **kw)
+
+    c = LaggingClient()
+    admin = ModulesAdminAPI(c)
+    real_pending = admin.pending_changes
+
+    def flaky_pending():  # pending for the first two settle polls, then drained
+        c.pending_polls += 1
+        if c.pending_polls <= 2:
+            return [SimpleNamespace(module="widgets", change="modified")]
+        return real_pending()
+
+    admin.pending_changes = flaky_pending  # type: ignore[method-assign]
+    result = admin.publish(poll_interval=0)
+    assert result["status"] == "Success"
+    # the settle loop actually polled past the migrate confirmation
+    assert c.pending_polls >= 3
+
+
+def test_publish_settle_false_returns_at_migrate_success():
+    """settle=False restores the old behavior: return as soon as the migrate
+    reports Success, even while the committed modules are still pending."""
+    from types import SimpleNamespace
+
+    class LaggingClient(RecordingClient):
+        def __init__(self):
+            super().__init__()
+            self._ts = 100
+
+        def get(self, endpoint, params=None, raise_on_status=True, **kw):
+            self.calls.append(("GET", endpoint, params))
+            if endpoint == "/api/publish/error":
+                self._ts += 1
+                return {"status": "Success", "last_publish_time": self._ts}
+            return super().get(endpoint, params=params, **kw)
+
+    c = LaggingClient()
+    admin = ModulesAdminAPI(c)
+    admin.pending_changes = lambda: [SimpleNamespace(module="widgets", change="modified")]  # type: ignore[method-assign]
+    result = admin.publish(poll_interval=0, settle=False)
+    assert result["status"] == "Success"
+
+
+def test_wait_for_settle_checks_record_routes_and_tolerates_deletes():
+    """wait_for_settle(modules=...) waits for the pending drain AND each module's
+    record endpoint to stop 404ing; a module that is no longer published (deleted
+    by this publish) counts as settled without any route probe."""
+    from types import SimpleNamespace
+
+    class Flaky404:
+        status_code = 404
+
+    class Ok:
+        status_code = 200
+
+    class RouteClient(RecordingClient):
+        def __init__(self):
+            super().__init__()
+            self.route_reads = 0
+
+        def get(self, endpoint, params=None, raise_on_status=False, **kw):
+            self.calls.append(("GET", endpoint, params))
+            if endpoint == "/api/3/widgets":
+                self.route_reads += 1
+                return Flaky404() if self.route_reads < 3 else Ok()
+            return super().get(endpoint, params=params, **kw)
+
+    c = RouteClient()
+    admin = ModulesAdminAPI(c)
+    polls = {"n": 0}
+    real_pending = admin.pending_changes
+
+    def pending_until_second_poll():
+        polls["n"] += 1
+        if polls["n"] < 2:
+            return [SimpleNamespace(module="widgets", change="modified")]
+        return real_pending()
+
+    admin.pending_changes = pending_until_second_poll  # type: ignore[method-assign]
+    admin.wait_for_settle(modules=["widgets"], poll_interval=0)
+    assert c.route_reads >= 3  # the 404s were waited out, not fatal
+
+    # a deleted module (no longer published) settles without touching its route
+    reads_before = c.route_reads
+    admin._get_published_raw = lambda module: None  # type: ignore[method-assign]
+    admin.wait_for_settle(modules=["widgets"], poll_interval=0)
+    assert c.route_reads == reads_before
+
+
+def test_wait_for_settle_times_out_naming_the_lag():
+    from types import SimpleNamespace
+
+    class StuckClient(RecordingClient):
+        def get(self, endpoint, params=None, raise_on_status=False, **kw):
+            self.calls.append(("GET", endpoint, params))
+            if endpoint == "/api/3/widgets":
+                return SimpleNamespace(status_code=404)
+            return super().get(endpoint, params=params, **kw)
+
+    c = StuckClient()
+    admin = ModulesAdminAPI(c)
+    admin.pending_changes = lambda: [SimpleNamespace(module="widgets", change="modified")]  # type: ignore[method-assign]
+    with pytest.raises(TimeoutError, match="still pending.*widgets"):
+        admin.wait_for_settle(modules=["widgets"], timeout=0, poll_interval=0)
+
+
+def test_publish_noop_skips_settle():
+    """A no-op publish (nothing pending) must not enter the settle loop either."""
+
+    class NoopSettleClient(RecordingClient):
+        def get(self, endpoint, params=None, raise_on_status=True, **kw):
+            self.calls.append(("GET", endpoint, params))
+            if endpoint == "/api/publish/error":
+                return {"status": "Success", "last_publish_time": 1}
+            return super().get(endpoint, params=params, **kw)
+
+    c = NoopSettleClient()
+    admin = ModulesAdminAPI(c)
+    calls = {"n": 0}
+    real_pending = admin.pending_changes
+
+    def counted():
+        calls["n"] += 1
+        return real_pending()
+
+    admin.pending_changes = counted  # type: ignore[method-assign]
+    result = admin.publish(poll_interval=0)
+    assert result["status"] == "Success"
+    # one read for the had_pending check; the settle loop never ran
+    assert calls["n"] <= 2
+
+
+def test_settle_is_signal_driven_and_timeout_is_only_a_watchdog():
+    """Settle detection reads live signals and returns the moment they settle —
+    however long that takes. With timeout=None there is no deadline at all: a
+    module still pending after many polls still settles once the drain happens,
+    and never raises."""
+    from types import SimpleNamespace
+
+    class QuietClient(RecordingClient):
+        def get(self, endpoint, params=None, raise_on_status=False, **kw):
+            self.calls.append(("GET", endpoint, params))
+            if endpoint == "/api/3/widgets":
+                return SimpleNamespace(status_code=200)  # route is up from poll 1
+            return super().get(endpoint, params=params, **kw)
+
+    c = QuietClient()
+    admin = ModulesAdminAPI(c)
+    real_pending = admin.pending_changes
+    polls = {"n": 0}
+
+    def pending_for_twelve_polls():
+        polls["n"] += 1
+        if polls["n"] <= 12:  # far beyond any small watchdog bound
+            return [SimpleNamespace(module="widgets", change="modified")]
+        return real_pending()
+
+    admin.pending_changes = pending_for_twelve_polls  # type: ignore[method-assign]
+    admin.wait_for_settle(modules=["widgets"], timeout=None, poll_interval=0)
+    assert polls["n"] >= 13  # waited purely on the signal, no deadline raised
+
+    # the bounded form is the same loop plus a watchdog: a slow settle under a
+    # generous bound still succeeds without raising
+    polls["n"] = 0
+    admin.wait_for_settle(modules=["widgets"], timeout=60.0, poll_interval=0)
+    assert polls["n"] >= 13

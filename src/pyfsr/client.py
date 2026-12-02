@@ -45,6 +45,7 @@ from .api.reporting import ReportingAPI
 from .api.roles import RolesAPI
 from .api.routers import RoutersAPI
 from .api.rules import RulesAPI
+from .api.saml import SamlAPI
 from .api.schedules import SchedulesAPI
 from .api.search import SearchAPI
 from .api.solution_packs import SolutionPackAPI
@@ -397,6 +398,7 @@ class FortiSOAR:
         self.log_forwarding: LogForwardingAPI = LogForwardingAPI(self)
         self.user_settings: UserSettingsAPI = UserSettingsAPI(self)
         self.auth_config: AuthConfigAPI = AuthConfigAPI(self)
+        self.saml: SamlAPI = SamlAPI(self)
         self.schedules: SchedulesAPI = SchedulesAPI(self)
         self.notifications: NotificationsAPI = NotificationsAPI(self)
         self.manual_input: ManualInputAPI = ManualInputAPI(self)
@@ -1230,10 +1232,37 @@ class FortiSOAR:
         the same box over **SSH** (or locally when on-box). The host is reused from
         this client's ``base_url``; SSH credentials must still be supplied here.
 
+        Resolution order:
+
+        1. Explicit SSH kwargs (any of ``user``/``password``/``port``/``key_path``/
+           ``sudo_password``/``insecure_skip_host_key_check`` passed) — used as given
+           against the ``base_url`` host.
+        2. Otherwise, when this client was built from an
+           :class:`~pyfsr.instances.InstanceRegistry` alias that carries an
+           ``[instances.<alias>.appliance]`` SSH profile, that profile wins: it may
+           point at a different user/port than the REST ``base_url`` implies
+           (live case: REST on ``:13000``, SSH on ``:11000``).
+        3. Fallback: the ``base_url`` host with the ``csadmin`` defaults.
+
         >>> box = client.appliance(key_path="~/.ssh/id_rsa")   # doctest: +SKIP
         >>> box.service.status()                               # doctest: +SKIP
         """
         from .appliance import Appliance
+
+        explicit = (
+            user != "csadmin"
+            or password is not None
+            or port != 22
+            or key_path is not None
+            or sudo_password is not None
+            or insecure_skip_host_key_check
+        )
+        alias = getattr(self, "_instance_alias", None)
+        if not explicit and alias:
+            from .instances import InstanceRegistry
+
+            if alias in InstanceRegistry.load().appliance_specs:
+                return Appliance(instance=alias)
 
         host = urlparse(self.base_url).hostname
         return Appliance(

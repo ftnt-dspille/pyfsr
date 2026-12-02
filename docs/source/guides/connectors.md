@@ -9,7 +9,10 @@ agent, plus a liveness heartbeat.
 
 A complete, runnable walkthrough lives in
 [`examples/manage_connectors.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/manage_connectors.py)
--- it defaults to read-only and exercises every method below.
+-- it exercises every section below against a live appliance and nets to zero
+(its only writes are one scratch configuration and one small Content-Hub
+connector installed and uninstalled again; the data-ingestion wizard cycle is
+opt-in via `--ingestion`).
 
 ## Discovery & health
 
@@ -137,13 +140,15 @@ fire-and-forget -- it returns immediately with an in-progress status and empty
 operation's declared output fields so you know what to expect before calling:
 
 ```python
-schema = conn.output_schema("virustotal", "query_ip")
-# {"output_schema": [{"name": "permalink", "type": "text"},
-#                     {"name": "positives", "type": "integer"}, ...]}
+res = conn.output_schema("virustotal", "query_ip")
+res.output_schema      # [{'name': 'permalink', 'type': 'text'},
+                       #  {'name': 'positives', 'type': 'integer'}, ...]
 ```
 
 Not every operation declares an output schema -- an empty or missing
-`output_schema` key means the connector didn't specify one.
+`output_schema` means the connector didn't specify one. The response also
+carries a `status` field: the UI resolves this endpoint's *failures* as
+successes too, so check `status` (and the payload) rather than trusting a 2xx.
 
 ## Dynamic operation parameters (`apiOperation`)
 
@@ -223,6 +228,11 @@ what was sent -- the server never echoes a stored secret, only this sentinel:
 >>> created.config["api_key"]
 'NULL'
 ```
+
+(The dedicated `list_configurations()` endpoint behaves differently: its
+`config` map carries the secret **encrypted** -- an `AKmCRBgKo...`-style blob --
+so treat any api_key read from a listing as ciphertext, not as the sentinel or
+the plaintext.)
 
 `update_configuration` sends the config whole -- include every field, not just
 the one you're rotating:
@@ -463,6 +473,14 @@ upload left stale code cached in the integrations service -- it triggers a
 service refresh the standard `$replace=true` install path does not.
 ```
 
+```{warning}
+On **8.0.0** the dev-workspace routes refuse service even with the connectors
+development gate on: `dev_list()` (``GET /api/integration/connector/development/entity/``)
+answers *405 Method not allowed* and the POST variant a bare HTML *500*
+(live-verified). Treat the Studio workspace as unavailable on 8.0.0 and gate
+calls on the appliance version.
+```
+
 ## Install / uninstall
 
 ```python
@@ -484,6 +502,14 @@ Appliance uninstall ({meth}`~pyfsr.api.connectors.ConnectorsAPI.uninstall`) and
 agent uninstall ({meth}`~pyfsr.api.agents.AgentsAPI.uninstall_connector`) are
 distinct: the first removes the connector from the appliance's self-agent by
 integer id, the second removes it from a named remote agent.
+```
+
+```{note}
+Uninstall is **asynchronous and the listing lags**: after the ``DELETE``
+returns 204, `list_configured()` can keep showing the connector for several
+minutes. The authoritative gone-check is a second ``uninstall`` call -- it
+raises ``ValueError``/404 ("No Connector matches the given query") once the
+backing row is deleted (live-verified on 8.0.0).
 ```
 
 A connector's Python dependencies (from its `requirements.txt`) are installed

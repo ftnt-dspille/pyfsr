@@ -53,6 +53,7 @@ import json
 import os
 import re
 import shlex
+import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -229,8 +230,20 @@ def cmd_check(args: argparse.Namespace) -> int:
             detail = detail[: _DETAIL_MAX - 1] + "…"
         ssh = "yes" if alias in reg.appliance_specs else "-"
         rows.append([alias, reg.configs[alias].base_url, status, version, ssh, detail])
-    _output.render(rows, ["instance", "base_url", "status", "version", "ssh", "detail"], fmt=args.fmt)
+    # Green ok / red everything else -- and only on a terminal: a piped or JSON/CSV
+    # table stays plain, and NO_COLOR turns the color off (the convention).
+    color = None
+    if args.fmt == "table" and sys.stdout.isatty() and not os.environ.get("NO_COLOR"):
+        color = {2: _status_ansi}
+    _output.render(rows, ["instance", "base_url", "status", "version", "ssh", "detail"], fmt=args.fmt, color=color)
     return 1 if failed else 0
+
+
+def _status_ansi(value: str) -> str:
+    """ANSI-wrap a health status for a terminal: green ``ok``, red everything else."""
+    if value == "ok":
+        return f"\x1b[32m{value}\x1b[0m"
+    return f"\x1b[31m{value}\x1b[0m"
 
 
 # -- add ----------------------------------------------------------------------
@@ -249,6 +262,14 @@ def _ask(prompt: str, default: str | None = None) -> str:
 def _ask_yes(prompt: str, default: bool) -> bool:
     answer = _ask(f"{prompt} (y/n)", "y" if default else "n").lower()
     return answer in _TRUE
+
+
+def _display_path(p: Path) -> str:
+    """The path as messages show it: ``~/...`` when it sits under the home folder, the way a shell would print it."""
+    try:
+        return "~/" + str(p.relative_to(Path.home()))
+    except ValueError:
+        return str(p)
 
 
 def _secret(prompt: str) -> str:
@@ -400,9 +421,13 @@ def cmd_add(args: argparse.Namespace) -> int:
         _write_env_file(env_file, env)
     make_default = args.default or current_default is None
     _register(path, alias, env_file, make_default=make_default)
-    print(f"saved {alias} to {path}" + (" as the default" if make_default else ""))
-    print(f"credentials: {env_file} (mode 600)" if env is not None else f"credentials: {env_file} (yours, unchanged)")
-    print(f"use it: --instance {alias}" + ("" if make_default else f", or make it the default: edit default in {path}"))
+    print(f"saved {alias} to {_display_path(path)}" + (" as the default" if make_default else ""))
+    if env is not None:
+        print(f"credentials: {_display_path(env_file)} (mode 600)")
+    else:
+        print(f"credentials: {env_file} (yours, unchanged)")
+    hint = "" if make_default else f", or make it the default: edit default in {_display_path(path)}"
+    print(f"use it: --instance {alias}" + hint)
     return 0
 
 

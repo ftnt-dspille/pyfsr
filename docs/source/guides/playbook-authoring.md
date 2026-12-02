@@ -12,6 +12,8 @@ Runnable examples:
 [`examples/create_safe_playbook.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/create_safe_playbook.py)
 (hand-built JSON), and the sample
 [`examples/playbooks/yaml_demo.yaml`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/playbooks/yaml_demo.yaml).
+A complete runnable walkthrough of this guide lives in
+[`examples/playbook_authoring_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/playbook_authoring_walkthrough.py).
 ```
 
 ## The compiler is an optional extra
@@ -346,6 +348,67 @@ appliance to inspect env, or assert on a step's **status** (via `step_status`),
 which is always recorded.
 ```
 
+### The run debugger: history, failure analysis, retry
+
+`run_tree` answers "what did this run do?". The debugger surface answers "what
+happened across all runs, and why did this one fail?":
+
+```python
+# history and search -- both return typed RunSummary rows, newest first:
+client.playbooks.execution_history(playbook="Enrich IOC", limit=20)
+client.playbooks.execution_history(playbook="Enrich IOC", top_level_only=True)
+client.playbooks.search_executions("phishing", status="failed", limit=10)
+client.playbooks.search_executions(tags_include=["enrichment", "tier1"],
+                                   tags_exclude=["noisy"])
+
+# wait for the most recent run of a playbook to finish, without holding a
+# trigger task id (useful after an external system fired the playbook):
+summary = client.playbooks.wait_for_run("Enrich IOC", timeout=120)
+
+# why did the latest run fail?
+failure = client.playbooks.why_failed("Enrich IOC")
+if failure:
+    print(failure.failing_step, failure.error_message)
+
+# diff the playbook *definition* against what a run actually executed --
+# catches the "the run used the old definition" class of confusion:
+report = client.playbooks.diagnose_run("Enrich IOC")
+print(report.verdict, "--", report.summary)
+print(report.executed_not_defined)   # run drift: steps executed but not in the definition
+print(report.not_reached)            # defined steps the engine never reached
+
+# per-step timeline with durations and slow flags (default threshold 30s):
+for step in client.playbooks.step_timeline(summary.pk):
+    print(f"  {step.name:30} {step.status:10} {step.duration_ms}ms")
+
+# remediation, as the UI's buttons do:
+client.playbooks.retry(summary.pk)                # resume from the failed step
+client.playbooks.terminate(summary.pk)            # stop a running/awaiting run
+```
+
+`search_executions` also accepts `tags_include`/`tags_exclude` (comma-separated
+strings or lists), `playbook`/`playbook_uuid` scoping, and
+`include_historical=False` to limit to live runs.
+
+Record-context **action routes** (a playbook whose trigger is a record action)
+are fired with `trigger_action`, which takes the route uuid plus the record it
+runs against:
+
+```python
+client.playbooks.trigger_action(
+    "<route-uuid>", module="alerts", record_uuid=alert.uuid,
+)
+```
+
+Pending prompts can also be found from the record side --
+{meth}`~pyfsr.api.manual_input.ManualInputAPI.pending_for_record` lists the
+manual inputs linked to one record (approval or not), and
+{meth}`~pyfsr.api.manual_input.ManualInputAPI.resume` submits a prompt by its
+ids directly when you already resolved them (the low-level twin of
+`answer()`), while
+{meth}`~pyfsr.api.manual_input.ManualInputAPI.retrieve` opens one pending
+input's full payload.
+
 A complete worked example lives in `examples/playbook_do_until_loop.py`.
 
 ## Playbook version control (saved snapshots)
@@ -507,6 +570,27 @@ custom unrestricted-python connector (a `connector` step pointing at, e.g., a
 `code-runner` connector) instead of the stock `code_snippet` step. The trade-off
 is a connector you must install and configure separately.
 ```
+
+## Global (dynamic) variables & server-side Jinja
+
+Playbook steps reference global ("dynamic") variables as `{{ variables.<name> }}`.
+`client.wf_tools` manages them, and renders Jinja through the workflow engine's
+**own** renderer — so what you test is what a run would produce:
+
+```python
+client.wf_tools.dynamic_variables()                    # every global variable
+client.wf_tools.set_dynamic_variable("soc_tier", "1")  # upsert by name
+client.wf_tools.delete_dynamic_variable("soc_tier", missing_ok=True)
+
+# the engine's jinja-editor endpoint -- scalar/list/dict results, unwrapped:
+client.wf_tools.render("{{ vars.name | upper }}", {"vars": {"name": "soc"}})
+client.wf_tools.render("{{ [1, 2, 3] | sum }}")        # any template a step could use
+```
+
+`render()` pairs naturally with
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.run_env`: pull the env from a real run,
+edit the template, and re-render it server-side to see the fixed output without
+re-running the playbook.
 
 ## Importing an existing export
 

@@ -52,6 +52,13 @@ Generic CRUD over any module, typed models, and picklist resolution.
 Build FortiSOAR queries fluently with the `Query` DSL and paginate results.
 :::
 
+:::{grid-item-card} Audit trail
+:link: guides/audit
+:link-type: doc
+
+Query the audit log, build record histories, and audit the context of a playbook run.
+:::
+
 :::{grid-item-card} Module Administration
 :link: guides/module-admin
 :link-type: doc
@@ -133,6 +140,7 @@ getting-started
 guides/authentication
 guides/records
 guides/querying
+guides/audit
 guides/errors
 guides/module-admin
 guides/module-field-schema

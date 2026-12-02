@@ -87,7 +87,7 @@ class DiagnoseClient:
 def test_diagnose_run_completed_all_steps_reached():
     client = DiagnoseClient(
         definition=_definition(
-            "u1",
+            "d1d1d1d1-1111-4222-8333-444444444444",
             "Block IP",
             [
                 _step("Start", "cybersponse.abstract_trigger"),
@@ -108,7 +108,7 @@ def test_diagnose_run_completed_all_steps_reached():
             )
         },
     )
-    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="u1")
+    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="d1d1d1d1-1111-4222-8333-444444444444")
     assert out["verdict"] == "completed"
     assert out["run"]["pk"] == "1001"
     assert out["run"]["status"] == "finished"
@@ -124,7 +124,7 @@ def test_diagnose_run_completed_all_steps_reached():
 def test_diagnose_run_failed_step_not_reached():
     client = DiagnoseClient(
         definition=_definition(
-            "u1",
+            "d1d1d1d1-1111-4222-8333-444444444444",
             "Block IP",
             [
                 _step("Start", "cybersponse.abstract_trigger"),
@@ -145,7 +145,7 @@ def test_diagnose_run_failed_step_not_reached():
             )
         },
     )
-    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="u1")
+    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="d1d1d1d1-1111-4222-8333-444444444444")
     assert out["verdict"] == "failed"
     assert out["failing_step"] == "Fetch"
     assert out["error_message"] == "connector down"
@@ -157,10 +157,12 @@ def test_diagnose_run_failed_step_not_reached():
 # --- no run: playbook found but never executed -----------------------------
 def test_diagnose_run_no_executions():
     client = DiagnoseClient(
-        definition=_definition("u1", "Block IP", [_step("Start", "cybersponse.abstract_trigger")]),
+        definition=_definition(
+            "d1d1d1d1-1111-4222-8333-444444444444", "Block IP", [_step("Start", "cybersponse.abstract_trigger")]
+        ),
         runs=[],  # no executions
     )
-    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="u1")
+    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="d1d1d1d1-1111-4222-8333-444444444444")
     assert out["verdict"] == "no_run"
     assert out["run"] is None
     assert out["not_reached"] == ["Start"]  # the one defined step never ran
@@ -171,7 +173,7 @@ def test_diagnose_run_no_executions():
 def test_diagnose_run_detects_drift_step_not_in_definition():
     client = DiagnoseClient(
         definition=_definition(
-            "u1",
+            "d1d1d1d1-1111-4222-8333-444444444444",
             "PB",
             [_step("Start", "cybersponse.abstract_trigger"), _step("Block", "Connectors")],
         ),
@@ -190,7 +192,7 @@ def test_diagnose_run_detects_drift_step_not_in_definition():
             )
         },
     )
-    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="u1")
+    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="d1d1d1d1-1111-4222-8333-444444444444")
     assert out["verdict"] == "completed"
     assert [e["name"] for e in out["executed_not_defined"]] == ["Legacy Notify"]
 
@@ -198,13 +200,15 @@ def test_diagnose_run_detects_drift_step_not_in_definition():
 # --- explicit run arg skips the latest-run lookup --------------------------
 def test_diagnose_run_explicit_run_arg():
     client = DiagnoseClient(
-        definition=_definition("u1", "PB", [_step("Start", "cybersponse.abstract_trigger")]),
+        definition=_definition(
+            "d1d1d1d1-1111-4222-8333-444444444444", "PB", [_step("Start", "cybersponse.abstract_trigger")]
+        ),
         runs=[_run("2000", "finished", [])],  # should be ignored
         run_by_pk={
             "3000": _run("3000", "finished", [_run_step("Start", "finished")]),
         },
     )
-    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="u1", run="3000")
+    out = PlaybooksAPI(client).diagnose_run(playbook_uuid="d1d1d1d1-1111-4222-8333-444444444444", run="3000")
     assert out["run"]["pk"] == "3000"
     # The latest-run list endpoint was NOT hit (only definition + the explicit run).
     list_gets = [c for c in client.get_calls if c[0].startswith("/api/wf/api/workflows/?")]

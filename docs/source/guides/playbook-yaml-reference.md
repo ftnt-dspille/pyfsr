@@ -14,6 +14,14 @@ its canonical key -- the compiler only rejects *unknown* keys, never canonical
 ones.
 
 ```{note}
+Every ` ```yaml ` block in this reference is compile-checked offline in CI by
+`tests/unit/test_yaml_reference_blocks.py` -- a block that stops compiling fails
+the build, so the snippets stay copy-paste-safe. (Blocks that name
+per-install tokens -- a connector, module or picklist value -- are skipped
+offline and proved live by the walkthroughs.)
+```
+
+```{note}
 The step catalogue is owned by the compiler and validated against a packaged
 reference DB of real FortiSOAR step types. When in doubt, `pyfsr playbook
 validate <file>` is the source of truth -- it reports unknown keys, missing
@@ -314,9 +322,9 @@ rule:
 
 ```yaml
 - name: Wait a Bit
-   type: delay
-   seconds: 30
-   next: Next Step
+  type: delay
+  seconds: 30
+  next: Next Step
 ```
 
 Accepts `seconds`, `minutes`, `hours`, `days` (any combination; defaults to
@@ -420,14 +428,16 @@ top level:
 
 ### `trigger_tenant_playbook`
 
-Calls a playbook in another FortiSOAR tenant (requires a `workflowReference:`
-IRI -- the local-name `target:` form can't cross tenants):
+Calls a playbook in another FortiSOAR tenant. The cross-tenant target is a
+**playbook alias** -- `playbook_alias_id` (required, resolved against the peer
+at runtime), with an optional `tenant_id` to pick the peer explicitly. The
+local-name `target:` form can't cross tenants (that alias only resolves within
+the same YAML -- see `workflow_reference`):
 
 ```yaml
 - name: Call Remote Tenant
   type: trigger_tenant_playbook
-  workflowReference: "/api/3/workflows/<uuid>"
-  pickFromTenant: true
+  playbook_alias_id: "<playbook alias pointing at the remote workflow>"
   next: Done
 ```
 
@@ -504,6 +514,13 @@ child's output:
   next: StampResult
   apply_async: false
   target: Validate Six Digit Number
+```
+
+```{note}
+`target:` names a playbook **defined in the same YAML** (typically a child
+playbook shipped in the same collection). To call a playbook that already
+exists on the appliance, resolve its IRI first -- `find(kind='playbook',
+name=...)` -- and set `workflowReference:` to that IRI instead.
 ```
 
 **Cross-playbook output contract.** The child's output is whatever its *last*
@@ -642,6 +659,8 @@ current step's execution context:
   type: connector
   connector: virustotal
   operation: query_ip
+  params:
+    ip: "{{ vars.input.records[0].sourceIp }}"
   set:
     verdict: "{{ vars.steps.Capture.data.last_analysis_stats }}"
   next: Decide

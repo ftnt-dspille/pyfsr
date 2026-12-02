@@ -206,9 +206,39 @@ def step_leaf_operators(c, ctx: dict) -> tuple[str, str]:
         ("gte", n(Query().eq("name", name).gte("createDate", hour_ahead)) == 0),
         ("lt", n(Query().eq("name", name).lt("createDate", hour_ahead)) == 1),
         ("lte", n(Query().eq("name", name).lte("createDate", "2000-01-01T00:00:00Z")) == 0),
-        ("isnull", n(Query().eq("name", name).isnull("assignedTo")) == 1),
+        # isnull uses resolveddate, not assignedTo: this box auto-assigns new
+        # alerts ~45s after create (live-verified), so assignedTo is only
+        # transiently null -- resolveddate stays null on a fresh alert.
+        ("isnull", n(Query().eq("name", name).isnull("resolveddate")) == 1),
         ("where", n(Query().where("name", "eq", name)) == 1),
     ]
+    # The box mirrors writes into the published store asynchronously (publish
+    # ~60s after the write); inside that window an operator can transiently
+    # mis-select (observed live: isnull on a freshly updated row). Re-run only
+    # the disagreeing checks until the store settles.
+    builders = {
+        "eq": lambda: Query().eq("name", name),
+        "neq": lambda: Query().eq("name", name).neq("severity.itemValue", sev),
+        "like": lambda: Query().like("name", f"%{ctx['prefix']}%"),
+        "notlike": lambda: Query().eq("name", name).notlike("name", "%zzz-no-match%"),
+        "in_": lambda: Query().eq("name", name).in_("severity.itemValue", [sev, "Critical"]),
+        "nin": lambda: Query().eq("name", name).nin("severity.itemValue", [sev, "Critical"]),
+        "gt": lambda: Query().eq("name", name).gt("createDate", hour_ago),
+        "gte": lambda: Query().eq("name", name).gte("createDate", hour_ahead),
+        "lt": lambda: Query().eq("name", name).lt("createDate", hour_ahead),
+        "lte": lambda: Query().eq("name", name).lte("createDate", "2000-01-01T00:00:00Z"),
+        "isnull": lambda: Query().eq("name", name).isnull("resolveddate"),
+        "where": lambda: Query().where("name", "eq", name),
+    }
+    retried: list[str] = []
+    for attempt in range(4):
+        bad = [op for op, ok in checks if not ok]
+        if not bad:
+            break
+        if attempt:
+            retried.extend(bad)
+        time.sleep(20)
+        checks = [(op, n(builders[op]()) == 1) for op in bad]
     bad = [op for op, ok in checks if not ok]
     if bad:
         return FAIL, f"operators that did not select as expected: {', '.join(bad)}"
@@ -224,6 +254,7 @@ def step_leaf_operators(c, ctx: dict) -> tuple[str, str]:
     return PASS, (
         "12 operators selective as documented; contains/exists accepted on a JSON column; "
         "changed/in_all builder-only (trigger-only)"
+        + (f"; {', '.join(sorted(set(retried)))} needed a re-check inside the box's publish window" if retried else "")
     )
 
 

@@ -18,6 +18,11 @@ the questions the filter language genuinely cannot express -- and even then, pas
 a `prefilter` so the server still does the narrowing.
 ```
 
+A complete, read-only walkthrough lives in
+[`examples/playbook_discovery_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/playbook_discovery_walkthrough.py)
+-- it proves this guide's recipes against a live appliance without writing
+anything.
+
 ## Server-side search
 
 {meth}`~pyfsr.api.playbooks.PlaybooksAPI.find` maps onto FortiSOAR's
@@ -50,6 +55,19 @@ client.playbooks.find(remote_executable=True)
 The full parameter set: `name`, `name_contains`, `collection`, `tag`, `active`,
 `private`, `trigger_type`, `trigger_module`, `step_type`, `uses_connector`,
 `uses_operation`, `route`, `references`, `remote_executable`, `single_record`.
+
+Each of those parameters also has a one-call alias --
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_using_connector` (with an optional
+`operation=`), {meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_with_step_type`,
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_referencing`,
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_by_route`, and
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_by_trigger_type` -- same results,
+readable call sites:
+
+```python
+client.playbooks.find_using_connector("fortigate", operation="block_ip")
+client.playbooks.find_referencing("Enrich IOC")   # who calls this playbook?
+```
 
 ### Triggers
 
@@ -194,18 +212,19 @@ client.playbooks.match_across(
 ## Recipes
 
 ```python
-# Everything bound to a module, by trigger kind
-{kind: len(client.playbooks.find(trigger_type=kind, trigger_module="alerts"))
+# Everything bound to a module, by trigger kind. find() defaults to limit=50,
+# so on a big corpus always pass a limit that covers the corpus.
+{kind: len(client.playbooks.find(trigger_type=kind, trigger_module="alerts", limit=1000))
  for kind in ("on_create", "on_update", "manual")}
 
 # Disabled playbooks still wired to a trigger
-client.playbooks.find(trigger_type="on_create", active=False)
+client.playbooks.find(trigger_type="on_create", active=False, limit=1000)
 
 # Which playbooks reference this one as a child
-client.playbooks.find(references="> get outbound traffic report")
+client.playbooks.find(references="> get outbound traffic report", limit=1000)
 
 # API-triggered playbooks and their routes
-client.playbooks.find(trigger_type="api_endpoint")
+client.playbooks.find(trigger_type="api_endpoint", limit=1000)
 ```
 
 ```{seealso}

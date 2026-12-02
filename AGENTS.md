@@ -140,22 +140,17 @@ incidents.delete(new.uuid)               # soft by default; hard=True to purge
 
 ## AI / agent-friendly
 
-pyfsr ships a transport-neutral tool registry for the core operations, with
-token-efficient results and structured (never-raised) errors:
+The agent layer (tool registry + MCP server + workflows) moved to
+[`fsr-agentic-toolkit`](https://pypi.org/project/fsr-agentic-toolkit/); pyfsr is
+the SDK underneath it. Its tools wrap this client (`client.records`,
+`client.playbooks`, ...) and its README documents the full 70+ tool registry.
 
-```python
-from pyfsr.agent.tools import to_anthropic_tools, to_openai_tools, dispatch
-
-tools = to_anthropic_tools()             # or to_openai_tools()
-result = dispatch(client, "search_records",
-                  {"module": "alerts", "summary": True, "limit": 10})
-```
-
-Or run the generic MCP server:
+The deprecated `pyfsr-mcp` command hands off to the toolkit's MCP server, so
+existing MCP configs keep working:
 
 ```bash
-pip install 'pyfsr[mcp]'
-FSR_BASE_URL=soar.example.com FSR_API_KEY=... python -m pyfsr.agent.mcp
+pip install fsr-agentic-toolkit
+FSR_BASE_URL=soar.example.com FSR_API_KEY=... fsr-agentic-toolkit mcp
 ```
 
 ## Jinja filter lookup (before grepping)
