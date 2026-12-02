@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.37.0] - 2026-12-02
 
 ### Added
 - Connector live harness: a failed or refused operation row carries a scrubbed `error` field (HTTP status, error code, first 200 characters of the message) in the local and tracked records. Hosts, IPs, UUID-like values, e-mail addresses and token-like strings are replaced before it is stored.
