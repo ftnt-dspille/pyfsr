@@ -193,8 +193,16 @@ class SchedulesAPI(BaseAPI):
 
         The wf API only accepts a full-record ``PUT`` (no PATCH), so this reads
         the current row, flips ``enabled``, and PUTs it back. Returns the stored
-        row as a typed :class:`~pyfsr.models.ScheduledTask` (live-captured
-        shape: the PUT answers the full record).
+        row as a typed :class:`~pyfsr.models.ScheduledTask` (live-verified on
+        8.0.0 with a throwaway schedule: the PUT answers the full record).
+
+        .. warning::
+           This targets **workflow schedules** (``task=workflow.tasks.periodic_task``).
+           The stock celery-beat schedules the appliance ships (e.g.
+           ``celery.backend_cleanup``) reject the same full-record ``PUT``: their
+           ``kwargs`` reads back as a dict but validates as a string on write,
+           and forcing a string crashes the endpoint (500). Flip those through
+           the UI instead.
 
         Example::
 
