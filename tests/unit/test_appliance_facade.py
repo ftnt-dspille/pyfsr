@@ -8,6 +8,8 @@ the ``client.appliance()`` host derivation) by driving the same offline
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from test_appliance_cli import UUID, FakeTransport
 
@@ -115,13 +117,84 @@ def test_client_appliance_derives_host(mock_client):
     assert getattr(box._facts.transport, "host", None) == "test.fortisoar.com"
 
 
+def test_client_appliance_prefers_instance_alias_profile(tmp_path, monkeypatch, mock_client):
+    """No explicit SSH kwargs + a registry alias with an appliance subtable → that profile."""
+    toml = tmp_path / "instances.toml"
+    toml.write_text(
+        """
+        [instances.lab]
+        base_url = "https://192.0.2.206"
+        [instances.lab.auth]
+        type = "api_key"
+        key = "k"
+
+        [instances.lab.appliance]
+        user = "admin"
+        port = 11000
+        key_path = "~/.ssh/lab_key"
+        """,
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYFSR_INSTANCES", str(toml))
+    mock_client._instance_alias = "lab"
+
+    box = mock_client.appliance()
+    assert box._facts.transport.host == "192.0.2.206"
+    assert box._facts.transport.port == 11000
+    assert box._facts.transport.user == "admin"
+    assert box._facts.transport.key_path == str(Path("~/.ssh/lab_key").expanduser())
+
+
+def test_client_appliance_explicit_kwargs_beat_alias_profile(tmp_path, monkeypatch, mock_client):
+    """Explicit SSH kwargs win over the alias's appliance profile (old contract)."""
+    toml = tmp_path / "instances.toml"
+    toml.write_text(
+        """
+        [instances.lab]
+        base_url = "https://192.0.2.206"
+        [instances.lab.auth]
+        type = "api_key"
+        key = "k"
+
+        [instances.lab.appliance]
+        port = 11000
+        """,
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYFSR_INSTANCES", str(toml))
+    mock_client._instance_alias = "lab"
+
+    box = mock_client.appliance(key_path="/tmp/none")
+    assert getattr(box._facts.transport, "host", None) == "test.fortisoar.com"
+
+
+def test_client_appliance_alias_without_subtable_falls_back(mock_client, monkeypatch, tmp_path):
+    """An alias with no appliance subtable keeps the base_url behavior (no raise)."""
+    toml = tmp_path / "instances.toml"
+    toml.write_text(
+        """
+        [instances.lab]
+        base_url = "https://192.0.2.206"
+        [instances.lab.auth]
+        type = "api_key"
+        key = "k"
+        """,
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PYFSR_INSTANCES", str(toml))
+    mock_client._instance_alias = "lab"
+
+    box = mock_client.appliance()
+    assert getattr(box._facts.transport, "host", None) == "test.fortisoar.com"
+
+
 def test_appliance_instance_kwarg_resolves_registry(tmp_path, monkeypatch):
     """``Appliance(instance="206")`` resolves an SSH profile from instances.toml."""
     toml = tmp_path / "instances.toml"
     toml.write_text(
         """
         [instances.206]
-        base_url = "https://10.0.0.206"
+        base_url = "https://192.0.2.206"
         [instances.206.auth]
         type = "api_key"
         key = "k"
@@ -138,7 +211,7 @@ def test_appliance_instance_kwarg_resolves_registry(tmp_path, monkeypatch):
     from pyfsr.cli.appliance.transport import SSHTransport
 
     assert isinstance(box._facts.transport, SSHTransport)
-    assert box._facts.transport.host == "10.0.0.206"
+    assert box._facts.transport.host == "192.0.2.206"
     assert box._facts.transport.port == 13000
     assert box._facts.transport.password == "secret"
 
@@ -149,7 +222,7 @@ def test_appliance_instance_takes_precedence_over_host(tmp_path, monkeypatch):
     toml.write_text(
         """
         [instances.lab]
-        base_url = "https://10.0.0.206"
+        base_url = "https://192.0.2.206"
         [instances.lab.auth]
         type = "api_key"
         key = "k"
@@ -162,7 +235,7 @@ def test_appliance_instance_takes_precedence_over_host(tmp_path, monkeypatch):
     monkeypatch.setenv("PYFSR_INSTANCES", str(toml))
 
     box = Appliance(host="should-be-ignored", instance="lab")
-    assert box._facts.transport.host == "10.0.0.206"
+    assert box._facts.transport.host == "192.0.2.206"
     assert box._facts.transport.password == "secret"
 
 

@@ -90,6 +90,26 @@ client = EnvConfig.from_env().client()
 - **Bundled OpenAPI spec** -- `pyfsr.spec.load_spec()` for offline reference and
   `drift(client)` to compare the spec against a live appliance.
 
+### Client surface map
+
+Everything on `client.<namespace>` -- each one has a full auto-generated page in
+the [API reference](https://ftnt-dspille.github.io/pyfsr/reference.html):
+
+| Area | Namespaces |
+| --- | --- |
+| Case content | `alerts`, `incidents`, `tasks`, `comments`, `attachments`, `tags`, `files` |
+| Records & schema | `records(module)`, `modules`, `modules_admin`, `schema`, `views`, `view_templates`, `app_config` |
+| Picklists | `picklists` |
+| Connectors | `connectors` |
+| Widgets | `widgets` |
+| Playbooks | `playbooks`, `workflow_collections`, `wf_tools`, `schedules`, `manual_input` |
+| Deployable content | `solution_packs`, `import_config`, `export_config`, `export_templates` |
+| Users, auth & RBAC | `users`, `api_users`, `api_keys`, `roles`, `teams`, `actors`, `auth_config`, `saml`, `multitenancy` |
+| System | `system`, `system_queries`, `system_settings`, `log_forwarding`, `user_settings`, `notifications`, `reporting`, `rules`, `search` |
+| Threat intel | `feeds`, `taxii` |
+| Audit & history | `audit` |
+| AI & agents | `ai`, `native_mcp`, `agents`, `routers` |
+
 ## AI / agent-friendly
 
 The agent layer (tool registry, MCP server, workflows) lives in
@@ -108,17 +128,19 @@ client.records("alerts").query(Query().limit(20), summary=True)
 Point any MCP-capable agent at any FortiSOAR with one command:
 
 ```bash
-pip install 'pyfsr[mcp]'
-FSR_BASE_URL=soar.example.com FSR_API_KEY=... python -m pyfsr.agent.mcp
+pip install fsr-agentic-toolkit
+FSR_BASE_URL=soar.example.com FSR_API_KEY=... fsr-agentic-toolkit mcp
 ```
 
-It exposes the same registry (record CRUD, schema discovery, picklists,
-connectors, playbook runs) as MCP tools -- generic and dependency-light,
-distinct from any domain-specific FortiSOAR MCP.
+It exposes the tool registry (record CRUD, schema discovery, picklists,
+connectors, playbook runs, plus the higher-level workflows) as MCP tools --
+generic and dependency-light, distinct from FortiSOAR's own native MCP gateway
+(which `pyfsr mcp` below talks to). Existing configs pointed at the deprecated
+`pyfsr-mcp` command keep working: that shim hands off to the same server.
 
 ## Command-line tools
 
-Installing pyfsr puts a `pyfsr` command on your path with seven groups.
+Installing pyfsr puts a `pyfsr` command on your path with fourteen groups.
 
 **`pyfsr instances`** -- add boxes to the named-instance registry
 (`~/.pyfsr/instances.toml`) and inspect it. Every `--instance` flag resolves
@@ -178,13 +200,37 @@ pyfsr records incidents '<field=value or Query DSL JSON>'
 pyfsr records delete <module> <uuid...> [--yes]
 ```
 
+**`pyfsr jinja`** -- query the bundled FortiSOAR Jinja reference DB offline
+(170+ filters, globals, tests): `find`, `search`, `list`, `examples`, `idioms`.
+
+**`pyfsr schema`** -- the live module-schema cache behind pre-write checks:
+`show`, `warm`, `check`, cache `status` / `clear`.
+
+**`pyfsr hub`** -- list and install Content Hub updates for installed packs,
+connectors, and widgets.
+
+**`pyfsr llm`** -- FortiAI reasoning profiles: `status`, `setup` a third-party
+LLM, `assign` agents to it, `restore`.
+
+**`pyfsr ai-eval`** -- scored, repeatable FortiAI investigation runs against
+stub MCP servers with known ground truth (`deploy`, `run`, `cost`, `balance`,
+`log`, `teardown`).
+
+**`pyfsr connector`** -- local connector-package helpers (no appliance):
+`scaffold`, `package`, `deploy`, `export`, and `icon` (renders an SVG to the
+stock Fortinet icon sizes; needs `pip install 'pyfsr[icons]'`).
+
+**`pyfsr pack`** -- build solution packs from live content plus bundled
+installers (dashboard / records / playbooks / soc-demo).
+
 **`pyfsr repo`** -- discover and download from Fortinet's content repo (no
 appliance needed).
 
 **`pyfsr widget`** -- upload and publish widgets on a live appliance.
 
 **`pyfsr mcp`** -- call FortiSOAR's own native MCP tool gateway
-(`list-tools` / `call`), distinct from the generic `pyfsr.agent.mcp` server.
+(`list-tools` / `call`), distinct from the generic agent MCP server
+(`fsr-agentic-toolkit mcp`).
 
 ## Development
 

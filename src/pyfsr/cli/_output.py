@@ -6,7 +6,7 @@ import csv
 import json
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TextIO
 
 # Keys whose values must never reach stdout/JSON/CSV in clear text.
@@ -30,12 +30,16 @@ def render(
     *,
     fmt: str = "table",
     file: TextIO | None = None,
+    color: Mapping[int, Callable[[str], str]] | None = None,
 ) -> None:
     """Render tabular ``rows`` in the requested format (``table``/``json``/``csv``).
 
     Columns whose header looks like a secret (password/token/...) are masked.
-    ``file`` defaults to whatever ``sys.stdout`` is *at call time*, so a caller
-    that redirects stdout -- a test harness, a ``contextlib.redirect_stdout``
+    ``color`` maps a column index to a callable that wraps the cell's own text in
+    ANSI escapes (table mode only); padding is computed on the plain text, so the
+    column widths never move. Pass it only for a terminal -- a piped table stays
+    plain. ``file`` defaults to whatever ``sys.stdout`` is *at call time*, so a
+    caller that redirects stdout -- a test harness, a ``contextlib.redirect_stdout``
     block -- sees the output. Binding it as a default argument would capture the
     stream that existed at import.
     """
@@ -56,10 +60,15 @@ def render(
             writer.writerow(headers)
         writer.writerows(rows)
         return
-    _render_table(rows, headers, file)
+    _render_table(rows, headers, file, color=color)
 
 
-def _render_table(rows: Sequence[Sequence[Any]], headers: Sequence[str] | None, file: TextIO) -> None:
+def _render_table(
+    rows: Sequence[Sequence[Any]],
+    headers: Sequence[str] | None,
+    file: TextIO,
+    color: Mapping[int, Callable[[str], str]] | None = None,
+) -> None:
     cols = list(headers) if headers else []
     width = [len(h) for h in cols]
     for row in rows:
@@ -74,7 +83,14 @@ def _render_table(rows: Sequence[Sequence[Any]], headers: Sequence[str] | None, 
         file.write("  ".join(h.ljust(width[i]) for i, h in enumerate(cols)) + "\n")
         file.write("  ".join("-" * width[i] for i in range(len(cols))) + "\n")
     for row in rows:
-        file.write("  ".join(str(cell).ljust(width[i]) for i, cell in enumerate(row)) + "\n")
+        padded = [str(cell).ljust(width[i]) for i, cell in enumerate(row)]
+        if color:
+            # Wrap the cell's own text after padding: the escapes are zero-width on a
+            # terminal, so the column widths the padding computed stay where they were.
+            for i, wrap in color.items():
+                if i < len(padded) and row[i] != "":
+                    padded[i] = padded[i].replace(row[i], wrap(row[i]), 1)
+        file.write("  ".join(padded) + "\n")
 
 
 def kv(pairs: dict[str, Any], *, fmt: str = "table", file: TextIO | None = None) -> None:
