@@ -50,7 +50,7 @@ yourself after a publish triggered elsewhere.
 
 A freshly published module also has **no role permissions** -- its record
 endpoints answer `403 Access Denied` until you grant one, e.g.
-{meth}`~pyfsr.api.roles.RolesAPI.grant_module_permissions(role, module)`
+{meth}`~pyfsr.api.roles.RolesAPI.grant_module_permissions`
 (the roles guide's post-create step) or `create_module(..., grant_to=...)`.
 ```
 
