@@ -95,7 +95,7 @@ def step_dispatch_reads(c, ctx: dict) -> tuple[str, str]:
     from fsr_agentic_toolkit.verbs.tools import dispatch
 
     alerts = dispatch(c, "query_records", {"module": "alerts", "filters": [], "limit": 3})
-    if "error" in alerts:
+    if alerts.get("error"):
         return FAIL, f"query_records returned an error: {alerts['error']}"
     members = alerts.get("members") or []
     truncated = bool(alerts.get("_truncated"))
@@ -115,7 +115,7 @@ def step_dispatch_reads(c, ctx: dict) -> tuple[str, str]:
         ctx["alert_uuid"] = uuid
 
     rec = dispatch(c, "get_record", {"module": "alerts", "ref": uuid})
-    if "error" in rec:
+    if rec.get("error"):
         return FAIL, f"get_record failed: {rec['error']}"
 
     checks = {
@@ -124,7 +124,7 @@ def step_dispatch_reads(c, ctx: dict) -> tuple[str, str]:
         "describe_module": dispatch(c, "describe_module", {"module": "alerts"}),
         "list_picklists": dispatch(c, "list_picklists", {}),
     }
-    bad = [name for name, out in checks.items() if "error" in out]
+    bad = [name for name, out in checks.items() if out.get("error")]
     if bad:
         return FAIL, f"{' and '.join(bad)} returned errors"
     # A big module's describe hits the toolkit's output cap (alerts: 132 fields
@@ -134,11 +134,11 @@ def step_dispatch_reads(c, ctx: dict) -> tuple[str, str]:
     if not desc.get("field_count") or "_truncated" not in desc:
         return FAIL, f"describe_module neither truncated nor field_counted: {list(desc)}"
     values = dispatch(c, "get_picklist_values", {"name": "Severity"})
-    if "error" in values or not any(v.get("itemValue") == "High" for v in values.get("values", [])):
+    if values.get("error") or not any(v.get("itemValue") == "High" for v in values.get("values", [])):
         return FAIL, f"get_picklist_values(Severity) did not list High: {str(values)[:150]}"
     resolved = dispatch(c, "resolve_picklist", {"value": "High", "picklist": "Severity"})
     iri = str(resolved.get("iri", ""))
-    if "error" in resolved or not resolved.get("resolved") or not iri.startswith("/api/3/picklists/"):
+    if resolved.get("error") or not resolved.get("resolved") or not iri.startswith("/api/3/picklists/"):
         return FAIL, f"resolve_picklist(High) failed: {resolved}"
     return PASS, (
         f"6 read tools OK (alert {uuid}; describe_module field_count={desc['field_count']} "
@@ -153,7 +153,7 @@ def step_dispatch_writes(c, ctx: dict) -> tuple[str, str]:
 
     name = f"pyfsr walkthrough scratch {int(time.time())}"
     created = dispatch(c, "create_record", {"module": "alerts", "data": {"name": name, "severity": "High"}})
-    if "error" in created:
+    if created.get("error"):
         return FAIL, f"create_record failed: {created['error']}"
     uuid = created.get("uuid")
     ctx["scratch_alert_uuid"] = uuid
@@ -173,7 +173,7 @@ def step_dispatch_writes(c, ctx: dict) -> tuple[str, str]:
         )
 
     updated = dispatch(c, "update_record", {"module": "alerts", "ref": uuid, "data": {"description": "revised"}})
-    if "error" in updated:
+    if updated.get("error"):
         return FAIL, f"update_record failed: {updated['error']}"
     # delete_record is a destructive tool: the policy gate requires confirm=true
     # (this walkthrough IS the user confirmation -- the ref is its own scratch
@@ -226,7 +226,7 @@ def step_investigation_start(c, ctx: dict) -> tuple[str, str]:
     if not uuid:
         return SKIP, "no alert available to investigate"
     started = dispatch(c, "run_fortiai_investigation", {"ref": f"alerts:{uuid}"})
-    if "error" in started:
+    if started.get("error"):
         return FAIL, f"run_fortiai_investigation failed: {started['error']}"
     task_id = started.get("investigation_task_id") or started.get("task_id")
     if not task_id:

@@ -140,13 +140,15 @@ fire-and-forget -- it returns immediately with an in-progress status and empty
 operation's declared output fields so you know what to expect before calling:
 
 ```python
-schema = conn.output_schema("virustotal", "query_ip")
-# {"output_schema": [{"name": "permalink", "type": "text"},
-#                     {"name": "positives", "type": "integer"}, ...]}
+res = conn.output_schema("virustotal", "query_ip")
+res.output_schema      # [{'name': 'permalink', 'type': 'text'},
+                       #  {'name': 'positives', 'type': 'integer'}, ...]
 ```
 
 Not every operation declares an output schema -- an empty or missing
-`output_schema` key means the connector didn't specify one.
+`output_schema` means the connector didn't specify one. The response also
+carries a `status` field: the UI resolves this endpoint's *failures* as
+successes too, so check `status` (and the payload) rather than trusting a 2xx.
 
 ## Dynamic operation parameters (`apiOperation`)
 

@@ -143,7 +143,11 @@ def step_execute_config(c, ctx: dict) -> tuple[str, str]:
 def step_output_schema(c, ctx: dict) -> tuple[str, str]:
     """connectors.md: output_schema() predicts .data; empty means undeclared."""
     out = c.connectors.output_schema("virustotal", "query_ip")
-    body = out.get("data", out) if isinstance(out, dict) else out
+    # 8.0.x typing: the call returns OutputSchemaResult (dict-style access kept,
+    # but .get("output_schema") at the top level is the *envelope* view). Unwrap
+    # through the model so the guide's documented .data path is what is tested.
+    d = out if isinstance(out, dict) else out.model_dump(by_alias=True, exclude_unset=True)
+    body = d.get("data") or d
     schema = body.get("output_schema") if isinstance(body, dict) else None
     if not isinstance(schema, dict):
         return FAIL, f"output_schema returned an unexpected shape: {str(out)[:120]}"
