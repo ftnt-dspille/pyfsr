@@ -96,11 +96,10 @@ def violations() -> dict[str, str]:
 
 ALLOWLIST: frozenset[str] = frozenset(
     {
-        "_record_module.py:RecordModuleAPI.create",
-        "_record_module.py:RecordModuleAPI.get",
-        "_record_module.py:RecordModuleAPI.list",
+        # resolve_bulk() returns a transformed copy of the caller's own records
+        # (picklist values mapped) -- the shape mirrors the input by design, like
+        # the picklists resolve/reverse pair below.
         "_record_module.py:RecordModuleAPI.resolve_bulk",
-        "_record_module.py:RecordModuleAPI.update",
         "agents.py:AgentsAPI.heartbeat",
         "agents.py:AgentsAPI.install_connector",
         "agents.py:AgentsAPI.uninstall_connector",

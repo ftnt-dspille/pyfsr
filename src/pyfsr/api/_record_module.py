@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from ..models import HydraCollection, model_for
+from ..models.base import BaseRecord
 from ..utils.iri import module_from_iri as _module_from_iri
 from .base import BaseAPI
 
@@ -34,7 +36,7 @@ class RecordModuleAPI(BaseAPI):
         validate: bool = False,
         record: str | list[str] | None = None,
         **data: Any,
-    ) -> dict[str, Any]:
+    ) -> BaseRecord:
         """Create a record, optionally linked to a parent record.
 
         Args:
@@ -61,6 +63,9 @@ class RecordModuleAPI(BaseAPI):
                 strict_picklists=True,  # raise before the POST if "High" does not resolve
             )
             print(incident["uuid"])
+
+        Returns the module's typed, dict-compatible record (live-verified
+        create round-trip on 8.0.0).
         """
         if record is not None:
             iris = [record] if isinstance(record, str) else list(record)
@@ -73,7 +78,7 @@ class RecordModuleAPI(BaseAPI):
         if resolve_picklists:
             data = self.client.picklists.resolve_record_fields(self.module, data, strict=strict_picklists)
         resp = self.client.post(f"/api/3/{self.module}", data=data)
-        return self._resolve_response(resp, resolve_picklists=resolve_picklists)
+        return self._as_record(resp, resolve_picklists=resolve_picklists)
 
     def _resolve_response(self, data: dict[str, Any], *, resolve_picklists: bool) -> dict[str, Any]:
         """Map picklist IRIs in a response record back to friendly values."""
@@ -81,19 +86,29 @@ class RecordModuleAPI(BaseAPI):
             return self.client.picklists.reverse_resolve_record_fields(self.module, data)
         return data
 
-    def list(self, params: dict | None = None, *, resolve_picklists: bool = True) -> dict[str, Any]:
+    def _as_record(self, data: dict[str, Any], *, resolve_picklists: bool) -> BaseRecord:
+        """Resolve picklists, then parse into the module's typed model.
+
+        The model follows the module (:class:`~pyfsr.models.Alert` for
+        ``client.alerts``, :class:`~pyfsr.models.Incident` for incidents, ...);
+        modules without a curated model parse as the dict-compatible
+        :class:`~pyfsr.models.BaseRecord`.
+        """
+        return model_for(self.module).model_validate(self._resolve_response(data, resolve_picklists=resolve_picklists))
+
+    def list(self, params: dict | None = None, *, resolve_picklists: bool = True) -> HydraCollection[BaseRecord]:
         """List records, optionally filtered via query parameters.
 
         Picklist fields come back as friendly values (``"High"``) by default;
         pass ``resolve_picklists=False`` to keep the raw picklist IRIs.
 
-        .. note::
-
-            Returns the raw hydra envelope (``{"hydra:member": [...], ...}``).
-            Prefer the modern :meth:`client.records(module)
-            <pyfsr.client.FortiSOAR.records>` surface, which unpacks the envelope,
-            returns typed (dict-compatible) records, and offers ``.first()`` /
-            ``.list()`` / iteration.
+        Returns a typed, dict-compatible :class:`~pyfsr.models.HydraCollection`
+        envelope parsed with the module's own model (``page.members`` are
+        :class:`~pyfsr.models.BaseRecord` rows, ``page.total_items`` the match
+        count, and the wire keys such as ``page["hydra:member"]`` stay
+        reachable). Prefer the modern :meth:`client.records(module)
+        <pyfsr.client.FortiSOAR.records>` surface, which unpacks the envelope,
+        and offers ``.first()`` / ``.list()`` / iteration.
 
         Example::
 
@@ -106,10 +121,13 @@ class RecordModuleAPI(BaseAPI):
             members = resp.get("hydra:member")
             if isinstance(members, list):
                 resp["hydra:member"] = [self._resolve_response(m, resolve_picklists=True) for m in members]
-        return resp
+        return HydraCollection[model_for(self.module)].model_validate(resp)  # type: ignore[valid-type]
 
-    def get(self, record_id: str, *, resolve_picklists: bool = True) -> dict[str, Any]:
+    def get(self, record_id: str, *, resolve_picklists: bool = True) -> BaseRecord:
         """Get a single record by ID; picklist fields come back as friendly values.
+
+        Returns the module's typed, dict-compatible record (live-verified
+        round-trip on 8.0.0).
 
         Example::
 
@@ -117,7 +135,7 @@ class RecordModuleAPI(BaseAPI):
             print(incident["severity"])  # picklist comes back as its friendly value
         """
         resp = self.client.get(f"/api/3/{self.module}/{record_id}")
-        return self._resolve_response(resp, resolve_picklists=resolve_picklists)
+        return self._as_record(resp, resolve_picklists=resolve_picklists)
 
     def update(
         self,
@@ -127,7 +145,7 @@ class RecordModuleAPI(BaseAPI):
         resolve_picklists: bool = True,
         strict_picklists: bool = False,
         validate: bool = False,
-    ) -> dict[str, Any]:
+    ) -> BaseRecord:
         """Update a record; friendly picklist values are resolved unless disabled.
 
         Args:
@@ -155,7 +173,7 @@ class RecordModuleAPI(BaseAPI):
         if resolve_picklists:
             data = self.client.picklists.resolve_record_fields(self.module, data, strict=strict_picklists)
         resp = self.client.put(f"/api/3/{self.module}/{record_id}", data=data)
-        return self._resolve_response(resp, resolve_picklists=resolve_picklists)
+        return self._as_record(resp, resolve_picklists=resolve_picklists)
 
     def delete(self, record_id: str) -> None:
         """Delete a record.
@@ -223,7 +241,6 @@ class RecordModuleAPI(BaseAPI):
         from pydantic import ValidationError as PydanticValidationError
 
         from ..exceptions import ValidationError
-        from ..models import BaseRecord, model_for
 
         model = model_for(self.module)
         if model is BaseRecord:

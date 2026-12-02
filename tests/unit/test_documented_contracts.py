@@ -41,6 +41,7 @@ from pyfsr.api.audit import AuditAPI
 from pyfsr.api.auth_config import AuthConfigAPI
 from pyfsr.api.comments import CommentsAPI
 from pyfsr.api.connectors import ConnectorsAPI
+from pyfsr.api.incidents import IncidentsAPI
 from pyfsr.api.log_forwarding import LogForwardingAPI
 from pyfsr.api.manual_input import ManualInputAPI
 from pyfsr.api.modules import ModulesAPI
@@ -64,6 +65,7 @@ from pyfsr.models import (
     ApiKeyGrants,
     AuditActivity,
     AuthConfigSetResult,
+    BaseRecord,
     ClusterNodeHealth,
     Comment,
     ConfigSchemaField,
@@ -285,11 +287,31 @@ def v_alerts_get() -> None:
     alert = AlertsAPI(FakeClient([("GET", "/api/3/alerts/a-1", dict(ALERT))])).get("a-1")
     assert isinstance(alert, Alert) and alert["name"] == "scratch alert"
 
+    # the generic legacy accessors (client.incidents/tasks/...) share the
+    # RecordModuleAPI path: the model follows the module (Incident here).
+    inc = IncidentsAPI(
+        FakeClient([("GET", "/api/3/incidents/i-1", {"uuid": "i-1", "@type": "Incident", "name": "case"})])
+    ).get("i-1")
+    assert type(inc).__name__ == "Incident" and inc["name"] == "case"
+
+    from pyfsr.api._record_module import RecordModuleAPI
+
+    class _CustomAPI(RecordModuleAPI):
+        module = "custom_things"
+
+    unk = _CustomAPI(FakeClient([("GET", "/api/3/custom_things/x-1", {"uuid": "x-1", "name": "row"})])).get("x-1")
+    assert type(unk) is BaseRecord and unk["name"] == "row"
+
 
 def v_alerts_list() -> None:
     page = AlertsAPI(FakeClient([("GET", "/api/3/alerts", dict(_HYDRA_PAGE))])).list()
     assert isinstance(page, HydraCollection) and isinstance(page.members[0], Alert)
     assert page["hydra:totalItems"] == 7
+
+    # the generic accessor parses members with the module's own model too
+    gpage = IncidentsAPI(FakeClient([("GET", "/api/3/incidents", dict(_HYDRA_PAGE))])).list()
+    assert isinstance(gpage, HydraCollection) and type(gpage.members[0]).__name__ == "Incident"
+    assert gpage["hydra:member"] and gpage.total_items == 7
 
 
 def v_comments_get() -> None:
