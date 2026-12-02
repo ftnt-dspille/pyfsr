@@ -40,6 +40,7 @@ from pyfsr.api.manual_input import ManualInputAPI
 from pyfsr.api.picklists import PicklistsAPI
 from pyfsr.api.playbooks import PlaybooksAPI
 from pyfsr.api.roles import RolesAPI
+from pyfsr.api.schedules import SchedulesAPI
 from pyfsr.api.search import GlobalSearchResult, SearchAPI
 from pyfsr.api.users import UsersAPI
 from pyfsr.api.views import ViewsAPI
@@ -77,8 +78,12 @@ from pyfsr.models import (
     RepublishResult,
     RetryResult,
     RunSummary,
+    ScheduleAudit,
+    ScheduleAuditRun,
+    ScheduledTask,
     SystemViewTemplate,
     TerminateResult,
+    TriggerNowResult,
     TriggerResponse,
     UpsertSummary,
     WhoAmI,
@@ -968,6 +973,49 @@ def v_connectors_republish() -> None:
     assert out.ok is True and out.dev_id == "dev-1" and out["ok"] is True
 
 
+def v_schedules_enable_and_trigger() -> None:
+    row = {
+        "id": "fernet-1",
+        "name": "Nightly Recon",
+        "enabled": True,
+        "crontab": {"minute": "7", "hour": "2", "day_of_month": "*", "month_of_year": "*", "day_of_week": "*"},
+        "kwargs": {"wf_iri": "/api/3/workflows/wf-1"},
+        "total_run_count": 3,
+        "last_run_at": "2026-01-01T02:07:00Z",
+        "date_changed": "2025-12-01T00:00:00Z",
+    }
+    client = FakeClient(
+        [
+            ("PUT", "/api/wf/api/scheduled/fernet-1/", dict(row, enabled=False)),
+            (
+                "POST",
+                "/api/wf/api/scheduled/trigger-now/",
+                {"message": "The associated workflow is successfully triggered"},
+            ),
+            (
+                "GET",
+                "/api/wf/api/workflows/",
+                {"hydra:member": [{"status": "finished", "created": "2026-01-01T02:07:05Z", "name": "Nightly Recon"}]},
+            ),
+            ("GET", "/api/wf/api/historical-workflows/", {"hydra:member": []}),
+            ("GET", "/api/3/workflows/wf-1", {"name": "Nightly Recon"}),
+            ("GET", "/api/wf/api/scheduled/", {"hydra:member": [row]}),
+        ]
+    )
+    api = SchedulesAPI(client)
+    task = api.set_enabled("Nightly Recon", False)
+    assert isinstance(task, ScheduledTask) and task["enabled"] is False
+    assert isinstance(api.enable("Nightly Recon"), ScheduledTask)
+
+    ack = api.trigger_now(name="Nightly Recon")
+    assert isinstance(ack, TriggerNowResult) and "successfully triggered" in ack.message
+
+    report = api.audit("Nightly Recon")
+    assert isinstance(report, ScheduleAudit)
+    assert report["cron"] == "7 2 * * *" and report.firing is True and report.workflow_name == "Nightly Recon"
+    assert isinstance(report.runs[0], ScheduleAuditRun) and report.runs[0].status == "finished"
+
+
 VERIFIERS: dict[str, Callable[[], None]] = {
     "client.records(module).get(ref)": v_records_get,
     "client.records(module).list()": v_records_list,
@@ -1019,6 +1067,9 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.connectors.save_ingestion_metadata(...) / trigger_ingestion(...)": v_connectors_ingestion,
     "client.connectors.dev_edit(id) / dev_read_file / dev_write_file / dev_publish": v_connectors_dev_studio,
     "client.connectors.republish(name)": v_connectors_republish,
+    "client.schedules.set_enabled(name, b) / enable(name) / disable(name)": v_schedules_enable_and_trigger,
+    "client.schedules.trigger_now(...)": v_schedules_enable_and_trigger,
+    "client.schedules.audit(name)": v_schedules_enable_and_trigger,
 }
 
 

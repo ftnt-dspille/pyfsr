@@ -172,7 +172,7 @@ def test_trigger_now_by_name_resolves_id_then_posts():
         post_response={"message": "The associated workflow is successfully triggered"},
     )
     out = SchedulesAPI(rec).trigger_now(name="nightly-recon")
-    assert out == {"message": "The associated workflow is successfully triggered"}
+    assert out["message"] == "The associated workflow is successfully triggered"
     # GET (list to resolve name->id), then POST trigger-now with the id.
     assert rec.calls[0][0] == "GET"
     assert rec.calls[1] == ("POST", _TRIGGER_NOW, {"id": "fernet-abc"}, {"format": "json"})

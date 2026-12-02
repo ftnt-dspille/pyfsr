@@ -146,7 +146,7 @@ from ._playbooks import (
     WorkflowStep,
 )
 from ._rules import DeliveryRule, PreprocessingRule, RuleChannel
-from ._schedules import CrontabScheduleModel, ScheduledTask
+from ._schedules import CrontabScheduleModel, ScheduleAudit, ScheduleAuditRun, ScheduledTask, TriggerNowResult
 from ._stix import (
     StixAttackPattern,
     StixBundle,
@@ -491,6 +491,9 @@ __all__ = [
     "NavState",
     # scheduled (periodic) tasks
     "ScheduledTask",
+    "ScheduleAudit",
+    "ScheduleAuditRun",
+    "TriggerNowResult",
     "CrontabScheduleModel",
     # audit / lifecycle
     "AuditActivity",

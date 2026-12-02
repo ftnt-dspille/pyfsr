@@ -37,6 +37,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ..models import ScheduledTask
+from ..models._schedules import ScheduleAudit, ScheduleAuditRun, TriggerNowResult
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -187,11 +188,13 @@ class SchedulesAPI(BaseAPI):
                 return task
         return None
 
-    def set_enabled(self, name: str, enabled: bool) -> dict[str, Any]:
+    def set_enabled(self, name: str, enabled: bool) -> ScheduledTask:
         """Enable/disable the task named ``name`` and return the updated record.
 
         The wf API only accepts a full-record ``PUT`` (no PATCH), so this reads
-        the current row, flips ``enabled``, and PUTs it back.
+        the current row, flips ``enabled``, and PUTs it back. Returns the stored
+        row as a typed :class:`~pyfsr.models.ScheduledTask` (live-captured
+        shape: the PUT answers the full record).
 
         Example::
 
@@ -202,10 +205,14 @@ class SchedulesAPI(BaseAPI):
             raise ValueError(f"No scheduled task named {name!r}")
         body = copy.deepcopy(task)
         body["enabled"] = enabled
-        return self.client.put(f"{_ENDPOINT}{task['id']}/", data=body, params={"format": "json"})
+        resp = self.client.put(f"{_ENDPOINT}{task['id']}/", data=body, params={"format": "json"})
+        return ScheduledTask.model_validate(resp)
 
-    def disable(self, name: str) -> dict[str, Any]:
+    def disable(self, name: str) -> ScheduledTask:
         """Disable the task named ``name``.
+
+        Returns the updated record as a typed :class:`~pyfsr.models.ScheduledTask`
+        (the full-record PUT answers the stored row; live-captured shape).
 
         Example::
 
@@ -213,8 +220,10 @@ class SchedulesAPI(BaseAPI):
         """
         return self.set_enabled(name, False)
 
-    def enable(self, name: str) -> dict[str, Any]:
+    def enable(self, name: str) -> ScheduledTask:
         """Enable the task named ``name``.
+
+        Returns the updated record as a typed :class:`~pyfsr.models.ScheduledTask`.
 
         Example::
 
@@ -388,7 +397,7 @@ class SchedulesAPI(BaseAPI):
             priority=priority,
         ), True
 
-    def trigger_now(self, *, name: str | None = None, task_id: str | None = None) -> dict[str, Any]:
+    def trigger_now(self, *, name: str | None = None, task_id: str | None = None) -> TriggerNowResult:
         """Force-trigger a scheduled task immediately (``POST .../trigger-now/``).
 
         Identifies the task by ``name`` (resolved to its ``id`` via
@@ -409,9 +418,16 @@ class SchedulesAPI(BaseAPI):
             task_id: the schedule's ``id`` (Fernet token) instead of name. Only
                 reliable when used immediately after the call that produced it.
 
+        Returns:
+            A typed :class:`~pyfsr.models.TriggerNowResult` -- the server's
+            acknowledgement (``{"message": "The associated workflow is
+            successfully triggered"}``, live-captured shape). The fire is
+            asynchronous; use ``client.playbooks.wait_for_run`` to track the
+            resulting playbook run.
+
         Example:
-            >>> client.schedules.trigger_now(name="nightly-recon")
-            {'message': 'The associated workflow is successfully triggered'}
+            >>> client.schedules.trigger_now(name="nightly-recon")["message"]
+            'The associated workflow is successfully triggered'
         """
         if task_id is None and name is None:
             raise ValueError("trigger_now requires name or task_id")
@@ -420,9 +436,10 @@ class SchedulesAPI(BaseAPI):
             if task is None:
                 raise ValueError(f"No scheduled task named {name!r}")
             task_id = task["id"]
-        return self.client.post(_TRIGGER_NOW, data={"id": task_id}, params={"format": "json"})
+        resp = self.client.post(_TRIGGER_NOW, data={"id": task_id}, params={"format": "json"})
+        return TriggerNowResult.model_validate(resp if isinstance(resp, dict) else {})
 
-    def audit(self, name: str, *, run_limit: int = 10) -> dict[str, Any]:
+    def audit(self, name: str, *, run_limit: int = 10) -> ScheduleAudit:
         """One-call health report for a schedule: config + whether it FIRES.
 
         A schedule can look configured and still never run (created disabled,
@@ -440,11 +457,13 @@ class SchedulesAPI(BaseAPI):
           the last two cron windows is not attempted -- ``firing`` simply
           means ``enabled and ever_fired``), and ``last_run_status``
 
-        Returns a plain dict shaped for direct display::
+        Returns a typed :class:`~pyfsr.models.ScheduleAudit` (derived
+        client-side, not a wire entity; dict-compatible)::
 
             {"name", "enabled", "cron", "timezone", "last_run_at",
              "total_run_count", "workflow_iri", "workflow_name",
-             "workflow_exists", "ever_fired", "firing", "last_run_status",
+             "workflow_exists", "ever_fired", "firing", "pending",
+             "first_fire_due", "last_run_status",
              "runs": [{"status", "created", "name"}, ...],
              "problems": ["..."]}
 
@@ -479,7 +498,7 @@ class SchedulesAPI(BaseAPI):
             except Exception:  # noqa: BLE001 - a 404'd workflow IS the finding
                 wf_exists = False
 
-        runs: list[dict[str, Any]] = []
+        runs: list[ScheduleAuditRun] = []
         if wf_name:
             # Live table first; the box archives runs to historical-workflows
             # (hourly on stock schedules), so a daily cron's last fire is often
@@ -491,7 +510,7 @@ class SchedulesAPI(BaseAPI):
                 )
                 members = resp.get("hydra:member") or resp.get("results") or []
                 runs.extend(
-                    {"status": m.get("status"), "created": m.get("created"), "name": m.get("name")}
+                    ScheduleAuditRun(status=m.get("status"), created=m.get("created"), name=m.get("name"))
                     for m in members
                     if m.get("name") == wf_name  # search= is fuzzy; pin exact
                 )
@@ -515,8 +534,8 @@ class SchedulesAPI(BaseAPI):
         # Runs count as firing: beat writes its counter about a minute after a run.
         if enabled and not ever_fired and not pending:
             problems.append("enabled but has never fired, though a fire was due -- beat is not picking it up")
-        if runs and runs[0]["status"] not in ("finished",):
-            problems.append(f"most recent run is {runs[0]['status']!r}, not finished")
+        if runs and runs[0].status not in ("finished",):
+            problems.append(f"most recent run is {runs[0].status!r}, not finished")
         if wf_name and not runs and ever_fired:
             problems.append(
                 "schedule has fired (per beat's last_run_at) but no run rows survive -- "
@@ -524,24 +543,24 @@ class SchedulesAPI(BaseAPI):
                 "was renamed since. Beat's counter is the durable evidence here."
             )
 
-        return {
-            "name": row.get("name"),
-            "enabled": enabled,
-            "cron": cron,
-            "timezone": crontab.get("timezone"),
-            "last_run_at": row.get("last_run_at"),
-            "total_run_count": row.get("total_run_count"),
-            "workflow_iri": wf_iri,
-            "workflow_name": wf_name,
-            "workflow_exists": wf_exists,
-            "ever_fired": ever_fired,
-            "firing": enabled and ever_fired,
-            "pending": pending,
-            "first_fire_due": due.isoformat() if due and pending else None,
-            "last_run_status": runs[0]["status"] if runs else None,
-            "runs": runs,
-            "problems": problems,
-        }
+        return ScheduleAudit(
+            name=row.get("name"),
+            enabled=enabled,
+            cron=cron,
+            timezone=crontab.get("timezone"),
+            last_run_at=row.get("last_run_at"),
+            total_run_count=row.get("total_run_count"),
+            workflow_iri=wf_iri,
+            workflow_name=wf_name,
+            workflow_exists=wf_exists,
+            ever_fired=ever_fired,
+            firing=enabled and ever_fired,
+            pending=pending,
+            first_fire_due=due.isoformat() if due and pending else None,
+            last_run_status=runs[0].status if runs else None,
+            runs=runs,
+            problems=problems,
+        )
 
 
 def _first_fire_due(row: dict[str, Any], cron: str, timezone: str | None) -> _dt.datetime | None:

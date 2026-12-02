@@ -79,6 +79,9 @@ verifier.
 | `client.connectors.save_ingestion_metadata(...) / trigger_ingestion(...)` | `IngestionMetadata` / `TriggerResponse` | -- |
 | `client.connectors.dev_edit(id) / dev_read_file / dev_write_file / dev_publish` | `DevWorkspace` / `DevFileContent` / `DevFileWriteResult` / `InstalledConnector` | -- |
 | `client.connectors.republish(name)` | `RepublishResult` | -- |
+| `client.schedules.set_enabled(name, b) / enable(name) / disable(name)` | `ScheduledTask` (full-record PUT) | -- |
+| `client.schedules.trigger_now(...)` | `TriggerNowResult` | -- |
+| `client.schedules.audit(name)` | `ScheduleAudit` (derived health report) | -- |
 
 ## Full reference
 

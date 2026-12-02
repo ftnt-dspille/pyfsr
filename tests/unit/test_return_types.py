@@ -191,11 +191,8 @@ ALLOWLIST: frozenset[str] = frozenset(
         "routers.py:RoutersAPI.first",
         "routers.py:RoutersAPI.list",
         "rules.py:RulesAPI.rule_engine_get",
-        "schedules.py:SchedulesAPI.audit",
-        "schedules.py:SchedulesAPI.disable",
-        "schedules.py:SchedulesAPI.enable",
-        "schedules.py:SchedulesAPI.set_enabled",
-        "schedules.py:SchedulesAPI.trigger_now",
+        # rule_engine_get() returns whatever JSON the rule-engine collection holds
+        # -- shape varies by subpath (rules/, channels/, ...) by design, like render().
         "search.py:SearchAPI.query_related",
         "search.py:SearchAPI.run_persisted",
         "system.py:SystemAPI.cluster_health",

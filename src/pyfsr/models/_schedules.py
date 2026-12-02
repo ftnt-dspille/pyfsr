@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import Field
+
 from ._integration import ApiResult
 
 
@@ -57,3 +59,62 @@ class ScheduledTask(ApiResult):
     description: str | None = None
     solar: Any | None = None
     clocked: Any | None = None
+
+
+# ---------------------------------------------------------------------------
+# schedules API result shapes
+# ---------------------------------------------------------------------------
+
+
+class TriggerNowResult(ApiResult):
+    """The acknowledgement ``POST .../scheduled/trigger-now/`` answers with.
+
+    Live-captured shape: ``{"message": "The associated workflow is
+    successfully triggered"}``. The fire itself is asynchronous.
+    """
+
+    message: str | None = None
+
+
+class ScheduleAuditRun(ApiResult):
+    """One recent playbook-run row inside a :class:`ScheduleAudit`.
+
+    Derived client-side from the run list's ``search=`` matches -- each row
+    keeps only ``status``/``created``/``name``.
+    """
+
+    status: str | None = None
+    created: str | None = None
+    name: str | None = None
+
+
+class ScheduleAudit(ApiResult):
+    """The health report :meth:`~pyfsr.api.schedules.SchedulesAPI.audit` assembles.
+
+    **Derived, not a wire entity**: the config half comes from the schedule
+    row (cron expanded to a 5-field string, the target workflow resolved),
+    the firing half from correlating the workflow's recent run rows.
+    ``ever_fired`` is beat's ``total_run_count`` or a run at/after the
+    schedule's last change; ``firing`` is ``enabled and ever_fired``;
+    ``pending`` is enabled-but-never-fired with a fire still due (with
+    ``first_fire_due``); ``problems`` lists every reason the schedule may not
+    be doing its job. Dict-compatible, so ``report["problems"]`` keeps
+    working.
+    """
+
+    name: str | None = None
+    enabled: bool = False
+    cron: str | None = None
+    timezone: str | None = None
+    last_run_at: str | None = None
+    total_run_count: int | None = None
+    workflow_iri: str = ""
+    workflow_name: str | None = None
+    workflow_exists: bool = False
+    ever_fired: bool = False
+    firing: bool = False
+    pending: bool = False
+    first_fire_due: str | None = None
+    last_run_status: str | None = None
+    runs: list[ScheduleAuditRun] = Field(default_factory=list)
+    problems: list[str] = Field(default_factory=list)
