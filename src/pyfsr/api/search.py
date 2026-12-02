@@ -277,7 +277,7 @@ class SearchAPI(BaseAPI):
         ``limit``/``page`` are ignored by the server). ``orderby`` (``"+name"``
         or ``"-name"``) replaces the stored ``sort``.
 
-        Returns a typed :class:`~pyfsr.models.HydraPage` (live-verified on
+        Returns a typed :class:`~pyfsr.pagination.HydraPage` (live-verified on
         8.0.0: the query engine answers the standard JSON-LD hydra envelope).
         The member type follows ``collection``, so members stay dicts;
         ``page.raw["hydra:totalItems"]`` keeps the wire envelope reachable.
@@ -314,7 +314,7 @@ class SearchAPI(BaseAPI):
         the usual Query grammar. The server needs both keys in the body, so an
         empty ``filters`` is sent rather than omitted.
 
-        Returns a typed :class:`~pyfsr.models.HydraPage` (live-verified on
+        Returns a typed :class:`~pyfsr.pagination.HydraPage` (live-verified on
         8.0.0); members stay dicts since the record type follows
         ``collection``.
 

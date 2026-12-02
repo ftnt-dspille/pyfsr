@@ -44,7 +44,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from pyfsr.authoring import compile_playbook_yaml
+from pyfsr.authoring import PlaybooksExtraNotInstalled, compile_playbook_yaml
 
 REFERENCE = Path(__file__).resolve().parents[2] / "docs" / "source" / "guides" / "playbook-yaml-reference.md"
 
@@ -186,7 +186,12 @@ def _compile_doc_block(text: str):
 @pytest.mark.parametrize("block", BLOCKS, ids=[b[0] for b in BLOCKS])
 def test_yaml_reference_block_compiles(block: tuple[str, str, str]) -> None:
     _id, heading, text = block
-    result = _compile_doc_block(text)
+    try:
+        result = _compile_doc_block(text)
+    except PlaybooksExtraNotInstalled:
+        # The test-no-extras CI job installs pyfsr without the playbooks extra;
+        # the compiler is a per-install dependency, not a doc property.
+        pytest.skip("the playbook compiler (pyfsr[playbooks]) is not installed")
     strict = bool(os.environ.get("PYFSR_TEST_CATALOG_DB"))
     codes = {d.get("code") for d in result.blocking}
     if not strict and codes and codes <= PER_INSTALL_CODES | {"unknown_next_step"}:

@@ -221,7 +221,7 @@ class SystemQueriesAPI(BaseAPI):
 
         Delegates to :meth:`~pyfsr.api.search.SearchAPI.run_persisted`, resolving
         the dataset's own module for you. Returns a typed
-        :class:`~pyfsr.models.HydraPage` (the query engine's JSON-LD hydra
+        :class:`~pyfsr.pagination.HydraPage` (the query engine's JSON-LD hydra
         envelope, live-verified on 8.0.0; members stay dicts since the record
         type follows the dataset's module).
 
