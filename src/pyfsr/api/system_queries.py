@@ -32,7 +32,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..models import QueryDefinition, QueryFilter, SystemQuery
-from ..pagination import extract_members
+from ..pagination import HydraPage, extract_members
 from .base import BaseAPI
 
 _BASE = "/api/3/system_queries"
@@ -216,11 +216,14 @@ class SystemQueriesAPI(BaseAPI):
         self.client.delete(f"{_BASE}/{uuid}")
 
     # -------------------------------------------------------------------- run
-    def run(self, uuid: str, *, limit: int | None = None, page: int | None = None) -> dict[str, Any]:
+    def run(self, uuid: str, *, limit: int | None = None, page: int | None = None) -> HydraPage[Any]:
         """Execute a saved dataset and return the matching records.
 
         Delegates to :meth:`~pyfsr.api.search.SearchAPI.run_persisted`, resolving
-        the dataset's own module for you.
+        the dataset's own module for you. Returns a typed
+        :class:`~pyfsr.models.HydraPage` (the query engine's JSON-LD hydra
+        envelope, live-verified on 8.0.0; members stay dicts since the record
+        type follows the dataset's module).
 
         Example::
 

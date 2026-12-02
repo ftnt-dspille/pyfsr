@@ -176,11 +176,11 @@ ALLOWLIST: frozenset[str] = frozenset(
         # passthrough shape.
         "picklists.py:PicklistsAPI.resolve_record_fields",
         "picklists.py:PicklistsAPI.reverse_resolve_record_fields",
+        # resolve/reverse_resolve_record_fields return a transformed COPY of the
+        # caller's own dict -- the shape mirrors the input by design.
         "rules.py:RulesAPI.rule_engine_get",
         # rule_engine_get() returns whatever JSON the rule-engine collection holds
         # -- shape varies by subpath (rules/, channels/, ...) by design, like render().
-        "search.py:SearchAPI.query_related",
-        "search.py:SearchAPI.run_persisted",
         "system.py:SystemAPI.cluster_health",
         "system.py:SystemAPI.deploy_flex_license",
         "system.py:SystemAPI.deploy_license",
@@ -192,7 +192,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         "system.py:SystemAPI.license_info_public",
         "system.py:SystemAPI.permissions",
         "system.py:SystemAPI.version",
-        "system_queries.py:SystemQueriesAPI.run",
         "system_settings.py:SystemSettingsAPI.get_public_values",
         # get_public_values() returns the root record's publicValues -- free-form,
         # appliance-defined settings JSON by design (like default_config()).

@@ -16,7 +16,7 @@ Example:
     >>> results[0].name
     'Response Capture Test Alert'
     >>> qid = "7d245801-38d7-4400-9453-7bf7c42b7353"
-    >>> client.search.run_persisted("threat_intel_feeds", qid, limit=50)["hydra:totalItems"]
+    >>> client.search.run_persisted("threat_intel_feeds", qid, limit=50).total
     1
 """
 
@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..exceptions import ResourceNotFoundError
+from ..pagination import HydraPage
 from .base import BaseAPI
 
 __all__ = ["GlobalSearchResult", "SearchAPI"]
@@ -262,7 +263,7 @@ class SearchAPI(BaseAPI):
         limit: int | None = None,
         page: int | None = None,
         orderby: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> HydraPage[Any]:
         """Execute a saved query against ``collection``.
 
         FortiSOAR has no "run saved query" route (``POST
@@ -276,17 +277,24 @@ class SearchAPI(BaseAPI):
         ``limit``/``page`` are ignored by the server). ``orderby`` (``"+name"``
         or ``"-name"``) replaces the stored ``sort``.
 
+        Returns a typed :class:`~pyfsr.models.HydraPage` (live-verified on
+        8.0.0: the query engine answers the standard JSON-LD hydra envelope).
+        The member type follows ``collection``, so members stay dicts;
+        ``page.raw["hydra:totalItems"]`` keeps the wire envelope reachable.
+
         Example:
             >>> client = demo_client()
             >>> qid = "7d245801-38d7-4400-9453-7bf7c42b7353"
-            >>> client.search.run_persisted("threat_intel_feeds", qid, limit=50)["hydra:totalItems"]
+            >>> client.search.run_persisted("threat_intel_feeds", qid, limit=50).total
             1
         """
         body = dict(self._saved_query(query_id).get("query") or {})
         if orderby is not None:
             direction = "DESC" if orderby.startswith("-") else "ASC"
             body["sort"] = [{"field": orderby.lstrip("+-"), "direction": direction}]
-        return self.client.post(f"/api/query/{collection}", data=body, params=_paging(limit, page))
+        return HydraPage.from_response(
+            self.client.post(f"/api/query/{collection}", data=body, params=_paging(limit, page))
+        )
 
     def query_related(
         self,
@@ -298,7 +306,7 @@ class SearchAPI(BaseAPI):
         logic: str = "AND",
         limit: int | None = None,
         page: int | None = None,
-    ) -> dict[str, Any]:
+    ) -> HydraPage[Any]:
         """Query the records linked to one record (``POST /api/query/{collection}/{id}/{field}``).
 
         ``field`` is a to-many relationship on ``collection`` (e.g. an alert's
@@ -306,14 +314,20 @@ class SearchAPI(BaseAPI):
         the usual Query grammar. The server needs both keys in the body, so an
         empty ``filters`` is sent rather than omitted.
 
+        Returns a typed :class:`~pyfsr.models.HydraPage` (live-verified on
+        8.0.0); members stay dicts since the record type follows
+        ``collection``.
+
         Example:
             >>> client = demo_client()
             >>> aid = "9f0eb603-ac1e-41c3-b47b-444589beed39"
-            >>> client.search.query_related("alerts", aid, "indicators")["hydra:totalItems"]
+            >>> client.search.query_related("alerts", aid, "indicators").total
             1
         """
         body = {"logic": logic, "filters": list(filters or [])}
-        return self.client.post(f"/api/query/{collection}/{record_id}/{field}", data=body, params=_paging(limit, page))
+        return HydraPage.from_response(
+            self.client.post(f"/api/query/{collection}/{record_id}/{field}", data=body, params=_paging(limit, page))
+        )
 
     def _saved_query(self, query_id: str) -> dict[str, Any]:
         try:

@@ -93,6 +93,7 @@ verifier.
 | `client.system_settings.set_development_mode(...) / get_development_mode()` | `SystemSettings` / `DevelopmentMode` | -- |
 | `client.user_settings.delete(key) / clear_view_template(module)` | `None` (DELETE answers no body) | -- |
 | `client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)` | `list[ModuleEntry]` / `list[ModuleEntry]` / `ModuleDescribe` / `list[ModuleField]` / `list[FieldHit]` (derived schema summaries) | -- |
+| `client.search.run_persisted(...) / query_related(...) / system_queries.run(uuid)` | `HydraPage` (query-engine JSON-LD envelope; members stay dicts) | -- |
 
 ## Full reference
 

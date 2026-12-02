@@ -47,6 +47,7 @@ from pyfsr.api.roles import RolesAPI
 from pyfsr.api.routers import RoutersAPI
 from pyfsr.api.schedules import SchedulesAPI
 from pyfsr.api.search import GlobalSearchResult, SearchAPI
+from pyfsr.api.system_queries import SystemQueriesAPI
 from pyfsr.api.system_settings import SystemSettingsAPI
 from pyfsr.api.tags import TagsAPI
 from pyfsr.api.user_settings import UserSettingsAPI
@@ -1068,6 +1069,42 @@ def v_log_forwarding_crud() -> None:
     assert api.delete("u-1") is None
 
 
+def v_query_engine_pages() -> None:
+    envelope = {
+        "@context": "/api/3/contexts/Alert",
+        "@id": "/api/3/alerts",
+        "@type": "hydra:Collection",
+        "hydra:member": [{"@id": "/api/3/alerts/a-1", "@type": "Alert", "name": "A"}],
+        "hydra:totalItems": 1,
+    }
+    from pyfsr.exceptions import ResourceNotFoundError
+
+    def _raise_404(endpoint):
+        raise ResourceNotFoundError("not found")
+
+    client = FakeClient(
+        [
+            ("GET", "/api/3/user_queries/q-1", {"query": {"logic": "AND", "filters": []}}),
+            # system_queries.run() -> run_persisted() probes user_queries first; 404 falls through
+            ("GET", "/api/3/user_queries/ds-1", [_raise_404]),
+            ("POST", "/api/query/alerts", dict(envelope)),
+            ("POST", "/api/query/alerts/a-1/indicators", dict(envelope)),
+            ("GET", "/api/3/system_queries/ds-1", {"uuid": "ds-1", "models": {"module": "alerts", "type": "alerts"}}),
+        ]
+    )
+
+    page = SearchAPI(client).run_persisted("alerts", "q-1", limit=50)
+    assert isinstance(page, HydraPage) and page.total == 1
+    assert page.members[0]["name"] == "A" and page.raw["hydra:totalItems"] == 1
+
+    rel = SearchAPI(client).query_related("alerts", "a-1", "indicators")
+    assert isinstance(rel, HydraPage) and rel.total == 1
+
+    client.search = SearchAPI(client)  # run() delegates through client.search
+    run = SystemQueriesAPI(client).run("ds-1")
+    assert isinstance(run, HydraPage) and run.total == 1 and len(run.members) == 1
+
+
 def v_modules_schema_types() -> None:
     meta_page = {
         "hydra:member": [
@@ -1349,6 +1386,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.system_settings.set_development_mode(...) / get_development_mode()": v_system_settings_types,
     "client.user_settings.delete(key) / clear_view_template(module)": v_user_settings_delete_returns_none,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,
+    "client.search.run_persisted(...) / query_related(...) / system_queries.run(uuid)": v_query_engine_pages,
 }
 
 
