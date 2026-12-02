@@ -46,7 +46,8 @@ from pathlib import Path
 from typing import Any
 
 from ..exceptions import ResourceNotFoundError
-from ..models import ReusableBlock, WorkflowCollection
+from ..models import HydraCollection, ReusableBlock, WorkflowCollection
+from ..models._playbooks import DeployReport, ImportZipReport
 from ..pagination import extract_members
 from ..records import RecordSet
 from ..utils.validation import is_uuid
@@ -258,8 +259,13 @@ class WorkflowCollectionsAPI(BaseAPI):
         """
         return _as_collection(self.client.post("/api/3/upsert/workflow_collections", data=data))
 
-    def create_collections(self, rows: list[dict[str, Any]]) -> dict[str, Any]:
+    def create_collections(self, rows: list[dict[str, Any]]) -> HydraCollection[WorkflowCollection]:
         """Create or re-push many collections (``POST /api/3/bulkupsert/workflow_collections``).
+
+        Returns a typed :class:`~pyfsr.models.HydraCollection` of the created
+        :class:`~pyfsr.models.WorkflowCollection` records (live-verified on
+        8.0.0: the bulkupsert answers a plain hydra collection of the full
+        records, the same shape as the playbook bulkupsert).
 
         Example::
 
@@ -267,7 +273,8 @@ class WorkflowCollectionsAPI(BaseAPI):
                 {"name": "Incident Response", "description": "Starter playbooks"},
             ])
         """
-        return self.client.post("/api/3/bulkupsert/workflow_collections", data=rows)
+        resp = self.client.post("/api/3/bulkupsert/workflow_collections", data=rows)
+        return HydraCollection[WorkflowCollection].model_validate(resp)
 
     # Keys present in FSR export payloads that must not be forwarded on import.
     # ``@context`` is the main offender: its presence tells the API layer this is an
@@ -412,7 +419,7 @@ class WorkflowCollectionsAPI(BaseAPI):
         create_modules: bool = False,
         grant_modules_to: list[str] | str | None = None,
         patch_picklists: bool = False,
-    ) -> dict[str, Any]:
+    ) -> ImportZipReport:
         """Import a FortiSOAR UI-export zip bundle in one call.
 
         This is the programmatic equivalent of the FortiSOAR UI's **Import
@@ -477,10 +484,12 @@ class WorkflowCollectionsAPI(BaseAPI):
                 expression.
 
         Returns:
-            A dict with keys ``collections`` (list of created collections),
-            ``modules_created`` (list of module type-names newly created, or
-            empty), ``records_created`` (list of created record IRIs),
-            and ``picklists_patched`` (int -- number of IRIs replaced, or 0).
+            A typed :class:`~pyfsr.models.ImportZipReport` (derived
+            client-side): ``collections`` (the created
+            :class:`~pyfsr.models.WorkflowCollection` records),
+            ``modules_created`` (module type-names newly created, or empty),
+            ``records_created`` (created record IRIs), and
+            ``picklists_patched`` (number of IRIs replaced, or 0).
 
         Example::
 
@@ -610,7 +619,7 @@ class WorkflowCollectionsAPI(BaseAPI):
 
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
-        return result
+        return ImportZipReport.model_validate(result)
 
     def _patch_picklists_in_envelope(self, envelope: dict[str, Any]) -> int:
         """Replace hardcoded ``/api/3/picklists/`` IRIs in playbook steps with
@@ -787,7 +796,7 @@ class WorkflowCollectionsAPI(BaseAPI):
         backup_dir: str | Path | None = None,
         dry_run: bool = False,
         overwrite_changed: bool = False,
-    ) -> dict[str, Any]:
+    ) -> DeployReport:
         """Deploy a collection **non-destructively**, mirroring the editor's save.
 
         This is the safe replacement for ``import_export(replace=True)``. That
@@ -839,9 +848,13 @@ class WorkflowCollectionsAPI(BaseAPI):
                 box-only steps to match the source.
 
         Returns:
-            dict: a report with keys ``collection``, ``collection_uuid``,
-            ``backup``, ``created``, ``updated``, ``unchanged``, ``pruned``,
-            ``new``, ``changed``, ``diverged``, ``orphans``, ``dry_run``.
+            A typed :class:`~pyfsr.models.DeployReport` (derived client-side;
+            dict-compatible): ``collection``, ``collection_uuid``, ``backup``,
+            ``new``/``changed``/``unchanged``/``created``/``updated``/``pruned``
+            (workflow names), ``diverged`` (workflow -> the box-only steps a
+            deploy would delete), ``orphans``, ``dry_run``, and ``rename``
+            when an adopted import stub was renamed. On ``dry_run=True`` only
+            the plan is filled in and nothing is changed.
 
         Raises:
             ValueError: if ``data`` is malformed, or a workflow uuid lives in
@@ -988,7 +1001,7 @@ class WorkflowCollectionsAPI(BaseAPI):
         if pending_rename:
             report["rename"] = {"from": f"Imported collection {target_uuid[:8]}", "to": pending_rename}
         if dry_run:
-            return report
+            return DeployReport.model_validate(report)
 
         # divergence guard (directional): fail closed only when the BOX has steps
         # the YAML lacks -- deploying would delete a live edit not captured in
@@ -1039,7 +1052,7 @@ class WorkflowCollectionsAPI(BaseAPI):
                     report["pruned"].append(u)
                 except Exception:
                     pass
-        return report
+        return DeployReport.model_validate(report)
 
     def _restore_deleted_collection(self, uuid: str | None, name: str) -> str | None:
         """Restore a soft-deleted collection matching ``uuid`` (else ``name``); return its uuid."""

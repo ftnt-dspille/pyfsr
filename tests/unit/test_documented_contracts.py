@@ -45,6 +45,7 @@ from pyfsr.api.search import GlobalSearchResult, SearchAPI
 from pyfsr.api.users import UsersAPI
 from pyfsr.api.views import ViewsAPI
 from pyfsr.api.wf_tools import WfToolsAPI
+from pyfsr.api.workflow_collections import WorkflowCollectionsAPI
 from pyfsr.models import (
     Alert,
     AuditActivity,
@@ -53,6 +54,7 @@ from pyfsr.models import (
     ConfigurationLocation,
     ConnectorDefinition,
     DependencyInstallResult,
+    DeployReport,
     DevFileContent,
     DevFileWriteResult,
     DevWorkspace,
@@ -60,6 +62,7 @@ from pyfsr.models import (
     HealthcheckReport,
     HistoricalStep,
     HydraCollection,
+    ImportZipReport,
     IngestionMetadata,
     InstalledConnector,
     InstallJobStatus,
@@ -88,6 +91,7 @@ from pyfsr.models import (
     UpsertSummary,
     WhoAmI,
     Workflow,
+    WorkflowCollection,
     WorkflowStep,
 )
 from pyfsr.pagination import HydraPage
@@ -1016,6 +1020,60 @@ def v_schedules_enable_and_trigger() -> None:
     assert isinstance(report.runs[0], ScheduleAuditRun) and report.runs[0].status == "finished"
 
 
+def v_collections_bulk_and_reports() -> None:
+    col = {
+        "@id": "/api/3/workflow_collections/c-9",
+        "@type": "WorkflowCollection",
+        "name": "Probe",
+        "uuid": "c-9",
+        "description": "probe",
+        "workflows": [{"uuid": "w-1", "name": "Old Step"}],
+    }
+    client = FakeClient(
+        [
+            (
+                "POST",
+                "/api/3/bulkupsert/workflow_collections",
+                {"@type": "hydra:Collection", "hydra:member": [dict(col)], "hydra:totalItems": 1},
+            ),
+            ("GET", "/api/3/workflow_collections/c-9", dict(col)),
+            ("GET", "/api/3/workflow_collections", {"hydra:member": [dict(col)]}),
+        ]
+    )
+    api = WorkflowCollectionsAPI(client)
+
+    env = api.create_collections([{"name": "Probe"}])
+    assert isinstance(env, HydraCollection)
+    assert isinstance(env.members[0], WorkflowCollection) and env.members[0]["name"] == "Probe"
+
+    report = api.deploy({"type": "workflow_collections", "data": [{"name": "Probe", "workflows": []}]}, dry_run=True)
+    assert isinstance(report, DeployReport)
+    assert report["collection"] == "Probe" and report.dry_run is True and report["orphans"] == ["Old Step"]
+
+    # import_export_zip: a minimal UI-export bundle; import_export stubbed, as the
+    # method's own contract tests do.
+    import json as _json
+    import tempfile as _tempfile
+    import zipfile as _zipfile
+
+    with _tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "Backup"
+        coll_dir = root / "playbooks" / "Probe"
+        coll_dir.mkdir(parents=True)
+        (coll_dir / "collection.metadata.json").write_text(_json.dumps({"name": "Probe", "uuid": "c-9"}))
+        (coll_dir / "wf.json").write_text(_json.dumps({"uuid": "w-1", "name": "Wf", "steps": []}))
+        zip_path = Path(tmp) / "backup.zip"
+        with _zipfile.ZipFile(zip_path, "w") as zf:
+            for f in root.rglob("*"):
+                if f.is_file():
+                    zf.write(f, f.relative_to(tmp))
+        zip_api = WorkflowCollectionsAPI(FakeClient([]))
+        zip_api.import_export = lambda envelope, **k: [WorkflowCollection.model_validate(dict(col))]
+        res = zip_api.import_export_zip(zip_path, replace=False)
+    assert isinstance(res, ImportZipReport)
+    assert res["picklists_patched"] == 0 and res.collections[0]["name"] == "Probe"
+
+
 VERIFIERS: dict[str, Callable[[], None]] = {
     "client.records(module).get(ref)": v_records_get,
     "client.records(module).list()": v_records_list,
@@ -1070,6 +1128,9 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.schedules.set_enabled(name, b) / enable(name) / disable(name)": v_schedules_enable_and_trigger,
     "client.schedules.trigger_now(...)": v_schedules_enable_and_trigger,
     "client.schedules.audit(name)": v_schedules_enable_and_trigger,
+    "client.workflow_collections.create_collections(rows)": v_collections_bulk_and_reports,
+    "client.workflow_collections.deploy(...)": v_collections_bulk_and_reports,
+    "client.workflow_collections.import_export_zip(...)": v_collections_bulk_and_reports,
 }
 
 

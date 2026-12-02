@@ -82,6 +82,9 @@ verifier.
 | `client.schedules.set_enabled(name, b) / enable(name) / disable(name)` | `ScheduledTask` (full-record PUT) | -- |
 | `client.schedules.trigger_now(...)` | `TriggerNowResult` | -- |
 | `client.schedules.audit(name)` | `ScheduleAudit` (derived health report) | -- |
+| `client.workflow_collections.create_collections(rows)` | `HydraCollection` of `WorkflowCollection` | -- |
+| `client.workflow_collections.deploy(...)` | `DeployReport` (derived; `dry_run=True` plans without changes) | -- |
+| `client.workflow_collections.import_export_zip(...)` | `ImportZipReport` (derived) | -- |
 
 ## Full reference
 

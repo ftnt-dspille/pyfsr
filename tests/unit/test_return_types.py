@@ -234,9 +234,6 @@ ALLOWLIST: frozenset[str] = frozenset(
         # design (scalars, lists, dicts); render_raw() returns the typed
         # JinjaRender envelope for callers that need the wire response.
         "wf_tools.py:WfToolsAPI.render",
-        "workflow_collections.py:WorkflowCollectionsAPI.create_collections",
-        "workflow_collections.py:WorkflowCollectionsAPI.deploy",
-        "workflow_collections.py:WorkflowCollectionsAPI.import_export_zip",
     }
 )
 

@@ -742,3 +742,52 @@ class CreateVersionRequest(_RequestModel):
         if self.modify_date is not None:
             body["modifyDate"] = self.modify_date
         return body
+
+
+# ---------------------------------------------------------------------------
+# workflow_collections deploy / import reports (derived, not wire entities)
+# ---------------------------------------------------------------------------
+
+
+class DeployReport(ApiResult):
+    """The plan-and-outcome report :meth:`~pyfsr.api.workflow_collections.WorkflowCollectionsAPI.deploy`
+    returns.
+
+    Derived client-side. ``new``/``changed``/``unchanged`` compare the source
+    YAML's workflows against the live collection (by fingerprint); ``created``
+    /``updated`` are what the in-place upsert actually did; ``pruned`` lists
+    the soft-deleted orphans. ``diverged`` maps a workflow to the box-only
+    steps a deploy would delete (empty unless ``overwrite_changed=True`` was
+    passed). ``rename`` appears when an adopted import stub took the source's
+    name. Dict-compatible, so ``report["created"]`` keeps working.
+    """
+
+    collection: str | None = None
+    collection_uuid: str | None = None
+    backup: str | None = None
+    new: list[str] = Field(default_factory=list)
+    changed: list[str] = Field(default_factory=list)
+    unchanged: list[str] = Field(default_factory=list)
+    diverged: dict[str, list[str]] = Field(default_factory=dict)
+    orphans: list[str] = Field(default_factory=list)
+    created: list[str] = Field(default_factory=list)
+    updated: list[str] = Field(default_factory=list)
+    pruned: list[str] = Field(default_factory=list)
+    dry_run: bool = False
+
+
+class ImportZipReport(ApiResult):
+    """What :meth:`~pyfsr.api.workflow_collections.WorkflowCollectionsAPI.import_export_zip`
+    did with a UI-export bundle.
+
+    Derived client-side: ``collections`` holds the imported
+    :class:`~pyfsr.models.WorkflowCollection` records, ``modules_created``
+    the module type-names it created, ``records_created`` the record IRIs it
+    created, and ``picklists_patched`` the count of hardcoded picklist IRIs
+    replaced with Jinja ``picklist`` filters. Dict-compatible.
+    """
+
+    collections: list[Any] = Field(default_factory=list)
+    modules_created: list[str] = Field(default_factory=list)
+    records_created: list[str] = Field(default_factory=list)
+    picklists_patched: int = 0
