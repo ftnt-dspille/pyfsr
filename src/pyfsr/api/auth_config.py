@@ -33,6 +33,7 @@ from pydantic import BaseModel
 
 from ..auth.base import BaseAuth
 from ..auth.guards import jwt_only
+from ..models._system import AuthConfigSetResult
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -82,21 +83,25 @@ class AuthConfigAPI(BaseAPI):
         """
         return {row.key: row.value for row in self.get_raw(section) if row.key is not None}
 
-    def set(self, option: str, value: Any) -> dict[str, Any]:
+    def set(self, option: str, value: Any) -> AuthConfigSetResult:
         """Set a single config ``option`` to ``value``.
 
         ``PUT /api/auth/config`` with ``{"option": ..., "value": ...}``. The
-        server validates bounds and returns ``{"response": "Success"}`` or an
-        HTTP 400 with an ``{"Error": "..."}`` message.
+        server validates bounds and answers a typed
+        :class:`~pyfsr.models.AuthConfigSetResult` -- live-verified on 8.0.0,
+        two shapes: a real change answers ``{"response": "Success"}``; writing
+        a value the option already has answers HTTP 200 with
+        ``{"status": "WARN", "message": "Option [x] already set to [y]"}``.
+        Out-of-bounds values 400 with an ``{"Error": "..."}`` body.
 
         Example::
 
             client.auth_config.set("idle_time", 15)  # same as set_idle_timeout(15)
         """
-        return self.client.put(_ENDPOINT, data={"option": option, "value": value})
+        return AuthConfigSetResult.model_validate(self.client.put(_ENDPOINT, data={"option": option, "value": value}))
 
     # ------------------------------------------------------------- convenience
-    def set_api_key_retrievable(self, enabled: bool) -> dict[str, Any]:
+    def set_api_key_retrievable(self, enabled: bool) -> AuthConfigSetResult:
         """Toggle whether newly created API keys stay plaintext-recoverable.
 
         ``PUT /api/auth/config`` with the ``API-KEYS.retrievable_mode`` option.
@@ -124,7 +129,7 @@ class AuthConfigAPI(BaseAPI):
         """
         return bool(self.get("API-KEYS").get("retrievable_mode", False))
 
-    def set_idle_timeout(self, minutes: int) -> dict[str, Any]:
+    def set_idle_timeout(self, minutes: int) -> AuthConfigSetResult:
         """Idle auto-logout, in minutes (``TOKEN.idle_time``; server cap 360).
 
         Example::
@@ -133,7 +138,7 @@ class AuthConfigAPI(BaseAPI):
         """
         return self.set("idle_time", minutes)
 
-    def set_max_session(self, minutes: int) -> dict[str, Any]:
+    def set_max_session(self, minutes: int) -> AuthConfigSetResult:
         """Absolute session length cap, in minutes (``TOKEN.max_session``).
 
         Example::
@@ -142,7 +147,7 @@ class AuthConfigAPI(BaseAPI):
         """
         return self.set("max_session", minutes)
 
-    def set_token_lifetime(self, seconds: int) -> dict[str, Any]:
+    def set_token_lifetime(self, seconds: int) -> AuthConfigSetResult:
         """JWT lifetime before refresh, in seconds (``TOKEN.token_lifetime``; cap 7200).
 
         Example::

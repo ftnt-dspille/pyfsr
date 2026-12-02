@@ -174,6 +174,7 @@ from ._system import (
     ApiKeyUser,
     Appliance,
     Attachment,
+    AuthConfigSetResult,
     CallerIdentity,
     ConnectorOperation,
     ConnectorVersionInfo,
@@ -379,6 +380,7 @@ __all__ = [
     # entity records
     "Actor",
     "Appliance",
+    "AuthConfigSetResult",
     "Alert",
     "Incident",
     "Task",

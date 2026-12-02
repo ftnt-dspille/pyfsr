@@ -36,6 +36,7 @@ from pyfsr import Query, RecordSet
 from pyfsr.api.alerts import AlertsAPI
 from pyfsr.api.api_keys import ApiKeysAPI
 from pyfsr.api.audit import AuditAPI
+from pyfsr.api.auth_config import AuthConfigAPI
 from pyfsr.api.comments import CommentsAPI
 from pyfsr.api.connectors import ConnectorsAPI
 from pyfsr.api.log_forwarding import LogForwardingAPI
@@ -59,6 +60,7 @@ from pyfsr.models import (
     Alert,
     ApiKeyGrants,
     AuditActivity,
+    AuthConfigSetResult,
     Comment,
     ConfigSchemaField,
     ConfigurationLocation,
@@ -1069,6 +1071,25 @@ def v_log_forwarding_crud() -> None:
     assert api.delete("u-1") is None
 
 
+def v_auth_config_set_result() -> None:
+    client = FakeClient(
+        [
+            (
+                "GET",
+                "/api/auth/config",
+                {"hydra:member": [{"id": 30, "section": "TOKEN", "key": "idle_time", "dataType": "int", "value": 360}]},
+            ),
+            ("PUT", "/api/auth/config", {"response": "Success"}),  # a real change (live-captured)
+        ]
+    )
+    api = AuthConfigAPI(client)
+    assert api.get("TOKEN")["idle_time"] == 360
+    out = api.set_idle_timeout(360)
+    assert isinstance(out, AuthConfigSetResult) and out.response == "Success" and out.status is None
+    warn = AuthConfigSetResult.model_validate({"status": "WARN", "message": "Option [idle_time] already set to [360]"})
+    assert warn.status == "WARN" and warn.response is None and warn["message"].startswith("Option")
+
+
 def v_query_engine_pages() -> None:
     envelope = {
         "@context": "/api/3/contexts/Alert",
@@ -1385,6 +1406,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.system_settings.get_root() / get_named(name) / update(...)": v_system_settings_types,
     "client.system_settings.set_development_mode(...) / get_development_mode()": v_system_settings_types,
     "client.user_settings.delete(key) / clear_view_template(module)": v_user_settings_delete_returns_none,
+    "client.auth_config.set(...) and the set_* helpers": v_auth_config_set_result,
     "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,
     "client.search.run_persisted(...) / query_related(...) / system_queries.run(uuid)": v_query_engine_pages,
 }

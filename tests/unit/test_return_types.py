@@ -135,11 +135,8 @@ ALLOWLIST: frozenset[str] = frozenset(
         "app_config.py:AppConfigAPI.set_navigation_visibility",
         "app_config.py:AppConfigAPI.update_navigation",
         "auth_config.py:AuthConfigAPI.get",
-        "auth_config.py:AuthConfigAPI.set",
-        "auth_config.py:AuthConfigAPI.set_api_key_retrievable",
-        "auth_config.py:AuthConfigAPI.set_idle_timeout",
-        "auth_config.py:AuthConfigAPI.set_max_session",
-        "auth_config.py:AuthConfigAPI.set_token_lifetime",
+        # get() returns the section's {key: value} map -- the key set is
+        # section-specific and the values heterogeneous, arbitrary-map by design.
         # default_config() returns the config field->value map itself -- arbitrary
         # keys derived from the connector's schema by design (like
         # resolve_record_fields, there is no fixed shape to name).

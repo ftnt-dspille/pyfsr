@@ -1593,3 +1593,17 @@ class DevelopmentMode(ApiResult):
     connectors: bool = False
     widgets: bool = False
     agents: bool = False
+
+
+class AuthConfigSetResult(ApiResult):
+    """What a DAS auth-config ``PUT`` (``/api/auth/config``) answers.
+
+    Live-verified on 8.0.0, two shapes: a real change answers
+    ``{"response": "Success"}``; writing a value the option already has
+    answers ``{"status": "WARN", "message": "Option [x] already set to [y]"}``
+    (HTTP 200, not an error). Exactly one of the two shapes is filled.
+    """
+
+    response: str | None = None
+    status: str | None = None
+    message: str | None = None
