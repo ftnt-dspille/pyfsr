@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help lint format test typecheck check ci docs docs-doctest docs-examples \
-	docs-check release release-check
+	docs-cli docs-check release release-check
 
 help: ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -53,7 +53,10 @@ docs-doctest: ## Run the doctests embedded in docs/source
 docs-examples: ## Fail if a file's {doctest} count dropped below its baseline
 	$(RUN) python scripts/check_doc_examples.py --check-floor
 
-docs-check: docs docs-doctest docs-examples ## Every docs gate
+docs-cli: ## Lint guide examples: python symbols + CLI flags against the real package/--help
+	$(RUN) python scripts/check_doc_examples.py
+
+docs-check: docs docs-doctest docs-examples docs-cli ## Every docs gate
 
 ci: check docs-check ## Everything CI runs, locally (slow: includes the Sphinx build)
 
