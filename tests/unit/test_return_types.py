@@ -101,7 +101,8 @@ ALLOWLIST: frozenset[str] = frozenset(
         # the picklists resolve/reverse pair below.
         "_record_module.py:RecordModuleAPI.resolve_bulk",
         # install/uninstall/upgrade_connector mutate real agent-side
-        # connector installs on a remote appliance -- not probeable safely.
+        # connector installs on a remote appliance, and need a CONNECTED agent
+        # to answer; the reference appliance registers none.
         "agents.py:AgentsAPI.install_connector",
         "agents.py:AgentsAPI.uninstall_connector",
         "agents.py:AgentsAPI.upgrade_connector",
@@ -159,6 +160,10 @@ ALLOWLIST: frozenset[str] = frozenset(
         "modules_admin.py:ModulesAdminAPI.set_field_type",
         "modules_admin.py:ModulesAdminAPI.set_module_settings",
         "multitenancy.py:MultitenancyAPI.push_playbooks",
+        # push_playbooks() deploys playbooks to real tenant appliances; the
+        # reference appliance's only tenant record ("Self", a sample) is not
+        # reachable, so the push answers "Tenant system is not reachable" and
+        # no success shape is verifiable without a live tenant pair.
         # call_tool()/call_tool_at() return the called tool's own payload
         # (JSON-decoded content blocks -- each tool defines its own shape),
         # arbitrary by design like wf_tools.render(). call_tool_result() is
@@ -180,9 +185,12 @@ ALLOWLIST: frozenset[str] = frozenset(
         "system.py:SystemAPI.deploy_license_public",
         "system.py:SystemAPI.install_flex_license",
         # deploy_license/deploy_license_public/install_flex_license need real
-        # license material to answer (a failed redemption spends a FortiFlex
-        # token), and license()/license_info_public() 400 on the reference
-        # appliance -- no verified shape to name yet.
+        # license material to answer: garbage tokens/keys are rejected with a
+        # 400 before anything happens (verified on two reference appliances,
+        # including the MT-licensed one), and a failed redemption spends a
+        # FortiFlex token. license()/license_info_public() 400 on both
+        # reference appliances, every param variant included ("Invalid param
+        # passed") -- no usable shape to name yet.
         "system.py:SystemAPI.license",
         "system.py:SystemAPI.license_info_public",
         "system_settings.py:SystemSettingsAPI.get_public_values",
