@@ -74,6 +74,13 @@ def note_first(exc: BaseException, limit: int = 2) -> str:
 def add_instance_arg(parser: argparse.ArgumentParser) -> None:
     """Add the ``--instance`` flag every walkthrough shares."""
     parser.add_argument("--instance", help="registry alias (overrides FSR_* env)")
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        help="per-request read timeout override in seconds (bulk scans on a loaded box can outlast the 30 s default)",
+    )
+    parser.add_argument("--traceback", action="store_true", help="print the full traceback when a step raises")
 
 
 def connect(args: argparse.Namespace):
@@ -81,10 +88,15 @@ def connect(args: argparse.Namespace):
     if args.instance:
         from pyfsr.instances import InstanceRegistry
 
-        return InstanceRegistry.load().client(args.instance)
-    from pyfsr.config import EnvConfig
+        client = InstanceRegistry.load().client(args.instance)
+    else:
+        from pyfsr.config import EnvConfig
 
-    return EnvConfig.from_env().client()
+        client = EnvConfig.from_env().client()
+    timeout = getattr(args, "timeout", None)
+    if timeout:
+        client.timeout = timeout
+    return client
 
 
 def quiet_ssl_warnings() -> None:
@@ -105,18 +117,23 @@ class Walkthrough:
     the run continues.
     """
 
-    def __init__(self, client: Any) -> None:
+    def __init__(self, client: Any, *, traceback: bool = False) -> None:
         self.c = client
+        self.traceback = traceback
         self.ctx: dict[str, Any] = {}
         self.results: list[Result] = []
 
     def run(self, steps: list[tuple[str, Callable]]) -> None:
+        import traceback as _tb
+
         print(f"target: {self.c.base_url}  ({len(steps)} steps)\n")
         for label, fn in steps:
             try:
                 status, note = fn(self.c, self.ctx) if _takes_ctx(fn) else fn(self.c)
             except Exception as exc:  # noqa: BLE001 - a step failing must not stop the run
                 status, note = FAIL, note_first(exc, limit=3)
+                if self.traceback:
+                    _tb.print_exception(type(exc), exc, exc.__traceback__)
             self.results.append(Result(label, status, note))
             print(f"[{status}] {label}" + (f"\n       {note}" if note else ""))
 

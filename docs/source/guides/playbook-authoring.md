@@ -12,6 +12,8 @@ Runnable examples:
 [`examples/create_safe_playbook.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/create_safe_playbook.py)
 (hand-built JSON), and the sample
 [`examples/playbooks/yaml_demo.yaml`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/playbooks/yaml_demo.yaml).
+A complete runnable walkthrough of this guide lives in
+[`examples/playbook_authoring_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/playbook_authoring_walkthrough.py).
 ```
 
 ## The compiler is an optional extra

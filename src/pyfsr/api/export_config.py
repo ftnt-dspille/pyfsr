@@ -273,7 +273,17 @@ class ExportTemplate:
         return self
 
     def add_team(self, name: str) -> "ExportTemplate":
-        """Export a team by **name** (resolved to its ``/api/3/teams/<uuid>`` IRI)."""
+        """Export a team by **name** (resolved to its ``/api/3/teams/<uuid>`` IRI).
+
+        Warning:
+            On 8.0.0 the export **trigger** dies with ``500 Internal Server Error``
+            whenever ``options.teams[]`` carries any entry -- every wire shape tried
+            (``{value: IRI, name, uuid, include}``, IRI-only, ``include: false``),
+            live-verified; creating the template itself works. Prefer
+            :meth:`add_role` until the appliance fixes the engine, and have
+            callers catch the failure at :meth:`~pyfsr.api.export_config.ExportConfigAPI.export_by_template_uuid`,
+            not at ``create_template``.
+        """
         self._teams.append(name)
         return self
 

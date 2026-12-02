@@ -11,6 +11,11 @@ halves:
 | **Export** | `client.export_config` | {class}`~pyfsr.api.export_config.ExportConfigAPI` |
 | **Import** | `client.import_config` | {class}`~pyfsr.api.import_config.ImportConfigAPI` |
 
+A complete, runnable walkthrough lives in
+[`examples/export_import_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/export_import_walkthrough.py)
+-- it round-trips real bundles against a live appliance (exports, three imports,
+both `modify_options` helpers) and nets to zero.
+
 An export is driven by an **export template** -- the wizard's saved selection of
 what to include. pyfsr gives you a typed builder, {class}`~pyfsr.api.export_config.ExportTemplate`
 (re-exported as `pyfsr.ExportTemplate`), plus one-call convenience methods that
@@ -117,6 +122,16 @@ tmpl = (
 created = client.export_config.create_template(tmpl)
 uuid = created["@id"].split("/")[-1]
 client.export_config.export_by_template_uuid(uuid, output_path="alert_backup.zip")
+```
+
+```{warning}
+**The `teams` category breaks the export on 8.0.0.** A template whose options
+include any `teams[]` entry 500s at the export trigger
+(`PUT /api/export`), whatever entry shape -- `{value, name, uuid, include}`,
+IRI-only, even `include: false` (live-verified; creating the template itself
+succeeds). Prefer {meth}`~pyfsr.api.export_config.ExportTemplate.add_role`
+until the appliance fixes its engine, and catch the failure at
+`export_by_template_uuid`, not at `create_template`.
 ```
 
 The builder is fluent (every `add_*` returns `self`) and pure -- `build()`

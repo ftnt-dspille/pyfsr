@@ -63,7 +63,7 @@ from __future__ import annotations
 import re
 import time
 import uuid as _uuid
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import TYPE_CHECKING, Any, Literal
 
 import requests
@@ -313,7 +313,10 @@ class ModulesAdminAPI(BaseAPI):
         lite = self._staging_lite(module)
         if not lite:
             return None
-        return self.client.get(f"{_STAGING}/{lite['uuid']}", params=_REL) or None
+        uuid = lite.get("uuid")
+        if not uuid:
+            return lite  # list row without a uuid: the row itself is all we have
+        return self.client.get(f"{_STAGING}/{uuid}", params=_REL) or None
 
     def get_published(self, module: str) -> PublishedModelMetadata | None:
         """Return the full *published* metadata record for ``module``, or None.
@@ -344,7 +347,10 @@ class ModulesAdminAPI(BaseAPI):
         )
         if not lite:
             return None
-        return self.client.get(f"{_PUBLISHED}/{lite['uuid']}", params=_REL) or None
+        uuid = lite.get("uuid")
+        if not uuid:
+            return lite  # list row without a uuid: the row itself is all we have
+        return self.client.get(f"{_PUBLISHED}/{uuid}", params=_REL) or None
 
     def is_published(self, module: str) -> bool:
         """True if ``module`` exists in the published schema (``model_metadatas``).
@@ -381,7 +387,9 @@ class ModulesAdminAPI(BaseAPI):
             return None
         return next((a for a in mod.get("attributes", []) if a.get("name") == field), None)
 
-    def reverse_field(self, source_module: str, source_field: str, *, published: bool = False) -> None:
+    def reverse_field(
+        self, source_module: str, source_field: str, *, published: bool = False
+    ) -> AttributeMetadata | None:
         """Resolve the reverse (inverse) attribute on the *target* of a relationship.
 
         Given ``source_field`` on ``source_module`` (a ``manyToMany`` / ``oneToMany`` /
@@ -409,10 +417,11 @@ class ModulesAdminAPI(BaseAPI):
         target_mod = getter(target)
         if not target_mod:
             return None
-        return next(
+        rev = next(
             (a for a in target_mod.get("attributes", []) if a.get("name") == inverse_name),
             None,
         )
+        return AttributeMetadata(**rev) if rev else None
 
     # ----------------------------------------------------- pretty-printing
     @staticmethod
@@ -2674,6 +2683,95 @@ class ModulesAdminAPI(BaseAPI):
         body = self._publish_status()
         return body.get("last_publish_time") if isinstance(body, dict) else None
 
+    def wait_for_settle(
+        self,
+        modules: Collection[str] | None = None,
+        *,
+        timeout: float | None = 120.0,
+        poll_interval: float = 3.0,
+    ) -> None:
+        """Wait until a just-finished publish has fully materialized.
+
+        :meth:`publish` returns once the DB migrate reports ``Success`` — but the
+        published copies' ``attributes`` (fields) and the :meth:`pending_changes`
+        diff keep settling for another while after that (measured ~15-30 s on 8.0),
+        and a **brand-new** module's record endpoints (``/api/3/<module>``) only
+        route once that window closes (404 before it, ``403 Access Denied`` after
+        it until the module is granted to a role). Reading fields or writing
+        records inside the window fails in confusing ways; this method waits it
+        out.
+
+        Completion is **detected, not timed**: every ``poll_interval`` the loop
+        re-reads the live state and returns the moment it is settled. The
+        appliance exposes no richer marker over HTTP (``/api/publish/error``
+        reports only ``status``/``last_publish_time``, which advance at
+        migrate-success, before the settle window closes), so these are the
+        authoritative signals:
+
+        * none of ``modules`` (default: every currently-pending module) still
+          appears in :meth:`pending_changes` — staging and published agree again;
+        * for each name in ``modules``, its record endpoint answers with
+          anything but ``404`` (the route materialized). A module that is no
+          longer published (a delete publish) counts as settled immediately.
+
+        ``timeout`` is only a **watchdog** for a wedged box, never the success
+        mechanism: a healthy settle finishes as soon as the signals say so, even
+        if that is 5 s or 5 minutes. Pass ``timeout=None`` to wait indefinitely
+        on the signals alone (unattended scripts that must not give up); leave
+        the bounded default for interactive use so a stuck publish raises
+        instead of hanging forever.
+
+        :meth:`publish` runs this automatically over the modules it committed
+        (``settle=True``, the default); call it directly when the publish was
+        triggered elsewhere (the UI, another process) and you need to await it.
+
+        Args:
+            modules: the modules to await (their pending entries must drain and
+                their record routes must answer). ``None`` awaits a *full*
+                pending drain and skips the route checks.
+            timeout: watchdog seconds before raising :exc:`TimeoutError`, or
+                ``None`` to wait on the signals alone with no deadline.
+            poll_interval: seconds between signal re-reads.
+
+        Raises:
+            TimeoutError: only when ``timeout`` is set — naming the modules
+                still pending and/or still unrouted.
+
+        Example::
+
+            client.modules_admin.publish()
+            client.modules_admin.wait_for_settle(modules=["incidents"])
+            client.records("incidents").create({"name": "first"})
+        """
+        deadline = None if timeout is None else time.monotonic() + timeout
+        wanted = {m.strip().lower() for m in modules} if modules is not None else None
+        while True:
+            pending = {p.module.strip().lower() for p in self.pending_changes()}
+            lagging = sorted(pending & wanted) if wanted is not None else sorted(pending)
+            unrouted = sorted(m for m in (wanted or set()) if not self._record_route_ready(m))
+            if not lagging and not unrouted:
+                return
+            if deadline is not None and time.monotonic() >= deadline:
+                raise TimeoutError(
+                    f"the publish did not settle within {timeout:.0f}s: "
+                    f"still pending: {lagging or 'none'}; record endpoints still unrouted: {unrouted or 'none'}"
+                )
+            time.sleep(poll_interval)
+
+    def _record_route_ready(self, module: str) -> bool:
+        """True once ``GET /api/3/<module>`` stops answering 404 (route materialized).
+
+        A module that is no longer published (deleted by this publish) counts as
+        ready: there is nothing left to route. Any parsed body (a mock, or a
+        transport that returns dicts) also counts — only a concrete ``404``
+        status means "not yet".
+        """
+        if not self.is_published(module):
+            return True
+        resp = self.client.get(f"/api/3/{module}", params={"$limit": 1}, raise_on_status=False)
+        status = getattr(resp, "status_code", None)
+        return True if status is None else status != 404
+
     def publish(
         self,
         *,
@@ -2681,6 +2779,8 @@ class ModulesAdminAPI(BaseAPI):
         poll_interval: float = 10.0,
         precheck: bool = True,
         reset_stale_log: bool | Any = False,
+        settle: bool = True,
+        settle_timeout: float | None = 120.0,
         progress: Callable[[str], None] | None = None,
     ) -> PublishResult:
         """Commit all pending staged schema changes to live; see ``_publish`` for details.
@@ -2702,6 +2802,8 @@ class ModulesAdminAPI(BaseAPI):
                 poll_interval=poll_interval,
                 precheck=precheck,
                 reset_stale_log=reset_stale_log,
+                settle=settle,
+                settle_timeout=settle_timeout,
                 progress=progress,
             )
         finally:
@@ -2721,6 +2823,8 @@ class ModulesAdminAPI(BaseAPI):
         poll_interval: float = 10.0,
         precheck: bool = True,
         reset_stale_log: bool | Any = False,
+        settle: bool = True,
+        settle_timeout: float | None = 120.0,
         progress: Callable[[str], None] | None = None,
     ) -> PublishResult:
         """Commit **all** pending staged schema changes to live (``PUT /api/publish``).
@@ -2749,6 +2853,22 @@ class ModulesAdminAPI(BaseAPI):
         during which some or all of the API may be unavailable. This method blocks until the
         migrate finishes and confirms the result via ``/api/publish/error``, returning only
         once the schema is actually live (or raising).
+
+        **"Live" still settles for a while after the migrate** (measured ~15-30 s on
+        8.0): after the migrate reports Success, the published copies'
+        ``attributes`` (fields) and the :meth:`pending_changes` diff keep settling,
+        and a brand-new module's record endpoints (``/api/3/<module>``) only route
+        once that window closes (404 before it, ``403 Access Denied`` after it until
+        the module is granted to a role). By default this method waits that window
+        out before returning (``settle=True``): completion is **detected via live
+        signals** (:meth:`wait_for_settle` over the modules this publish committed
+        — the pending diff drains and each record route stops answering 404), not
+        by sleeping a fixed duration; ``settle_timeout`` is only a watchdog for a
+        wedged box (``None`` = no deadline). Pass ``settle=False`` for the old
+        return-at-migrate-success behavior, or call :meth:`wait_for_settle`
+        yourself later. Newly created modules still need a role grant before their
+        record endpoints answer anything but ``403 Access Denied``
+        (``roles.grant_module_permissions`` or ``create_module(..., grant_to=...)``).
 
         **Blast radius is version- and change-dependent** (measured, not assumed):
 
@@ -2796,6 +2916,15 @@ class ModulesAdminAPI(BaseAPI):
             poll_interval: Seconds between readiness probes.
             precheck: If True (default), refuse to publish when any staged draft has an
                 invalid module name (see :meth:`find_invalid_drafts`).
+            settle: If True (default), after the migrate reports Success also wait for
+                the materialization window (published fields + pending diff settle,
+                brand-new record routes come up) via :meth:`wait_for_settle`, bounded
+                by ``settle_timeout``. ``False`` returns at migrate-success.
+            settle_timeout: Watchdog seconds for the post-migrate settle window —
+                settle detection itself is signal-based (:meth:`wait_for_settle`
+                returns the moment the signals settle); this bound only raises
+                :exc:`TimeoutError` on a wedged box. ``None`` waits on the signals
+                alone, with no deadline.
             reset_stale_log: **Opt-in remediation for a poisoned publish-error log.** The
                 appliance *appends* every publish to ``last_system_publish.log`` and
                 ``/api/publish/error`` greps the whole file, so one past failure makes that
@@ -2824,7 +2953,8 @@ class ModulesAdminAPI(BaseAPI):
                 appliance-wide migrate.
             FortiSOARException: if the PUT is rejected by schema validation, or if the
                 publish finishes in any state other than ``Success``.
-            TimeoutError: if the publish does not complete within ``timeout``.
+            TimeoutError: if the publish does not complete within ``timeout``, or the
+                post-migrate settle window does not close within ``settle_timeout``.
         """
         deadline = time.monotonic() + timeout
         self._wait_until_idle(deadline, poll_interval, progress)
@@ -2840,7 +2970,8 @@ class ModulesAdminAPI(BaseAPI):
         # A publish with nothing staged is a server-side no-op: the PUT returns 200 but no
         # migrate runs, so ``last_publish_time`` never advances and there is no 503 outage.
         # Capture this up front so we can skip the (otherwise full-timeout) wait below.
-        had_pending = bool(self.pending_changes())
+        pending_before = self.pending_changes()
+        had_pending = bool(pending_before)
         prev_state = self._publish_status() or {}
         prev_time = prev_state.get("last_publish_time")
         prev_errors = prev_state.get("errors", _UNSET)
@@ -2870,6 +3001,16 @@ class ModulesAdminAPI(BaseAPI):
         invalidate = getattr(getattr(self.client, "roles", None), "invalidate_module_cache", None)
         if invalidate is not None:
             invalidate()
+        # The migrate reported Success, but the published copies' fields and the
+        # pending diff settle for another ~15-30 s (measured on 8.0) and a brand-new
+        # module's record endpoints only route after that. Wait it out so callers
+        # can read fields / write records right after publish() returns.
+        if settle and had_pending:
+            self.wait_for_settle(
+                modules={p.module for p in pending_before},
+                timeout=settle_timeout,
+                poll_interval=poll_interval,
+            )
         return PublishResult.model_validate(self._maybe_reset_stale_log(result, reset_stale_log))
 
     def _wait_until_idle(self, deadline: float, poll_interval: float, progress: Callable[[str], None] | None) -> None:
