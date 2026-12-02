@@ -92,6 +92,7 @@ verifier.
 | `client.system_settings.get_root() / get_named(name) / update(...)` | `SystemSettings` (PUT answers the full record) | -- |
 | `client.system_settings.set_development_mode(...) / get_development_mode()` | `SystemSettings` / `DevelopmentMode` | -- |
 | `client.user_settings.delete(key) / clear_view_template(module)` | `None` (DELETE answers no body) | -- |
+| `client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)` | `list[ModuleEntry]` / `list[ModuleEntry]` / `ModuleDescribe` / `list[ModuleField]` / `list[FieldHit]` (derived schema summaries) | -- |
 
 ## Full reference
 

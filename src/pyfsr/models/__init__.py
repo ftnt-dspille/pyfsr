@@ -101,6 +101,7 @@ from ._integration import (
     ParamOption,
     RepublishResult,
 )
+from ._modules import FieldHit, ModuleDescribe, ModuleEntry, ModuleField
 from ._modules_admin import (
     NO_LENGTH_LIMIT,
     AttributeBulkAction,
@@ -450,6 +451,10 @@ __all__ = [
     "ContentHubItem",
     "DailyActionCount",
     "DevelopmentMode",
+    "FieldHit",
+    "ModuleDescribe",
+    "ModuleEntry",
+    "ModuleField",
     "FeaturedTag",
     "SolutionPack",
     "SolutionPackInstallResponse",

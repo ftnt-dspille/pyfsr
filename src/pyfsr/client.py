@@ -76,6 +76,8 @@ from .models import (
     Comment,
     FileRecord,
     Incident,
+    ModuleDescribe,
+    ModuleEntry,
     Role,
     Task,
     Team,
@@ -1312,8 +1314,8 @@ class FortiSOAR:
 
         return dict(map_threaded(_one, items, max_workers=max_workers, on_error="raise"))
 
-    def list_modules(self, *, refresh: bool = False) -> list[dict[str, Any]]:
-        """List every module on the appliance as ``[{type, label, plural}, ...]``.
+    def list_modules(self, *, refresh: bool = False) -> list[ModuleEntry]:
+        """List every module on the appliance as typed :class:`~pyfsr.models.ModuleEntry` rows.
 
         Discovery shortcut for :meth:`ModulesAPI.list <pyfsr.api.modules.ModulesAPI.list>`
         -- learn the right module ``type`` (and plural name) before a record lookup.
@@ -1326,7 +1328,7 @@ class FortiSOAR:
         """
         return self.modules.list(refresh=refresh)
 
-    def describe_module(self, module: str, *, refresh: bool = False) -> dict[str, Any]:
+    def describe_module(self, module: str, *, refresh: bool = False) -> ModuleDescribe:
         """Describe one module's fields (name/type/required/picklist).
 
         Shortcut for

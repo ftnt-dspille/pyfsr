@@ -40,6 +40,7 @@ from pyfsr.api.comments import CommentsAPI
 from pyfsr.api.connectors import ConnectorsAPI
 from pyfsr.api.log_forwarding import LogForwardingAPI
 from pyfsr.api.manual_input import ManualInputAPI
+from pyfsr.api.modules import ModulesAPI
 from pyfsr.api.picklists import PicklistsAPI
 from pyfsr.api.playbooks import PlaybooksAPI
 from pyfsr.api.roles import RolesAPI
@@ -68,6 +69,7 @@ from pyfsr.models import (
     DevFileWriteResult,
     DevWorkspace,
     DiagnoseReport,
+    FieldHit,
     HealthcheckReport,
     HistoricalStep,
     HydraCollection,
@@ -79,6 +81,9 @@ from pyfsr.models import (
     ManualInput,
     ManualInputResume,
     ManualTriggerInfo,
+    ModuleDescribe,
+    ModuleEntry,
+    ModuleField,
     NameUuidMap,
     Operation,
     OutputSchemaResult,
@@ -1063,6 +1068,55 @@ def v_log_forwarding_crud() -> None:
     assert api.delete("u-1") is None
 
 
+def v_modules_schema_types() -> None:
+    meta_page = {
+        "hydra:member": [
+            {
+                "type": "alerts",
+                "module": "alerts",
+                "displayName": "Alerts",
+                "descriptions": {"singular": "Alert"},
+                "attributes": [
+                    {"name": "name", "title": "Name", "type": "string", "validation": {"required": True}},
+                    {
+                        "name": "aIVerdict",
+                        "type": "picklists",
+                        "formType": "picklist",
+                        "picklist": {"@id": "/api/3/picklists/pk-1", "name": "AI Verdict"},
+                    },
+                ],
+            },
+            {"type": "incidents", "module": "incidents", "displayName": "Incidents", "attributes": []},
+        ]
+    }
+    client = FakeClient(
+        [
+            ("GET", "/api/3/staging_model_metadatas?$limit=2147483647&$orderby=type", meta_page),
+            ("GET", "/api/3/staging_model_metadatas", meta_page),
+        ]
+    )
+    api = ModulesAPI(client)
+
+    mods = api.list()
+    assert isinstance(mods[0], ModuleEntry) and mods[0].type == "alerts" and mods[0].label == "Alerts"
+    found = api.search("incid")
+    assert all(isinstance(m, ModuleEntry) for m in found) and found[0].plural == "incidents"
+
+    d = api.describe("alerts")
+    assert isinstance(d, ModuleDescribe) and d.field_count == 2 and d["module"] == "alerts"
+    f0 = d.fields[0]
+    assert isinstance(f0, ModuleField) and f0.required is True and f0.picklist_name is None
+
+    flds = api.fields("incidents")
+    assert flds == []
+
+    miss = api.describe("nope-xyz")
+    assert isinstance(miss, ModuleDescribe) and miss.error and len(miss.available) == 2
+
+    hits = api.find_field(name="name")
+    assert all(isinstance(h, FieldHit) for h in hits) and hits[0].field.name == "name"
+
+
 def v_system_settings_types() -> None:
     root = {
         "@id": "/api/3/system_settings/root-uuid",
@@ -1294,6 +1348,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.system_settings.get_root() / get_named(name) / update(...)": v_system_settings_types,
     "client.system_settings.set_development_mode(...) / get_development_mode()": v_system_settings_types,
     "client.user_settings.delete(key) / clear_view_template(module)": v_user_settings_delete_returns_none,
+    "client.modules.list() / search(q) / describe(m) / fields(m) / find_field(...)": v_modules_schema_types,
 }
 
 

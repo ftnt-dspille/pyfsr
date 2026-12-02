@@ -35,8 +35,8 @@ class FakeClient:
 def test_list_modules_sorted_and_shaped():
     api = ModulesAPI(FakeClient())
     mods = api.list()
-    assert [m["type"] for m in mods] == ["alerts", "incidents"]  # sorted
-    assert mods[0] == {"type": "alerts", "label": "Alerts", "plural": "alerts"}
+    assert [m.type for m in mods] == ["alerts", "incidents"]  # sorted
+    assert mods[0].model_dump() == {"type": "alerts", "label": "Alerts", "plural": "alerts"}
 
 
 def test_list_modules_cached():

@@ -1528,6 +1528,36 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
    :show-inheritance:
 ```
 
+## _modules
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.FieldHit
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.ModuleDescribe
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.ModuleEntry
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.ModuleField
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
 ## _stix
 
 ```{eval-rst}
