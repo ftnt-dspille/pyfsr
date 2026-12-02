@@ -14,6 +14,7 @@ envelopes, the audit gateway's ``{"content": [...]}`` page, the bare
 from __future__ import annotations
 
 import re
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ from pyfsr import Query, RecordSet
 from pyfsr.api.alerts import AlertsAPI
 from pyfsr.api.audit import AuditAPI
 from pyfsr.api.comments import CommentsAPI
+from pyfsr.api.connectors import ConnectorsAPI
 from pyfsr.api.manual_input import ManualInputAPI
 from pyfsr.api.picklists import PicklistsAPI
 from pyfsr.api.playbooks import PlaybooksAPI
@@ -46,19 +48,33 @@ from pyfsr.models import (
     Alert,
     AuditActivity,
     Comment,
+    ConfigSchemaField,
+    ConfigurationLocation,
+    ConnectorDefinition,
+    DependencyInstallResult,
+    DevFileContent,
+    DevFileWriteResult,
+    DevWorkspace,
     DiagnoseReport,
+    HealthcheckReport,
     HistoricalStep,
     HydraCollection,
+    IngestionMetadata,
+    InstalledConnector,
+    InstallJobStatus,
     JinjaRender,
     ManualInput,
     ManualInputResume,
     ManualTriggerInfo,
     NameUuidMap,
+    Operation,
+    OutputSchemaResult,
     PicklistItem,
     PicklistResolution,
     Projection,
     RecordLifecycle,
     RecordPage,
+    RepublishResult,
     RetryResult,
     RunSummary,
     SystemViewTemplate,
@@ -684,6 +700,274 @@ def v_wf_tools_render() -> None:
     assert isinstance(raw, JinjaRender) and raw["result"] == 3
 
 
+# ----------------------------------------------------------------- connectors
+
+
+def _connector_row(**over: Any) -> dict[str, Any]:
+    row = {
+        "id": 16,
+        "name": "virustotal",
+        "version": "1.0.0",
+        "label": "VirusTotal",
+        "config_count": 1,
+        "configuration": [{"config_id": "cfg-default", "name": "Default", "default": True}],
+    }
+    row.update(over)
+    return row
+
+
+def _connectors_page(*rows: dict[str, Any]) -> dict[str, Any]:
+    return {"status": "Success", "totalItems": len(rows), "data": list(rows)}
+
+
+def v_connectors_install() -> None:
+    record = {
+        "id": 16,
+        "name": "virustotal",
+        "version": "1.0.0",
+        "importJob": {"uuid": "job-1", "@id": "/api/3/import_jobs/job-1"},
+    }
+    non_wait = ConnectorsAPI(FakeClient([("POST", "/api/3/solutionpacks/install", dict(record))]))
+    out = non_wait.install("virustotal", "1.0.0")
+    assert isinstance(out, InstalledConnector) and out["name"] == "virustotal"
+
+    waiting = ConnectorsAPI(
+        FakeClient(
+            [
+                ("POST", "/api/3/solutionpacks/install", dict(record)),
+                ("GET", "/api/3/import_jobs/job-1", {"status": "Import Complete", "progressPercent": 100}),
+            ]
+        )
+    )
+    done = waiting.install("virustotal", "1.0.0", wait=True)
+    assert isinstance(done, InstallJobStatus) and done.status == "Import Complete"
+
+    # install_from_file (allow: no bundle identity read) -- upload reply -> record
+    api = ConnectorsAPI(FakeClient([("POST", "/api/3/solutionpacks/install", dict(record))]))
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp) / "connector.tgz"
+        bundle.write_bytes(b"")
+        out = api.install_from_file(str(bundle), on_existing_version="allow")
+    assert isinstance(out, InstalledConnector) and out["name"] == "virustotal"
+
+
+def v_connectors_detail_and_schema() -> None:
+    detail = {
+        "id": 16,
+        "name": "virustotal",
+        "version": "1.0.0",
+        "config_schema": {
+            "fields": [
+                {"name": "api_key", "type": "password", "title": "API Key", "required": True},
+                {"name": "engine", "type": "select", "onchange": {"cloud": [{"name": "url", "type": "text"}]}},
+            ]
+        },
+        "operations": [{"id": 1, "operation": "lookup_hash", "title": "Lookup Hash", "parameters": []}],
+    }
+    client = FakeClient(
+        [
+            ("GET", "/api/integration/connectors/", _connectors_page(_connector_row())),
+            ("POST", "/api/integration/connectors/16/", dict(detail)),
+            ("POST", "/api/integration/connectors/virustotal/1.0.0/", dict(detail)),
+        ]
+    )
+    api = ConnectorsAPI(client)
+    defn = api.connector_detail("virustotal")
+    assert isinstance(defn, ConnectorDefinition) and defn["name"] == "virustotal"
+    assert defn.operations[0].operation == "lookup_hash"
+
+    fields = api.config_schema("virustotal")
+    assert isinstance(fields, list) and all(isinstance(f, ConfigSchemaField) for f in fields)
+    assert fields[0].name == "api_key" and fields[0]["required"] is True
+    assert fields[1]["onchange"]["cloud"][0]["name"] == "url"  # sub-fields ride through
+
+
+def v_connectors_healthcheck_all() -> None:
+    ok_client = FakeClient(
+        [
+            ("GET", "/api/integration/connectors/healthcheck/virustotal/1.0.0/", {"status": "Available"}),
+            ("GET", "/api/integration/connectors/", _connectors_page(_connector_row())),
+        ]
+    )
+    report = ConnectorsAPI(ok_client).healthcheck_all(["virustotal"])
+    assert isinstance(report, HealthcheckReport)
+    assert report["virustotal"].status == "Available"
+    assert len(report) == 1 and "virustotal" in report and report.failures == {}
+
+    def _boom(endpoint: str) -> dict[str, Any]:
+        raise RuntimeError("healthcheck 500")
+
+    bad_client = FakeClient(
+        [
+            ("GET", "/api/integration/connectors/healthcheck/virustotal/1.0.0/", [_boom]),
+            ("GET", "/api/integration/connectors/", _connectors_page(_connector_row())),
+        ]
+    )
+    failed = ConnectorsAPI(bad_client).healthcheck_all(["virustotal"])
+    assert failed["virustotal"].status == "error"
+    assert set(failed.failures) == {"virustotal"}
+
+
+def v_connectors_configs_by_location() -> None:
+    client = FakeClient(
+        [
+            (
+                "GET",
+                "/api/integration/connectors/",
+                {
+                    "status": "Success",
+                    "data": [
+                        {"id": 16, "name": "virustotal", "version": "1.0.0"},
+                    ],
+                },
+            ),
+            (
+                "POST",
+                "/api/integration/connectors/agents/virustotal/1.0.0/",
+                {"data": [{"conn_id": 77, "agent": "abc123"}]},
+            ),
+            (
+                "GET",
+                "/api/integration/configuration/",
+                {
+                    "status": "Success",
+                    "data": [
+                        {"config_id": "cfg-hub", "name": "Default", "default": True, "connector": 16},
+                        {"config_id": "cfg-agent", "name": "Branch", "default": False, "connector": 77},
+                    ],
+                },
+            ),
+        ]
+    )
+    rows = ConnectorsAPI(client).configurations_by_location("virustotal")
+    assert [type(r) for r in rows] == [ConfigurationLocation, ConfigurationLocation]
+    assert rows[0]["agent"] == "" and rows[0].config_id == "cfg-hub"  # hub install owns it
+    assert rows[1].agent == "abc123" and rows[1]["default"] is False
+
+
+def v_connectors_dependencies_and_output() -> None:
+    client = FakeClient(
+        [
+            (
+                "POST",
+                "/api/integration/connectors/dependencies_check/virustotal/1.0.0/",
+                {"message": "Dependencies installation completed"},
+            ),
+            (
+                "POST",
+                "/api/integration/connector_output_schema/virustotal/1.0.0/",
+                {"data": {"output_schema": {"code_output": {}}}, "status": "Success"},
+            ),
+            ("GET", "/api/integration/connectors/", _connectors_page(_connector_row())),
+        ]
+    )
+    api = ConnectorsAPI(client)
+    deps = api.install_dependencies("virustotal")
+    assert isinstance(deps, DependencyInstallResult) and deps.message and "completed" in deps.message
+
+    schema = api.output_schema("virustotal", "lookup_hash")
+    assert isinstance(schema, OutputSchemaResult)
+    assert schema.status == "Success" and schema.output_schema == {"code_output": {}}
+
+
+def v_connectors_roles() -> None:
+    client = FakeClient(
+        [
+            (
+                "PUT",
+                "/api/integration/connectors/operations/31275/roles/",
+                {
+                    "id": 31275,
+                    "operation": "lookup_hash",
+                    "title": "Lookup Hash",
+                    "parameters": [],
+                    "roles": [],
+                },
+            )
+        ]
+    )
+    op = ConnectorsAPI(client).set_operation_roles("31275", [], replace=True)
+    assert isinstance(op, Operation) and op["operation"] == "lookup_hash" and op["roles"] == []
+
+
+def v_connectors_ingestion() -> None:
+    client = FakeClient(
+        [
+            ("GET", "/api/3/actors/current", {"uuid": "p-1"}),
+            (
+                "POST",
+                "/api/integration/data-import/",
+                {
+                    "id": 38,
+                    "name": "prod ingestion",
+                    "configuration": "cfg-default",
+                    "connector": {"name": "virustotal", "version": "1.0.0"},
+                    "created_by": "p-1",
+                    "modified_by": "p-1",
+                    "metadata": {"scheduleId": "s-1", "scheduleName": "prod", "scheduleStatus": True},
+                },
+            ),
+            ("POST", "/api/triggers/1/notrigger/pb-1", {"task_id": "t-1"}),
+        ]
+    )
+    api = ConnectorsAPI(client)
+    record = api.save_ingestion_metadata(
+        "cfg-default", connector="virustotal", version="1.0.0", name="prod ingestion", schedule_id="s-1"
+    )
+    assert isinstance(record, IngestionMetadata)
+    assert record["metadata"]["scheduleId"] == "s-1" and record.modified_by == "p-1"
+
+    fired = api.trigger_ingestion("virustotal", playbook="pb-1")
+    assert isinstance(fired, TriggerResponse) and fired.task_id == "t-1" and fired["task_id"] == "t-1"
+
+
+def v_connectors_dev_studio() -> None:
+    workspace = {
+        "id": "dev-1",
+        "name": "virustotal",
+        "version": "1.0.0",
+        "development": True,
+        "data": {"name": "virustotal"},
+        "tree": {
+            "virustotal_1_0_0_dev": {"name": "info.json", "type": "file", "xpath": "virustotal_1_0_0_dev/info.json"}
+        },
+    }
+    client = FakeClient(
+        [
+            ("POST", "/api/integration/connector/development/entity/dev-1/files/", {"fileContent": '{"name": "x"}'}),
+            ("PUT", "/api/integration/connector/development/entity/dev-1/files/", {"status": "Success", "tree": {}}),
+            ("POST", "/api/integration/connector/development/entity/dev-1/publish/", {"id": 16, "name": "virustotal"}),
+            ("POST", "/api/integration/connector/development/entity/16/", workspace),
+        ]
+    )
+    api = ConnectorsAPI(client)
+    ws = api.dev_edit("16")
+    assert isinstance(ws, DevWorkspace) and ws["id"] == "dev-1" and ws.development is True
+    assert ws.tree["virustotal_1_0_0_dev"]["xpath"] == "virustotal_1_0_0_dev/info.json"
+
+    file = api.dev_read_file("dev-1", "virustotal_1_0_0_dev/info.json")
+    assert isinstance(file, DevFileContent) and file.file_content == '{"name": "x"}'
+
+    saved = api.dev_write_file("dev-1", {"path": "virustotal_1_0_0_dev/info.json", "contents": "{}"})
+    assert isinstance(saved, DevFileWriteResult) and saved.status == "Success"
+
+    published = api.dev_publish("dev-1", replace=True, discard=True)
+    assert isinstance(published, InstalledConnector) and published["name"] == "virustotal"
+
+
+def v_connectors_republish() -> None:
+    client = FakeClient(
+        [
+            ("POST", "/api/integration/connector/development/entity/dev-1/publish/", {"id": 16, "name": "virustotal"}),
+            ("POST", "/api/integration/connector/development/entity/16/", {"id": "dev-1", "development": True}),
+            ("GET", "/api/integration/connectors/", _connectors_page(_connector_row())),
+        ]
+    )
+    out = ConnectorsAPI(client).republish("virustotal", replace=True, discard=True)
+    assert isinstance(out, RepublishResult)
+    assert out.ok is True and out.dev_id == "dev-1" and out["ok"] is True
+
+
 VERIFIERS: dict[str, Callable[[], None]] = {
     "client.records(module).get(ref)": v_records_get,
     "client.records(module).list()": v_records_list,
@@ -724,6 +1008,17 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.roles.role_map()": v_roles_role_map,
     "client.views.resolve(module)": v_views_resolve,
     "client.wf_tools.render(expr)": v_wf_tools_render,
+    "client.connectors.install(...) / install_from_file(...) / install_from_dir(...)": v_connectors_install,
+    "client.connectors.connector_detail(name)": v_connectors_detail_and_schema,
+    "client.connectors.config_schema(name)": v_connectors_detail_and_schema,
+    "client.connectors.healthcheck_all([...])": v_connectors_healthcheck_all,
+    "client.connectors.configurations_by_location(name)": v_connectors_configs_by_location,
+    "client.connectors.install_dependencies(name)": v_connectors_dependencies_and_output,
+    "client.connectors.output_schema(name, op)": v_connectors_dependencies_and_output,
+    "client.connectors.set_operation_roles(op_id, roles)": v_connectors_roles,
+    "client.connectors.save_ingestion_metadata(...) / trigger_ingestion(...)": v_connectors_ingestion,
+    "client.connectors.dev_edit(id) / dev_read_file / dev_write_file / dev_publish": v_connectors_dev_studio,
+    "client.connectors.republish(name)": v_connectors_republish,
 }
 
 

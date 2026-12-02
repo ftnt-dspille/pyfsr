@@ -68,6 +68,17 @@ verifier.
 | `client.roles.role_map()` | `NameUuidMap` | -- |
 | `client.views.resolve(module)` | `SystemViewTemplate` | -- |
 | `client.wf_tools.render(expr)` | the Jinja result value itself -- any JSON shape by design (allowlisted) | `render_raw()` → `JinjaRender` |
+| `client.connectors.install(...) / install_from_file(...) / install_from_dir(...)` | `InstalledConnector` (`wait=True` → `InstallJobStatus`) | -- |
+| `client.connectors.connector_detail(name)` | `ConnectorDefinition` | -- |
+| `client.connectors.config_schema(name)` | `list[ConfigSchemaField]` | -- |
+| `client.connectors.healthcheck_all([...])` | `HealthcheckReport` (mapping view keyed by name; `.failures`) | -- |
+| `client.connectors.configurations_by_location(name)` | `list[ConfigurationLocation]` | -- |
+| `client.connectors.install_dependencies(name)` | `DependencyInstallResult` | -- |
+| `client.connectors.output_schema(name, op)` | `OutputSchemaResult` | -- |
+| `client.connectors.set_operation_roles(op_id, roles)` | `Operation` | -- |
+| `client.connectors.save_ingestion_metadata(...) / trigger_ingestion(...)` | `IngestionMetadata` / `TriggerResponse` | -- |
+| `client.connectors.dev_edit(id) / dev_read_file / dev_write_file / dev_publish` | `DevWorkspace` / `DevFileContent` / `DevFileWriteResult` / `InstalledConnector` | -- |
+| `client.connectors.republish(name)` | `RepublishResult` | -- |
 
 ## Full reference
 

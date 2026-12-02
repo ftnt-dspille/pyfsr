@@ -12,9 +12,10 @@ for the capture script.
 
 from __future__ import annotations
 
+from collections.abc import ItemsView, Iterator, KeysView, ValuesView
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, RootModel, field_validator
 
 from .types import RecordIRI
 
@@ -443,8 +444,8 @@ class ConfigSchemaField(ApiResult):
     """One field of a connector's configuration schema, from a connector
     definition's ``config_schema.fields[]``.
 
-    Live-grounded on .205 (40 connectors) and cross-checked against
-    ``fsr_connector_toolkit/CONNECTOR_BUILDING_GUIDE.md`` §"Configuration
+    Live-grounded on an 8.0.0 appliance (40 connectors) and cross-checked
+    against ``fsr_connector_toolkit/CONNECTOR_BUILDING_GUIDE.md`` §"Configuration
     Parameters" (universal-property survey of 711 connectors / 29,066 fields):
     every field carries ``name``/``type``/``title``/``visible``/``editable``/
     ``required``; ``description``/``value``/``tooltip``/``placeholder`` are
@@ -459,8 +460,8 @@ class ConfigSchemaField(ApiResult):
     sub-fields when a controlling selection is made (keyed by the parent's
     option value, or ``"true"``/``"false"`` for checkboxes) -- typed RECURSIVELY
     so sub-fields validate too (microsoft-graph auth trees nest), mirroring
-    :class:`OperationParam`. Display fields use the same
-    :func:`_coerce_display_text` coercion. Note: the guide warns of real
+    :class:`OperationParam`. Display fields use the same shared display-text
+    coercion as the other list-rendering models. Note: the guide warns of real
     field-name typos in published connectors (``tootltip``, ``Description``, …);
     the FortiSOAR loader is key-strict and drops them, so they're deliberately
     NOT modeled -- they fall through to ``extra`` as the loader itself does.
@@ -626,6 +627,56 @@ class HealthcheckResult(ApiResult):
     ok: bool | None = Field(default=None, alias="_status")
 
 
+class HealthcheckReport(RootModel):
+    """The fleet sweep :meth:`~pyfsr.api.connectors.ConnectorsAPI.healthcheck_all` returns.
+
+    A mapping view keyed by connector name over the per-connector
+    :class:`HealthcheckResult` -- ``report["virustotal"]``, ``len(report)``,
+    iteration over names, ``.keys()``/``.items()``/``.get()``,
+    ``model_dump()`` for the plain dict. :attr:`failures` pulls the entries
+    that did not come back green so a sweep's problems are one access away.
+    """
+
+    root: dict[str, HealthcheckResult]
+
+    def __getitem__(self, name: str) -> HealthcheckResult:
+        return self.root[name]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.root)
+
+    def __len__(self) -> int:
+        return len(self.root)
+
+    def __contains__(self, name: object) -> bool:
+        return name in self.root
+
+    def keys(self) -> KeysView[str]:
+        return self.root.keys()
+
+    def items(self) -> ItemsView[str, HealthcheckResult]:
+        return self.root.items()
+
+    def values(self) -> ValuesView[HealthcheckResult]:
+        return self.root.values()
+
+    def get(self, name: str, default: HealthcheckResult | None = None) -> HealthcheckResult | None:
+        return self.root.get(name, default)
+
+    @property
+    def failures(self) -> dict[str, HealthcheckResult]:
+        """Entries that did not come back green (``_status`` false, or an
+        ``error``/``failed``/``unavailable`` status -- includes the sweep's own
+        catch-all for connectors whose check raised). ``no-config`` entries are
+        informational, not failures, and are excluded.
+        """
+        out: dict[str, HealthcheckResult] = {}
+        for name, result in self.root.items():
+            if result.ok is False or str(result.status or "").strip().lower() in {"error", "failed", "unavailable"}:
+                out[name] = result
+        return out
+
+
 # ---------------------------------------------------------------------------
 # Execute
 # ---------------------------------------------------------------------------
@@ -690,6 +741,110 @@ class EnsureVersionResult(ApiResult):
     backup: str | None = None
     configs_before: int = 0
     configs_after: int = 0
+
+
+# ---------------------------------------------------------------------------
+# install / dev-studio / misc connector shapes
+# ---------------------------------------------------------------------------
+
+
+class DependencyInstallResult(ApiResult):
+    """The dependency (re)install acknowledgement.
+
+    From ``POST /api/integration/connectors/dependencies_check/<name>/<version>/``
+    (:meth:`~pyfsr.api.connectors.ConnectorsAPI.install_dependencies` -- the
+    *Retry* button next to a failed *Requirements* badge). Live-captured
+    shape: ``{"message": "Dependencies installation completed"}``; poll
+    :meth:`~pyfsr.api.connectors.ConnectorsAPI.dependencies_status` (a
+    :class:`DependencyStatus`) for the outcome.
+    """
+
+    message: str | None = None
+
+
+class OutputSchemaResult(ApiResult):
+    """The output-schema inference answer.
+
+    From ``POST /api/integration/connector_output_schema/<name>/<version>/``
+    (:meth:`~pyfsr.api.connectors.ConnectorsAPI.output_schema`). Live-captured
+    shape: ``{"data": {"output_schema": {...}}, "status": "Success"}`` --
+    :attr:`output_schema` unwraps the nested block. Note the UI resolves this
+    endpoint's *failures* as successes too, so check :attr:`status` (and the
+    payload) rather than trusting a 2xx.
+    """
+
+    status: str | None = None
+    data: dict[str, Any] = Field(default_factory=dict)
+
+    @property
+    def output_schema(self) -> dict[str, Any]:
+        """The inferred output schema (the ``data.output_schema`` block)."""
+        value = (self.data or {}).get("output_schema")
+        return value if isinstance(value, dict) else {}
+
+
+class RepublishResult(ApiResult):
+    """What :meth:`~pyfsr.api.connectors.ConnectorsAPI.republish` did.
+
+    Derived client-side: ``ok`` is always ``True`` on return (a failure
+    raises), and ``dev_id`` is the dev-workspace twin id the recycle used.
+    """
+
+    ok: bool = False
+    dev_id: str | int | None = None
+
+
+class DevWorkspace(InstalledConnector):
+    """A Connector Studio dev-workspace connector (``POST .../entity/{id}/``).
+
+    The dev twin's record: everything an installed connector record carries,
+    plus the editor bundle -- ``data`` (the workspace's own connector payload)
+    and ``tree`` (the workspace file tree, ``{<dir>: {files: {...}, name, type,
+    xpath}}``). ``development`` is ``True`` for the twin. ``id`` is overridden
+    to ``int | str``: the dev-workspace entity id is opaque (``republish``
+    treats it as a handle, never arithmetic).
+    """
+
+    id: int | str | None = None
+    data: dict[str, Any] = Field(default_factory=dict)
+    tree: dict[str, Any] = Field(default_factory=dict)
+
+
+class DevFileContent(ApiResult):
+    """One source file read from a dev workspace (``POST .../entity/{id}/files/``).
+
+    Live-captured shape: a single ``fileContent`` key with the file's text.
+    """
+
+    file_content: str | None = Field(default=None, alias="fileContent")
+
+
+class DevFileWriteResult(ApiResult):
+    """The dev-workspace file save acknowledgement (``PUT .../entity/{id}/files/``).
+
+    Live-captured shape: ``status`` (``"Success"``) plus the refreshed
+    workspace ``tree`` (``{<dir>: {files: {...}, name, type, xpath}}``).
+    Saved changes stay staged until
+    :meth:`~pyfsr.api.connectors.ConnectorsAPI.dev_publish`.
+    """
+
+    status: str | None = None
+    tree: dict[str, Any] = Field(default_factory=dict)
+
+
+class ConfigurationLocation(ApiResult):
+    """One configuration of a connector, mapped to the install that owns it.
+
+    Derived by :meth:`~pyfsr.api.connectors.ConnectorsAPI.configurations_by_location`:
+    ``agent`` is the owning install's hex agentId, ``""`` for the hub's own
+    install. A configuration ``connector`` field carries the numeric install
+    id it belongs to -- each agent holds its own install of the connector.
+    """
+
+    name: str | None = None
+    config_id: str | None = None
+    default: bool = False
+    agent: str = ""
 
 
 # ---------------------------------------------------------------------------
@@ -790,6 +945,12 @@ class IngestionMetadata(ApiResult):
     owners: list[Any] = Field(default_factory=list)
     created_by: str | None = None
     modified_by: str | None = None
+    created_at: str | None = None
+    modified_at: str | None = None
+    data_mapping: Any = None
+    playbooks: Any = None
+    previous_config_id: str | None = None
+    status: str | None = None
 
     @property
     def schedule_id(self) -> str | None:

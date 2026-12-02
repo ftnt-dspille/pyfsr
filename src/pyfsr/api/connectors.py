@@ -69,13 +69,20 @@ from ..exceptions import (
 )
 from ..exceptions import PermissionError as FSRPermissionError
 from ..models._integration import (
+    ConfigSchemaField,
+    ConfigurationLocation,
     ConfigValidationResult,
     ConnectorConfig,
     ConnectorConfigSummary,
     ConnectorDefinition,
+    DependencyInstallResult,
     DependencyStatus,
+    DevFileContent,
+    DevFileWriteResult,
+    DevWorkspace,
     EnsureVersionResult,
     ExecuteResult,
+    HealthcheckReport,
     HealthcheckResult,
     IngestionMetadata,
     IngestionPlaybooks,
@@ -87,7 +94,10 @@ from ..models._integration import (
     IntegrationListEnvelope,
     Operation,
     OperationParam,
+    OutputSchemaResult,
+    RepublishResult,
 )
+from ..models._playbooks import TriggerResponse
 from ..models._schedules import ScheduledTask
 from ..models._system import Workflow
 from ..pagination import extract_members
@@ -758,7 +768,7 @@ class ConnectorsAPI(BaseAPI):
         wait: bool = False,
         interval: float = 3.0,
         timeout: float = 300.0,
-    ) -> dict[str, Any]:
+    ) -> InstalledConnector | InstallJobStatus:
         """Install a connector from Content Hub by ``name`` + ``version``.
 
         Posts ``{"name", "version"}`` to ``POST /api/3/solutionpacks/install`` --
@@ -776,10 +786,13 @@ class ConnectorsAPI(BaseAPI):
             timeout: give up waiting after this many seconds (default 300).
 
         Returns:
-            With ``wait=False``, the install response (carrying the import-job
-            id). With ``wait=True``, the final :meth:`install_status` payload --
-            check its ``status`` (``"Import Complete"`` means success). The
-            configured-connector cache is dropped on a successful wait.
+            With ``wait=False``, the install response as a typed
+            :class:`~pyfsr.models.InstalledConnector` -- the full connector
+            record, carrying any import-job id (live-captured shape). With
+            ``wait=True``, the final :meth:`install_status` payload as a typed
+            :class:`~pyfsr.models.InstallJobStatus` -- check its ``status``
+            (``"Import Complete"`` means success). The configured-connector
+            cache is dropped on a successful wait.
 
         Example::
 
@@ -788,10 +801,10 @@ class ConnectorsAPI(BaseAPI):
         resp = self.client.post("/api/3/solutionpacks/install", data={"name": name, "version": version})
         resp = resp if isinstance(resp, dict) else {"result": resp}
         if not wait:
-            return resp
+            return InstalledConnector.model_validate(resp)
         job_id = _import_job_id(resp)
         if not job_id:
-            return resp
+            return InstalledConnector.model_validate(resp)
         final = self.wait_for_install(job_id, interval=interval, timeout=timeout)
         if str(final.status or "").strip().lower() in _INSTALL_TERMINAL:
             self.clear_cache()
@@ -811,7 +824,7 @@ class ConnectorsAPI(BaseAPI):
         interval: float = 3.0,
         timeout: float = 300.0,
         on_existing_version: str = "bump_patch",
-    ) -> dict[str, Any]:
+    ) -> InstalledConnector | InstallJobStatus:
         """Install a connector by uploading its ``.tgz`` bundle.
 
         The multipart-upload form of ``POST /api/3/solutionpacks/install`` (the
@@ -851,10 +864,13 @@ class ConnectorsAPI(BaseAPI):
                 the workers.
 
         Returns:
-            With ``wait=False``, the install response (the connector record,
-            carrying any import-job id). With ``wait=True``, the final
-            :meth:`install_status` payload. The configured-connector cache is
-            dropped on a successful upload/wait.
+            With ``wait=False``, the install response as a typed
+            :class:`~pyfsr.models.InstalledConnector` -- the connector record,
+            carrying any import-job id (and ``bumped`` when
+            ``on_existing_version="bump_patch"`` re-versioned the bundle). With
+            ``wait=True``, the final :meth:`install_status` payload as a typed
+            :class:`~pyfsr.models.InstallJobStatus`. The configured-connector
+            cache is dropped on a successful upload/wait.
 
         Raises:
             FileNotFoundError: if ``path`` doesn't exist.
@@ -914,10 +930,11 @@ class ConnectorsAPI(BaseAPI):
         resp = upload_solutionpack(self.client, path, type_="connector", replace=replace, content_type=mime_type)
         self.clear_cache()
         if wait and (job_id := _import_job_id(resp)):
-            resp = self.wait_for_install(job_id, interval=interval, timeout=timeout)
-        if bumped and isinstance(resp, dict):
-            resp = {**resp, "bumped": bumped}
-        return resp
+            return self.wait_for_install(job_id, interval=interval, timeout=timeout)
+        record = dict(resp) if isinstance(resp, dict) else {"result": resp}
+        if bumped:
+            record["bumped"] = bumped
+        return InstalledConnector.model_validate(record)
 
     @requires_jwt(
         BaseAuth.OPERATION_SOLUTIONPACK_INSTALL,
@@ -933,7 +950,7 @@ class ConnectorsAPI(BaseAPI):
         interval: float = 3.0,
         timeout: float = 300.0,
         on_existing_version: str = "bump_patch",
-    ) -> dict[str, Any]:
+    ) -> InstalledConnector | InstallJobStatus:
         """Pack a connector source folder and upload it in one step.
 
         Bundles ``source_dir`` with :func:`pack_connector` into a temporary
@@ -942,7 +959,10 @@ class ConnectorsAPI(BaseAPI):
         ``replace=True`` since you're almost always re-pushing the same name.
 
         Args mirror :meth:`install_from_file` plus ``source_dir`` (the connector
-        folder containing ``info.json``). Returns the install response.
+        folder containing ``info.json``). Returns what :meth:`install_from_file`
+        returns: a typed :class:`~pyfsr.models.InstalledConnector` (the connector
+        record) with ``wait=False``, or a typed
+        :class:`~pyfsr.models.InstallJobStatus` with ``wait=True``.
 
         Example::
 
@@ -1041,7 +1061,7 @@ class ConnectorsAPI(BaseAPI):
         wait: bool = True,
         interval: float = 3.0,
         timeout: float = 600.0,
-    ) -> dict[str, Any]:
+    ) -> EnsureVersionResult:
         """Make ``name`` be installed at exactly ``version``, preserving configs.
 
         The safe way to change a connector's version -- including a **downgrade** --
@@ -1086,11 +1106,12 @@ class ConnectorsAPI(BaseAPI):
             timeout: per-install/-import timeout in seconds.
 
         Returns:
-            A summary dict::
+            A typed :class:`~pyfsr.models.EnsureVersionResult` (dict-compatible)
+            summarizing what happened::
 
                 {"action": "noop"|"in_place"|"restored"|"reinstalled"|"failed",
                  "from": <old version or None>, "to": <resolved version>,
-                 "target": version, "backup": <path or None>,
+                 "backup": <path or None>,
                  "configs_before": N, "configs_after": M}
 
         Example::
@@ -1192,7 +1213,7 @@ class ConnectorsAPI(BaseAPI):
             }
         )
 
-    def connector_detail(self, connector: str) -> dict[str, Any]:
+    def connector_detail(self, connector: str) -> ConnectorDefinition:
         """Fetch a connector's full record by id (operations-discovery endpoint).
 
         ``POST /api/integration/connectors/{id}/`` with a ``{}`` body -- the
@@ -1207,6 +1228,9 @@ class ConnectorsAPI(BaseAPI):
         and want exactly what the appliance reports for it. Raises ``ValueError``
         if the connector isn't installed.
 
+        Returns a typed :class:`~pyfsr.models.ConnectorDefinition` (the same
+        shape :meth:`definition` parses, fetched by install id; dict-compatible).
+
         Example:
             >>> client = demo_client()
             >>> detail = client.connectors.connector_detail("smtp")
@@ -1219,7 +1243,7 @@ class ConnectorsAPI(BaseAPI):
         if connector_id is None:
             raise ValueError(f"{connector!r} is not installed")
         resp = self.client.post(f"/api/integration/connectors/{connector_id}/", data={})
-        return resp if isinstance(resp, dict) else {"result": resp}
+        return ConnectorDefinition.model_validate(resp if isinstance(resp, dict) else {})
 
     # ------------------------------------------------------------- discovery
     def list_configured(self, *, refresh: bool = False) -> list[InstalledConnector]:
@@ -1395,7 +1419,7 @@ class ConnectorsAPI(BaseAPI):
         hit = self._find_configured(connector)
         return hit.configurations if hit else []
 
-    def configurations_by_location(self, connector: str) -> list[dict[str, Any]]:
+    def configurations_by_location(self, connector: str) -> list[ConfigurationLocation]:
         """Every configuration of ``connector`` on the hub AND on each remote agent.
 
         :meth:`configurations` reads the hub's own install only, so a connector
@@ -1405,8 +1429,9 @@ class ConnectorsAPI(BaseAPI):
         ``connector`` field carries the id of the install it belongs to. This maps
         those ids back to their location.
 
-        Returns ``[{"name", "config_id", "default", "agent"}]``; ``agent`` is the
-        hex agentId, ``""`` for the hub.
+        Returns typed :class:`~pyfsr.models.ConfigurationLocation` rows --
+        ``name``/``config_id``/``default`` plus ``agent``, the owning install's
+        hex agentId (``""`` for the hub).
 
         Example::
 
@@ -1431,18 +1456,18 @@ class ConnectorsAPI(BaseAPI):
             for inst in installs or []:
                 if isinstance(inst, dict) and inst.get("conn_id") and inst.get("agent"):
                     location[int(inst["conn_id"])] = inst["agent"]
-        out: list[dict[str, Any]] = []
+        out: list[ConfigurationLocation] = []
         for cfg in self.list_configurations(page_size=500):
             d = cfg if isinstance(cfg, dict) else cfg.model_dump()
             conn = d.get("connector")
             if isinstance(conn, int) and conn in location:
                 out.append(
-                    {
-                        "name": d.get("name"),
-                        "config_id": d.get("config_id"),
-                        "default": bool(d.get("default")),
-                        "agent": d.get("agent") or location[conn],
-                    }
+                    ConfigurationLocation(
+                        name=d.get("name"),
+                        config_id=d.get("config_id"),
+                        default=bool(d.get("default")),
+                        agent=d.get("agent") or location[conn],
+                    )
                 )
         return out
 
@@ -1659,9 +1684,7 @@ class ConnectorsAPI(BaseAPI):
                 return hit
             page += 1
 
-    def healthcheck_all(
-        self, connectors: list[str] | None = None, *, max_workers: int = 8
-    ) -> dict[str, HealthcheckResult]:
+    def healthcheck_all(self, connectors: list[str] | None = None, *, max_workers: int = 8) -> HealthcheckReport:
         """Healthcheck many connectors **concurrently**, keyed by connector name.
 
         With ``connectors=None`` (default), checks every configured connector
@@ -1672,10 +1695,15 @@ class ConnectorsAPI(BaseAPI):
         :class:`~pyfsr.models._integration.HealthcheckResult` so
         one failure never sinks the whole sweep.
 
+        Returns a typed :class:`~pyfsr.models.HealthcheckReport` -- a mapping
+        view keyed by connector name (``report["name"]``, ``report.items()``,
+        ``report.failures`` for the non-green entries; ``model_dump()`` for the
+        plain dict).
+
         Example::
 
-            results = client.connectors.healthcheck_all(["fortinet-fortisiem", "code-snippet"])
-            for name, result in results.items():
+            report = client.connectors.healthcheck_all(["fortinet-fortisiem", "code-snippet"])
+            for name, result in report.items():
                 print(name, result.status, result.message)
         """
         from .._concurrency import map_threaded
@@ -1690,7 +1718,7 @@ class ConnectorsAPI(BaseAPI):
             except Exception as e:  # noqa: BLE001 - report, don't abort the sweep
                 return name, HealthcheckResult(name=name, status="error", message=str(e))
 
-        return dict(map_threaded(_one, names, max_workers=max_workers, on_error="raise"))
+        return HealthcheckReport(root=dict(map_threaded(_one, names, max_workers=max_workers, on_error="raise")))
 
     # ------------------------------------------------------------- definition
     def definition(self, connector: str, *, version: str | None = None) -> ConnectorDefinition:
@@ -1779,7 +1807,7 @@ class ConnectorsAPI(BaseAPI):
                 return op.ui_params(required_only=required_only, selections=selections)
         raise ValueError(f"connector {connector!r} has no operation {operation!r}")
 
-    def config_schema(self, connector: str, *, version: str | None = None) -> list[dict[str, Any]]:
+    def config_schema(self, connector: str, *, version: str | None = None) -> list[ConfigSchemaField]:
         """Return a connector's configuration field schema (its ``config_schema``).
 
         Each field carries ``name``, ``type`` (``text``/``password``/``select``/
@@ -1790,6 +1818,10 @@ class ConnectorsAPI(BaseAPI):
         ``password`` only when set to ``"FortiSIEM"``). Feed the same shape to
         :meth:`validate_config` to check a config before saving.
 
+        Returns typed :class:`~pyfsr.models.ConfigSchemaField` rows
+        (``field["name"]`` and ``field.name`` both work; recursive ``onchange``
+        sub-fields validate too).
+
         Example::
 
             for field in client.connectors.config_schema("fortinet-fortisiem"):
@@ -1797,7 +1829,7 @@ class ConnectorsAPI(BaseAPI):
         """
         defn = self.definition(connector, version=version)
         schema = defn.get("config_schema") or {}
-        return schema.get("fields") or []
+        return [ConfigSchemaField.model_validate(f) for f in (schema.get("fields") or [])]
 
     def default_config(self, connector: str, *, version: str | None = None) -> dict[str, Any]:
         """Build a schema-complete **default** configuration dict for ``connector``.
@@ -2906,8 +2938,17 @@ class ConnectorsAPI(BaseAPI):
     def dev_list(self) -> list[dict[str, Any]]:
         """List connectors checked out into the Connector Studio dev workspace.
 
-        ``GET /api/integration/connector/development/entity/`` -- the same set
-        shown in the Studio's left-hand tree. Returns the ``data[]`` entries.
+        .. warning::
+            **Broken on 8.0.0** (live-verified): the workspace-list route answers
+            ``405 Method "GET" not allowed``, and ``POST`` with an empty body
+            500s -- the request the Connector Studio UI actually makes for this
+            listing was never captured, so the working shape is unknown. Dev
+            twins do show up in the installed-connectors catalog with
+            ``development: true`` (live-verified while a twin existed), but no
+            server-side filter for them was found.
+
+        ``entity_id`` for :meth:`dev_edit`/:meth:`dev_read_file` comes from this
+        listing -- the dev-workspace entity id, not the integer install id.
 
         Example::
 
@@ -2919,41 +2960,55 @@ class ConnectorsAPI(BaseAPI):
             return resp["data"]
         return extract_members(resp)
 
-    def dev_edit(self, entity_id: str) -> dict[str, Any]:
+    def dev_edit(self, entity_id: str) -> DevWorkspace:
         """Open a dev-workspace connector for editing (Studio's *Edit* action).
 
         ``POST .../entity/{id}/`` with ``{"edit_repo_connector": true}``. Returns
         the entity's full operations + configuration schema + file tree. Follow
         with :meth:`dev_read_file`/:meth:`dev_write_file`, then :meth:`dev_publish`.
 
+        Returns a typed :class:`~pyfsr.models.DevWorkspace` -- the twin's
+        connector record plus the editor ``data`` bundle and the workspace
+        ``tree`` (live-verified on 8.0.0: the record's ``id`` is the dev
+        entity id and ``development`` is ``True``). The ``xpath`` values inside
+        ``workspace.tree`` are what :meth:`dev_read_file` takes.
+
         Example::
 
             workspace = client.connectors.dev_edit("<entity-id>")  # operations, schema and file tree
         """
         resp = self.client.post(f"{self._DEV_BASE}/{entity_id}/", data={"edit_repo_connector": True})
-        return resp if isinstance(resp, dict) else {"result": resp}
+        return DevWorkspace.model_validate(resp if isinstance(resp, dict) else {})
 
-    def dev_read_file(self, entity_id: str, xpath: str) -> dict[str, Any]:
+    def dev_read_file(self, entity_id: str, xpath: str) -> DevFileContent:
         """Read one source file from a dev-workspace connector.
 
         ``POST .../entity/{id}/files/`` with ``{"xpath": ...}``. ``xpath`` is
         relative to the connector's dev-workspace root and starts with
-        ``/<name>_<vtag>_dev/...``. Returns the file payload.
+        ``/<name>_<vtag>_dev/...``. Returns the file payload as a typed
+        :class:`~pyfsr.models.DevFileContent` (``file.file_content`` /
+        ``file["fileContent"]`` -- the live-captured shape is that single key;
+        take the exact ``xpath`` from the workspace's ``tree``, not a guessed
+        layout -- a wrong path answers ``Cannot read file: <resolved path>``).
 
         Example::
 
             file = client.connectors.dev_read_file("<entity-id>", "/<name>_<vtag>_dev/connector.py")
         """
         resp = self.client.post(f"{self._DEV_BASE}/{entity_id}/files/", data={"xpath": xpath})
-        return resp if isinstance(resp, dict) else {"result": resp}
+        return DevFileContent.model_validate(resp if isinstance(resp, dict) else {})
 
-    def dev_write_file(self, entity_id: str, file_data: dict[str, Any]) -> dict[str, Any]:
+    def dev_write_file(self, entity_id: str, file_data: dict[str, Any]) -> DevFileWriteResult:
         """Write one source file in a dev-workspace connector (Studio *Save*).
 
         ``PUT .../entity/{id}/files/`` with ``{"fileData": ...}``. ``file_data``
         is the editor's file object (path + contents). Saved changes are staged
         in the workspace and do **not** affect playbook execution until
         :meth:`dev_publish` is called.
+
+        Returns a typed :class:`~pyfsr.models.DevFileWriteResult` --
+        ``status`` (``"Success"``) plus the refreshed workspace ``tree``
+        (live-captured shape).
 
         Example::
 
@@ -2963,7 +3018,7 @@ class ConnectorsAPI(BaseAPI):
             )  # staged only; see dev_publish()
         """
         resp = self.client.put(f"{self._DEV_BASE}/{entity_id}/files/", data={"fileData": file_data})
-        return resp if isinstance(resp, dict) else {"result": resp}
+        return DevFileWriteResult.model_validate(resp if isinstance(resp, dict) else {})
 
     def dev_publish(
         self,
@@ -2972,7 +3027,7 @@ class ConnectorsAPI(BaseAPI):
         replace: bool = False,
         discard: bool = False,
         refresh: bool = True,
-    ) -> dict[str, Any]:
+    ) -> InstalledConnector:
         """Publish a dev-workspace connector onto the running appliance.
 
         ``POST .../entity/{id}/publish/``. Lands the workspace contents into the
@@ -2983,6 +3038,16 @@ class ConnectorsAPI(BaseAPI):
         edits are published). This is also the supported escape hatch when a
         same-version tgz upload left stale code cached in the integrations
         service (the standard ``$replace=true`` install path does not refresh it).
+
+        Returns the published connector record as a typed
+        :class:`~pyfsr.models.InstalledConnector` (live-captured shape).
+
+        .. warning::
+            Live-verified on 8.0.0: a ``publish`` with ``discard=True`` can fail
+            with an ini-parse error *after* already replacing the install (the
+            install row is re-created), and :meth:`dev_delete`'s ``DELETE`` is
+            refused (405) -- so a failed publish can leave the twin behind
+            despite the discard intent. Verify the outcome on the box.
 
         Example::
 
@@ -2995,7 +3060,7 @@ class ConnectorsAPI(BaseAPI):
         )
         if refresh:
             self.clear_cache()
-        return resp if isinstance(resp, dict) else {"result": resp}
+        return InstalledConnector.model_validate(resp if isinstance(resp, dict) else {})
 
     def dev_delete(self, entity_id: str, *, refresh: bool = True) -> None:
         """Delete a dev-workspace connector twin (Studio *discard*).
@@ -3003,6 +3068,14 @@ class ConnectorsAPI(BaseAPI):
         ``DELETE .../entity/{id}/``. Use to tear down an orphaned ``_dev``
         workspace left by a failed :meth:`dev_publish` -- an unreadable file in
         an orphaned ``_dev`` dir can wedge DAS's HA file-sync, so cleanup matters.
+
+        .. warning::
+            **Broken on 8.0.0** (live-verified): the route answers
+            ``405 Method "DELETE" not allowed`` -- the twin teardown the UI uses
+            was never captured. Until the working request is found, a leftover
+            twin can only be cleared by a successful
+            :meth:`dev_publish` (``discard=True`` destroys it server-side) --
+            which itself can fail (see that warning).
 
         Example::
 
@@ -3060,7 +3133,7 @@ class ConnectorsAPI(BaseAPI):
         dest_path.write_bytes(response.content)
         return str(dest_path)
 
-    def republish(self, connector: str, *, replace: bool = True, discard: bool = True) -> dict[str, Any]:
+    def republish(self, connector: str, *, replace: bool = True, discard: bool = True) -> RepublishResult:
         """Recycle the integrations workers onto a connector's installed code.
 
         A same-version ``$replace`` tgz install (see :meth:`install_from_file`)
@@ -3079,7 +3152,9 @@ class ConnectorsAPI(BaseAPI):
         wedge HA file-sync). ``replace`` overwrites the same name+version.
 
         Run this after a same-version ``install_from_file(..., replace=True)`` so
-        every worker imports the new code. Returns ``{"ok": True, "dev_id": ...}``.
+        every worker imports the new code. Returns a typed
+        :class:`~pyfsr.models.RepublishResult` (``ok``/``dev_id``;
+        dict-compatible).
 
         Raises ``ValueError`` if ``connector`` isn't installed, or re-raises the
         publish error (after cleaning up the twin) if the publish itself fails.
@@ -3115,7 +3190,7 @@ class ConnectorsAPI(BaseAPI):
             except Exception:  # noqa: BLE001 -- best-effort teardown
                 pass
             raise
-        return {"ok": True, "dev_id": dev_id}
+        return RepublishResult(ok=True, dev_id=dev_id)
 
     def _find_configuration_by_name(
         self, connector: str, name: str, *, agent: str | None = None
@@ -3451,12 +3526,16 @@ class ConnectorsAPI(BaseAPI):
         *,
         version: str | None = None,
         agent: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> DependencyInstallResult:
         """Retry the Python-dependency install for a connector.
 
         ``POST`` to the same URL :meth:`dependencies_status` reads -- the
         *Retry* button next to a failed *Requirements* badge. Pass ``agent`` to
         install the dependencies on a remote agent instead of the appliance.
+
+        Returns a typed :class:`~pyfsr.models.DependencyInstallResult`
+        (``{"message": "Dependencies installation completed"}`` -- the
+        live-captured shape); poll :meth:`dependencies_status` for the outcome.
 
         Example::
 
@@ -3468,11 +3547,12 @@ class ConnectorsAPI(BaseAPI):
         params = {"format": "json"}
         if agent:
             params["agent"] = agent
-        return self.client.post(
+        resp = self.client.post(
             f"/api/integration/connectors/dependencies_check/{connector}/{version}/",
             data={},
             params=params,
         )
+        return DependencyInstallResult.model_validate(resp if isinstance(resp, dict) else {})
 
     # ------------------------------------------------------ misc surfaces
     def ingestion_sources(self) -> list[InstalledConnector]:
@@ -3507,7 +3587,7 @@ class ConnectorsAPI(BaseAPI):
         version: str | None = None,
         config: str | None = None,
         params: dict[str, Any] | None = None,
-    ) -> dict[str, Any]:
+    ) -> OutputSchemaResult:
         """Infer an operation's output schema.
 
         ``POST /api/integration/connector_output_schema/<name>/<version>/`` --
@@ -3515,9 +3595,14 @@ class ConnectorsAPI(BaseAPI):
         UI resolves this endpoint's *failures* as successes too (it returns
         whatever body came back), so check the payload rather than trusting a 2xx.
 
+        Returns a typed :class:`~pyfsr.models.OutputSchemaResult` --
+        ``status`` (``"Success"``) plus :attr:`~pyfsr.models.OutputSchemaResult.output_schema`
+        unwrapping the nested ``data.output_schema`` block (live-captured shape).
+
         Example::
 
             schema = client.connectors.output_schema("fortinet-fortisiem", "<operation>", config="prod")
+            print(schema.output_schema)
         """
         version = version or self.resolve_version(connector)
         if not version:
@@ -3527,11 +3612,12 @@ class ConnectorsAPI(BaseAPI):
             "config": config if config else self.resolve_config(connector),
             "params": params or {},
         }
-        return self.client.post(
+        resp = self.client.post(
             f"/api/integration/connector_output_schema/{connector}/{version}/",
             data=body,
             params={"format": "json"},
         )
+        return OutputSchemaResult.model_validate(resp if isinstance(resp, dict) else {})
 
     def set_operation_roles(
         self,
@@ -3539,7 +3625,7 @@ class ConnectorsAPI(BaseAPI):
         roles: list[str],
         *,
         replace: bool = True,
-    ) -> dict[str, Any]:
+    ) -> Operation:
         """Restrict a connector operation to a set of roles.
 
         ``POST`` (first assignment) or ``PUT`` (replacing an existing one) to
@@ -3553,6 +3639,12 @@ class ConnectorsAPI(BaseAPI):
             replace: ``True`` (default) sends ``PUT``; ``False`` sends ``POST``
                 for an operation that currently has no roles.
 
+        Returns:
+            The updated operation record as a typed
+            :class:`~pyfsr.models.Operation` (live-verified on 8.0.0: the
+            roles ``PUT`` answers the full operation, whose ``roles`` extra
+            reflects the new assignment).
+
         Example::
 
             client.connectors.set_operation_roles(
@@ -3563,7 +3655,8 @@ class ConnectorsAPI(BaseAPI):
         """
         path = f"/api/integration/connectors/operations/{operation_id}/roles/"
         body = {"roles": list(roles)}
-        return self.client.put(path, data=body) if replace else self.client.post(path, data=body)
+        resp = self.client.put(path, data=body) if replace else self.client.post(path, data=body)
+        return Operation.model_validate(resp if isinstance(resp, dict) else {})
 
     # -------------------------------------------------- ingestion metadata
     def ingestion_metadata(self, config_id: str) -> list[IngestionMetadata]:
@@ -3598,7 +3691,7 @@ class ConnectorsAPI(BaseAPI):
         sample_data: Any = None,
         actor: str | None = None,
         created: bool = True,
-    ) -> dict[str, Any]:
+    ) -> IngestionMetadata:
         """Write the ``data-import`` record that links a config to its schedule.
 
         ``POST /api/integration/data-import/``. Called twice by the UI: once
@@ -3618,6 +3711,11 @@ class ConnectorsAPI(BaseAPI):
             actor: ``people`` uuid to stamp as creator/modifier; resolved from
                 the current actor when omitted.
             created: include ``created_by`` (the UI only sets it on first write).
+
+        Returns:
+            The created ``data-import`` record as a typed
+            :class:`~pyfsr.models.IngestionMetadata` (live-captured shape),
+            so ``record.schedule_id`` reads back what was written.
 
         Example::
 
@@ -3647,7 +3745,8 @@ class ConnectorsAPI(BaseAPI):
             body["created_by"] = actor
         if sample_data is not None:
             body["sample_data"] = sample_data
-        return self.client.post("/api/integration/data-import/", data=body)
+        resp = self.client.post("/api/integration/data-import/", data=body)
+        return IngestionMetadata.model_validate(resp if isinstance(resp, dict) else {})
 
     def _current_actor_uuid(self) -> str | None:
         """The current user's ``people`` uuid, for ``created_by``/``modified_by``."""
@@ -4270,7 +4369,7 @@ class ConnectorsAPI(BaseAPI):
         *,
         config: str | None = None,
         playbook: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> TriggerResponse:
         """Run a configuration's ingestion right now -- the *Trigger Ingestion Now* button.
 
         ``POST /api/triggers/1/notrigger/<ingest playbook uuid>``. Note this is
@@ -4294,9 +4393,12 @@ class ConnectorsAPI(BaseAPI):
                 (escape hatch for a non-standard ingestion layout).
 
         Returns:
-            The trigger response, carrying the async ``task_id``. The fire is
-            asynchronous -- poll ``client.playbooks.execution_history(...)`` or
-            watch the target module's record count to see the result.
+            A typed :class:`~pyfsr.models.TriggerResponse` carrying the async
+            ``task_id`` (the same notrigger route :meth:`playbooks.trigger
+            <pyfsr.api.playbooks.PlaybooksAPI.trigger>` fires; ``resp.task_id``
+            and ``resp["task_id"]`` both work). The fire is asynchronous --
+            poll ``client.playbooks.execution_history(...)`` or watch the
+            target module's record count to see the result.
 
         Raises:
             ValueError: the configuration can't be resolved, or its ingestion
@@ -4306,7 +4408,9 @@ class ConnectorsAPI(BaseAPI):
         Example:
             >>> client = demo_client()
             >>> client.connectors.trigger_ingestion("mitre-attack")
-            {'task_id': '9e7df03a-29d9-4b90-a4a7-6e61810efd88'}
+            TriggerResponse(task_id='9e7df03a-29d9-4b90-a4a7-6e61810efd88', url=None)
+            >>> client.connectors.trigger_ingestion("mitre-attack")["task_id"]
+            '9e7df03a-29d9-4b90-a4a7-6e61810efd88'
         """
         if playbook:
             uuid = playbook.rstrip("/").split("/")[-1]
@@ -4322,7 +4426,8 @@ class ConnectorsAPI(BaseAPI):
                 )
             uuid = str(buckets.ingest.uuid)
         resp = self.client.post(f"/api/triggers/1/notrigger/{uuid}", data={})
-        return resp if isinstance(resp, dict) else {"result": resp}
+        assert isinstance(resp, dict)
+        return TriggerResponse(**resp)
 
     def _collection_exists(self, uuid: str) -> bool:
         """Whether a workflow collection with ``uuid`` already exists."""

@@ -8,6 +8,7 @@ import pytest
 
 from pyfsr.api.connectors import ConnectorsAPI, _import_job_id
 from pyfsr.exceptions import ConnectorConfigNotFoundError
+from pyfsr.models import InstalledConnector
 
 _CONFIGURED = {
     "data": [
@@ -343,7 +344,7 @@ def test_install_returns_response_without_wait():
     endpoint, body = client.post_calls[0]
     assert endpoint == "/api/3/solutionpacks/install"
     assert body == {"name": "abuseipdb", "version": "2.0.0"}
-    assert out is resp
+    assert isinstance(out, InstalledConnector) and out["name"] == "abuseipdb"
 
 
 def test_install_status_selects_progress_fields():
@@ -1366,7 +1367,7 @@ def _scripted():
 def test_republish_happy_path():
     api, client = _scripted()
     out = api.republish("virustotal", replace=True, discard=True)
-    assert out == {"ok": True, "dev_id": "dev-1"}
+    assert out["ok"] is True and out["dev_id"] == "dev-1"  # dict-compatible RepublishResult
     # edit posted to the installed id (16), publish to the twin with replace+discard
     assert ("/api/integration/connector/development/entity/16/", {"edit_repo_connector": True}) in client.post_calls
     assert (

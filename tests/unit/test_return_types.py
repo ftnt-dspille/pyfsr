@@ -142,26 +142,14 @@ ALLOWLIST: frozenset[str] = frozenset(
         "auth_config.py:AuthConfigAPI.set_idle_timeout",
         "auth_config.py:AuthConfigAPI.set_max_session",
         "auth_config.py:AuthConfigAPI.set_token_lifetime",
-        "connectors.py:ConnectorsAPI.config_schema",
-        "connectors.py:ConnectorsAPI.configurations_by_location",
-        "connectors.py:ConnectorsAPI.connector_detail",
+        # default_config() returns the config field->value map itself -- arbitrary
+        # keys derived from the connector's schema by design (like
+        # resolve_record_fields, there is no fixed shape to name).
         "connectors.py:ConnectorsAPI.default_config",
-        "connectors.py:ConnectorsAPI.dev_edit",
+        # dev_list() is broken on 8.0.0: the workspace-list route answers
+        # 405 (GET) / 500 (POST {}) -- the working request shape is unknown
+        # (live-verified), so its return type cannot be verified either.
         "connectors.py:ConnectorsAPI.dev_list",
-        "connectors.py:ConnectorsAPI.dev_publish",
-        "connectors.py:ConnectorsAPI.dev_read_file",
-        "connectors.py:ConnectorsAPI.dev_write_file",
-        "connectors.py:ConnectorsAPI.ensure_version",
-        "connectors.py:ConnectorsAPI.healthcheck_all",
-        "connectors.py:ConnectorsAPI.install",
-        "connectors.py:ConnectorsAPI.install_dependencies",
-        "connectors.py:ConnectorsAPI.install_from_dir",
-        "connectors.py:ConnectorsAPI.install_from_file",
-        "connectors.py:ConnectorsAPI.output_schema",
-        "connectors.py:ConnectorsAPI.republish",
-        "connectors.py:ConnectorsAPI.save_ingestion_metadata",
-        "connectors.py:ConnectorsAPI.set_operation_roles",
-        "connectors.py:ConnectorsAPI.trigger_ingestion",
         "export_config.py:ExportConfigAPI.create_export_template",
         "export_config.py:ExportConfigAPI.create_simplified_template",
         "export_config.py:ExportConfigAPI.create_template",
