@@ -56,6 +56,19 @@ class ApiKeyUsersAPI(BaseAPI):
         members = resp.get("usersresp") if isinstance(resp, dict) else None
         return members if isinstance(members, list) else []
 
+    @staticmethod
+    def _raise_if_encrypt_bug(exc: APIError) -> None:
+        """Re-raise the das ``encrypt(preserve_compatibility)`` 400 as
+        :class:`ApikeyCreateUnavailable` (which carries the workaround).
+
+        The bug fires on every call that mints key material -- the create POST
+        and the lifecycle PUT's ``REGENERATE`` -- whenever
+        ``API-KEYS.retrievable_mode`` is on.
+        """
+        sig = f"{exc.message or ''} {exc.error_type or ''}"
+        if "preserve_compatibility" in sig or "encrypt()" in sig:
+            raise ApikeyCreateUnavailable(response=exc.response, original_message=exc.message) from exc
+
     def get(self, uuid: str, *, show_api_key: bool = False) -> ApiKeyUser:
         """Look up an API-key user by uuid (``GET /api/auth/users?uuid=``).
 
@@ -161,9 +174,7 @@ class ApiKeyUsersAPI(BaseAPI):
         try:
             resp = self.client.post(_BASE, data=body)
         except APIError as exc:
-            sig = f"{exc.message or ''} {exc.error_type or ''}"
-            if "preserve_compatibility" in sig or "encrypt()" in sig:
-                raise ApikeyCreateUnavailable(response=exc.response, original_message=exc.message) from exc
+            self._raise_if_encrypt_bug(exc)
             raise
         members = self._members(resp)
         user = ApiKeyUser.model_validate(members[0] if members else (resp if isinstance(resp, dict) else {}))
@@ -213,7 +224,14 @@ class ApiKeyUsersAPI(BaseAPI):
         body: dict[str, Any] = {"uuid": uuid, "key_type": key_type, "operation": op}
         if api_key_validity is not None:
             body["api_key_validity"] = api_key_validity
-        resp = self.client.put(_BASE, data=body)
+        try:
+            resp = self.client.put(_BASE, data=body)
+        except APIError as exc:
+            # REGENERATE mints key material, so it hits the same das encrypt bug
+            # create() does when API-KEYS.retrievable_mode is on (live-verified on
+            # 8.0.1); the other operations never touch that path.
+            self._raise_if_encrypt_bug(exc)
+            raise
         members = self._members(resp)
         return ApiKeyUser.model_validate(members[0] if members else (resp if isinstance(resp, dict) else {}))
 

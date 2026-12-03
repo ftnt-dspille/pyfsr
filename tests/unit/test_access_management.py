@@ -362,8 +362,8 @@ def test_api_users_create_and_lifecycle_typed():
 class _Encrypt400Client:
     """Fake client whose POST /api/auth/users raises the encrypt-regression 400.
 
-    Stands in for a 7.6.5 / 8.0.0 box with API-KEYS.retrievable_mode on, where
-    apikeys_helper.so calls PasswordModule.encrypt(preserve_compatibility=...)
+    Stands in for a 7.6.5 / 8.0.0 / 8.0.1 box with API-KEYS.retrievable_mode on,
+    where apikeys_helper.so calls PasswordModule.encrypt(preserve_compatibility=...)
     but the shipped PasswordModule has no such param -> HTTP 400.
     """
 
@@ -384,7 +384,7 @@ class _Encrypt400Client:
 
 
 def test_api_users_create_encrypt_regression_raises_actionable_exception():
-    """The 7.6.5/8.0.0 encrypt(preserve_compatibility) 400 becomes a clear
+    """The 7.6.5/8.0.0/8.0.1 encrypt(preserve_compatibility) 400 becomes a clear
     ApikeyCreateUnavailable carrying the workaround, not a cryptic APIError."""
     from pyfsr.exceptions import ApikeyCreateUnavailable
 
@@ -394,6 +394,28 @@ def test_api_users_create_encrypt_regression_raises_actionable_exception():
     assert "set_api_key_retrievable(False)" in str(ei.value)
     assert "preserve_compatibility" in str(ei.value)  # the server error is preserved
     assert ei.value.__cause__ is not None  # chained from the original APIError
+    assert ei.value.status_code == 400
+
+
+def test_api_users_regenerate_encrypt_regression_raises_actionable_exception():
+    """REGENERATE also mints key material, so the same das encrypt 400
+    (live-verified on an 8.0.1 box with retrievable_mode on) must surface as
+    ApikeyCreateUnavailable through the lifecycle PUT too."""
+    from pyfsr.exceptions import ApikeyCreateUnavailable
+
+    class _EncryptPutClient(_Encrypt400Client):
+        def put(self, endpoint, data=None, params=None, **kw):
+            self.calls.append(("PUT", endpoint, data))
+            raise APIError(
+                "encrypt() got an unexpected keyword argument 'preserve_compatibility'",
+                response=type("R", (), {"status_code": 400})(),
+            )
+
+    c = _EncryptPutClient(message="unused")
+    with pytest.raises(ApikeyCreateUnavailable) as ei:
+        ApiKeyUsersAPI(c).regenerate("550e8400-e29b-41d4-a716-446655440007")
+    assert "set_api_key_retrievable(False)" in str(ei.value)
+    assert ei.value.__cause__ is not None
     assert ei.value.status_code == 400
 
 

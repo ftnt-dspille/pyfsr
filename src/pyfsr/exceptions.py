@@ -153,16 +153,18 @@ class ResponseParseError(FortiSOARException):
 
 
 class ApikeyCreateUnavailable(APIError):
-    """API-key creation is blocked by the FortiSOAR ``encrypt(preserve_compatibility)`` bug.
+    """API-key creation/regeneration is blocked by the FortiSOAR
+    ``encrypt(preserve_compatibility)`` bug.
 
-    A 7.6.5 / 8.0.0 product bug: when the global ``API-KEYS.retrievable_mode``
-    flag is on, ``POST /api/auth/users`` hits a broken ``apikeys_helper.so``
+    A 7.6.5 / 8.0.0 / 8.0.1 product bug: when the global ``API-KEYS.retrievable_mode``
+    flag is on, the calls that mint key material (``POST /api/auth/users`` and
+    the lifecycle PUT's ``REGENERATE``) hit a broken ``apikeys_helper.so``
     branch that calls ``PasswordModule.encrypt(..., preserve_compatibility=...)``,
     but the shipped ``PasswordModule.so`` has no such parameter → HTTP 400
     ``encrypt() got an unexpected keyword argument 'preserve_compatibility'``.
     pyfsr no longer toggles ``retrievable_mode`` on (the trigger), but it can
     still be on for other reasons (manual toggle, another tool, a prior pyfsr
-    version) -- so ``api_users.create()`` detects the signature and raises this
+    version) -- so the key-minting methods detect the signature and raise this
     so the caller gets the workaround instead of a cryptic encrypt traceback.
 
     Fix: ``client.auth_config.set_api_key_retrievable(False)``, then retry.
@@ -170,8 +172,9 @@ class ApikeyCreateUnavailable(APIError):
 
     def __init__(self, response=None, original_message: str | None = None):
         msg = (
-            "API-key creation is blocked by the FortiSOAR 'encrypt(preserve_compatibility)' "
-            "product bug (7.6.5 / 8.0.0 with API-KEYS.retrievable_mode on). "
+            "API-key creation/regeneration is blocked by the FortiSOAR "
+            "'encrypt(preserve_compatibility)' product bug (7.6.5 / 8.0.0 / 8.0.1 "
+            "with API-KEYS.retrievable_mode on). "
             "Fix: client.auth_config.set_api_key_retrievable(False), then retry."
         )
         if original_message:
