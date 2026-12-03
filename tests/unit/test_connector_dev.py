@@ -223,6 +223,27 @@ def test_deploy_packages_installs_and_configures(tmp_path):
     assert install[2] is True and install[3] is True  # replace + wait
 
 
+def test_deploy_refuses_a_doomed_manifest_before_any_box_contact(tmp_path):
+    # The sweep lesson: a manifest the importer will reject must fail before
+    # the version lookup, the package run or the replace upload -- the catch-all
+    # "same name" error would otherwise cost the active connector.
+    root = tmp_path / "dad-joke-connector"
+    scaffold_connector("dad-joke-connector", root)
+    info = json.loads((root / "info.json").read_text())
+    info["operations"][0]["annotation"] = "Fetch a random dad joke"
+    (root / "info.json").write_text(json.dumps(info))
+
+    class NoContact:  # any server contact is a bug here
+        def __getattr__(self, item):
+            raise AssertionError(f"server contact: {item}")
+
+    with pytest.raises(ConnectorPackageError, match="Fetch a random dad joke"):
+        deploy_connector(NoContact(), root)
+    # and the CLI package path refuses the same bundle
+    with pytest.raises(ConnectorPackageError, match="will not import"):
+        package_connector(root)
+
+
 def test_deploy_without_config_says_so_in_the_result(tmp_path):
     # The step agents skip: an installed-but-unconfigured connector cannot
     # healthcheck or run, so the result must point at the configuration step.

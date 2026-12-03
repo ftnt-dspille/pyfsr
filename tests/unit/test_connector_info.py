@@ -52,6 +52,34 @@ def test_operation_problems_aggregate():
     assert any("duplicate operation 'a'" in p for p in problems)
 
 
+def test_generic_dispatch_sentinels_from_shipped_connectors():
+    # Real shipped connectors (FortiEDR v2, MS Graph Mail, MISP, Zabbix) drive
+    # dispatch generically and carry sentinel markers the importer accepts:
+    # "handler_method": false and "parameters": "list". Found by running the
+    # model over the machine's whole connector corpus -- they must never block.
+    model, problems = ConnectorInfo.parse(
+        _info(
+            operations=[
+                {
+                    "operation": "get_event_by_id",
+                    "title": "Get Event by ID",
+                    "category": "investigation",
+                    "annotation": "get_event",
+                    "handler_method": False,
+                    "endpoint": "/management-rest/events/list-events",
+                    "http_method": "GET",
+                    "output_schema": "list",
+                    "parameters": "list",
+                }
+            ]
+        )
+    )
+    assert problems == [], problems
+    op = model.operations[0]
+    assert op["handler_method"] is False
+    assert op["parameters"] == "list"
+
+
 def test_loose_keys_the_importer_accepts_stay_loose():
     # All of these installed cleanly when probed; typing them strictly would
     # block builds the importer allows.
