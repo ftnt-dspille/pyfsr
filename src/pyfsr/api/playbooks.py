@@ -3590,7 +3590,8 @@ class PlaybooksAPI(BaseAPI):
                 # here without a word, and the run started with every input blank.
                 raise ValueError(
                     "inputs= is not delivered on a record-action trigger; pass the "
-                    "trigger's input values as env= (they land in vars.input.params)")
+                    "trigger's input values as env= (they land in vars.input.params)"
+                )
             resp = self.trigger_action(
                 route_uuid,
                 module=module,
