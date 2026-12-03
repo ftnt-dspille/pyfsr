@@ -131,6 +131,42 @@ pyfsr repo download solution-pack fortindrEssentials 1.0.4 --dest packs/
   Surfaces as `error: no artifact at <url>`. This is also what a listed-but-no-
   longer-retained version returns on `download` / `info`.
 
+## Solution packs via the client
+
+The CLI discovers and downloads; the client **installs**. `client.solution_packs`
+runs the full pack lifecycle against a box -- note it needs JWT auth: the
+Content Hub install forwards the caller's credential to the integrations
+service as a Bearer token, and an API key is not a JWT, so with one the
+import stalls at Draft and never runs:
+
+```{doctest}
+>>> client = demo_client_jwt()
+>>> resp = client.solution_packs.install("SOAR Framework", "2.2.1")
+>>> resp.name, resp.version
+('SOAR Framework', '2.2.1')
+```
+
+`install()` returns as soon as the job is queued; `install_status()` and
+`wait_for_install()` track it to completion. In scripts, prefer
+`ensure_installed()` -- it installs only when the pack is missing or older
+than the requested version, and answers the existing record when the box is
+already current, so it is safe to re-run on every deploy:
+
+```{code-block} python
+result = client.solution_packs.ensure_installed("SOAR Framework", "2.2.1")
+# SolutionPackInstallResponse when it installed, InstallJobStatus when polled
+client.solution_packs.uninstall("SOAR Framework")
+```
+
+`install_from_file()` installs a packed `.tgz` from disk (the offline path
+that pairs with `pyfsr repo download`), and `export_pack()` writes a box's
+installed pack back out to an archive:
+
+```{code-block} python
+client.solution_packs.install_from_file("./soar-framework-2.2.1.tgz")
+path = client.solution_packs.export_pack("SOAR Framework", "./backup/")
+```
+
 ## When to use which surface
 
 | You want… | Without an appliance | With an appliance |

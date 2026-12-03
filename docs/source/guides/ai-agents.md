@@ -766,6 +766,43 @@ the designer's *Timeout* option (`arguments.timeout`) on a connector step. On
 error. The appliance stores any value unchecked, so the designer's rule (whole
 seconds, total under 1800s) is enforced client-side.
 
+### Provisioning an execution agent
+
+The AI surfaces above run inside the appliance. Execution **agents** are the
+opposite: remote hosts that dial *into* FortiSOAR through a
+secure-message-exchange **router** and run connector operations there.
+
+Routers live at `client.routers` -- each {class}`~pyfsr.models.Router` row
+carries the `address` and ports an agent dials, the `username` it
+authenticates as, and the broker CA `certificate` PEM. A box without the
+agent framework enabled has none:
+
+```{doctest}
+>>> client = demo_client()
+>>> client.routers.list()
+[]
+>>> client.routers.first() is None
+True
+```
+
+Once a router exists, provisioning is three calls: `client.agents.create()`
+registers the agent record (a `name`, the `router` to attach to, and an
+`installer_type` of `"docker"` or `"bash"`), `client.agents.installer()`
+returns the installer bundle bytes to write to a `.bin` and run on the agent
+host, and the record's `agentId` is what every later call addresses:
+
+```{code-block} python
+router = client.routers.first()                     # or an IRI / uuid
+agent = client.agents.create("edge-1", router=router, installer_type="docker")
+blob = client.agents.installer(agent.agentId)       # raw installer bytes
+open("edge-1-installer.bin", "wb").write(blob)
+```
+
+`client.agents` also queues connector work onto an agent
+(`install_connector`/`upgrade_connector`/`uninstall_connector` -- queued
+commands the agent picks up when it next connects) and `heartbeat()` for the
+health-check row. `client.agents.delete()` unregisters the record.
+
 ## Use case: triage an alert end-to-end
 
 A SOC analyst asks an agent *"Triage the latest critical alert and tell me if

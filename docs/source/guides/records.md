@@ -246,3 +246,28 @@ if len(matches) > 1:
 
 `find_by_title` returns **every** exact match; it does no fuzzy matching. `list()`
 and `get()` behave like any other module's.
+
+## Tags
+
+`client.tags` reads the appliance's tag vocabulary. FortiSOAR stores a tag's
+name in its `uuid` column (there is no separate name field), and the list
+endpoint answers nothing unless `$export=true` is sent -- the wrapper hides
+both footguns and returns plain name strings:
+
+```{doctest}
+>>> client = demo_client()
+>>> client.tags.list()
+['2022 Annual Report', '3CX Supply Chain Attack', 'Agentic AI']
+```
+
+`list(prefix="mitre")` filters server-side (the `%` wildcard is appended and
+URL-encoded for you).
+
+`map_names()` returns the `{name: IRI}` lookup -- the IRI is what a writer
+stores on a record's `tags` field (or what a query filter compares against):
+
+```{doctest}
+>>> m = client.tags.map_names()
+>>> m["Agentic AI"]
+'/api/3/tags/Agentic%20AI'
+```
