@@ -294,3 +294,46 @@ Traceback (most recent call last):
     ...
 ValueError: 'alerts' has no field 'typo_field' (in path 'typo_field'); did you mean one of: ...
 ```
+
+## Global search
+
+For free-text search across modules (the box the UI search bar uses), call
+{func}`client.search() <pyfsr.api.search.SearchAPI.search>` with the search
+terms and the module *api names* to search (the same names
+`client.records()` takes; list yours with `client.modules.list()`):
+
+```{code-block} python
+# Cross-module text search -- alerts and incidents mentioning "phishing"
+res = client.search(["phishing"], index=["alerts", "incidents"])
+```
+
+The result is a {class}`~pyfsr.api.search.GlobalSearchResult`. By default each hit
+is hydrated into its typed record (an extra `GET` per hit, batched), so
+`.records` holds real `Alert`/`Incident` objects you can use directly:
+
+```{doctest}
+>>> client = demo_client()
+>>> res = client.search(["response"], index=["alerts"])
+>>> res.total, len(res.hits), len(res.records)
+(1, 1, 1)
+>>> res.records[0].name, res.records[0].severity
+('Response Capture Test Alert', 'Low')
+```
+
+Each raw hit in `.hits` carries the Elasticsearch fields (`_index`, `_id`,
+`_score`, `_source`). Pass `hydrate=False` to skip the per-hit fetch for a
+cheap "just the matches" call -- `.hits` is still filled from the response,
+`.records` stays empty, and `.raw` holds the full
+`{totalItems, results, context_code}` envelope:
+
+```{doctest}
+>>> cheap = client.search(["response"], index=["alerts"], hydrate=False)
+>>> cheap.hits[0]["_source"]["name"]
+'Response Capture Test Alert'
+>>> len(cheap.records), sorted(cheap.raw)
+(0, ['context_code', 'results', 'totalItems'])
+```
+
+`search()` also takes `size`/`offset` for paging, `sort`, `search_type`
+(`"phrase_prefix"` by default), and `modify_date_gte`/`modify_date_lte` to
+bound the search window.

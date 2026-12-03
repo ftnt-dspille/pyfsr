@@ -149,6 +149,7 @@ guides/export-import
 guides/playbook-discovery
 guides/playbook-authoring
 guides/playbook-yaml-reference
+guides/automation
 guides/ai-agents
 guides/mcp
 guides/appliance-cli

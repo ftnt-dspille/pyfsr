@@ -2968,6 +2968,76 @@ NOTIFICATIONS_LIST_RESPONSE = {
 }
 
 
+# GET /api/wf/api/scheduled/ -- django-celery-beat PeriodicTask rows. The
+# ``id`` is a per-request Fernet token (rotates every call); the fixture
+# carries realistic tokens. Shape captured from a live 8.0 appliance.
+SCHEDULES_LIST_RESPONSE = {
+    "@context": "/api/3/contexts/ScheduledTask",
+    "@id": "/api/wf/api/scheduled/",
+    "@type": "hydra:Collection",
+    "hydra:member": [
+        {
+            "id": "gAAAAScheduleTokenHourlySync==",
+            "name": "Hourly threat sync",
+            "task": "workflow.tasks.periodic_task",
+            "crontab": None,
+            "interval": {"every": 1, "period": "hours"},
+            "args": "[]",
+            "kwargs": {
+                "wf_iri": "/api/3/workflows/3d2f8a41-5c9b-4e27-9d64-7b1c2e8f4a10",
+                "exit_if_running": True,
+                "schedule_id": 41,
+            },
+            "enabled": True,
+            "last_run_at": "2026-12-01T09:00:00Z",
+            "total_run_count": 127,
+            "date_changed": "2026-11-20T14:02:11Z",
+            "description": "Pull indicator updates every hour",
+            "one_off": False,
+            "priority": 0,
+            "queue": None,
+            "exchange": None,
+            "headers": "{}",
+            "expire_seconds": None,
+            "expires": None,
+        },
+        {
+            "id": "gAAAAScheduleTokenNightlyIngest==",
+            "name": "Nightly ingest",
+            "task": "workflow.tasks.periodic_task",
+            "crontab": {
+                "id": 9,
+                "minute": "30",
+                "hour": "2",
+                "day_of_month": "*",
+                "month_of_year": "*",
+                "day_of_week": "*",
+                "timezone": "UTC",
+            },
+            "interval": None,
+            "args": "[]",
+            "kwargs": {
+                "wf_iri": "/api/3/workflows/8b41c7e2-90d4-4a15-ae3b-2c6f5d9e70a3",
+                "exit_if_running": True,
+                "schedule_id": 52,
+            },
+            "enabled": False,
+            "last_run_at": "2026-11-30T02:30:00Z",
+            "total_run_count": 96,
+            "date_changed": "2026-11-28T11:44:53Z",
+            "description": "Nightly feed ingest at 02:30 UTC",
+            "one_off": False,
+            "priority": 0,
+            "queue": None,
+            "exchange": None,
+            "headers": "{}",
+            "expire_seconds": None,
+            "expires": None,
+        },
+    ],
+    "hydra:totalItems": 2,
+}
+
 # --- Data ingestion (Configure Data Ingestion wizard) -----------------------
 # Shapes captured from a FortiSOAR 8.0 appliance.
 

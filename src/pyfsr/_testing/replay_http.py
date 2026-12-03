@@ -396,6 +396,7 @@ _FIXTURES: dict[tuple[str, str], dict] = dict(
         _entry("GET", "/api/3/people", cap.PEOPLE_LIST_RESPONSE),
         _entry("GET", "/api/3/tags", cap.TAGS_LIST_RESPONSE),
         _entry("GET", "/api/3/comments", cap.COMMENTS_LIST_RESPONSE),
+        _entry("GET", "/api/wf/api/scheduled/", cap.SCHEDULES_LIST_RESPONSE),
         _entry("GET", "/api/3/reporting", cap.REPORTS_LIST_RESPONSE),
         _entry("GET", "/api/3/routers", cap.ROUTERS_LIST_RESPONSE),
         _entry("GET", "/api/3/preprocessing_rules", cap.PREPROCESSING_RULES_RESPONSE),
