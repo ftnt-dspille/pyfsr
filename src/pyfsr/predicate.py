@@ -79,7 +79,11 @@ def _parse_clause(clause: str, picklist_fields: set[str]) -> dict[str, Any]:
     in_match = _IN_RE.match(clause)
     if in_match:
         field = in_match.group("field")
-        values = [_strip_quotes(v) for v in in_match.group("values").split(",") if v.strip()]
+        raw = in_match.group("values").strip()
+        # "in (a, b)" and "in [a, b]" are the natural spellings; the brackets are not part of the values.
+        if len(raw) >= 2 and (raw[0], raw[-1]) in (("(", ")"), ("[", "]")):
+            raw = raw[1:-1]
+        values = [_strip_quotes(v.strip()) for v in raw.split(",") if v.strip()]
         if not values:
             raise PredicateError(f"'in' needs at least one value: {clause!r}")
         return {"field": _picklist_field(field, picklist_fields), "operator": "in", "value": values}

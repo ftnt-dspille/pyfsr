@@ -160,14 +160,18 @@ class RecordSet(Generic[T]):
             fields = self.client.modules.describe(self.module).get("fields") or []
         except Exception:  # noqa: BLE001 - no schema: compile without .itemValue rewriting
             fields = []
+
+        # describe() returns ModuleField models (dict-style .get is not guaranteed); plain dicts too.
+        def attr(f: Any, key: str) -> Any:
+            return f.get(key) if isinstance(f, dict) else getattr(f, key, None)
+
         picklists = {
-            f["name"]
+            attr(f, "name")
             for f in fields
-            if isinstance(f, dict)
-            and f.get("name")
+            if attr(f, "name")
             and (
-                str(f.get("type") or "").lower() == "picklists"
-                or str(f.get("form_type") or "").lower() in ("picklist", "multiselectpicklist")
+                str(attr(f, "type") or "").lower() == "picklists"
+                or str(attr(f, "form_type") or "").lower() in ("picklist", "multiselectpicklist")
             )
         }
         filters, logic = parse_predicate(where, picklists)
