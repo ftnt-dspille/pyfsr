@@ -2252,8 +2252,13 @@ def test_run_and_wait_record_action_delivers_env():
     captured = {}
     api = _record_action_api(captured)
     with pytest.raises(_StopAfterTrigger):
-        api.run_and_wait(playbook_uuid="pb-uuid", route_uuid="route-1", module="alerts",
-                         record_uuid="rec-1", env={"group_name": "Blocklist"})
+        api.run_and_wait(
+            playbook_uuid="pb-uuid",
+            route_uuid="route-1",
+            module="alerts",
+            record_uuid="rec-1",
+            env={"group_name": "Blocklist"},
+        )
     assert captured["env"] == {"group_name": "Blocklist"}
     assert captured["record_uuid"] == "rec-1" and captured["module"] == "alerts"
 
@@ -2261,5 +2266,10 @@ def test_run_and_wait_record_action_delivers_env():
 def test_run_and_wait_record_action_refuses_inputs():
     api = _record_action_api({})
     with pytest.raises(ValueError, match="pass the trigger's input values as env="):
-        api.run_and_wait(playbook_uuid="pb-uuid", route_uuid="route-1", module="alerts",
-                         record_uuid="rec-1", inputs={"group_name": "Blocklist"})
+        api.run_and_wait(
+            playbook_uuid="pb-uuid",
+            route_uuid="route-1",
+            module="alerts",
+            record_uuid="rec-1",
+            inputs={"group_name": "Blocklist"},
+        )
