@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.1] - 2026-12-03
+
+### Added
+- `pyfsr.models.ConnectorInfo`: the typed info.json manifest (ApiResult-based, extra keys preserved). Three validators (the importer-block list, the toolkit linter, the scaffolder) each parsed raw dicts and drifted apart — the annotation rule the importer enforces was checked nowhere. The model carries the empirical blocking rules as validators: required keys, the three-part version, per-operation annotation tokens, the 1000-character description cap, duplicate operations; keys the importer accepts loosely (tags as a string, empty description, unknown keys) stay loose so the model cannot block a build the box allows. `validate_connector_source` parses through it and reports the same house messages as before.
+
+### Changed
+- `validate_connector_source` blocks a prose operation annotation locally, instead of letting a replace install remove the active connector before the real `ValidationError` surfaces only in the UI import log: an annotation, when present and non-empty, must be a name token (letters, digits, underscores; capitals are fine — shipped connectors carry `create_SIR`). An empty annotation is treated as absent.
+- The importer's info.json rules are now encoded from a 54-mutation install sweep plus a boundary sweep, live on 8.0.1 — they differ from what the validator claimed on both sides. New blocking rules, each probe-proven: `name` takes no spaces or dots and caps at exactly 100 characters; capitals and hyphens install, so the old 'uppercase or spaces' advisory is corrected to capitals-only, advisory. `version`'s regex is anchored (`1.0.0-beta`, `1.0.0_dev`, `1.0.0.dev1` rejected; leading zeros install). `label` caps near 200, operation `title` near 100, `annotation` at exactly 100. `cs_compatible` must be a boolean. Loosened to match the importer, which type-checks far less than assumed: label/title/description/publisher accept non-strings, `parameters` accepts a dict, `annotation` accepts a leading digit. Corpus re-scan: zero violations across 1085 real manifests.
+- `connector_dev` refuses a doomed manifest before packaging or deploying: `package_connector` runs the blocking validation at pack time (the CLI package path too) and `deploy_connector` before any box contact — previously a bundle the importer would reject cost a wasted round-trip and left the active connector one step from a replace upload. `ConnectorOperation.handler_method`/`endpoint` loosen to `Any`: shipped generic-dispatch connectors (FortiEDR v2, MS Graph Mail, MISP, Zabbix) carry the sentinel `"handler_method": false` and `"parameters": "list"`, which the strict typing refused to install.
+- `deploy_connector` without `config=` names the skipped configuration step in its result, with a next-step pointing at `config={...}` (or `setup_connector`) — an agent that stops after install now knows the connector is installed but unconfigured.
+- A non-string info.json `name` (`"name": 42`) is reported by `validate_connector_source` instead of crashing the folder-mismatch and name-shape checks with `AttributeError`.
+
 ### Fixed
 - `records(module).where_body` (and so `count_records`, `find_records` and bulk updates in the toolkit) now compares picklist fields on `itemValue` again. `modules.describe()` returns `ModuleField` models, and the picklist check read only plain dicts, so `status=Open` compared the raw field and matched nothing, and `status!=Resolved` matched every record.
 - A terse `in` list may be wrapped in `()` or `[]` (`status in (Open, In Progress)`). The brackets used to stay on the first and last values, so the clause matched nothing.
