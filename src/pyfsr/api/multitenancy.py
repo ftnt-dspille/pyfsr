@@ -35,7 +35,7 @@ have the secret fields removed. Nothing here logs secret values.
 
 Example:
     >>> client = demo_client()
-    >>> tenant, agent = client.multitenancy.add_dedicated_tenant("branch-7")
+    >>> tenant, agent = client.multitenancy.add_dedicated_tenant("branch-7", "<tenant-node-tenantId>")
     >>> client.multitenancy.wait_for_health("branch-7", "Remote Node Connected", timeout=600)
     'Remote Node Connected'
     >>> config = client.multitenancy.export_config("branch-7")
@@ -199,7 +199,7 @@ class MultitenancyAPI(BaseAPI):
 
         Example:
             >>> client = demo_client()
-            >>> tenant, agent = client.multitenancy.add_dedicated_tenant("branch-7")
+            >>> tenant, agent = client.multitenancy.add_dedicated_tenant("branch-7", "<tenant-node-tenantId>")
             >>> tenant.name
             'branch-7'
         """

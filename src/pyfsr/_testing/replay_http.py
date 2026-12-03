@@ -391,6 +391,8 @@ _FIXTURES: dict[tuple[str, str], dict] = dict(
             cap.AGENT_CONNECTOR_INSTALL_STATUS_RESPONSE,
         ),
         # RolesAPI, TeamsAPI, UsersAPI, TagsAPI, CommentsAPI, ReportingAPI, RoutersAPI, RulesAPI, NotificationsAPI.
+        _entry("GET", "/api/3/tenants", cap.TENANTS_LIST_RESPONSE),
+        _entry("POST", "/api/3/tenants", cap.SHARED_TENANT_RECORD),
         _entry("GET", "/api/3/roles", cap.ROLES_LIST_RESPONSE),
         _entry(
             "GET",

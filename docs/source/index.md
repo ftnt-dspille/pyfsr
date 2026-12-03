@@ -151,6 +151,7 @@ guides/playbook-authoring
 guides/playbook-yaml-reference
 guides/automation
 guides/administration
+guides/multitenancy
 guides/ai-agents
 guides/mcp
 guides/appliance-cli

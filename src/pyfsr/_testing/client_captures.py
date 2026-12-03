@@ -2178,9 +2178,87 @@ AGENT_RECORD = {
     "configurationHealth": "/api/3/picklists/e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b",
 }
 
+# GET /api/3/tenants -- the tenants module behind multitenancy. Every node carries a
+# "Self" tenant; a dedicated tenant row carries the remote node's 32-hex tenantId.
+# Synthetic uuids/tenantIds.
+_TENANT_SELF_RECORD = {
+    "@id": "/api/3/tenants/9f1e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+    "@type": "Tenant",
+    "uuid": "9f1e8d7c-6b5a-4c3d-2e1f-0a9b8c7d6e5f",
+    "name": "Self",
+    "role": "self",
+    "tenantId": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+    "isDedicated": False,
+    "description": None,
+}
+TENANT_DEDICATED_RECORD = {
+    "@id": "/api/3/tenants/8c4f2e6a-1d3b-4a5c-9e7f-2b4d6a8c0e1f",
+    "@type": "Tenant",
+    "uuid": "8c4f2e6a-1d3b-4a5c-9e7f-2b4d6a8c0e1f",
+    "name": "branch-7",
+    "tenantId": "7e83db46a87b2ab7e06432c034e423c8",
+    "isDedicated": True,
+    "role": None,
+    "description": None,
+}
+TENANTS_LIST_RESPONSE = {
+    "@context": "/api/3/contexts/Tenant",
+    "@id": "/api/3/tenants",
+    "@type": "hydra:Collection",
+    "hydra:member": [_TENANT_SELF_RECORD, TENANT_DEDICATED_RECORD],
+    "hydra:totalItems": 2,
+    "hydra:view": {
+        "@id": "/api/3/tenants?%24limit=20&%24page=1",
+        "@type": "hydra:PartialCollectionView",
+        "hydra:first": "/api/3/tenants?%24limit=20&%24page=1",
+        "hydra:last": "/api/3/tenants?%24limit=20&%24page=1",
+        "hydra:next": None,
+    },
+}
+
+# POST /api/3/tenants -- the record a shared-tenant create returns (no tenantId,
+# no agent, no router).
+SHARED_TENANT_RECORD = {
+    "@id": "/api/3/tenants/b2d9f4a1-3c5e-4d7b-8f9a-1c3e5d7b9f2a",
+    "@type": "Tenant",
+    "uuid": "b2d9f4a1-3c5e-4d7b-8f9a-1c3e5d7b9f2a",
+    "name": "FortiGate",
+    "isDedicated": False,
+}
+
+# A dedicated tenant's master-side agent record: agentId IS the tenant's 32-hex
+# tenantId, and the health fields ride as picklist objects. Appended to the agent
+# listing so tenant lookups by name find it alongside the integration agent.
+TENANT_AGENT_RECORD = {
+    "@id": "/api/3/agents/4a1c8e2f-6b3d-4c9a-b7e5-9d2f4a6c8e0b",
+    "@type": "Agent",
+    "uuid": "4a1c8e2f-6b3d-4c9a-b7e5-9d2f4a6c8e0b",
+    "agentId": "7e83db46a87b2ab7e06432c034e423c8",
+    "name": "branch-7",
+    "active": True,
+    "description": "Dedicated tenant branch-7",
+    "router": "/api/3/routers/3a2b1c0d-9e8f-4a7b-6c5d-4e3f2a1b0c9d",
+    "configurationHealth": {
+        "@id": "/api/3/picklists/f6e5d4c3-b2a1-4c9d-8e7f-6a5b4c3d2e1f",
+        "@type": "Picklist",
+        "itemValue": "Remote Node Connected",
+        "orderIndex": 3,
+        "uuid": "f6e5d4c3-b2a1-4c9d-8e7f-6a5b4c3d2e1f",
+        "id": 9001,
+    },
+    "configstatus": {
+        "@id": "/api/3/picklists/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+        "@type": "Picklist",
+        "itemValue": "Remote Node Connected",
+        "orderIndex": 3,
+        "uuid": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+        "id": 9002,
+    },
+}
+
 AGENT_LIST_RESPONSE = {
-    "hydra:member": [AGENT_RECORD],
-    "hydra:totalItems": 1,
+    "hydra:member": [AGENT_RECORD, TENANT_AGENT_RECORD],
+    "hydra:totalItems": 2,
 }
 
 # POST /api/integration/agent-installer/ -- install-bundle download (real response is a
