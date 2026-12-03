@@ -179,6 +179,11 @@ def step_api_operation(c, ctx: dict) -> tuple[str, str]:
 # --- guide: "Creating, rotating, and deleting a configuration" ----------------
 
 
+# Throwaway placeholder values for the scratch configuration; nothing here is a real secret.
+SCRATCH_VALUE = "walkthrough-scratch"
+ROTATED_VALUE = "walkthrough-rotated"
+
+
 def step_config_lifecycle(c, ctx: dict) -> tuple[str, str]:
     """connectors.md: upsert_configuration creates, then updates, then delete."""
     conn = c.connectors
@@ -189,7 +194,7 @@ def step_config_lifecycle(c, ctx: dict) -> tuple[str, str]:
     before = {x.config_id for x in conn.configurations("virustotal")}
     cfg = conn.upsert_configuration(
         "virustotal",
-        {"server": "www.virustotal.com", "api_key": "walkthrough-scratch", "verify_ssl": True},
+        {"server": "www.virustotal.com", "api_key": SCRATCH_VALUE, "verify_ssl": True},
         name=name,
         validate=False,
         autofill=False,
@@ -198,7 +203,7 @@ def step_config_lifecycle(c, ctx: dict) -> tuple[str, str]:
         return FAIL, f"the create did not land a new config: {cfg.config_id!r}"
     cfg2 = conn.upsert_configuration(
         "virustotal",
-        {"server": "virustotal.example.com", "api_key": "walkthrough-rotated", "verify_ssl": True},
+        {"server": "virustotal.example.com", "api_key": ROTATED_VALUE, "verify_ssl": True},
         name=name,
         validate=False,
         autofill=False,
