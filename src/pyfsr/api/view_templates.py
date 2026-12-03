@@ -55,12 +55,15 @@ Example (once field name is known)::
 
 from __future__ import annotations
 
+import copy
 from typing import TYPE_CHECKING, Any
 
+from ..layout import Layout
 from ..models._system import SystemViewTemplate
 from ..models.base import HydraCollection
 from ..pagination import extract_members
 from .base import BaseAPI
+from .layout_records import LayoutChange
 
 if TYPE_CHECKING:
     from ..client import FortiSOAR
@@ -306,6 +309,71 @@ class ViewTemplatesAPI(BaseAPI):
             ),
             True,
         )
+
+    def _find_template_row(self, name_or_uuid: str, module: str | None, view: str | None) -> dict[str, Any]:
+        """The stored ``system_view_templates`` row by uuid, or by name (narrowed by module and view kind)."""
+        if len(name_or_uuid) == 36 and name_or_uuid.count("-") == 4:
+            row = self.client.get(f"/api/3/system_view_templates/{name_or_uuid}")
+            assert isinstance(row, dict)
+            return row
+        params: dict[str, Any] = {"name": name_or_uuid, "$limit": 100}
+        if module:
+            params["module"] = module
+        if view:
+            params["viewOptions"] = view
+        hits = [
+            m
+            for m in extract_members(self.client.get("/api/3/system_view_templates", params=params))
+            if isinstance(m, dict)
+            and m.get("name") == name_or_uuid
+            and (not module or m.get("module") == module)
+            and (not view or m.get("viewOptions") == view)
+        ]
+        if not hits:
+            raise ValueError(f"no view template named {name_or_uuid!r}")
+        if len(hits) > 1:
+            raise ValueError(
+                f"{len(hits)} view templates are named {name_or_uuid!r} (names repeat across modules and views); "
+                "pass module= and view=, or the uuid: " + ", ".join(str(h.get("uuid")) for h in hits)
+            )
+        return hits[0]
+
+    def update_layout(
+        self,
+        name_or_uuid: str,
+        actions: list[dict[str, Any]],
+        *,
+        module: str | None = None,
+        view: str | None = None,
+    ) -> LayoutChange[SystemViewTemplate]:
+        """Change a view template's layout by actions (the same actions as ``client.dashboards.update``).
+
+        A module's detail and list templates are rows of columns of tiles, like a dashboard, so the same
+        :class:`~pyfsr.layout.Layout` edits them. The stored ``config`` is edited in place, so
+        ``actionButtons``, ``workspace`` and everything else in it survive. Every action is applied to a
+        copy first; a bad one raises and nothing is written. Form templates (a ``config`` with no
+        ``rows``) have no row layout and are refused. Template names repeat (every module has a
+        "Default Layout" per view), so pass ``module`` and ``view`` (``"detail"``, ``"list"``) or the uuid.
+
+        Example::
+
+            client.view_templates.update_layout("Custom Detail", [
+                {"action": "add_row", "columns": [{"style": "col-lg-12",
+                                                    "widgets": [{"type": "myWidget-1.0.0"}]}]},
+            ], module="alerts", view="detail")
+        """
+        row = self._find_template_row(name_or_uuid, module, view)
+        stored = row.get("config")
+        if not isinstance(stored, dict) or "rows" not in stored:
+            raise ValueError(f"template {row.get('name')!r} has no rows layout")
+        if any(a.get("action") == "rename" for a in actions):
+            raise ValueError("rename is a record action; a view template is renamed through its own API")
+        edited = copy.deepcopy(row)
+        done = Layout(edited["config"]).apply(actions)
+        if edited == row:
+            return LayoutChange(SystemViewTemplate.model_validate(row), done, False)
+        saved = self.client.put(f"/api/3/system_view_templates/{row['uuid']}", data=edited)
+        return LayoutChange(SystemViewTemplate.model_validate(saved if isinstance(saved, dict) else edited), done, True)
 
     def update_template(
         self,

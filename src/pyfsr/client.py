@@ -27,6 +27,7 @@ from .api.auth_config import AuthConfigAPI
 from .api.comments import CommentsAPI
 from .api.connectors import ConnectorsAPI
 from .api.content_hub import ContentHubSearch
+from .api.dashboards import DashboardsAPI
 from .api.export_config import ExportConfigAPI
 from .api.export_templates import ExportTemplatesAPI
 from .api.feeds import IngestFeedsAPI
@@ -420,6 +421,7 @@ class FortiSOAR:
 
         # Report definitions (matched on displayName, not name)
         self.reporting: ReportingAPI = ReportingAPI(self)
+        self.dashboards: DashboardsAPI = DashboardsAPI(self)
 
         # Delivery rules + channels (rule-engine app) and preprocessing rules (crudhub)
         self.rules: RulesAPI = RulesAPI(self)

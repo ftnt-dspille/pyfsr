@@ -135,6 +135,7 @@ autoapi/pyfsr/records/index
 autoapi/pyfsr/schema/index
 autoapi/pyfsr/query/index
 autoapi/pyfsr/pagination/index
+autoapi/pyfsr/layout/index
 autoapi/pyfsr/fields/index
 autoapi/pyfsr/config/index
 autoapi/pyfsr/instances/index
