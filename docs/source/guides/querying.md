@@ -337,3 +337,21 @@ cheap "just the matches" call -- `.hits` is still filled from the response,
 `search()` also takes `size`/`offset` for paging, `sort`, `search_type`
 (`"phrase_prefix"` by default), and `modify_date_gte`/`modify_date_lte` to
 bound the search window.
+
+## Querying playbooks
+
+Everything above queries *records* in any module. Playbooks get their own
+purpose-built query layer on top of the same server-side search:
+{class}`~pyfsr.api.playbooks.PlaybooksAPI` answers the questions you actually
+ask about playbooks -- which ones fire on a trigger
+({meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_by_trigger_type`), which use a
+step type ({meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_with_step_type`) or a
+connector ({meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_using_connector`),
+which reference a given playbook
+({meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_referencing`), which serve an
+HTTP route ({meth}`~pyfsr.api.playbooks.PlaybooksAPI.find_by_route`) -- plus
+client-side structural matching
+({meth}`~pyfsr.api.playbooks.PlaybooksAPI.match`,
+{meth}`~pyfsr.api.playbooks.PlaybooksAPI.match_across`) for shapes server-side
+search cannot express. See {doc}`playbook-discovery`; inspecting runs and
+versions lives in {doc}`playbook-authoring`.
