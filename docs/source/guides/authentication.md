@@ -170,6 +170,31 @@ client.api_users.regenerate(binding["userId"])   # new plaintext in the response
 client.api_users.revoke(binding["userId"])       # permanent -- orphan-key cleanup
 ```
 
+## What an API key cannot do
+
+Some surfaces refuse API keys outright -- whatever grants the key carries.
+pyfsr marks those methods so an API-key client raises
+`UnsupportedAuthOperationError` before anything is sent, with the reason in
+the message:
+
+- **User administration**: `users.create()`/`update()`, `activate()`/
+  `deactivate()`, `lookup()`, `whoami()`, `reset_password()`,
+  `change_password()` -- People-record writes are refused for API-key
+  principals, and the das user-administration route (`/api/auth/users`) is
+  admin-only. The whole `client.api_users` surface reads and writes that
+  same route. (`users.identify()` still works under both auth modes: it
+  falls back to the key's `ApiKey` actor.)
+- **API-key binding writes**: `api_keys.create()`/`update()`.
+- **License operations and configuration export/import**: the DAS license
+  routes refuse API keys, and the export/import jobs hand the caller's
+  credential to a service that cannot follow it.
+- **Content Hub installs** (`solution_packs.install()`,
+  `connectors.install()`): the install forwards the caller's credential to
+  the integrations service as a Bearer token, and an API key is not a JWT --
+  the import would stall at Draft with no error.
+
+Build those flows with a username/password client.
+
 ## Session & token policy
 
 `client.auth_config` reads and writes the sign-in policy (JWT lifetime, idle

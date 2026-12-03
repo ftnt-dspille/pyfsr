@@ -25,6 +25,8 @@ from typing import Any, cast
 
 import requests as _requests
 
+from ..auth.base import BaseAuth
+from ..auth.guards import requires_jwt
 from ..exceptions import handle_api_error
 from ..models import ChangePasswordResult, Role, Team, User
 from ..models._system import CallerIdentity, UserIdentity, WhoAmI
@@ -215,6 +217,10 @@ class UsersAPI(BaseAPI):
         """Accept team UUIDs or names; return UUIDs (delegates to TeamsAPI)."""
         return self.client.teams._resolve_teams(teams)
 
+    @requires_jwt(
+        BaseAuth.OPERATION_ACTOR_WRITE,
+        "the server refuses People-record writes from API-key principals (403 Access Denied, whatever the key's role)",
+    )
     def create(
         self,
         loginid: str,
@@ -495,6 +501,10 @@ class UsersAPI(BaseAPI):
         resp = self.client.get(f"/api/3/people/{person_uuid}")
         return User.model_validate(resp)
 
+    @requires_jwt(
+        BaseAuth.OPERATION_ACTOR_WRITE,
+        "the server refuses People-record writes from API-key principals (403 Access Denied, whatever the key's role)",
+    )
     def update(self, person_uuid: str, **data: Any) -> User:
         """
         Update a People record.
@@ -569,6 +579,11 @@ class UsersAPI(BaseAPI):
         )
         return self.update(person_uuid, csActive=active)
 
+    @requires_jwt(
+        BaseAuth.OPERATION_AUTH,
+        "deactivation writes the das login status through the admin-only "
+        "user-administration route (403 under an API key, live-verified)",
+    )
     def deactivate(self, user: str) -> User:
         """
         Deactivate a user account, as the UI does.
@@ -596,6 +611,11 @@ class UsersAPI(BaseAPI):
         """
         return self._set_active(user, False)
 
+    @requires_jwt(
+        BaseAuth.OPERATION_AUTH,
+        "activation writes the das login status through the admin-only "
+        "user-administration route (403 under an API key, live-verified)",
+    )
     def activate(self, user: str) -> User:
         """
         Reactivate a user account; the reverse of :meth:`deactivate`.
@@ -616,6 +636,11 @@ class UsersAPI(BaseAPI):
         """
         return self._set_active(user, True)
 
+    @requires_jwt(
+        BaseAuth.OPERATION_AUTH,
+        "resolving a login ID goes through the das user-administration route, "
+        "which is admin-only (403 under an API key, live-verified)",
+    )
     def lookup(self, loginid: str) -> UserIdentity:
         """Resolve a login ID to its das user UUID and People UUID.
 
@@ -643,6 +668,11 @@ class UsersAPI(BaseAPI):
             raise LookupError(f"no People record for login ID {loginid!r} (das user {user_id})")
         return UserIdentity(loginid=loginid, user_id=user_id, person_uuid=people[0]["uuid"])
 
+    @requires_jwt(
+        BaseAuth.OPERATION_AUTH,
+        "resetting resolves the login through the admin-only das "
+        "user-administration route (403 under an API key, live-verified)",
+    )
     def reset_password(self, loginid: str, new_password: str, *, send_email: bool = False) -> str:
         """Admin reset of another user's application password (``POST /api/3/resetpassword``).
 
@@ -685,6 +715,10 @@ class UsersAPI(BaseAPI):
             },
         )
 
+    @requires_jwt(
+        BaseAuth.OPERATION_AUTH,
+        "the das user-administration route is admin-only (403 under an API key, live-verified)",
+    )
     def whoami(self) -> WhoAmI:
         """Identify the calling user (JWT clients only).
 
@@ -765,6 +799,12 @@ class UsersAPI(BaseAPI):
             name=me.name,
         )
 
+    @requires_jwt(
+        BaseAuth.OPERATION_AUTH,
+        "changing a password is a username/password-credential operation (an "
+        "API key has no password), and the lookup goes through the das "
+        "user-administration route",
+    )
     def change_password(self, old_password: str, new_password: str) -> ChangePasswordResult:
         """Change the calling user's own application password (``PUT /api/3/changepassword``).
 

@@ -515,6 +515,11 @@ def _extract_message(error_data):
     # verify endpoint's 500 {"error": "Internal server error"}).
     if error_data.get("error"):
         return error_data["error"] if isinstance(error_data["error"], str) else str(error_data["error"])
+    # das (/api/auth/*) answers some failures with {"reason": "..."} -- e.g. the
+    # user-administration route's 400 {"reason": "Invalid credentials or account
+    # locked"}; without this it degraded to "Unknown error occurred".
+    if error_data.get("reason"):
+        return error_data["reason"] if isinstance(error_data["reason"], str) else str(error_data["reason"])
     violations = error_data.get("violations")
     if isinstance(violations, list) and violations:
         parts = []

@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import ast
 import warnings
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
+import pyfsr
 from pyfsr.api.ai import AIApi
 from pyfsr.api.api_keys import ApiKeysAPI
 from pyfsr.api.api_users import ApiKeyUsersAPI
 from pyfsr.api.auth_config import AuthConfigAPI
 from pyfsr.api.export_config import ExportConfigAPI
 from pyfsr.api.system import SystemAPI
+from pyfsr.api.users import UsersAPI
 from pyfsr.auth.api_key import APIKeyAuth
 from pyfsr.auth.base import BaseAuth
 from pyfsr.auth.guards import ensure_jwt, jwt_only, requires_jwt
@@ -120,6 +124,24 @@ def test_jwt_only_class_guards_public_methods_only() -> None:
         (ExportConfigAPI, lambda a: a.export_by_template_uuid("x")),
         (ExportConfigAPI, lambda a: a.export_by_template_name("x")),
         (ExportConfigAPI, lambda a: a.create_export_template("x", {})),
+        (
+            UsersAPI,
+            lambda a: a.create(
+                loginid="x",
+                password="x",
+                firstname="x",
+                lastname="x",
+                email="x@example.com",
+                roles=["SOC Analyst"],
+                teams=["SOC Team"],
+            ),
+        ),
+        (UsersAPI, lambda a: a.update("550e8400-e29b-41d4-a716-446655440009", department="x")),
+        (UsersAPI, lambda a: a.lookup("jsmith")),
+        (UsersAPI, lambda a: a.activate("jsmith")),
+        (UsersAPI, lambda a: a.deactivate("jsmith")),
+        (UsersAPI, lambda a: a.reset_password("jsmith", "New-password!1")),
+        (UsersAPI, lambda a: a.whoami()),
         # create_playbooks / bulk_upsert_templates are no longer JWT-only: an
         # API-key client now services /api/3/bulkupsert/* via single-record
         # routes (see test_api_key_bulk_fallback + test_client bulk-serviced test).
@@ -237,6 +259,148 @@ def test_api_key_writes_allowed_under_jwt() -> None:
         teams=["990e8400-e29b-41d4-a716-446655440001"],  # a team is required (uuid passes through unresolved)
     )  # type: ignore[arg-type]
     assert client.calls and client.calls[0][1][0] == "/api/3/api_keys"
+
+
+def test_users_writes_and_das_reads_require_jwt() -> None:
+    """People-record writes are refused (ACTOR_WRITE); login-ID resolution goes
+    through the admin-only das user-administration route (AUTH)."""
+    client = _Recorder(_api_key_auth())
+    api = UsersAPI(client)  # type: ignore[arg-type]
+    with pytest.raises(UnsupportedAuthOperationError) as exc:
+        api.create(
+            loginid="x",
+            password="x",
+            firstname="x",
+            lastname="x",
+            email="x@example.com",
+            roles=["SOC Analyst"],
+            teams=["SOC Team"],
+        )
+    assert client.calls == []
+    assert exc.value.operation == BaseAuth.OPERATION_ACTOR_WRITE
+    with pytest.raises(UnsupportedAuthOperationError) as exc:
+        api.whoami()
+    assert client.calls == []
+    assert exc.value.operation == BaseAuth.OPERATION_AUTH
+    assert UsersAPI.create.__requires_jwt__ == BaseAuth.OPERATION_ACTOR_WRITE
+    assert UsersAPI.lookup.__requires_jwt__ == BaseAuth.OPERATION_AUTH
+    assert UsersAPI.whoami.__requires_jwt__ == BaseAuth.OPERATION_AUTH
+
+
+def test_users_das_reads_reach_the_wire_under_jwt() -> None:
+    client = _Recorder(_JwtAuth())
+    with pytest.raises(LookupError):  # the recorder answers an empty das listing
+        UsersAPI(client).lookup("jsmith")  # type: ignore[arg-type]
+    assert client.calls and client.calls[0][1][0] == "/api/auth/users"
+
+
+def _fname(func: ast.expr) -> str:
+    return func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+
+
+def _method_facts(node: ast.FunctionDef | ast.AsyncFunctionDef, das_names: set[str]) -> tuple[set[str], set[str], bool]:
+    """(das-literal hits, same-class method calls, guarded?) for one method.
+
+    Docstrings are ignored (they mention routes freely); a method counts as
+    guarded when it carries ``@requires_jwt`` or calls ``ensure_jwt`` itself.
+    """
+    body = node.body
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]  # the docstring
+    literals: set[str] = set()
+    calls: set[str] = set()
+    guarded = any(
+        (isinstance(d, ast.Call) and _fname(d.func) == "requires_jwt")
+        or (isinstance(d, ast.Name) and d.id == "requires_jwt")
+        for d in node.decorator_list
+    )
+    guard_aware = False
+    for stmt in body:
+        for sub in ast.walk(stmt):
+            if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and "/api/auth/" in sub.value:
+                literals.add(sub.value)
+            elif isinstance(sub, ast.Name) and sub.id in das_names:
+                literals.add(sub.id)
+            elif isinstance(sub, ast.Name) and sub.id == "UnsupportedAuthOperationError":
+                guard_aware = True  # catches the refusal itself (e.g. auth-mode fallbacks)
+            elif isinstance(sub, ast.Call):
+                if _fname(sub.func) == "ensure_jwt":
+                    guarded = True
+                if (
+                    isinstance(sub.func, ast.Attribute)
+                    and isinstance(sub.func.value, ast.Name)
+                    and sub.func.value.id == "self"
+                ):
+                    calls.add(sub.func.attr)
+    if guard_aware:
+        guarded = True
+    return literals, calls, guarded
+
+
+def _das_reaching_public_methods_without_guards() -> list[str]:
+    """Public API-shortcut methods that can reach a ``/api/auth/`` route unguarded.
+
+    Reach is transitive through same-class helpers (``self._helper(...)``) and
+    through module-level constants assigned a ``/api/auth/`` string. A method
+    passes when it (or its class, via ``@jwt_only``) is guarded.
+    """
+    api_dir = Path(pyfsr.__file__).parent / "api"
+    offenders: list[str] = []
+    for path in sorted(api_dir.glob("*.py")):
+        tree = ast.parse(path.read_text())
+        das_names = {
+            t.id
+            for stmt in tree.body
+            if isinstance(stmt, (ast.Assign, ast.AnnAssign))
+            and isinstance(stmt.value, ast.Constant)
+            and isinstance(stmt.value.value, str)
+            and "/api/auth/" in stmt.value.value
+            for t in ([stmt.target] if isinstance(stmt, ast.AnnAssign) else stmt.targets)
+            if isinstance(t, ast.Name)
+        }
+        for cls in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
+            class_guarded = any(
+                (isinstance(d, ast.Call) and _fname(d.func) == "jwt_only")
+                or (isinstance(d, ast.Name) and d.id == "jwt_only")
+                for d in cls.decorator_list
+            )
+            info: dict[str, tuple[set[str], set[str], bool]] = {}
+            for node in [n for n in cls.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+                info[node.name] = _method_facts(node, das_names)
+            for name, (literals, calls, guarded) in info.items():
+                if name.startswith("_") or class_guarded or guarded:
+                    continue
+                hits = bool(literals)
+                stack, seen = list(calls), set()
+                while stack and not hits:
+                    callee = stack.pop()
+                    if callee in seen or callee not in info:
+                        continue
+                    seen.add(callee)
+                    callee_literals, callee_calls, _ = info[callee]
+                    if callee_literals:
+                        hits = True
+                    stack.extend(callee_calls)
+                if hits:
+                    offenders.append(f"{path.stem}.{cls.name}.{name}")
+    return offenders
+
+
+def test_every_das_reaching_method_is_guarded() -> None:
+    """Anything that can hit ``/api/auth/*`` refuses API keys up front.
+
+    Source-level sweep: every public API-shortcut method that reaches a
+    ``/api/auth/`` route (directly or through same-class helpers/constants)
+    must carry ``@requires_jwt`` / ``ensure_jwt``, or sit in an ``@jwt_only``
+    class. Cross-class cascades rely on the callee's own guard, which this
+    sweep enforces at the callee's class.
+    """
+    assert _das_reaching_public_methods_without_guards() == []
 
 
 def test_agent_import_requires_jwt() -> None:

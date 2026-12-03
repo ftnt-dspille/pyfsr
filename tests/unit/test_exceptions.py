@@ -123,3 +123,14 @@ def test_das_error_key_is_surfaced():
     with pytest.raises(APIError) as exc:
         handle_api_error(resp)
     assert "server encountered an error" in exc.value.message
+
+
+def test_das_reason_key_is_surfaced():
+    """DAS answers some failures with a lowercase 'reason' key -- e.g. the
+    user-administration route's 400 {"reason": "Invalid credentials or account
+    locked"}; without recognizing it the error degraded to 'Unknown error
+    occurred' (live body from GET /api/auth/users on a failing appliance)."""
+    resp = FakeResponse(400, {"reason": "Invalid credentials or account locked"})
+    with pytest.raises(APIError) as exc:
+        handle_api_error(resp)
+    assert "Invalid credentials or account locked" in exc.value.message
