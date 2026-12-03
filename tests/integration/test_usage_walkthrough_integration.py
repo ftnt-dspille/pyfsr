@@ -154,6 +154,15 @@ def test_walkthrough_authentication(client):
         client.api_keys.delete(binding["uuid"])
 
 
+def test_walkthrough_multitenancy(client):
+    # read-only: every box has a Self tenant; dedicated-tenant writes live in the walkthrough
+    tid = client.multitenancy.tenant_id("Self")
+    assert isinstance(tid, str) and len(tid) == 32
+    rows = client.get("/api/3/tenants", params={"$limit": 10})
+    members = rows.get("hydra:member", []) if isinstance(rows, dict) else rows
+    assert isinstance(members, list) and any(t.get("name") == "Self" for t in members)
+
+
 def test_walkthrough_playbooks(client):
     runs = client.playbooks.execution_history(limit=3)
     assert isinstance(runs, list) or "hydra:member" in runs

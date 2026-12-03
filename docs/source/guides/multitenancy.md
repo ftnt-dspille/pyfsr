@@ -7,6 +7,10 @@ manages over an agent connection. `client.multitenancy` scripts both, plus
 the playbook push that keeps tenants in sync.
 
 ```{seealso}
+Runnable example:
+[`examples/multitenancy_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/multitenancy_walkthrough.py)
+-- net-zero by default (one transient shared tenant); pass `--tenant-alias`
+to run the dedicated-tenant dance against a free node.
 Runnable end-to-end:
 [`examples/multitenancy_remote_playbook.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/multitenancy_remote_playbook.py)
 runs a playbook on a dedicated tenant from the master and proves the round
