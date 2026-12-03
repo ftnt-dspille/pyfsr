@@ -3,6 +3,12 @@
 pyfsr supports two authentication methods, selected by the type of the `auth`
 argument you pass to {class}`~pyfsr.client.FortiSOAR`.
 
+```{seealso}
+Runnable example:
+[`examples/authentication_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/authentication_walkthrough.py)
+-- net-zero: mints one transient API key, exercises it, deletes it.
+```
+
 ## API token
 
 Pass the token as a string. This is the recommended method for automation:

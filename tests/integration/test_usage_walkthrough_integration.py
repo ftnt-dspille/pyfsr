@@ -11,17 +11,21 @@ Run it (opt-in, read-only by default)::
     export FSR_USERNAME=csadmin FSR_PASSWORD=... FSR_VERIFY_SSL=false
     pytest -m integration tests/integration/test_usage_walkthrough_integration.py -v
 
-Every check is read-only except :func:`test_walkthrough_alert_write_lifecycle`,
-which creates one alert and deletes it again (guarded + self-cleaning, and
-skipped unless ``FSR_ALLOW_WRITES=1``).
+Every check is read-only except :func:`test_walkthrough_alert_write_lifecycle`
+and :func:`test_walkthrough_authentication`, which create their objects and
+delete them again in the same run (self-cleaning; writes are skipped unless
+``FSR_ALLOW_WRITES=1``).
 """
 
 from __future__ import annotations
 
 import os
+import time
 
 import pytest
 
+from pyfsr import FortiSOAR
+from pyfsr.exceptions import UnsupportedAuthOperationError
 from pyfsr.query import Query
 
 pytestmark = pytest.mark.integration
@@ -129,6 +133,25 @@ def test_walkthrough_audit(client):
     assert isinstance(page.content, list)
     total = client.audit.count()
     assert total.total >= 0
+
+
+@pytest.mark.skipif(
+    os.environ.get("FSR_ALLOW_WRITES") != "1",
+    reason="write test is opt-in; set FSR_ALLOW_WRITES=1 to run",
+)
+def test_walkthrough_authentication(client):
+    # net-zero: mint one transient key, prove the key client works, delete it
+    name = f"zz-pyfsr-auth-it-{int(time.time())}"
+    binding, plaintext = client.api_keys.ensure_usable(name=name, teams=["SOC Team"], api_key_validity=1)
+    try:
+        assert plaintext
+        key_client = FortiSOAR(client.base_url, token=plaintext, verify_ssl=False)
+        ident = key_client.users.identify()
+        assert ident["auth_mode"] == "api_key"
+        with pytest.raises(UnsupportedAuthOperationError):
+            key_client.users.whoami()
+    finally:
+        client.api_keys.delete(binding["uuid"])
 
 
 def test_walkthrough_playbooks(client):
