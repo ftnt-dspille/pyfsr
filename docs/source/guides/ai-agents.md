@@ -8,7 +8,8 @@ results.
 
 It's deliberately transport-neutral (no MCP, no provider SDK), so the same
 registry can feed Anthropic tool-use, OpenAI function calling, the bundled MCP
-server, or a home-grown agent loop.
+server, or a home-grown agent loop. The registry's evidence-backed workflows
+and its safety gate have their own guide: {doc}`agent-workflows`.
 
 ```{seealso}
 End-to-end FortiAI / FortiSIEM-MCP examples:
