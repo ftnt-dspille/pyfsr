@@ -195,6 +195,71 @@ pyfsr playbook deploy alert_triage.yaml --replace \
     --port 13002 --no-verify-ssl
 ```
 
+## The pre-submit gate: verify
+
+`compile`/`validate` catch syntax and shape errors. *Verify* is the deep
+pre-submit gate: it runs compile → a typed walk of the whole graph → per-step
+schema checks (→ optionally live-probing safe connector ops for their real
+output shapes) and returns one structured punch list, never raising. Run it
+before every deploy or publish:
+
+```{code-block} python
+from fsr_playbooks import verify          # lazy re-export; the pyfsr[playbooks] extra
+
+report = verify(yaml_text, live_probe=True)   # dict: findings, per-step shapes, evidence
+blocking = [f for f in report["findings"] if f.get("severity") == "error"]
+```
+
+```{code-block} bash
+fsrpb verify alert_triage.yaml --live-probe --verbose
+```
+
+Every check belongs to a named group, so a deliberate exception can disable a
+family in Python instead of one code at a time --
+`verify(yaml_text, disable_checks=["graph"])`. The groups: `jinja`, `shape`,
+`type`, `record`, `op`, `connector`, `graph` (unknown/unreachable step
+references), `vars`, `value`, `picklist` (drift between your YAML and the
+box's picklist), `param_type`, `snippet`, `effect`, `structure`. The CLI
+`fsrpb verify` always runs the full gate.
+
+The same gate backs the higher-level entry points: the
+{doc}`agent-workflows` authoring workflows call it, and
+`pyfsr playbook validate` is its compile-only prefix.
+
+## What the compiler knows: the reference store
+
+The compiler validates against a SQLite reference store it ships
+(`fsr_reference.db`): every step type and its typed arguments, Jinja filters
+and macros, the connector/operation corpus with parameter schemas, step
+examples, and -- once refreshed against your box -- its modules, fields and
+picklists.
+
+The published wheel carries a **slim** catalog: step types, Jinja, and the
+connector-operation corpus. Instance-specific knowledge (your modules, your
+picklist values, your installed connectors) arrives when you refresh against a
+box:
+
+```{code-block} bash
+fsrpb refresh            # rebuild the store from a live appliance's probes
+fsrpb warm --full        # or warm just what a playbook needs / stale sections
+fsrpb inventory summary  # what the store knows right now
+```
+
+A connector you are *developing* has never been installed anywhere, so no
+probe can see it -- until you teach the store, the compiler refuses every step
+that names it with `unknown_connector`. `fsrpb provision` warms exactly one
+connector, from a local source directory or from one installed on a box, and
+because the compiler reads the store directly, the upsert takes effect on the
+very next compile:
+
+```{code-block} bash
+fsrpb provision ~/src/my-connector/                  # local source (or its info.json)
+fsrpb provision --from-instance fortinet-fortisiem   # or what the box already has
+```
+
+`fsrpb picklist list|for-field|resolve` and `fsrpb jinja-filter` inspect the
+store directly when you need the exact values the compiler will accept.
+
 ## Discovering step types
 
 You don't have to memorize the friendly `type:` keywords or their keys. The
