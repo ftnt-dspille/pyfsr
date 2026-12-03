@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.38.1] - 2026-12-03
 
 ### Fixed
 - `records(module).where_body` (and so `count_records`, `find_records` and bulk updates in the toolkit) now compares picklist fields on `itemValue` again. `modules.describe()` returns `ModuleField` models, and the picklist check read only plain dicts, so `status=Open` compared the raw field and matched nothing, and `status!=Resolved` matched every record.
