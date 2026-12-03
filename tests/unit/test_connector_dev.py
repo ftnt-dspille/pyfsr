@@ -223,6 +223,18 @@ def test_deploy_packages_installs_and_configures(tmp_path):
     assert install[2] is True and install[3] is True  # replace + wait
 
 
+def test_deploy_without_config_says_so_in_the_result(tmp_path):
+    # The step agents skip: an installed-but-unconfigured connector cannot
+    # healthcheck or run, so the result must point at the configuration step.
+    root = tmp_path / "acme-feed"
+    scaffold_connector("acme-feed", root)
+    client = _FakeClient()
+    result = deploy_connector(client, root)
+    assert result["installed"] == "acme-feed"
+    assert "UNCONFIGURED" in result["next"]
+    assert "config={...}" in result["next"]
+
+
 def test_deploy_times_out_when_never_active(tmp_path):
     root = tmp_path / "acme-feed"
     scaffold_connector("acme-feed", root)

@@ -518,4 +518,12 @@ def deploy_connector(
             cfg.get("config_id") if isinstance(cfg, dict) else None
         )
         result["healthcheck"] = client.connectors.healthcheck(name)
+    else:
+        # The step agents skip: an installed connector with no configuration
+        # cannot healthcheck or run a single operation.
+        result["next"] = (
+            "installed but UNCONFIGURED -- pass config={...} to deploy_connector (idempotent "
+            "upsert + default + healthcheck), or create a configuration and healthcheck, "
+            "before any operation can run"
+        )
     return result
