@@ -430,10 +430,12 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
             "gate on (system_settings.set_development_mode(connectors=True))"
         )
 
-    if isinstance(name, str) and name and (name != name.lower() or " " in name):
+    if isinstance(name, str) and name and name != name.lower():
         advisories.append(
-            f"name {name!r} has uppercase or spaces -- the importer accepts it, but the "
-            "name is used as an identifier throughout the platform; prefer lowercase-with-dashes"
+            f"name {name!r} has uppercase -- the importer accepts capitals "
+            "(probe-proven: 'Pyfsr_Sweep' installs; spaces, dots and over-long "
+            "names are what it rejects, and those block above), but every "
+            "shipped connector uses lowercase; prefer lowercase-with-dashes"
         )
 
     found = problems if blocking_only else problems + advisories

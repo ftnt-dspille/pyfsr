@@ -4,8 +4,17 @@ FortiSOAR's connector manifest is not published as a schema: the importer
 validates it idiosyncratically and reports every rejection as the catch-all
 "Connector with same name is already active." (the pipeline's own formatting
 of the validation error crashes first), so the rules below were established
-empirically, by installing one mutation at a time against a live appliance
-rather than by reading documentation.
+empirically -- a 54-mutation install sweep plus a boundary sweep, one mutated
+connector at a time against a live 8.0.1 appliance, on top of an earlier
+probe matrix on 8.0.0 -- rather than by reading documentation.
+
+The typing policy follows the importer, not JSON-schema aesthetics: a field
+is strict exactly where the importer proved strict (``name`` rejects a
+non-string and a bad shape; ``operations`` must be a list; ``configuration``
+must be a dict; ``version`` must be three numeric parts) and ``Any`` where
+the importer proved loose (it happily installs ``"label": 42`` and
+``"parameters": {"a": 1}``). A stricter field would block builds the box
+accepts; a looser strict field would wave through a catch-all rejection.
 
 :class:`ConnectorInfo` is the typed shape of that manifest and carries the
 empirical importer rules as validators, so every parser of ``info.json``
@@ -24,29 +33,62 @@ from pydantic import Field, ValidationError, field_validator, model_validator
 
 from ._integration import ApiResult
 
-#: The importer's annotation model rejects any operation annotation that is not
-#: a name token: 'Fetch a random dad joke' (spaces) is rejected with the
-#: catch-all "same name" error while 'get_dad_joke' installs, and every
-#: non-empty annotation in a corpus of 10000+ shipped connector info.json files
-#: is a token (capitals included -- shipped connectors carry 'create_SIR').
-ANNOTATION_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+#: The importer's annotation model rejects an operation annotation that is not
+#: a word of letters, digits and underscores: 'Fetch a random dad joke'
+#: (spaces), 'get-dad-joke' (hyphen) and 'get_däd_joke' (non-ASCII) are each
+#: rejected with the catch-all "same name" error, while 'get_dad_joke' and a
+#: leading digit ('1_dad') install. Every non-empty annotation in a corpus of
+#: 10000+ shipped connector info.json files matches.
+ANNOTATION_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
-_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+")
+#: Annotation length is capped at exactly 100: 100 characters install, 101 do
+#: not -- and the longest annotation in the corpus is exactly 100.
+ANNOTATION_MAX = 100
+
+#: The connector name rejects spaces ('pyfsr sweep') and dots ('pyfsr.sweep')
+#: while capitals ('Pyfsr_Sweep'), hyphens ('pyfsr-sweep') and underscores
+#: install; the corpus uses only letters, digits, underscores and hyphens.
+NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+#: Name length is capped at exactly 100: 100 characters install, 101 do not.
+NAME_MAX = 100
+
+#: Label length: 200 characters install, 220 do not (the exact cap is between;
+#: the corpus max is 49). The importer accepts a non-string label (42 installs).
+LABEL_MAX = 200
+
+#: Operation title length: 100 characters install, 200 do not (corpus max 68).
+#: The importer accepts a non-string title.
+TITLE_MAX = 100
+
+#: Operation description length: 1001 characters installed on the 8.0.1 sweep
+#: box while 1024 was rejected, and an earlier probe box rejected anything over
+#: 1000 -- the cap is version-drifty, so block at the conservative round 1000
+#: (corpus max: 980).
+DESCRIPTION_MAX = 1000
+
+_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 #: Keys the importer requires to be present and non-empty.
 INFO_REQUIRED_KEYS: tuple[str, ...] = ("name", "version", "label")
 
 
 class ConnectorOperation(ApiResult):
-    """One entry of ``info.json``'s ``operations`` list."""
+    """One entry of ``info.json``'s ``operations`` list.
+
+    Loosely typed on purpose, matching probe evidence: the importer installs
+    ``"title": 42`` and ``"parameters": {"a": 1}`` without complaint. The
+    importer's per-operation rules (title presence and length, annotation
+    token and length, the description cap) live on :class:`ConnectorInfo`.
+    """
 
     operation: str | None = None
-    title: str | None = None
+    title: Any = None
     annotation: str | None = None
-    description: str | None = None
-    category: str | None = None
-    enabled: bool | None = None
-    parameters: list[Any] | None = None
+    description: Any = None
+    category: Any = None
+    enabled: Any = None
+    parameters: Any = None
     output_schema: Any = None
     handler_method: str | None = None
     endpoint: str | None = None
@@ -62,10 +104,10 @@ class ConnectorInfo(ApiResult):
 
     name: str | None = None
     version: str | None = None
-    label: str | None = None
-    description: str | None = None
-    publisher: str | None = None
-    category: str | None = None
+    label: Any = None
+    description: Any = None
+    publisher: Any = None
+    category: Any = None
     cs_compatible: Any = None
     ingestion_supported: Any = None
     # The importer accepts tags as a string or a list (probe-proven), so the
@@ -73,24 +115,74 @@ class ConnectorInfo(ApiResult):
     tags: Any = None
     configuration: dict[str, Any] | None = None
     operations: list[ConnectorOperation] = Field(default_factory=list)
-    icon_small_name: str | None = None
-    icon_large_name: str | None = None
+    icon_small_name: Any = None
+    icon_large_name: Any = None
 
     @field_validator("version", mode="before")
     @classmethod
     def _version_is_semver(cls, v: Any) -> Any:
         # Before-type-coercion on purpose: version=1 must produce the house
-        # message, not a pydantic int->str coercion error.
+        # message, not a pydantic int->str coercion error. The regex is
+        # anchored at both ends: '1.0.0-beta' is rejected by the importer
+        # even though it starts with three numeric parts.
         if v and not _SEMVER_RE.match(str(v)):
             raise ValueError(
-                f"info.json version is {v!r} -- the importer requires three "
-                "numeric parts, e.g. '1.0.0'. '1.0', 'banana' and 1 are all rejected."
+                f"info.json version is {v!r} -- the importer requires exactly "
+                "three numeric parts, e.g. '1.0.0'. '1.0', 'banana', the integer "
+                "1 and '1.0.0-beta' are all rejected; leading zeros ('01.02.03') "
+                "are accepted."
+            )
+        return v
+
+    @field_validator("name", mode="after")
+    @classmethod
+    def _name_shape(cls, v: Any) -> Any:
+        # A non-string name is a pydantic type error (the importer rejects
+        # 42 as a name); these rules cover the string shapes.
+        if isinstance(v, str) and v:
+            if not NAME_RE.match(v):
+                raise ValueError(
+                    f"info.json name is {v!r} -- the importer rejects spaces and "
+                    "punctuation in the name ('pyfsr sweep' and 'pyfsr.sweep' are "
+                    "rejected with the meaningless 'Connector with same name is "
+                    "already active.'); letters, digits, underscores and hyphens "
+                    "install, capitals included -- live-established on 8.0.1"
+                )
+            if len(v) > NAME_MAX:
+                raise ValueError(
+                    f"info.json name is {len(v)} characters -- the importer rejects "
+                    f"a name over {NAME_MAX} (100 characters install, 101 do not) "
+                    "with the meaningless 'Connector with same name is already "
+                    "active.' -- live-established on 8.0.1"
+                )
+        return v
+
+    @field_validator("label", mode="after")
+    @classmethod
+    def _label_length(cls, v: Any) -> Any:
+        if isinstance(v, str) and len(v) > LABEL_MAX:
+            raise ValueError(
+                f"info.json label is {len(v)} characters -- the importer rejects a "
+                f"label over about {LABEL_MAX} (200 characters install, 220 do not) "
+                "with the meaningless 'Connector with same name is already active.' "
+                "-- live-established on 8.0.1"
             )
         return v
 
     @model_validator(mode="after")
-    def _operation_rules(self) -> ConnectorInfo:
+    def _importer_rules(self) -> ConnectorInfo:
         problems: list[str] = []
+        cs = self.cs_compatible
+        if cs is not None and cs != "" and not isinstance(cs, bool):
+            # '8.0.0' (string), 42 and ["8.0.0"] are each rejected; True, False
+            # and absent are accepted (the corpus carries bools only).
+            problems.append(
+                f"info.json cs_compatible is {cs!r} -- the importer rejects anything "
+                "but a boolean there (a version string, a list and an integer are "
+                "all rejected with the meaningless 'Connector with same name is "
+                "already active.'); use true/false or omit the key -- "
+                "live-established on 8.0.1"
+            )
         seen: set[str] = set()
         for index, op in enumerate(self.operations):
             op_name = op.operation
@@ -99,24 +191,40 @@ class ConnectorInfo(ApiResult):
                 continue
             if not op.title:
                 problems.append(f"operations[{index}] ({op_name}) has no 'title' -- the importer rejects that")
-            annotation = op.annotation
-            if isinstance(annotation, str) and annotation.strip() and not ANNOTATION_RE.match(annotation):
+            if isinstance(op.title, str) and len(op.title) > TITLE_MAX:
                 problems.append(
-                    f"operations[{index}] ({op_name}) annotation is {annotation!r} -- the importer "
-                    "requires a name token (letters, digits, underscores; no spaces), e.g. "
-                    "'get_dad_joke'. Anything else is rejected with the meaningless 'Connector "
-                    "with same name is already active.' -- live-established on 8.0.1. An empty "
-                    "annotation is treated as absent and is fine."
+                    f"operations[{index}] ({op_name}) title is {len(op.title)} characters -- "
+                    f"the importer rejects a title over about {TITLE_MAX} (100 characters "
+                    "install, 200 do not), surfacing only as the meaningless 'Connector "
+                    "with same name is already active.' -- live-established on 8.0.1"
                 )
+            annotation = op.annotation
+            if isinstance(annotation, str) and annotation.strip():
+                if not ANNOTATION_RE.match(annotation):
+                    problems.append(
+                        f"operations[{index}] ({op_name}) annotation is {annotation!r} -- the importer "
+                        "requires a word of letters, digits and underscores (no spaces, hyphens "
+                        "or non-ASCII; a leading digit is fine), e.g. 'get_dad_joke'. Anything "
+                        "else is rejected with the meaningless 'Connector with same name is "
+                        "already active.' -- live-established on 8.0.1. An empty annotation is "
+                        "treated as absent and is fine."
+                    )
+                elif len(annotation) > ANNOTATION_MAX:
+                    problems.append(
+                        f"operations[{index}] ({op_name}) annotation is {len(annotation)} characters -- "
+                        f"the importer caps an annotation at exactly {ANNOTATION_MAX} (100 installs, "
+                        "101 does not; the longest annotation in the shipped corpus is 100) -- "
+                        "live-established on 8.0.1"
+                    )
             desc = op.description
-            if isinstance(desc, str) and len(desc) > 1000:
+            if isinstance(desc, str) and len(desc) > DESCRIPTION_MAX:
                 problems.append(
                     f"operations[{index}] ({op_name}) description is {len(desc)} characters -- "
-                    "the importer's serializer caps an operation description at 1000 and "
-                    "rejects the WHOLE import over it. The rejection surfaces only as the "
-                    "meaningless 'Connector with same name is already active.' (the import "
-                    "pipeline's own formatting of the validation error crashes first), so "
-                    "this cannot be diagnosed server-side -- live-established on 8.0.1"
+                    "the importer rejects an over-long description (1001 characters installed "
+                    "on the 8.0.1 sweep box while 1024 did not; an earlier probe box rejected "
+                    "anything over 1000 -- the cap is version-drifty, so this blocks at the "
+                    "conservative 1000). The rejection surfaces only as the meaningless "
+                    "'Connector with same name is already active.' -- live-established on 8.0.1"
                 )
             if op_name in seen:
                 problems.append(f"duplicate operation {op_name!r}")
@@ -154,7 +262,7 @@ class ConnectorInfo(ApiResult):
             for e in err.errors():
                 msg = str(e.get("msg", ""))
                 if msg.startswith("Value error, "):
-                    # Aggregated operation rules arrive as one multi-line error.
+                    # Aggregated rules arrive as one multi-line error.
                     problems.extend(msg[len("Value error, ") :].split("\n"))
                 else:
                     loc = ".".join(str(p) for p in e.get("loc", ()))

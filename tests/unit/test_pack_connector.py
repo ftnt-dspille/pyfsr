@@ -171,8 +171,9 @@ def test_version_must_have_three_numeric_parts(tmp_path, version):
     )
 
 
-@pytest.mark.parametrize("version", ["1.0.0", "3.1.2", "1.0.0_dev"])
+@pytest.mark.parametrize("version", ["1.0.0", "3.1.2", "01.02.03"])
 def test_three_part_versions_are_accepted(tmp_path, version):
+    # Leading zeros install (probe-proven); suffixes do not -- see the next test.
     src = _source(tmp_path, version=version)
     assert validate_connector_source(str(src), strict=False, blocking_only=True) == []
 
@@ -242,12 +243,12 @@ def test_declared_operation_missing_from_operations_py_is_advisory(tmp_path):
 
 
 def test_operation_description_over_1000_chars_is_blocking(tmp_path):
-    # The importer's serializer caps an operation description at 1000
-    # characters; over it the WHOLE import is rejected -- and the answer is
-    # only the meaningless "Connector with same name is already active.",
-    # because the pipeline's own formatting of the validation error crashes
-    # first (live-established on 8.0.1 via connectors.log). So it cannot be
-    # diagnosed from the response -- only pre-upload.
+    # The importer rejects an over-long operation description; the cap is
+    # version-drifty (1001 characters installed on the 8.0.1 sweep box, 1024
+    # did not; an earlier box rejected anything over 1000), so this blocks at
+    # the conservative round 1000. Either way the answer is only the
+    # meaningless "Connector with same name is already active.", so it cannot
+    # be diagnosed from the response -- only pre-upload.
     src = _source(tmp_path, operations=[{"operation": "run", "title": "Run", "description": "d" * 1001}])
     problems = validate_connector_source(str(src), strict=False, blocking_only=True)
     assert any("description is 1001 characters" in p for p in problems)
@@ -287,6 +288,93 @@ def test_annotation_must_be_a_name_token(tmp_path):
         ],
     )
     assert validate_connector_source(str(good), strict=False, blocking_only=True) == []
+
+
+def test_sweep_found_annotation_shapes(tmp_path):
+    # From the 54-probe install sweep (8.0.1): a leading digit installs
+    # ('1_dad' was accepted), hyphens and non-ASCII are rejected, and the
+    # annotation is capped at exactly 100 characters (the longest annotation
+    # in the shipped corpus is exactly 100).
+    ok = _source(
+        tmp_path,
+        name="ann-ok",
+        operations=[
+            {"operation": "a", "title": "A", "annotation": "1_dad"},
+            {"operation": "b", "title": "B", "annotation": "a" * 100},
+        ],
+    )
+    assert validate_connector_source(str(ok), strict=False, blocking_only=True) == []
+    bad = _source(
+        tmp_path,
+        name="ann-bad",
+        operations=[
+            {"operation": "a", "title": "A", "annotation": "get-dad-joke"},
+            {"operation": "b", "title": "B", "annotation": "get_däd_joke"},
+            {"operation": "c", "title": "C", "annotation": "a" * 101},
+        ],
+    )
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("'get-dad-joke'" in p for p in problems)
+    assert any("'get_däd_joke'" in p for p in problems)
+    assert any("annotation is 101 characters" in p for p in problems)
+
+
+def test_sweep_found_name_rules(tmp_path):
+    # From the sweep: spaces ('pyfsr sweep') and dots ('pyfsr.sweep') are
+    # rejected by the importer; capitals ('Pyfsr_Sweep') and hyphens
+    # ('pyfsr-sweep') install; the name is capped at exactly 100 characters
+    # (100 installs, 101 does not).
+    ok = _source(tmp_path, name="Pyfsr_Sweep", folder="Pyfsr_Sweep")
+    problems = validate_connector_source(str(ok), strict=False, blocking_only=True)
+    assert problems == [] or all("uppercase" in p for p in problems)  # advisory only
+    bad = _source(tmp_path, name="pyfsr sweep", folder="pyfsr sweep")
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("spaces and punctuation" in p for p in problems)
+    bad = _source(tmp_path, name="pyfsr.sweep", folder="pyfsr.sweep")
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("spaces and punctuation" in p for p in problems)
+    bad = _source(tmp_path, name="x" * 101, folder="x" * 101)
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("name is 101 characters" in p for p in problems)
+
+
+def test_sweep_found_version_and_length_rules(tmp_path):
+    # '1.0.0-beta', '1.0.0_dev' and '1.0.0.dev1' are each rejected by the
+    # importer (probe-proven) even though they start with three numeric
+    # parts; label caps near 200 and title near 100.
+    bad = _source(tmp_path, name="sweep-ver", version="1.0.0-beta")
+    assert any("'1.0.0-beta'" in p for p in validate_connector_source(str(bad), strict=False, blocking_only=True))
+    bad = _source(tmp_path, name="sweep-ver2", version="1.0.0_dev")
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("'1.0.0_dev'" in p for p in problems)
+    bad = _source(tmp_path, name="sweep-label", label="L" * 220)
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("label is 220 characters" in p for p in problems)
+    ok = _source(tmp_path, name="sweep-label-ok", label="L" * 200)
+    assert validate_connector_source(str(ok), strict=False, blocking_only=True) == []
+    bad = _source(tmp_path, name="sweep-title", operations=[{"operation": "run", "title": "T" * 200}])
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("title is 200 characters" in p for p in problems)
+
+
+def test_sweep_found_cs_compatible_and_loose_fields(tmp_path):
+    # cs_compatible must be a boolean: a version string, an integer and a
+    # list are each rejected by the importer. A non-string label, title,
+    # description or publisher installs fine, and parameters may be a dict.
+    bad = _source(tmp_path, name="sweep-cs", cs_compatible="8.0.0")
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("cs_compatible is '8.0.0'" in p for p in problems)
+    bad = _source(tmp_path, name="sweep-cs2", cs_compatible=["8.0.0"])
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("cs_compatible" in p for p in problems)
+    ok = _source(
+        tmp_path,
+        name="sweep-loose",
+        label=42,
+        publisher=42,
+        operations=[{"operation": "run", "title": 42, "description": 42, "parameters": {"a": 1}}],
+    )
+    assert validate_connector_source(str(ok), strict=False, blocking_only=True) == []
 
 
 def test_excludes_dev_only_root_folders_that_break_the_import(tmp_path):
