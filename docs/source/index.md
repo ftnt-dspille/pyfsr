@@ -150,6 +150,7 @@ guides/playbook-discovery
 guides/playbook-authoring
 guides/playbook-yaml-reference
 guides/automation
+guides/administration
 guides/ai-agents
 guides/mcp
 guides/appliance-cli

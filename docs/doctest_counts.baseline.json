@@ -3,6 +3,7 @@
   "files": {
     "contributing.md": 1,
     "getting-started.md": 2,
+    "guides/administration.md": 5,
     "guides/ai-agents.md": 10,
     "guides/appliance-cli.md": 7,
     "guides/audit.md": 0,

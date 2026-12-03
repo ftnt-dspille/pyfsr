@@ -392,6 +392,21 @@ _FIXTURES: dict[tuple[str, str], dict] = dict(
         ),
         # RolesAPI, TeamsAPI, UsersAPI, TagsAPI, CommentsAPI, ReportingAPI, RoutersAPI, RulesAPI, NotificationsAPI.
         _entry("GET", "/api/3/roles", cap.ROLES_LIST_RESPONSE),
+        _entry(
+            "GET",
+            "/api/3/people/3451141c-bac6-467c-8d72-85e0fab569ce",
+            cap.PEOPLE_LIST_RESPONSE["hydra:member"][0],
+        ),
+        _entry(
+            "GET",
+            "/api/3/teams/6e569c09-3bd4-40f1-98b0-cc994464c3c5",
+            cap.TEAMS_LIST_RESPONSE["hydra:member"][0],
+        ),
+        _entry(
+            "GET",
+            "/api/3/roles/7b56d139-7ee6-455e-8658-35727e202b8a",
+            cap.ROLES_LIST_RESPONSE["hydra:member"][1],
+        ),
         _entry("GET", "/api/3/teams", cap.TEAMS_LIST_RESPONSE),
         _entry("GET", "/api/3/people", cap.PEOPLE_LIST_RESPONSE),
         _entry("GET", "/api/3/tags", cap.TAGS_LIST_RESPONSE),
