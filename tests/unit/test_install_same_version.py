@@ -139,3 +139,17 @@ def test_a_valid_replace_is_uploaded_unchanged(api, tmp_path):
     src = _bundle(tmp_path)
     assert "bumped" not in a.install_from_file(str(src), replace=True)
     assert sent == [(str(src), True)]
+
+
+def test_a_stale_cached_listing_does_not_bump(api, tmp_path):
+    # A long-lived client cached 1.0.0, then another process uninstalled it: the install must re-read the box,
+    # not bump to 1.0.1 (seen live from an MCP server's client after a lab reset).
+    a, sent = api
+    box = {"now": None}
+    cache = {"listing": "1.0.0"}
+    a.clear_cache = lambda: cache.update(listing=box["now"])
+    a.resolve_version = lambda name: cache["listing"]
+    out = a.install_from_file(str(_bundle(tmp_path)), replace=True)
+    assert "bumped" not in out or out["bumped"] is None
+    [(path, _)] = sent
+    assert _tgz_identity(path) == ("demo", "1.0.0")

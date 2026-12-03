@@ -444,6 +444,9 @@ def wait_for_active(client, name: str, timeout: float = 180.0, interval: float =
 def _installed_version(client, name: str) -> str | None:
     """The version of ``name`` already on the box, or None. Degrades to None when
     the client cannot report it, so the guard never blocks a valid first install."""
+    clear = getattr(client.connectors, "clear_cache", None)
+    if callable(clear):
+        clear()  # the listing is cached; a connector uninstalled since must not count (see install_from_file)
     rv = getattr(client.connectors, "resolve_version", None)
     if callable(rv):
         try:

@@ -884,6 +884,9 @@ class ConnectorsAPI(BaseAPI):
                 name = version = None  # not a readable bundle; let the box judge it
             installed = None
             if name and version:
+                # Re-read the box: a long-lived client (an MCP server) caches the listing, and a connector uninstalled
+                # since (by another process) must not count as installed, or a fresh install ships as a bumped patch.
+                self.clear_cache()
                 try:
                     installed = self.resolve_version(name)
                 except Exception:  # noqa: BLE001 - not installed (or unreadable): a first install
