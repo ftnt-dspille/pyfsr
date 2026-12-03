@@ -1759,6 +1759,15 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
    :show-inheritance:
 ```
 
+## _connector_info
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.ConnectorInfo
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
 ## _modules
 
 ```{eval-rst}
