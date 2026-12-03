@@ -137,6 +137,7 @@ The complete, auto-generated reference for every module and class.
 :caption: Guides
 
 getting-started
+packages
 guides/authentication
 guides/records
 guides/querying
