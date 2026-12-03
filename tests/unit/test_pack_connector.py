@@ -202,6 +202,14 @@ def test_null_operations_is_blocking_but_empty_list_is_fine(tmp_path):
     assert validate_connector_source(str(ok), strict=False, blocking_only=True) == []
 
 
+def test_non_string_name_reports_not_crashes(tmp_path):
+    # A non-string name used to crash the validator (AttributeError on .lower())
+    # instead of reporting; the typed model must carry the report.
+    src = _source(tmp_path, name=42, folder="demo")
+    problems = validate_connector_source(str(src), strict=False, blocking_only=True)
+    assert any("name" in p and "expected type" in p for p in problems)
+
+
 def test_operation_without_title_is_blocking(tmp_path):
     src = _source(tmp_path, operations=[{"operation": "run"}])
     assert any("has no 'title'" in p for p in validate_connector_source(str(src), strict=False, blocking_only=True))

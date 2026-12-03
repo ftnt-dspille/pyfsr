@@ -389,7 +389,7 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
     problems.extend(parse_problems)
 
     name = info.get("name")
-    if name and src.name != name:
+    if isinstance(name, str) and name and src.name != name:
         problems.append(
             f"folder is named {src.name!r} but info.json name is {name!r} -- "
             f"they must match exactly (rename the folder to {name!r}). "
@@ -430,7 +430,7 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
             "gate on (system_settings.set_development_mode(connectors=True))"
         )
 
-    if name and (name != name.lower() or " " in name):
+    if isinstance(name, str) and name and (name != name.lower() or " " in name):
         advisories.append(
             f"name {name!r} has uppercase or spaces -- the importer accepts it, but the "
             "name is used as an identifier throughout the platform; prefer lowercase-with-dashes"
