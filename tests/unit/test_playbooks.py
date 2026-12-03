@@ -2227,3 +2227,39 @@ def test_get_definition_resolves_a_name_and_uuid_only_ops_reject_names():
     ):
         with pytest.raises(ValueError, match="resolve a name first"):
             op()
+
+
+# -- run_and_wait on a record action ------------------------------------------
+# A record-action run dropped env= on the way to trigger_action, so a playbook
+# reading vars.input.params.<name> started with every input blank (live-verified
+# on 8.0: a block playbook ran with an empty group name and an empty allow list).
+class _StopAfterTrigger(Exception):
+    pass
+
+
+def _record_action_api(captured):
+    api = PlaybooksAPI(_Rec(resp={}))
+
+    def fake_trigger_action(route_uuid, **kwargs):
+        captured.update(kwargs, route_uuid=route_uuid)
+        raise _StopAfterTrigger
+
+    api.trigger_action = fake_trigger_action
+    return api
+
+
+def test_run_and_wait_record_action_delivers_env():
+    captured = {}
+    api = _record_action_api(captured)
+    with pytest.raises(_StopAfterTrigger):
+        api.run_and_wait(playbook_uuid="pb-uuid", route_uuid="route-1", module="alerts",
+                         record_uuid="rec-1", env={"group_name": "Blocklist"})
+    assert captured["env"] == {"group_name": "Blocklist"}
+    assert captured["record_uuid"] == "rec-1" and captured["module"] == "alerts"
+
+
+def test_run_and_wait_record_action_refuses_inputs():
+    api = _record_action_api({})
+    with pytest.raises(ValueError, match="pass the trigger's input values as env="):
+        api.run_and_wait(playbook_uuid="pb-uuid", route_uuid="route-1", module="alerts",
+                         record_uuid="rec-1", inputs={"group_name": "Blocklist"})
