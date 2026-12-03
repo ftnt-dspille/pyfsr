@@ -15,12 +15,12 @@ from typing import Any
 
 from ..models import Report
 from ..pagination import extract_members
-from .base import BaseAPI
+from .layout_records import LayoutRecordsAPI
 
 _BASE = "/api/3/reporting"
 
 
-class ReportingAPI(BaseAPI):
+class ReportingAPI(LayoutRecordsAPI[Report]):
     """List and resolve report definitions (``/api/3/reporting``).
 
     Example:
@@ -31,6 +31,11 @@ class ReportingAPI(BaseAPI):
 
             soc = client.reporting.get("SOC Summary Report")
     """
+
+    _BASE = _BASE
+    _MODEL = Report
+    _TEMPLATE_TYPE = "reporting"
+    _NOUN = "report"
 
     def list(self, params: dict[str, Any] | None = None) -> list[Report]:
         """List report definitions.

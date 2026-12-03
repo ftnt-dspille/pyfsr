@@ -989,6 +989,30 @@ class Report(BaseRecord):
     updateDate: float | None = None
 
 
+class Dashboard(BaseRecord):
+    """A **dashboard** (``GET /api/3/dashboard``).
+
+    ``config`` is ``{"rows": [...]}``: rows of columns of tiles, each tile ``{"type", "config"}`` with a
+    ``wid`` in its config. Reports (:class:`Report`) and a module's detail template use the same tree;
+    :class:`~pyfsr.layout.Layout` edits it. The display name is ``displayName``.
+    """
+
+    displayName: str | None = None
+    type: str | None = None
+    templateType: str | None = None
+    parentTemplateId: str | None = None
+    isDefault: bool | None = None
+    hidden: bool | None = None
+    config: dict[str, Any] | None = None
+    filterArray: list[Any] | None = None
+    importedBy: list[Any] | None = None
+    createUser: str | dict[str, Any] | None = None
+    createDate: float | None = None
+    modifyUser: str | dict[str, Any] | None = None
+    modifyDate: float | None = None
+    updateDate: float | None = None
+
+
 class NavigationView(BaseRecord):
     """The **"app" navigation view** (``GET /api/views/1/app``).
 
