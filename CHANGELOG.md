@@ -4,8 +4,6 @@ All notable changes to this project will be documented in this file.
 
 ## [0.38.0] - 2026-12-03
 
-## [0.38.0] - 2026-12-03
-
 ### Added
 - `client.dashboards` (`DashboardsAPI`): `list`, `get`, `create`, `update`, `delete`, `layout` and `place_widget` for `/api/3/dashboard`, returning the new `Dashboard` model. A dashboard is rows of columns of tiles, each tile carrying a `wid`; `update` takes actions (`rename`, `add_row`, `remove_row`, `move_row`, `set_widget_config`, `remove_widget`), applies them to a copy of the stored record, and writes once, so a bad action writes nothing and keys the API does not know about survive. Live-verified on 8.0.1, including that a PUT of the whole stored record is accepted.
 - `pyfsr.layout.Layout`: the rows, columns, tiles tree behind dashboards, reports and detail/list view templates, as a pure in-place editor (`add_row`, `remove_row`, `move_row`, `set_tile_config`, `remove_tile`, `apply`, `tiles`, `find`, `summary`). `set_tile_config` merges and can never change or drop a tile's `wid`, the key the platform matches a saved setting by.
