@@ -49,162 +49,25 @@ The registry does all of that for you:
 - **Write once, run anywhere.** The same registry feeds Claude, OpenAI, MCP, or
   your own loop -- no per-provider glue.
 
-## Available tools
+## Quick start
 
-The registry ships these tools, grouped by what they do:
+Register the tools, hand the schemas to your model, and dispatch whatever it
+decides to call:
 
-```{list-table}
-:header-rows: 1
-:widths: 16 26 43 15
+```{code-block} python
+from fsr_agentic_toolkit.verbs.tools import tool_schemas, dispatch
 
-* - Group
-  - Tool
-  - What it does
-  - Safety
-* - **Discovery**
-  - `list_modules`
-  - List every module (type/label/plural). Start here to find the right module type.
-  - read
-* -
-  - `describe_module`
-  - Describe a module's fields: name, type, required-ness, and bound picklist.
-  - read
-* - **Records**
-  - `get_record`
-  - Fetch one record by reference; `summary`/`fields` keep the result small.
-  - read
-* -
-  - `search_records`
-  - Free-text search a module; returns a page of records.
-  - read
-* -
-  - `query_records`
-  - Structured query with `{field, operator, value}` filter conditions.
-  - read
-* -
-  - `create_record`
-  - Create a record; `resolve_picklists=true` accepts friendly picklist values.
-  - write
-* -
-  - `update_record`
-  - Update an existing record's fields by reference.
-  - write
-* -
-  - `delete_record`
-  - Delete one record (soft by default; `hard=true` to purge). Never collection-wide.
-  - destructive
-* - **Picklists**
-  - `list_picklists`
-  - List every picklist name on the appliance.
-  - read
-* -
-  - `get_picklist_values`
-  - List a picklist's items (itemValue, uuid, iri, ordinal).
-  - read
-* -
-  - `resolve_picklist`
-  - Resolve a friendly value (e.g. `"High"`) to its IRI.
-  - read
-* - **Connectors**
-  - `list_connectors`
-  - List installed + configured connectors with versions/configs.
-  - read
-* -
-  - `healthcheck_connector`
-  - Live-check whether a connector configuration is reachable.
-  - read
-* -
-  - `run_connector_operation`
-  - Execute one connector operation.
-  - varies
-* - **Playbooks**
-  - `list_playbook_runs`
-  - List recent playbook runs (live + historical, newest first).
-  - read
-* -
-  - `get_playbook_run`
-  - Fetch one playbook run by its pk.
-  - read
-* - **FortiAI**
-  - `run_fortiai_investigation`
-  - Trigger an agentic investigation of an alert (normalize → hypothesize → plan → gather evidence → verdict).
-  - write
-* -
-  - `get_investigation_result`
-  - Fetch the status/verdict of an investigation by `task_id`.
-  - read
-* -
-  - `list_ai_config`
-  - Report FortiAI config: enabled features, LLM profiles, registered MCP servers.
-  - read
-* - **Modules (admin)**
-  - `create_module`
-  - Create a module in staging; `grant_to` wires RBAC in one call. Call `publish` to make it live.
-  - write
-* -
-  - `delete_module`
-  - Delete a module (the only op that actually removes one); optionally drops orphan tables.
-  - destructive
-* -
-  - `publish`
-  - Commit ALL staged schema changes appliance-wide (not module-scoped).
-  - appliance-wide
-* - **Connector config**
-  - `default_connector_config`
-  - Build a complete, runtime-valid default config (handles `onchange` sub-fields). Call first, then edit.
-  - read
-* -
-  - `validate_connector_config`
-  - Validate a config against the schema before submitting -- returns `{valid, missing, invalid, ...}`.
-  - read
-* -
-  - `create_connector_configuration`
-  - Create a named config; `exist_ok=true` delegates to upsert, `autofill=true` fills schema defaults.
-  - write
-* -
-  - `update_connector_configuration`
-  - Update an existing config by `config_id`.
-  - write
-* -
-  - `upsert_connector_configuration`
-  - Idempotent create-or-replace by name -- the safe default for deploy scripts.
-  - write
-* - **Playbook runs**
-  - `last_playbook_run`
-  - Most recent run of a playbook (live or historical); `{run: null}` if none.
-  - read
-* -
-  - `why_playbook_failed`
-  - Slim failure detail `{status, failing_step, error_message, pk}` of the most recent run.
-  - read
-* -
-  - `wait_for_playbook_run`
-  - Block until the newest run reaches a terminal state; return its summary.
-  - read
-* - **Records (upsert)**
-  - `upsert_record`
-  - Insert-or-update by natural key (or a `key` field); friendly picklists resolved by default.
-  - write
-* -
-  - `get_or_create_record`
-  - Look up by key field(s), create if absent; returns `{record, created}`.
-  - write
-* - **Scheduling**
-  - `schedule_playbook`
-  - Create a periodic task that runs a playbook on a cron schedule; returns the created schedule.
-  - write
-* -
-  - `trigger_schedule_now`
-  - Fire a scheduled task immediately (out-of-band of its cron); pair with `wait_for_playbook_run`.
-  - write
-* -
-  - `delete_schedule`
-  - Delete a scheduled periodic task entirely by name (use `disable` to merely pause).
-  - destructive
+tools = tool_schemas()                 # JSON-Schema for every registered tool
+r = dispatch(client, "describe_module", {"module": "alerts"})
+print(r["label"], len(r["fields"]), "fields")   # 'Alert', plus the field count
 ```
 
-Inspect any tool's full JSON-Schema (parameters, defaults, enums) at runtime
-with `get_tool("query_records").input_schema`.
+`dispatch` never raises: a failure comes back as a structured `{"error": ...}`
+the model can read and self-correct from. The read/discovery tools are cheap
+and cached, so an agent can explore before it writes. The full trip -- query,
+inspect, investigate, write findings back -- is walked in
+[Use case: triage an alert end-to-end](#use-case-triage-an-alert-end-to-end)
+below; provider wiring (Claude, OpenAI, MCP) lives at the end of this guide.
 
 ## Discovery path
 
@@ -819,6 +682,163 @@ whole workflow itself -- no bespoke code per step:
 
 Every step is a tool call the model chooses; pyfsr handles discovery,
 trimming, picklist IRIs, and error reporting so the agent stays on task.
+
+## Available tools
+
+The registry ships these tools, grouped by what they do:
+
+```{list-table}
+:header-rows: 1
+:widths: 16 26 43 15
+
+* - Group
+  - Tool
+  - What it does
+  - Safety
+* - **Discovery**
+  - `list_modules`
+  - List every module (type/label/plural). Start here to find the right module type.
+  - read
+* -
+  - `describe_module`
+  - Describe a module's fields: name, type, required-ness, and bound picklist.
+  - read
+* - **Records**
+  - `get_record`
+  - Fetch one record by reference; `summary`/`fields` keep the result small.
+  - read
+* -
+  - `search_records`
+  - Free-text search a module; returns a page of records.
+  - read
+* -
+  - `query_records`
+  - Structured query with `{field, operator, value}` filter conditions.
+  - read
+* -
+  - `create_record`
+  - Create a record; `resolve_picklists=true` accepts friendly picklist values.
+  - write
+* -
+  - `update_record`
+  - Update an existing record's fields by reference.
+  - write
+* -
+  - `delete_record`
+  - Delete one record (soft by default; `hard=true` to purge). Never collection-wide.
+  - destructive
+* - **Picklists**
+  - `list_picklists`
+  - List every picklist name on the appliance.
+  - read
+* -
+  - `get_picklist_values`
+  - List a picklist's items (itemValue, uuid, iri, ordinal).
+  - read
+* -
+  - `resolve_picklist`
+  - Resolve a friendly value (e.g. `"High"`) to its IRI.
+  - read
+* - **Connectors**
+  - `list_connectors`
+  - List installed + configured connectors with versions/configs.
+  - read
+* -
+  - `healthcheck_connector`
+  - Live-check whether a connector configuration is reachable.
+  - read
+* -
+  - `run_connector_operation`
+  - Execute one connector operation.
+  - varies
+* - **Playbooks**
+  - `list_playbook_runs`
+  - List recent playbook runs (live + historical, newest first).
+  - read
+* -
+  - `get_playbook_run`
+  - Fetch one playbook run by its pk.
+  - read
+* - **FortiAI**
+  - `run_fortiai_investigation`
+  - Trigger an agentic investigation of an alert (normalize → hypothesize → plan → gather evidence → verdict).
+  - write
+* -
+  - `get_investigation_result`
+  - Fetch the status/verdict of an investigation by `task_id`.
+  - read
+* -
+  - `list_ai_config`
+  - Report FortiAI config: enabled features, LLM profiles, registered MCP servers.
+  - read
+* - **Modules (admin)**
+  - `create_module`
+  - Create a module in staging; `grant_to` wires RBAC in one call. Call `publish` to make it live.
+  - write
+* -
+  - `delete_module`
+  - Delete a module (the only op that actually removes one); optionally drops orphan tables.
+  - destructive
+* -
+  - `publish`
+  - Commit ALL staged schema changes appliance-wide (not module-scoped).
+  - appliance-wide
+* - **Connector config**
+  - `default_connector_config`
+  - Build a complete, runtime-valid default config (handles `onchange` sub-fields). Call first, then edit.
+  - read
+* -
+  - `validate_connector_config`
+  - Validate a config against the schema before submitting -- returns `{valid, missing, invalid, ...}`.
+  - read
+* -
+  - `create_connector_configuration`
+  - Create a named config; `exist_ok=true` delegates to upsert, `autofill=true` fills schema defaults.
+  - write
+* -
+  - `update_connector_configuration`
+  - Update an existing config by `config_id`.
+  - write
+* -
+  - `upsert_connector_configuration`
+  - Idempotent create-or-replace by name -- the safe default for deploy scripts.
+  - write
+* - **Playbook runs**
+  - `last_playbook_run`
+  - Most recent run of a playbook (live or historical); `{run: null}` if none.
+  - read
+* -
+  - `why_playbook_failed`
+  - Slim failure detail `{status, failing_step, error_message, pk}` of the most recent run.
+  - read
+* -
+  - `wait_for_playbook_run`
+  - Block until the newest run reaches a terminal state; return its summary.
+  - read
+* - **Records (upsert)**
+  - `upsert_record`
+  - Insert-or-update by natural key (or a `key` field); friendly picklists resolved by default.
+  - write
+* -
+  - `get_or_create_record`
+  - Look up by key field(s), create if absent; returns `{record, created}`.
+  - write
+* - **Scheduling**
+  - `schedule_playbook`
+  - Create a periodic task that runs a playbook on a cron schedule; returns the created schedule.
+  - write
+* -
+  - `trigger_schedule_now`
+  - Fire a scheduled task immediately (out-of-band of its cron); pair with `wait_for_playbook_run`.
+  - write
+* -
+  - `delete_schedule`
+  - Delete a scheduled periodic task entirely by name (use `disable` to merely pause).
+  - destructive
+```
+
+Inspect any tool's full JSON-Schema (parameters, defaults, enums) at runtime
+with `get_tool("query_records").input_schema`.
 
 ## The registry
 

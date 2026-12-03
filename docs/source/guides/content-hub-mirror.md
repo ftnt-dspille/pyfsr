@@ -20,6 +20,21 @@ For read-only *discovery/download* against Fortinet's **public** repo (no
 self-hosting), see {doc}`repo-cli` / {mod}`pyfsr.repo` instead. This guide is
 about hosting your own.
 
+## How it fits together
+
+```text
+ build_entry / entry_from_artifact ─┐
+                                     ├─> ContentCatalog.merge ─> write_tree ─> /srv/content-hub/
+ ContentCatalog.from_url(upstream) ─┘                                              │
+                                                                                   ▼
+                              nginx (mirror container)  ── GET content-hub.json ──> FortiSOAR sync
+                                     │                                              (OFFLINEREPO=true)
+                     un-overridden ──┴──> reverse-proxy ─> upstream (FDN mTLS cert)
+```
+
+See {mod}`pyfsr.content_catalog` for the full API and
+`deploy/content-hub-mirror/README.md` for container operations.
+
 ## The catalog library
 
 An entry is a plain dict in the shape the live 8.0 catalog uses.
@@ -192,18 +207,3 @@ upstream snapshot first if you want both visible. Downloading an *upstream*
 artifact through the mirror requires the FDN client cert on the mirror (the
 reverse-proxy path); your own artifacts serve directly.
 ```
-
-## How it fits together
-
-```text
- build_entry / entry_from_artifact ─┐
-                                     ├─> ContentCatalog.merge ─> write_tree ─> /srv/content-hub/
- ContentCatalog.from_url(upstream) ─┘                                              │
-                                                                                   ▼
-                              nginx (mirror container)  ── GET content-hub.json ──> FortiSOAR sync
-                                     │                                              (OFFLINEREPO=true)
-                     un-overridden ──┴──> reverse-proxy ─> upstream (FDN mTLS cert)
-```
-
-See {mod}`pyfsr.content_catalog` for the full API and
-`deploy/content-hub-mirror/README.md` for container operations.

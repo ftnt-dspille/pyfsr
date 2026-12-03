@@ -140,8 +140,10 @@ getting-started
 guides/authentication
 guides/records
 guides/querying
-guides/audit
 guides/errors
+guides/audit
+guides/automation
+guides/administration
 guides/module-admin
 guides/module-field-schema
 guides/connectors
@@ -149,8 +151,6 @@ guides/export-import
 guides/playbook-discovery
 guides/playbook-authoring
 guides/playbook-yaml-reference
-guides/automation
-guides/administration
 guides/multitenancy
 guides/ai-agents
 guides/mcp
