@@ -686,7 +686,7 @@ trimming, picklist IRIs, and error reporting so the agent stays on task.
 
 ## Available tools
 
-The registry ships **79 tools**: 69 low-level verbs in the groups below, plus
+The registry ships **89 tools**: 79 low-level verbs in the groups below, plus
 the ten evidence-backed workflows of {doc}`agent-workflows`. Names and counts
 drift with releases, so the authoritative catalog is one command away -- this
 section names the landscape, the command lists the truth:
@@ -705,7 +705,7 @@ tool_schemas()    # JSON-Schema definitions, ready to hand to a model
 | Group | Tools |
 | --- | --- |
 | Discovery | `list_modules`, `describe_module`, `whoami` |
-| Record reads | `get_record`, `query_records` (filter JSON), `find_records` (terse predicates), `search_records`, `count_records`, `get_record_history`, `list_record_activity`, `list_related_records`, `list_comments`, `get_execution_context` |
+| Record reads | `get_record`, `query_records` (filter JSON), `find_records` (terse predicates), `search_records`, `count_records`, `count_by` (grouped by a field, no rows pulled), `get_record_history`, `list_record_activity`, `list_related_records`, `list_comments`, `get_execution_context` |
 | Record writes | `create_record`, `update_record`, `upsert_record`, `get_or_create_record`, `bulk_update_records` (uuid-match only, never creates), `delete_record`, `link_records` / `unlink_records`, `add_comment` |
 | Picklists | `list_picklists`, `get_picklist_values`, `resolve_picklist` |
 | Connectors | `list_connectors`, `list_connector_operations`, `healthcheck_connector`, `run_connector_operation`, `republish_connector`, `install_connector`; configuration verbs (`get_default_connector_config`, `validate_connector_config`, `create/update/upsert_connector_configuration`, `set_default_connector_config`); authoring checks (`validate_connector`, `scan_connector_code`, `scaffold_connector`) |
@@ -714,7 +714,8 @@ tool_schemas()    # JSON-Schema definitions, ready to hand to a model
 | Module admin & users | `create_module`, `publish_module_changes`, `delete_module`, `create_user` |
 | FortiAI & sessions | `run_fortiai_investigation`, `get_investigation_result`, `list_ai_config`, `list_agent_sessions`, `get_agent_session` |
 | Registered MCP servers | `list_registered_mcp_tools`, `call_registered_mcp_tool` |
-| Widgets | `find_widgets`, `scaffold_widget`, `lint_widget`, `deploy_widget`, `verify_widget` |
+| Dashboards & layout | `list_dashboards`, `get_dashboard`, `create_dashboard`, `update_dashboard`, `delete_dashboard` (refuses the default), `place_widget`, `read_dashboard_widget`, `update_view_layout` (a module's detail/list template) |
+| Widgets | `find_widgets`, `scaffold_widget`, `lint_widget`, `bump_widget`, `deploy_widget`, `verify_widget` |
 | Use cases | `plan_use_case` -- deterministic, no-LLM goal → playbook-archetype mapping |
 
 Every result is JSON-serializable, and every failure comes back as a
