@@ -68,6 +68,7 @@ from ..exceptions import (
     ResourceNotFoundError,
 )
 from ..exceptions import PermissionError as FSRPermissionError
+from ..models._connector_info import ConnectorInfo
 from ..models._integration import (
     ConfigSchemaField,
     ConfigurationLocation,
@@ -232,17 +233,9 @@ _PACK_EXCLUDE_PLAYBOOK_SUFFIXES: tuple[str, ...] = (".yaml", ".py")
 #: Dropping or emptying any of these is rejected. Notably *not* required:
 #: description, publisher, cs_approved, cs_compatible, category,
 #: icon_small_name, icon_large_name, ingestion_supported, tags.
-_INFO_REQUIRED_KEYS: tuple[str, ...] = ("name", "version", "label")
-
-#: The importer requires three numeric version parts. ``1.0``, ``banana`` and
-#: the integer ``1`` are each rejected.
-_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+")
-# The importer's annotation model rejects any operation annotation that is not
-# a name token: 'Fetch a random dad joke' (spaces) is rejected with the
-# catch-all "same name" error while 'get_dad_joke' installs, and every
-# non-empty annotation in a corpus of 1000+ shipped connector info.json files
-# is a token (capitals included -- shipped connectors carry 'create_SIR').
-_ANNOTATION_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+#: The manifest rules themselves (required keys, semver version, per-operation
+#: annotation tokens, the 1000-character description cap) are enforced through
+#: :class:`~pyfsr.models.ConnectorInfo` and imported from there.
 
 
 @dataclass(frozen=True)
@@ -388,27 +381,12 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
             raise ConnectorPackageError(problems[0]) from err
         return problems
 
-    # Blocking: probed by installing one mutation at a time against a live
-    # 8.0.0 appliance. Each of these was rejected; everything not listed here
-    # was accepted, however much the docs imply otherwise.
-    for key in _INFO_REQUIRED_KEYS:
-        if not info.get(key):
-            problems.append(f"info.json {key!r} is missing or empty -- the importer rejects that")
-
-    version = info.get("version")
-    if version and not _SEMVER_RE.match(str(version)):
-        problems.append(
-            f"info.json version is {version!r} -- the importer requires three "
-            "numeric parts, e.g. '1.0.0'. '1.0', 'banana' and 1 are all rejected."
-        )
-
-    if "configuration" in info and info["configuration"] is None:
-        problems.append("info.json configuration is null -- omit the key or use {} instead")
-
-    if "operations" in info and info["operations"] is None:
-        problems.append("info.json operations is null -- omit the key or use [] instead")
-    elif "operations" not in info:
-        problems.append("info.json has no 'operations' key -- the importer rejects that")
+    # The manifest rules were probed by installing one mutation at a time
+    # against a live 8.0.0 appliance; they are enforced through the typed
+    # :class:`~pyfsr.models.ConnectorInfo` so every parser of info.json shares
+    # one definition instead of re-deriving them from raw dicts.
+    parsed, parse_problems = ConnectorInfo.parse(info)
+    problems.extend(parse_problems)
 
     name = info.get("name")
     if name and src.name != name:
@@ -434,39 +412,11 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
     if (src / "operations.py").exists():
         operations_py = (src / "operations.py").read_text()
 
-    seen: set[str] = set()
-    for index, operation in enumerate(info.get("operations") or []):
-        op_name = operation.get("operation")
-        if not op_name:
-            problems.append(f"operations[{index}] has no 'operation' key")
-            continue
-        if not operation.get("title"):
-            problems.append(f"operations[{index}] ({op_name}) has no 'title' -- the importer rejects that")
-        desc = operation.get("description")
-        if isinstance(desc, str) and len(desc) > 1000:
-            problems.append(
-                f"operations[{index}] ({op_name}) description is {len(desc)} characters -- "
-                "the importer's serializer caps an operation description at 1000 and "
-                "rejects the WHOLE import over it. The rejection surfaces only as the "
-                "meaningless 'Connector with same name is already active.' (the import "
-                "pipeline's own formatting of the validation error crashes first), so "
-                "this cannot be diagnosed server-side -- live-established on 8.0.1"
-            )
-        annotation = operation.get("annotation")
-        if isinstance(annotation, str) and annotation.strip() and not _ANNOTATION_RE.match(annotation):
-            problems.append(
-                f"operations[{index}] ({op_name}) annotation is {annotation!r} -- the importer "
-                "requires a name token (letters, digits, underscores; no spaces), e.g. "
-                "'get_dad_joke'. Anything else is rejected with the meaningless 'Connector "
-                "with same name is already active.' -- live-established on 8.0.1. An empty "
-                "annotation is treated as absent and is fine."
-            )
-        if op_name in seen:
-            problems.append(f"duplicate operation {op_name!r}")
-        seen.add(op_name)
+    for operation in parsed.operations if parsed is not None else []:
+        op_name = operation.operation or ""
         # The importer does NOT check that the code implements the operation:
         # a name with no implementation installs cleanly and fails at runtime.
-        if operations_py and op_name not in operations_py:
+        if operations_py and op_name and op_name not in operations_py:
             advisories.append(
                 f"operation {op_name!r} is declared in info.json but does not appear "
                 "in operations.py -- the importer accepts this and it fails only when run"

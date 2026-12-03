@@ -75,6 +75,7 @@ from ._ai_agent_package import (
 )
 from ._app_config import NavItem, NavRequire, NavState
 from ._audit import AuditActivity, AuditCount, ExecutionContext, LifecycleEntry, RecordLifecycle
+from ._connector_info import ConnectorInfo
 from ._export import (
     ConnectorSelection,
     ModuleSelection,
@@ -413,6 +414,7 @@ __all__ = [
     "InstalledConnector",
     "ConnectorConfigSummary",
     "ConnectorConfig",
+    "ConnectorInfo",
     "ConnectorDefinition",
     "ConfigSchemaField",
     "Operation",
