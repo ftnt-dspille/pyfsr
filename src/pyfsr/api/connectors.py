@@ -237,6 +237,12 @@ _INFO_REQUIRED_KEYS: tuple[str, ...] = ("name", "version", "label")
 #: The importer requires three numeric version parts. ``1.0``, ``banana`` and
 #: the integer ``1`` are each rejected.
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+")
+# The importer's annotation model rejects any operation annotation that is not
+# a name token: 'Fetch a random dad joke' (spaces) is rejected with the
+# catch-all "same name" error while 'get_dad_joke' installs, and every
+# non-empty annotation in a corpus of 1000+ shipped connector info.json files
+# is a token (capitals included -- shipped connectors carry 'create_SIR').
+_ANNOTATION_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 @dataclass(frozen=True)
@@ -323,6 +329,13 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
       import over it (live-established on 8.0.1). Parameter-level strings
       (tooltips, descriptions) are NOT capped on this path; stock
       connectors ship ~3000-character ones.
+    * every operation ``annotation``, when present and non-empty, is a name
+      token (``get_dad_joke``): letters, digits, underscores, no spaces.
+      A prose annotation ('Fetch a random dad joke') is rejected by the
+      importer's annotation model with only the catch-all "same name"
+      error (live-established on 8.0.1). Capitals are fine -- shipped
+      connectors carry ``create_SIR``. An empty annotation is treated as
+      absent and is fine.
 
     Advisory -- accepted by the importer but wrong or dangerous anyway:
     a declared operation with no implementation in ``operations.py`` (installs
@@ -332,8 +345,10 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
 
     Not required by the importer at all, despite appearances: ``description``,
     ``publisher``, ``cs_compatible``, ``category``, ``ingestion_supported``,
-    ``tags``, and per-operation ``description`` / ``category`` / ``annotation``
-    / ``enabled`` / ``parameters`` / ``output_schema``.
+    ``tags``, and per-operation ``description`` / ``category`` / ``enabled`` /
+    ``parameters`` / ``output_schema``. (Per-operation ``annotation`` is
+    optional too, but when present it must be a name token -- see the blocking
+    rules.)
 
     Problems are either *blocking* -- the import is guaranteed to fail, and
     the server will not tell you why -- or advisory. ``blocking_only`` reports
@@ -436,6 +451,15 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
                 "meaningless 'Connector with same name is already active.' (the import "
                 "pipeline's own formatting of the validation error crashes first), so "
                 "this cannot be diagnosed server-side -- live-established on 8.0.1"
+            )
+        annotation = operation.get("annotation")
+        if isinstance(annotation, str) and annotation.strip() and not _ANNOTATION_RE.match(annotation):
+            problems.append(
+                f"operations[{index}] ({op_name}) annotation is {annotation!r} -- the importer "
+                "requires a name token (letters, digits, underscores; no spaces), e.g. "
+                "'get_dad_joke'. Anything else is rejected with the meaningless 'Connector "
+                "with same name is already active.' -- live-established on 8.0.1. An empty "
+                "annotation is treated as absent and is fine."
             )
         if op_name in seen:
             problems.append(f"duplicate operation {op_name!r}")

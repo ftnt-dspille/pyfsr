@@ -253,6 +253,34 @@ def test_operation_description_at_1000_chars_clears(tmp_path):
     assert validate_connector_source(str(src), strict=False, blocking_only=True) == []
 
 
+def test_annotation_must_be_a_name_token(tmp_path):
+    # The importer's annotation model rejects prose annotations ('Fetch a
+    # random dad joke') with only the catch-all "same name" error; the token
+    # ('get_dad_joke') installs. Capitals are fine -- shipped connectors carry
+    # 'create_SIR' -- and an empty annotation is treated as absent.
+    bad = _source(
+        tmp_path,
+        name="dad",
+        operations=[{"operation": "get_dad_joke", "title": "Get Dad Joke", "annotation": "Fetch a random dad joke"}],
+    )
+    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
+    assert any("'Fetch a random dad joke'" in p for p in problems)
+    with pytest.raises(ConnectorPackageError, match="annotation"):
+        pack_connector(str(bad), output=str(tmp_path / "bad.tgz"))
+
+    good = _source(
+        tmp_path,
+        name="ok",
+        operations=[
+            {"operation": "get_dad_joke", "title": "Get Dad Joke", "annotation": "get_dad_joke"},
+            {"operation": "create_SIR", "title": "Create SIR", "annotation": "create_SIR"},
+            {"operation": "no_annotation", "title": "No Annotation"},
+            {"operation": "empty_annotation", "title": "Empty", "annotation": ""},
+        ],
+    )
+    assert validate_connector_source(str(good), strict=False, blocking_only=True) == []
+
+
 def test_excludes_dev_only_root_folders_that_break_the_import(tmp_path):
     """A stock copy under reference/ (with its own info.json) made the importer
     reject the whole bundle as "Connector with same name is already active."
