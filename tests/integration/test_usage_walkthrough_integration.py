@@ -122,6 +122,15 @@ def test_walkthrough_connectors(client):
     assert isinstance(configured, list)
 
 
+def test_walkthrough_audit(client):
+    ops = client.audit.operations()
+    assert isinstance(ops, list) and ops
+    page = client.audit.activities(limit=2)
+    assert isinstance(page.content, list)
+    total = client.audit.count()
+    assert total.total >= 0
+
+
 def test_walkthrough_playbooks(client):
     runs = client.playbooks.execution_history(limit=3)
     assert isinstance(runs, list) or "hydra:member" in runs

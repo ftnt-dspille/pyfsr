@@ -5,6 +5,12 @@ appliance's audit log (the gateway audit store behind the UI's audit-log
 widget): who changed which record, when, through which playbook -- plus the
 record history and playbook-run context views built on top of it.
 
+```{seealso}
+Runnable example:
+[`examples/audit_walkthrough.py`](https://github.com/ftnt-dspille/pyfsr/blob/main/examples/audit_walkthrough.py)
+-- read-only by design (retention surgery is skipped).
+```
+
 ## Querying audit activities
 
 The primary filter is `entity_uuid` -- the record to trace. Time windows accept
