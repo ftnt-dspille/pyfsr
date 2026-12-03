@@ -28,6 +28,7 @@ from pyfsr.api.connectors import (  # noqa: F401 - moved; kept importable
     ConnectorPackageError,
     _bump_version,
     _tgz_identity,
+    validate_connector_source,
 )
 
 #: Files every installable connector bundle must contain.
@@ -389,6 +390,11 @@ def package_connector(
     info_path = root / "info.json"
     if not info_path.exists():
         raise FileNotFoundError(f"{root} has no info.json; is it a connector checkout?")
+    # Refuse a manifest the importer will reject before building the bundle:
+    # packaging a doomed .tgz only defers the catch-all failure to the upload.
+    problems = validate_connector_source(str(root), strict=False, blocking_only=True)
+    if problems:
+        raise ConnectorPackageError(f"{root} will not import:\n  - " + "\n  - ".join(problems))
     info = json.loads(info_path.read_text())
     name = info["name"]
     src_version = info["version"]
@@ -475,6 +481,13 @@ def deploy_connector(
     """
     src = Path(source)
     if src.is_dir():
+        # Fail fast, before any box contact: a manifest the importer will
+        # reject must not cost a version lookup, a package run or a replace
+        # upload (the precheck in install_from_file would catch it only after
+        # the server was already asked for the installed version).
+        problems = validate_connector_source(str(src), strict=False, blocking_only=True)
+        if problems:
+            raise ConnectorPackageError(f"{src} will not import:\n  - " + "\n  - ".join(problems))
         info = json.loads((src / "info.json").read_text())
         name, version = info["name"], info["version"]
     else:

@@ -90,8 +90,12 @@ class ConnectorOperation(ApiResult):
     enabled: Any = None
     parameters: Any = None
     output_schema: Any = None
-    handler_method: str | None = None
-    endpoint: str | None = None
+    # Generic-dispatch connectors (FortiEDR v2, MS Graph Mail, MISP, ...) carry
+    # sentinel markers the importer accepts: "handler_method": false and
+    # "parameters": "list" (corpus-proven). Typing these strictly would refuse
+    # installing real shipped connectors.
+    handler_method: Any = None
+    endpoint: Any = None
 
 
 class ConnectorInfo(ApiResult):
