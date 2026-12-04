@@ -92,18 +92,47 @@ def test_api_key_solutionpack_install_is_refused():
     assert "JWT" in str(exc.value)
 
 
-@pytest.mark.parametrize(
-    "call",
-    [
-        lambda c: c.connectors.install("http", "1.0.0"),
-        lambda c: c.connectors.install_from_file("/tmp/does-not-matter.tgz"),
-        lambda c: c.connectors.install_from_dir("/tmp/does-not-matter"),
-    ],
-)
-def test_api_key_connector_install_is_refused(call):
+def test_api_key_connector_install_is_refused():
+    # A Content Hub install by name has no API-key route.
     with pytest.raises(UnsupportedAuthOperationError) as exc:
-        call(demo_client())
+        demo_client().connectors.install("http", "1.0.0")
     assert exc.value.operation == BaseAuth.OPERATION_SOLUTIONPACK_INSTALL
+
+
+def test_api_key_connector_upload_uses_the_import_connector_route(tmp_path, monkeypatch):
+    # An uploaded .tgz goes where the UI's Upload Connector button sends it, which accepts an API key (live on a
+    # FortiSOC tenant: one call, answered with the installed record).
+    import io
+    import tarfile
+
+    tgz = tmp_path / "demo-connector-1.0.0.tgz"
+    with tarfile.open(tgz, "w:gz") as tar:
+        data = b'{"name": "demo-connector", "version": "1.0.0"}'
+        info = tarfile.TarInfo("demo-connector/info.json")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    client = demo_client()
+    seen = {}
+
+    class Resp:
+        content = b"{}"
+
+        @staticmethod
+        def json():
+            return {"id": 7, "name": "demo-connector", "version": "1.0.0", "status": "Completed"}
+
+    def fake_request(method, endpoint, params=None, data=None, files=None, headers=None, **kw):
+        seen.update(method=method, endpoint=endpoint, params=params, body=data, files=files)
+        return Resp()
+
+    monkeypatch.setattr(client, "request", fake_request)
+    monkeypatch.setattr(client.connectors, "resolve_version", lambda name: None)
+    out = client.connectors.install_from_file(str(tgz))
+    assert seen["method"] == "POST"
+    assert seen["endpoint"] == "/api/integration/import-connector/demo-connector-1/"
+    assert seen["params"]["replace"] == "false"
+    assert seen["body"] == tgz.read_bytes()
+    assert out.name == "demo-connector"
 
 
 def test_jwt_solutionpack_install_passes_guard():

@@ -786,11 +786,6 @@ class ConnectorsAPI(BaseAPI):
             self.clear_cache()
         return final
 
-    @requires_jwt(
-        BaseAuth.OPERATION_SOLUTIONPACK_INSTALL,
-        "installing a connector forwards the caller's credential to the integrations service as a "
-        "Bearer token; an API key is not a JWT, so the import stalls at Draft and never runs",
-    )
     def install_from_file(
         self,
         path: str,
@@ -901,6 +896,18 @@ class ConnectorsAPI(BaseAPI):
                 bumped = _bump_version(version)
                 path = _rebundle_with_version(path, bumped)
                 replace = False
+        if BaseAuth.OPERATION_SOLUTIONPACK_INSTALL in getattr(
+            getattr(self.client, "auth", None), "unsupported_operations", ()
+        ):
+            # An API key cannot use the solution-pack installer (its import step forwards the caller's credential as a
+            # JWT and stalls at Draft). The UI's Upload Connector route posts the raw archive straight to the
+            # integrations service and accepts an API key: it installs in one call and answers with the record.
+            resp = self._import_connector_file(path, replace=replace)
+            self.clear_cache()
+            record = dict(resp) if isinstance(resp, dict) else {"result": resp}
+            if bumped:
+                record["bumped"] = bumped
+            return InstalledConnector.model_validate(record)
         mime_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
         # NOTE: kept on the mimetypes-guessed content-type (unlike widgets, which
         # default to the live-verified "application/gzip") to avoid changing this
@@ -915,11 +922,31 @@ class ConnectorsAPI(BaseAPI):
             record["bumped"] = bumped
         return InstalledConnector.model_validate(record)
 
-    @requires_jwt(
-        BaseAuth.OPERATION_SOLUTIONPACK_INSTALL,
-        "installing a connector forwards the caller's credential to the integrations service as a "
-        "Bearer token; an API key is not a JWT, so the import stalls at Draft and never runs",
-    )
+    def _import_connector_file(self, path: str, *, replace: bool) -> Any:
+        """Upload a connector ``.tgz`` the way the UI's Upload Connector button does (works with an API key).
+
+        ``POST /api/integration/import-connector/<file name up to the first dot>/?replace=<bool>`` with the archive as
+        the raw body. The install runs inside the call: the answer is the connector record with ``status`` and
+        ``install_result``. A failed install raises :class:`ConnectorPackageError` with the server's message.
+        """
+        stem = Path(path).name.split(".")[0]
+        with open(path, "rb") as fh:
+            raw = fh.read()
+        resp = self.client.request(
+            "POST",
+            f"/api/integration/import-connector/{stem}/",
+            params={"replace": "true" if replace else "false", "format": "json"},
+            data=raw,  # type: ignore[arg-type]  # raw body: files={} makes the client send data as-is
+            files={},
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        body = resp.json() if resp.content else {}
+        status = str((body or {}).get("status") or "") if isinstance(body, dict) else ""
+        if isinstance(body, dict) and status and status.lower() not in ("completed", "import complete"):
+            msg = ((body.get("install_result") or {}).get("message")) or status
+            raise ConnectorPackageError(f"connector upload did not complete: {msg}")
+        return body
+
     def install_from_dir(
         self,
         source_dir: str,
