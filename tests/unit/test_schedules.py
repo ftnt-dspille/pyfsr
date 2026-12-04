@@ -324,6 +324,26 @@ def test_audit_flags_disabled_and_deleted_workflow():
     assert any("does not exist" in p for p in a["problems"])
 
 
+def test_audit_flags_an_inactive_target_playbook():
+    # Live: beat fires and counts the fire, but FortiSOAR starts no run for an inactive playbook.
+    c = _AuditClient(
+        sched_row=_sched_row(),
+        wf={"name": "Nightly Recon", "isActive": False},
+        live_runs=[{"name": "Nightly Recon", "status": "finished", "created": "t1"}],
+    )
+    a = SchedulesAPI(c).audit("nightly")
+    assert a["workflow_active"] is False
+    assert any("INACTIVE" in p for p in a["problems"])
+
+
+def test_audit_an_active_or_unknown_playbook_is_not_flagged():
+    for wf in ({"name": "Nightly Recon", "isActive": True}, {"name": "Nightly Recon"}):
+        c = _AuditClient(
+            sched_row=_sched_row(), wf=wf, live_runs=[{"name": "Nightly Recon", "status": "finished", "created": "t1"}]
+        )
+        assert SchedulesAPI(c).audit("nightly")["problems"] == []
+
+
 def test_audit_falls_back_to_historical_runs_and_notes_purge():
     c = _AuditClient(
         sched_row=_sched_row(),

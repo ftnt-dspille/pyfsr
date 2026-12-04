@@ -111,6 +111,7 @@ class ScheduleAudit(ApiResult):
     workflow_iri: str = ""
     workflow_name: str | None = None
     workflow_exists: bool = False
+    workflow_active: bool | None = None
     ever_fired: bool = False
     firing: bool = False
     pending: bool = False

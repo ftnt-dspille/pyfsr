@@ -498,11 +498,13 @@ class SchedulesAPI(BaseAPI):
 
         wf_name: str | None = None
         wf_exists = False
+        wf_active: bool | None = None
         if wf_iri:
             try:
                 wf = self.client.get(wf_iri)
                 wf_name = wf.get("name")
                 wf_exists = True
+                wf_active = wf.get("isActive") if isinstance(wf.get("isActive"), bool) else None
             except Exception:  # noqa: BLE001 - a 404'd workflow IS the finding
                 wf_exists = False
 
@@ -539,6 +541,13 @@ class SchedulesAPI(BaseAPI):
             problems.append("schedule is DISABLED -- the cron will never fire it")
         if not wf_exists:
             problems.append(f"target workflow {wf_iri or '<none>'} does not exist (deleted?)")
+        # Live (8.0.1): beat fires on an inactive playbook and counts the fire, but FortiSOAR starts no run, so
+        # the schedule looked healthy (firing, no problems) while nothing ran.
+        if wf_active is False:
+            problems.append(
+                f"target playbook {wf_name!r} is INACTIVE -- the cron fires but FortiSOAR starts no run; "
+                "activate the playbook (isActive) to resume"
+            )
         # Runs count as firing: beat writes its counter about a minute after a run.
         if enabled and not ever_fired and not pending:
             problems.append("enabled but has never fired, though a fire was due -- beat is not picking it up")
@@ -560,6 +569,7 @@ class SchedulesAPI(BaseAPI):
             total_run_count=row.get("total_run_count"),
             workflow_iri=wf_iri,
             workflow_name=wf_name,
+            workflow_active=wf_active,
             workflow_exists=wf_exists,
             ever_fired=ever_fired,
             firing=enabled and ever_fired,
