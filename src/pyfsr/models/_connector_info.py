@@ -178,15 +178,17 @@ class ConnectorInfo(ApiResult):
         problems: list[str] = []
         cs = self.cs_compatible
         if cs is not None and cs != "" and not isinstance(cs, bool):
-            # '8.0.0' (string), 42 and ["8.0.0"] are each rejected; True, False
-            # and absent are accepted (the corpus carries bools only).
-            problems.append(
-                f"info.json cs_compatible is {cs!r} -- the importer rejects anything "
-                "but a boolean there (a version string, a list and an integer are "
-                "all rejected with the meaningless 'Connector with same name is "
-                "already active.'); use true/false or omit the key -- "
-                "live-established on 8.0.1"
-            )
+            if not (isinstance(cs, str) and cs.lower() in ("true", "false")):
+                # Accepted: booleans, and the words 'true'/'false' in any case
+                # (probe-proven). Rejected: version strings ('8.0.0'), integers
+                # and lists -- each with the catch-all error.
+                problems.append(
+                    f"info.json cs_compatible is {cs!r} -- the importer rejects anything "
+                    "but a boolean or the word 'true'/'false' there (a version string, an "
+                    "integer and a list are all rejected with the meaningless 'Connector "
+                    "with same name is already active.'); use true/false or omit the key -- "
+                    "live-established on 8.0.1"
+                )
         seen: set[str] = set()
         for index, op in enumerate(self.operations):
             op_name = op.operation

@@ -358,18 +358,19 @@ def test_sweep_found_version_and_length_rules(tmp_path):
 
 
 def test_sweep_found_cs_compatible_and_loose_fields(tmp_path):
-    # cs_compatible must be a boolean: a version string, an integer and a
-    # list are each rejected by the importer. A non-string label, title,
-    # description or publisher installs fine, and parameters may be a dict.
+    # cs_compatible must be a boolean or the word 'true'/'false': a version
+    # string, an integer and a list are each rejected by the importer, while
+    # 'true', 'false' and 'True' as strings install (probe-proven on 8.0.1).
     bad = _source(tmp_path, name="sweep-cs", cs_compatible="8.0.0")
-    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
-    assert any("cs_compatible is '8.0.0'" in p for p in problems)
+    assert any(
+        "cs_compatible is '8.0.0'" in p for p in validate_connector_source(str(bad), strict=False, blocking_only=True)
+    )
     bad = _source(tmp_path, name="sweep-cs2", cs_compatible=["8.0.0"])
-    problems = validate_connector_source(str(bad), strict=False, blocking_only=True)
-    assert any("cs_compatible" in p for p in problems)
+    assert any("cs_compatible" in p for p in validate_connector_source(str(bad), strict=False, blocking_only=True))
     ok = _source(
         tmp_path,
-        name="sweep-loose",
+        name="sweep-cs-ok",
+        cs_compatible="True",
         label=42,
         publisher=42,
         operations=[{"operation": "run", "title": 42, "description": 42, "parameters": {"a": 1}}],
