@@ -231,6 +231,9 @@ class InstanceRegistry:
     def load(cls, path: str | Path | None = None, env: dict[str, str] | None = None) -> InstanceRegistry:
         """Load from a config file if one exists, else a single ``FSR_*`` env instance.
 
+        A single box named in the environment wins over the implicit registry file:
+        ``FSR_BASE_URL`` (inline ``FSR_*`` vars) or ``FSR_ENV_FILE`` (a ``KEY=VALUE`` file of them).
+
         ``path`` defaults to :func:`default_search_path`. This is the entry point
         the MCP server uses: multi-instance when configured, single-box otherwise.
 
@@ -243,6 +246,14 @@ class InstanceRegistry:
             source = os.environ if env is None else env
             if (source.get("FSR_BASE_URL") or "").strip():
                 return cls.from_single_env(env)
+            # ``FSR_ENV_FILE=<file>`` names one box just as explicitly: before this, a process started with it
+            # silently answered for the registry's default alias (another box), since nothing read the variable.
+            env_file = (source.get("FSR_ENV_FILE") or "").strip()
+            if env_file:
+                ef = Path(env_file).expanduser()
+                if not ef.is_file():
+                    raise FileNotFoundError(f"FSR_ENV_FILE={env_file!r}: no such file")
+                return cls.from_single_env(_parse_env_text(ef.read_text(encoding="utf-8")))
         path = Path(path).expanduser() if path is not None else default_search_path()
         if path.exists():
             return cls.from_config_file(path)

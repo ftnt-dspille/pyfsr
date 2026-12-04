@@ -159,6 +159,29 @@ def test_load_falls_back_to_env_when_no_file(tmp_path, monkeypatch):
     assert reg.configs["default"].base_url == "https://env.example.com"
 
 
+def test_load_fsr_env_file_beats_the_implicit_registry(tmp_path, monkeypatch):
+    # A registry file whose default is another box must not answer for FSR_ENV_FILE.
+    home = tmp_path / "home"
+    (home / ".pyfsr").mkdir(parents=True)
+    _write(
+        home / ".pyfsr" / "instances.toml",
+        'default = "other"\n[instances.other]\nbase_url = "https://other.example.com"\napi_key = "ko"\n',
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("PYFSR_INSTANCES", raising=False)
+    ef = tmp_path / ".env.lab"
+    _write(ef, "FSR_BASE_URL=https://lab.example.com\nFSR_API_KEY='kl'\n")
+    reg = InstanceRegistry.load(env={"FSR_ENV_FILE": str(ef)})
+    assert reg.names() == ["default"]
+    assert reg.configs["default"].base_url == "https://lab.example.com"
+
+
+def test_load_fsr_env_file_missing_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYFSR_INSTANCES", raising=False)
+    with pytest.raises(FileNotFoundError):
+        InstanceRegistry.load(env={"FSR_ENV_FILE": str(tmp_path / "nope.env")})
+
+
 def test_default_search_path_honors_override(monkeypatch):
     monkeypatch.setenv("PYFSR_INSTANCES", "/custom/path.toml")
     assert str(default_search_path()) == "/custom/path.toml"
