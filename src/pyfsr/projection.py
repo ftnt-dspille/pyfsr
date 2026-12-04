@@ -44,6 +44,17 @@ SUMMARY_FIELDS: tuple[str, ...] = (
     "modifyDate",
 )
 
+#: The summary fields that name a record; a record with none of them is summarised with its own simple fields.
+_IDENTITY_FIELDS: tuple[str, ...] = ("name", "label", "title", "displayName")
+
+#: Bookkeeping fields never added by that fallback.
+_SYSTEM_FIELDS: frozenset[str] = frozenset(
+    {"id", "uuid", "createUser", "modifyUser", "createDate", "modifyDate", "tenant", "recordTags", "isActive"}
+)
+
+#: How many of a custom record's own fields the fallback keeps.
+_CUSTOM_SUMMARY_MAX = 8
+
 #: Reference fields that always survive projection so a result stays addressable.
 _REF_FIELDS: tuple[str, ...] = ("@id", "uuid")
 
@@ -152,6 +163,18 @@ def project_record(
         for key in SUMMARY_FIELDS:
             if key in data and data[key] is not None:
                 out[key] = _collapse_value(data[key])
+        # A custom module's record has none of the standard names (no name/title/...): keep its own simple
+        # fields too, or the summary shows only ids and dates and the agent cannot see what it wrote.
+        if not any(k in out for k in _IDENTITY_FIELDS):
+            extra = 0
+            for key, value in data.items():
+                if extra >= _CUSTOM_SUMMARY_MAX:
+                    break
+                if key in out or key.startswith("@") or key in _SYSTEM_FIELDS or value in (None, "", [], {}):
+                    continue
+                if isinstance(value, (str, int, float, bool)) and not (isinstance(value, str) and len(value) > 200):
+                    out[key] = value
+                    extra += 1
         # Guarantee at least a reference if none of the summary fields matched.
         for ref in _REF_FIELDS:
             if ref not in out and data.get(ref) is not None:

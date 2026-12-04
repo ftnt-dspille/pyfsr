@@ -56,8 +56,9 @@ def test_project_record_summary_collapses_picklist():
 
 
 def test_project_record_summary_guarantees_reference():
+    # No standard field: the reference survives, and the record's own simple fields come with it.
     out = project_record({"uuid": "only-id", "weird": 1}, summary=True)
-    assert out == {"uuid": "only-id"}
+    assert out == {"uuid": "only-id", "weird": 1}
 
 
 def test_project_record_no_opts_returns_full_dict():
@@ -126,3 +127,33 @@ def test_iri_to_uuid_none_and_empty():
     assert iri_to_uuid({}) is None
     assert iri_to_uuid("") is None
     assert iri_to_uuid(123) is None
+
+
+def test_summary_of_a_custom_record_keeps_its_own_fields():
+    # A custom module's record has no name/title: the summary keeps its own simple fields, not only ids and dates.
+    from pyfsr.projection import project_record
+
+    rec = {
+        "@id": "/api/3/lost/1",
+        "uuid": "1",
+        "assetTag": "LT-0042",
+        "ownerEmail": "a@example.com",
+        "reportedDate": 1773446400,
+        "createDate": 1.0,
+        "modifyDate": 1.0,
+        "id": 4,
+        "assignee": "",
+        "createUser": {"@id": "/api/3/people/x"},
+    }
+    out = project_record(rec, summary=True)
+    assert out["assetTag"] == "LT-0042" and out["ownerEmail"] == "a@example.com" and out["reportedDate"] == 1773446400
+    assert "id" not in out and "assignee" not in out and "createUser" not in out
+
+
+def test_summary_of_a_named_record_is_unchanged():
+    from pyfsr.projection import project_record
+
+    out = project_record(
+        {"@id": "/api/3/alerts/1", "uuid": "1", "name": "x", "sourcedata": "big", "extra": "y"}, summary=True
+    )
+    assert set(out) == {"@id", "uuid", "name"}
