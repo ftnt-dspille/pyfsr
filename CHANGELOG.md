@@ -2,7 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.38.1] - 2026-12-03
+## [0.38.2] - 2026-12-04
+
+### Changed
+- `connectors.install_from_file` (and `install_from_dir`) work with an API key. The solution-pack installer stalls at Draft for an API-key caller, so these refused API keys outright; an API-key client now uploads through the route the UI's Upload Connector button uses (`POST /api/integration/import-connector/<name>/`), which installs in one call. A user (JWT) login keeps the solution-pack path. A Content Hub install by name still needs a JWT. Verified on a FortiSOC tenant and on 8.0.1.
+- `project(..., summary=True)`: a record with no standard name field (a custom module's record) also keeps up to 8 of its own simple fields. List tools used to show such records as ids and dates only, so an agent could not see the values it had just written. A named record's summary is unchanged.
+- `ConnectorInfo`: `cs_compatible` may also be the word `true`/`false` (any case), which the importer accepts.
+
+### Fixed
+- `connector_live.install_repo` accepts the import job's `Completed` status as success, not only `Import Complete`.
 
 ## [0.38.1] - 2026-12-03
 
