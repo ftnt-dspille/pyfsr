@@ -880,7 +880,10 @@ def install_repo(client: Any, repo: Path, scratch: Path, connector: str, info_ve
             "on the box, or pass --no-install to test what it serves."
         ) from exc
     status = resp.get("status") if isinstance(resp, dict) else getattr(resp, "status", None)
-    if status != "Import Complete":
+    # The import job's final status is "Import Complete" (the classic job record)
+    # or "Completed" (what /api/3/import_jobs answers once the whole job is done);
+    # ConnectorsAPI._INSTALL_TERMINAL accepts both spellings and so does this gate.
+    if str(status or "").strip().lower() not in ("import complete", "completed"):
         err = resp.get("errorMessage") if isinstance(resp, dict) else getattr(resp, "errorMessage", None)
         raise HarnessError(f"install did not complete (status {status!r}): {err}")
     now = _served_version(client, connector)
