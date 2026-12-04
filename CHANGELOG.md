@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.38.3] - 2026-12-04
+
+### Fixed
+- `schedules.audit` reports a schedule whose playbook is switched off. FortiSOAR keeps firing such a schedule and counts the fire, but starts no run, so the audit said "firing" with no problems while nothing ran. It now returns `workflow_active` and adds a problem naming the inactive playbook.
+
 ## [0.38.2] - 2026-12-04
 
 ### Changed
