@@ -253,7 +253,7 @@ class AgentsAPI(BaseAPI):
         agent_id: str,
         *,
         name: str,
-        version: str,
+        version: str | None = None,
         label: str | None = None,
         category: list[str] | None = None,
         description: str = "",
@@ -269,6 +269,13 @@ class AgentsAPI(BaseAPI):
         and ``version`` **must match the appliance's connector catalog** (look it up via
         ``GET /api/integration/connectors/?name=<name>&format=json``); a version the catalog
         doesn't know returns a bare 500. Poll :meth:`connector_install_status` for progress.
+
+        ``version`` omitted or ``"latest"`` resolves to the highest version in that
+        catalog (:func:`resolve_connector_version`). Any other non-numeric version
+        raises ``ValueError``: the server stores it as given, and a row with version
+        ``latest`` is left ``install-in-progress`` even though the call 500s; every
+        later import of that connector on the appliance then fails with
+        ``invalid literal for int() with base 10: 'latest'``.
 
         The 8.0.0 response is a queue acknowledgement --
         ``{"remote_status": {"status": "awaiting"}, "message": "Installing connector
@@ -287,6 +294,7 @@ class AgentsAPI(BaseAPI):
         # agentId or /api/3 uuid here (a bare record uuid 400s with
         # "Object with agent_id=<uuid> does not exist." otherwise).
         agent_id = resolve_agent_id(self.client, agent_id)
+        version = resolve_connector_version(self.client, name, version)
         body = {
             "name": name,
             "label": label or name,
@@ -437,6 +445,43 @@ class AgentsAPI(BaseAPI):
             agent_id = resolve_agent_id(self.client, agent_id)
             rows = [r for r in rows if r.get("agent") == agent_id]
         return [AgentConnectorStatus.model_validate(r) for r in rows]
+
+
+def _version_key(v: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in v.split("."))
+
+
+def _is_numeric_version(v: Any) -> bool:
+    return isinstance(v, str) and bool(v) and all(p.isdigit() for p in v.split("."))
+
+
+def resolve_connector_version(client: Any, name: str, version: str | None = None) -> str:
+    """Return a concrete catalog version of connector ``name``.
+
+    A numeric ``version`` (``"3.7.3"``) is returned unchanged. ``None`` or
+    ``"latest"`` resolves to the highest numeric version the appliance's
+    catalog (``GET /api/integration/connectors/?name=<name>``) lists; non-numeric
+    catalog entries (placeholder rows) are ignored. Anything else raises
+    ``ValueError``, because the install endpoint stores the string verbatim.
+
+    Example:
+        >>> client = demo_client()
+        >>> resolve_connector_version(client, "cyops_utilities", "3.7.3")
+        '3.7.3'
+    """
+    if _is_numeric_version(version):
+        return version  # type: ignore[return-value]
+    if version not in (None, "", "latest"):
+        raise ValueError(f"connector version must be numeric like '3.7.3' or 'latest', got {version!r}")
+    resp = client.get("/api/integration/connectors/", params={"name": name, "format": "json"})
+    rows = resp.get("data", []) if isinstance(resp, dict) else (resp or [])
+    found = sorted(
+        {r.get("version") for r in rows if r.get("name") == name and _is_numeric_version(r.get("version"))},
+        key=_version_key,
+    )
+    if not found:
+        raise ValueError(f"connector {name!r} has no numeric version in this appliance's catalog")
+    return found[-1]
 
 
 def resolve_agent_id(client: Any, ref: str) -> str:
