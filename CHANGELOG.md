@@ -4,9 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.5] - 2026-12-05
+
 ### Added
 - `users.delete(user, *, hard=True)`: deletes a user's People record by login ID or People UUID. The login is deactivated first, so the account cannot sign in; the das login row itself survives (`DELETE /api/auth/users` is refused by the API; removing it needs the appliance's `userDelete` script). `hard=True` purges the People row instead of leaving it in the recycle bin.
 - `projection` summary (`summary=True`) keeps `sourceId`, the common dedup key of an ingested record.
+
+### Changed
+- `agents.install_connector` / `upgrade_connector` check the connector name and version against the catalog before sending. `version="latest"` (or no version) resolves to the highest catalog version; other non-numeric versions, unknown names, and versions the catalog doesn't list are refused. A `'latest'` version used to leave a placeholder connector record that breaks every later connector import on the box.
+- `connectors.install` and `ensure_version` require a numeric version.
+- New `agents.resolve_connector_version(client, name, version=None)`.
 
 ## [0.38.4] - 2026-12-05
 
