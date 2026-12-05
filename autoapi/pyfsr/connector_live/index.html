@@ -1,0 +1,1195 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../../../genindex.html"><link rel="search" title="Search" href="../../../search.html"><link rel="next" title="Typed models" href="../../../reference-models.html"><link rel="prev" title="pyfsr.connector_icon" href="../connector_icon/index.html">
+
+    <link rel="shortcut icon" href="../../../_static/favicon.svg"><!-- Generated with Sphinx 9.1.0 and Furo 2025.12.19 -->
+        <title>pyfsr.connector_live - pyfsr 0.38.5</title>
+      <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=d01d4edb" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  --color-brand-primary: #c8102e;
+  --color-brand-content: #c8102e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #ff5a6e;
+  --color-brand-content: #ff5a6e;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #ff5a6e;
+  --color-brand-content: #ff5a6e;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../../index.html"><div class="brand">pyfsr 0.38.5</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../../index.html">
+  
+  <span class="sidebar-brand-text">pyfsr 0.38.5</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../getting-started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../packages.html">Three packages, one story</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/authentication.html">Authentication</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/records.html">Working with Records</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/querying.html">Querying</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/errors.html">Errors &amp; Exceptions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/audit.html">Audit trail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/automation.html">Automation: schedules and notifications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/administration.html">Administration: users, teams, and roles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/module-admin.html">Module Editor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/module-field-schema.html">Module &amp; Field Schema Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/connectors.html">Connectors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/export-import.html">Configuration Export &amp; Import</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/playbook-discovery.html">Finding Playbooks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/playbook-authoring.html">Playbook Authoring &amp; Deployment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/playbook-yaml-reference.html">Playbook YAML Syntax Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/multitenancy.html">Multitenancy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/agent-workflows.html">Agent workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/ai-agents.html">AI &amp; Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/mcp.html">MCP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/appliance-cli.html">Appliance Administration CLI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/repo-cli.html">Content Repository CLI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guides/content-hub-mirror.html">Self-hosted Content Hub mirror</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1 current has-children"><a class="reference internal" href="../../../reference.html">API Reference</a><input aria-label="Toggle navigation of API Reference" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../client/index.html">pyfsr.client</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../records/index.html">pyfsr.records</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../schema/index.html">pyfsr.schema</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../query/index.html">pyfsr.query</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../pagination/index.html">pyfsr.pagination</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../layout/index.html">pyfsr.layout</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../fields/index.html">pyfsr.fields</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../config/index.html">pyfsr.config</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../instances/index.html">pyfsr.instances</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../exceptions/index.html">pyfsr.exceptions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../exports/index.html">pyfsr.exports</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../api/index.html">pyfsr.api</a><input aria-label="Toggle navigation of pyfsr.api" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../api/actors/index.html">pyfsr.api.actors</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/agents/index.html">pyfsr.api.agents</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/ai/index.html">pyfsr.api.ai</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/alerts/index.html">pyfsr.api.alerts</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/api_keys/index.html">pyfsr.api.api_keys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/api_users/index.html">pyfsr.api.api_users</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/app_config/index.html">pyfsr.api.app_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/attachments/index.html">pyfsr.api.attachments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/audit/index.html">pyfsr.api.audit</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/auth_config/index.html">pyfsr.api.auth_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/base/index.html">pyfsr.api.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/comments/index.html">pyfsr.api.comments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/connectors/index.html">pyfsr.api.connectors</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/content_hub/index.html">pyfsr.api.content_hub</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/dashboards/index.html">pyfsr.api.dashboards</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/export_config/index.html">pyfsr.api.export_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/export_templates/index.html">pyfsr.api.export_templates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/feeds/index.html">pyfsr.api.feeds</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/import_config/index.html">pyfsr.api.import_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/incidents/index.html">pyfsr.api.incidents</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/layout_records/index.html">pyfsr.api.layout_records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/log_forwarding/index.html">pyfsr.api.log_forwarding</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/manual_input/index.html">pyfsr.api.manual_input</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/modules/index.html">pyfsr.api.modules</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/modules_admin/index.html">pyfsr.api.modules_admin</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/multitenancy/index.html">pyfsr.api.multitenancy</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/native_mcp/index.html">pyfsr.api.native_mcp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/notifications/index.html">pyfsr.api.notifications</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/picklists/index.html">pyfsr.api.picklists</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/playbooks/index.html">pyfsr.api.playbooks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/reporting/index.html">pyfsr.api.reporting</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/roles/index.html">pyfsr.api.roles</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/routers/index.html">pyfsr.api.routers</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/rules/index.html">pyfsr.api.rules</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/saml/index.html">pyfsr.api.saml</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/schedules/index.html">pyfsr.api.schedules</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/search/index.html">pyfsr.api.search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/solution_packs/index.html">pyfsr.api.solution_packs</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/system/index.html">pyfsr.api.system</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/system_queries/index.html">pyfsr.api.system_queries</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/system_settings/index.html">pyfsr.api.system_settings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/tags/index.html">pyfsr.api.tags</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/tasks/index.html">pyfsr.api.tasks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/taxii/index.html">pyfsr.api.taxii</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/teams/index.html">pyfsr.api.teams</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/user_settings/index.html">pyfsr.api.user_settings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/users/index.html">pyfsr.api.users</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/view_templates/index.html">pyfsr.api.view_templates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/views/index.html">pyfsr.api.views</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/wf_tools/index.html">pyfsr.api.wf_tools</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/widgets/index.html">pyfsr.api.widgets</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api/workflow_collections/index.html">pyfsr.api.workflow_collections</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../models/index.html">pyfsr.models</a><input aria-label="Toggle navigation of pyfsr.models" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../models/base/index.html">pyfsr.models.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../models/types/index.html">pyfsr.models.types</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../auth/index.html">pyfsr.auth</a><input aria-label="Toggle navigation of pyfsr.auth" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../auth/api_key/index.html">pyfsr.auth.api_key</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auth/base/index.html">pyfsr.auth.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auth/guards/index.html">pyfsr.auth.guards</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auth/no_auth/index.html">pyfsr.auth.no_auth</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auth/user_pass/index.html">pyfsr.auth.user_pass</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../authoring/index.html">pyfsr.authoring</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../cli/index.html">pyfsr.cli</a><input aria-label="Toggle navigation of pyfsr.cli" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../cli/ai_eval/index.html">pyfsr.cli.ai_eval</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../cli/appliance/index.html">pyfsr.cli.appliance</a><input aria-label="Toggle navigation of pyfsr.cli.appliance" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/ai/index.html">pyfsr.cli.appliance.ai</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/certs/index.html">pyfsr.cli.appliance.certs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/content_hub/index.html">pyfsr.cli.appliance.content_hub</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/db/index.html">pyfsr.cli.appliance.db</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/diagnose/index.html">pyfsr.cli.appliance.diagnose</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/doctor/index.html">pyfsr.cli.appliance.doctor</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/es/index.html">pyfsr.cli.appliance.es</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/facts/index.html">pyfsr.cli.appliance.facts</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/ha/index.html">pyfsr.cli.appliance.ha</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/host/index.html">pyfsr.cli.appliance.host</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/info/index.html">pyfsr.cli.appliance.info</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/integrations/index.html">pyfsr.cli.appliance.integrations</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/license/index.html">pyfsr.cli.appliance.license</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/logs/index.html">pyfsr.cli.appliance.logs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/mq/index.html">pyfsr.cli.appliance.mq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/service/index.html">pyfsr.cli.appliance.service</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/transport/index.html">pyfsr.cli.appliance.transport</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../cli/appliance/users/index.html">pyfsr.cli.appliance.users</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/connector/index.html">pyfsr.cli.connector</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/hub/index.html">pyfsr.cli.hub</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/instances/index.html">pyfsr.cli.instances</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/jinja/index.html">pyfsr.cli.jinja</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/llm/index.html">pyfsr.cli.llm</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/mcp_shim/index.html">pyfsr.cli.mcp_shim</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/pack/index.html">pyfsr.cli.pack</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/playbook/index.html">pyfsr.cli.playbook</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/repo/index.html">pyfsr.cli.repo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/schema/index.html">pyfsr.cli.schema</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cli/widget/index.html">pyfsr.cli.widget</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../appliance/index.html">pyfsr.appliance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../repo/index.html">pyfsr.repo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../content_catalog/index.html">pyfsr.content_catalog</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../connector_dev/index.html">pyfsr.connector_dev</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../widget_dev/index.html">pyfsr.widget_dev</a></li>
+<li class="toctree-l2 current has-children"><a class="reference internal" href="../../../reference-advanced.html">Advanced &amp; internal</a><input aria-label="Toggle navigation of Advanced &amp; internal" checked="" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../playbook_catalog/index.html">pyfsr.playbook_catalog</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../playbook_lint/index.html">pyfsr.playbook_lint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../playbook_match/index.html">pyfsr.playbook_match</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../concurrency/index.html">pyfsr.concurrency</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../jinja_validate/index.html">pyfsr.jinja_validate</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../projection/index.html">pyfsr.projection</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../query_models/index.html">pyfsr.query_models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../field_values/index.html">pyfsr.field_values</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../predicate/index.html">pyfsr.predicate</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../spec/index.html">pyfsr.spec</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../utils/index.html">pyfsr.utils</a><input aria-label="Toggle navigation of pyfsr.utils" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../utils/file_operations/index.html">pyfsr.utils.file_operations</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../utils/iri/index.html">pyfsr.utils.iri</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../utils/packtools/index.html">pyfsr.utils.packtools</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../utils/validation/index.html">pyfsr.utils.validation</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../ai_eval/index.html">pyfsr.ai_eval</a><input aria-label="Toggle navigation of pyfsr.ai_eval" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../ai_eval/runner/index.html">pyfsr.ai_eval.runner</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../ai_eval/scenario/index.html">pyfsr.ai_eval.scenario</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../ai_eval/score/index.html">pyfsr.ai_eval.score</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../connector_icon/index.html">pyfsr.connector_icon</a></li>
+<li class="toctree-l3 current current-page"><a class="current reference internal" href="#">pyfsr.connector_live</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference-models.html">Typed models</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../../../_sources/autoapi/pyfsr/connector_live/index.rst.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="module-pyfsr.connector_live">
+<span id="pyfsr-connector-live"></span><h1>pyfsr.connector_live<a class="headerlink" href="#module-pyfsr.connector_live" title="Link to this heading">¶</a></h1>
+<p>Shared live-test harness for connector repositories.</p>
+<p>A connector repo declares its live test in <code class="docutils literal notranslate"><span class="pre">live.yaml</span></code> at the repo root. The
+harness reads that file and, against one FortiSOAR box:</p>
+<ol class="arabic simple">
+<li><p>packs the repo and installs it with <code class="docutils literal notranslate"><span class="pre">replace=False</span></code> (a same-version
+install is bumped by <code class="docutils literal notranslate"><span class="pre">install_from_file</span></code>’s default <code class="docutils literal notranslate"><span class="pre">bump_patch</span></code>, never
+replaced);</p></li>
+<li><p>runs every declared operation through <code class="docutils literal notranslate"><span class="pre">connectors.execute</span></code>;</p></li>
+<li><p>compiles the playbook YAML with <code class="docutils literal notranslate"><span class="pre">fsrpb</span></code> and deploys the collections
+(<code class="docutils literal notranslate"><span class="pre">dry_run</span></code> first, then <code class="docutils literal notranslate"><span class="pre">prune=False</span></code>);</p></li>
+<li><p>runs every declared playbook branch through <code class="docutils literal notranslate"><span class="pre">playbooks.run_and_wait</span></code>,
+which auto-answers manual-input and approval gates from <code class="docutils literal notranslate"><span class="pre">answers</span></code>;</p></li>
+<li><p>writes a tracked, machine-readable record (<code class="docutils literal notranslate"><span class="pre">docs/live-record.json</span></code>) and a
+local record with timestamps, the box alias and run primary keys
+(<code class="docutils literal notranslate"><span class="pre">scratch/live-record.json</span></code>, gitignored), prints one table, and exits
+non-zero when anything failed.</p></li>
+</ol>
+<p>Usage, from a connector repo root:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="o">-</span><span class="n">m</span> <span class="n">pyfsr</span><span class="o">.</span><span class="n">connector_live</span> <span class="o">--</span><span class="n">instance</span> <span class="o">&lt;</span><span class="n">alias</span><span class="o">&gt;</span> <span class="p">[</span><span class="o">--</span><span class="n">only</span> <span class="n">a</span><span class="p">,</span><span class="n">b</span><span class="p">]</span>
+    <span class="p">[</span><span class="o">--</span><span class="n">ops</span><span class="o">-</span><span class="n">only</span> <span class="o">|</span> <span class="o">--</span><span class="n">branches</span><span class="o">-</span><span class="n">only</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">no</span><span class="o">-</span><span class="n">install</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">no</span><span class="o">-</span><span class="n">deploy</span><span class="p">]</span>
+    <span class="p">[</span><span class="o">--</span><span class="n">no</span><span class="o">-</span><span class="n">record</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">seed</span> <span class="n">scratch</span><span class="o">/</span><span class="n">seed</span><span class="o">.</span><span class="n">json</span><span class="p">]</span> <span class="p">[</span><span class="o">--</span><span class="n">fsrpb</span> <span class="n">PATH</span><span class="p">]</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">--instance</span></code> is required; there is no default box.</p>
+<p><code class="docutils literal notranslate"><span class="pre">live.yaml</span></code> schema (every key below is optional except <code class="docutils literal notranslate"><span class="pre">connector</span></code>):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">connector</span><span class="p">:</span> <span class="n">microsoft</span><span class="o">-</span><span class="n">office</span><span class="o">-</span><span class="mi">365</span><span class="o">-</span><span class="n">feed</span><span class="o">-</span><span class="n">v2</span>   <span class="c1"># name the box knows the connector by</span>
+<span class="n">config</span><span class="p">:</span> <span class="s2">&quot;Office 365 Feed Lab&quot;</span>             <span class="c1"># configuration name (or ${NAME})</span>
+<span class="n">playbooks</span><span class="p">:</span>
+  <span class="n">source</span><span class="p">:</span> <span class="n">playbooks</span><span class="o">/</span><span class="n">playbooks</span><span class="o">.</span><span class="n">yaml</span>        <span class="c1"># compiled with fsrpb</span>
+  <span class="n">fsrpb_db</span><span class="p">:</span> <span class="o">.</span><span class="n">cache</span><span class="o">/</span><span class="n">fsr_reference</span><span class="o">.</span><span class="n">db</span>       <span class="c1"># optional catalog copy for fsrpb</span>
+<span class="n">setup</span><span class="p">:</span> <span class="p">[</span> <span class="p">{</span><span class="n">op</span><span class="p">:</span> <span class="n">create_scratch_user</span><span class="p">,</span> <span class="n">save</span><span class="p">:</span> <span class="p">{</span><span class="n">user_id</span><span class="p">:</span> <span class="nb">id</span><span class="p">}}</span> <span class="p">]</span>   <span class="c1"># runs once, first</span>
+<span class="n">teardown</span><span class="p">:</span> <span class="p">[</span> <span class="p">{</span><span class="n">op</span><span class="p">:</span> <span class="n">delete_scratch_user</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="p">{</span><span class="n">user_id</span><span class="p">:</span> <span class="s2">&quot;${saved:user_id}&quot;</span><span class="p">}}</span> <span class="p">]</span>  <span class="c1"># runs once, last, always</span>
+<span class="n">ops</span><span class="p">:</span>
+  <span class="o">-</span> <span class="n">op</span><span class="p">:</span> <span class="n">fetch_indicator</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="n">fetch_indicator_ips</span>               <span class="c1"># optional; defaults to op</span>
+    <span class="n">params</span><span class="p">:</span> <span class="p">{</span><span class="n">region</span><span class="p">:</span> <span class="n">Worldwide</span><span class="p">}</span>
+    <span class="n">expect</span><span class="p">:</span> <span class="n">ok</span>                            <span class="c1"># ok | error (an expected refusal)</span>
+    <span class="n">expect_error</span><span class="p">:</span> <span class="p">{</span><span class="n">status</span><span class="p">:</span> <span class="mi">404</span><span class="p">}</span>           <span class="c1"># typed refusal: status, code and/or contains (all given must match)</span>
+    <span class="n">config</span><span class="p">:</span> <span class="s2">&quot;Office 365 Feed Bad Secret&quot;</span>  <span class="c1"># optional: this operation&#39;s own configuration</span>
+    <span class="n">auth_failure</span><span class="p">:</span> <span class="mi">401</span>                     <span class="c1"># shorthand: config required, expect error with status 401</span>
+    <span class="n">save</span><span class="p">:</span> <span class="p">{</span><span class="n">feed_id</span><span class="p">:</span> <span class="s2">&quot;value[0].id&quot;</span><span class="p">}</span>        <span class="c1"># values from the result, for later ${saved:feed_id}</span>
+    <span class="n">retry_seconds</span><span class="p">:</span> <span class="mi">0</span>                      <span class="c1"># keep retrying a not-yet-visible object</span>
+    <span class="n">delay_seconds</span><span class="p">:</span> <span class="mi">0</span>                      <span class="c1"># wait before the call (Graph replication lag)</span>
+    <span class="n">transport_retries</span><span class="p">:</span> <span class="mi">2</span>                  <span class="c1"># ConnectionError / ReadTimeout retries (0 disables)</span>
+    <span class="n">note</span><span class="p">:</span> <span class="s2">&quot;IP feed&quot;</span>
+    <span class="n">requires</span><span class="p">:</span> <span class="p">[</span><span class="n">SOME_ENV</span><span class="p">]</span>                  <span class="c1"># extra env names that must be set</span>
+<span class="n">branches</span><span class="p">:</span>
+  <span class="o">-</span> <span class="n">name</span><span class="p">:</span> <span class="n">incremental</span>
+    <span class="n">playbook</span><span class="p">:</span> <span class="s2">&quot;Office 365 feed - Incremental indicator pull&quot;</span>
+    <span class="n">collection</span><span class="p">:</span> <span class="s2">&quot;SOC Use Cases (lab)&quot;</span>     <span class="c1"># optional, disambiguates the name</span>
+    <span class="n">inputs</span><span class="p">:</span> <span class="p">{}</span>
+    <span class="n">env</span><span class="p">:</span> <span class="p">{}</span>
+    <span class="n">config</span><span class="p">:</span> <span class="s2">&quot;Office 365 Feed Lab&quot;</span>         <span class="c1"># optional: run&#39;s configuration for the playbook and before/after ops</span>
+    <span class="n">answers</span><span class="p">:</span>                              <span class="c1"># exact prompt title or input name -&gt; answer</span>
+      <span class="s2">&quot;Approve&quot;</span><span class="p">:</span> <span class="mi">0</span>
+      <span class="s2">&quot;re:^Review export of case .*&quot;</span><span class="p">:</span> <span class="s2">&quot;Approve&quot;</span>   <span class="c1"># regex on the title (key prefix re:)</span>
+    <span class="n">before</span><span class="p">:</span> <span class="p">[</span> <span class="p">{</span><span class="n">op</span><span class="p">:</span> <span class="o">...</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="p">{</span><span class="o">...</span><span class="p">}}</span> <span class="p">]</span>  <span class="c1"># operations run before the branch</span>
+    <span class="n">after</span><span class="p">:</span> <span class="p">[</span> <span class="p">{</span><span class="n">op</span><span class="p">:</span> <span class="o">...</span><span class="p">,</span> <span class="n">params</span><span class="p">:</span> <span class="p">{</span><span class="o">...</span><span class="p">}}</span> <span class="p">]</span>   <span class="c1"># operations run after it, even on failure</span>
+    <span class="n">expect_status</span><span class="p">:</span> <span class="n">finished</span>               <span class="c1"># default finished</span>
+    <span class="n">expect_step</span><span class="p">:</span> <span class="s2">&quot;Fetch&quot;</span>                  <span class="c1"># optional step that must finish</span>
+    <span class="n">expect_not_steps</span><span class="p">:</span> <span class="p">[</span><span class="s2">&quot;Notify Analyst&quot;</span><span class="p">]</span>  <span class="c1"># optional steps that must not finish (skipped or absent is fine)</span>
+    <span class="n">expect_outcome</span><span class="p">:</span> <span class="s2">&quot;indicators_fetched&quot;</span>  <span class="c1"># informational label in the record</span>
+    <span class="n">timeout</span><span class="p">:</span> <span class="mi">300</span>
+<span class="n">not_live_testable</span><span class="p">:</span>
+  <span class="o">-</span> <span class="n">item</span><span class="p">:</span> <span class="s2">&quot;HTTP 401 from a bad secret&quot;</span>
+    <span class="n">reason</span><span class="p">:</span> <span class="s2">&quot;the feed is anonymous, so no 401 can be produced live&quot;</span>
+</pre></div>
+</div>
+<p>Placeholders: <code class="docutils literal notranslate"><span class="pre">${NAME}</span></code> resolves from the environment and <code class="docutils literal notranslate"><span class="pre">${seed:key}</span></code>
+from the seed file (<code class="docutils literal notranslate"><span class="pre">scratch/seed.json</span></code> by default, written by <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">seed</span></code>).
+An item whose placeholders (or <code class="docutils literal notranslate"><span class="pre">requires</span></code>) are unresolved is reported as
+<code class="docutils literal notranslate"><span class="pre">needs-provisioning</span></code>. That status is not a failure: it means the lab does not
+have the object the test needs yet. Secrets never reach the record.</p>
+<section id="attributes">
+<h2>Attributes<a class="headerlink" href="#attributes" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.SPEC_NAME" title="pyfsr.connector_live.SPEC_NAME"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SPEC_NAME</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.TRACKED_RECORD" title="pyfsr.connector_live.TRACKED_RECORD"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TRACKED_RECORD</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.LOCAL_RECORD" title="pyfsr.connector_live.LOCAL_RECORD"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LOCAL_RECORD</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.SEED_FILE" title="pyfsr.connector_live.SEED_FILE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SEED_FILE</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.PLACEHOLDER" title="pyfsr.connector_live.PLACEHOLDER"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PLACEHOLDER</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.NEEDS" title="pyfsr.connector_live.NEEDS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NEEDS</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.SKIPPED" title="pyfsr.connector_live.SKIPPED"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SKIPPED</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.NOT_RUN" title="pyfsr.connector_live.NOT_RUN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NOT_RUN</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.FAILING_OP" title="pyfsr.connector_live.FAILING_OP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FAILING_OP</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.FAILING_BRANCH" title="pyfsr.connector_live.FAILING_BRANCH"><code class="xref py py-obj docutils literal notranslate"><span class="pre">FAILING_BRANCH</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.TRANSPORT_RETRIES" title="pyfsr.connector_live.TRANSPORT_RETRIES"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TRANSPORT_RETRIES</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.TRANSPORT_BACKOFF" title="pyfsr.connector_live.TRANSPORT_BACKOFF"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TRANSPORT_BACKOFF</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.SAVE_NAME" title="pyfsr.connector_live.SAVE_NAME"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SAVE_NAME</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.PLAIN_PATH" title="pyfsr.connector_live.PLAIN_PATH"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PLAIN_PATH</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.WRITE_VERBS" title="pyfsr.connector_live.WRITE_VERBS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WRITE_VERBS</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.SAVED_ONLY" title="pyfsr.connector_live.SAVED_ONLY"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SAVED_ONLY</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.ERROR_TEXT_CAP" title="pyfsr.connector_live.ERROR_TEXT_CAP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ERROR_TEXT_CAP</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="exceptions">
+<h2>Exceptions<a class="headerlink" href="#exceptions" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.SpecError" title="pyfsr.connector_live.SpecError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SpecError</span></code></a></p></td>
+<td><p>live.yaml is missing or malformed.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.HarnessError" title="pyfsr.connector_live.HarnessError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">HarnessError</span></code></a></p></td>
+<td><p>A harness step (install, compile, deploy) could not complete.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="classes">
+<h2>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.Run" title="pyfsr.connector_live.Run"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Run</span></code></a></p></td>
+<td><p>State for one harness run: the client, the connector version, counters.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="functions">
+<h2>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.is_write_op" title="pyfsr.connector_live.is_write_op"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_write_op</span></code></a>(→ bool)</p></td>
+<td><p>Whether an operation name marks it as a write: its first underscore-separated token is a write verb.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.transport_retries_for" title="pyfsr.connector_live.transport_retries_for"><code class="xref py py-obj docutils literal notranslate"><span class="pre">transport_retries_for</span></code></a>(→ int)</p></td>
+<td><p>The transport retry count for one operation: its explicit <code class="docutils literal notranslate"><span class="pre">transport_retries</span></code>, else 0 for a</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.load_spec" title="pyfsr.connector_live.load_spec"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_spec</span></code></a>(→ dict[str, Any])</p></td>
+<td><p>Read and validate <code class="docutils literal notranslate"><span class="pre">live.yaml</span></code>. Raises <a class="reference internal" href="#pyfsr.connector_live.SpecError" title="pyfsr.connector_live.SpecError"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpecError</span></code></a> on any problem.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.load_seed" title="pyfsr.connector_live.load_seed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">load_seed</span></code></a>(→ dict[str, Any])</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.resolve" title="pyfsr.connector_live.resolve"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resolve</span></code></a>(→ tuple[Any, list[str]])</p></td>
+<td><p>Substitute placeholders through a nested value. Returns (value, missing names).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.classify_op" title="pyfsr.connector_live.classify_op"><code class="xref py py-obj docutils literal notranslate"><span class="pre">classify_op</span></code></a>(→ str)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.config_on_box" title="pyfsr.connector_live.config_on_box"><code class="xref py py-obj docutils literal notranslate"><span class="pre">config_on_box</span></code></a>(→ bool)</p></td>
+<td><p>Whether the box has a configuration of <code class="docutils literal notranslate"><span class="pre">connector</span></code> with this name.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.error_mode" title="pyfsr.connector_live.error_mode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">error_mode</span></code></a>(→ str)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">typed</span></code> for a mapping of status/code/contains; <code class="docutils literal notranslate"><span class="pre">untyped</span></code> for true, text, or no declaration.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.refusal_mismatch" title="pyfsr.connector_live.refusal_mismatch"><code class="xref py py-obj docutils literal notranslate"><span class="pre">refusal_mismatch</span></code></a>(→ list[str])</p></td>
+<td><p>The declared parts of an expected refusal that the error does not show. Empty when it matches.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.sanitize_error" title="pyfsr.connector_live.sanitize_error"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sanitize_error</span></code></a>(→ str | None)</p></td>
+<td><p>A short, scrubbed description of a refusal or failure for the live record.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.extract_path" title="pyfsr.connector_live.extract_path"><code class="xref py py-obj docutils literal notranslate"><span class="pre">extract_path</span></code></a>(→ Any)</p></td>
+<td><p>The value at <code class="docutils literal notranslate"><span class="pre">path</span></code> in an operation's data, or None when the path is absent.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.run_op" title="pyfsr.connector_live.run_op"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_op</span></code></a>(→ dict[str, Any])</p></td>
+<td><p>Execute one declared operation and return its record row.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.run_branch" title="pyfsr.connector_live.run_branch"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run_branch</span></code></a>(→ dict[str, Any])</p></td>
+<td><p>Run one declared playbook branch and return its record row.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.install_repo" title="pyfsr.connector_live.install_repo"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_repo</span></code></a>(→ str)</p></td>
+<td><p>Make the box serve the staged version of <code class="docutils literal notranslate"><span class="pre">connector</span></code>; return that version.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.compile_playbooks" title="pyfsr.connector_live.compile_playbooks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">compile_playbooks</span></code></a>(→ dict[str, Any])</p></td>
+<td><p>Compile the playbook YAML with fsrpb and return the import envelope as a dict.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.strip_box_config_ids" title="pyfsr.connector_live.strip_box_config_ids"><code class="xref py py-obj docutils literal notranslate"><span class="pre">strip_box_config_ids</span></code></a>(→ int)</p></td>
+<td><p>Replace every connector step's configuration UUID with <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> (the box default).</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.pin_own_connector" title="pyfsr.connector_live.pin_own_connector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pin_own_connector</span></code></a>(→ int)</p></td>
+<td><p>Pin every step of connector <code class="docutils literal notranslate"><span class="pre">name</span></code> to <code class="docutils literal notranslate"><span class="pre">version</span></code> and to the default configuration.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.check_branch_collections" title="pyfsr.connector_live.check_branch_collections"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_branch_collections</span></code></a>(→ None)</p></td>
+<td><p>Refuse a branch whose <code class="docutils literal notranslate"><span class="pre">collection</span></code> is not one this run deploys.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.deploy_playbooks" title="pyfsr.connector_live.deploy_playbooks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">deploy_playbooks</span></code></a>(→ dict[str, Any])</p></td>
+<td><p>Dry-run the collection deploy, then deploy it non-destructively (prune=False).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.build_record" title="pyfsr.connector_live.build_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">build_record</span></code></a>(→ dict[str, Any])</p></td>
+<td><p>The tracked record. No timestamps, box names, primary keys or secrets.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.merge_record" title="pyfsr.connector_live.merge_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">merge_record</span></code></a>(→ dict[str, Any])</p></td>
+<td><p>Fold a partial run (<code class="docutils literal notranslate"><span class="pre">--only</span></code>, <code class="docutils literal notranslate"><span class="pre">--ops-only</span></code>, <code class="docutils literal notranslate"><span class="pre">--branches-only</span></code>) into the tracked record.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.compare_with_prior" title="pyfsr.connector_live.compare_with_prior"><code class="xref py py-obj docutils literal notranslate"><span class="pre">compare_with_prior</span></code></a>(→ list[str])</p></td>
+<td><p>Human lines for every op whose status differs from the tracked record.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.render" title="pyfsr.connector_live.render"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render</span></code></a>(→ str)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.failed" title="pyfsr.connector_live.failed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">failed</span></code></a>(→ bool)</p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.connector_live.check_config_defaults" title="pyfsr.connector_live.check_config_defaults"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check_config_defaults</span></code></a>(→ None)</p></td>
+<td><p>Refuse a run that names a configuration flagged default while another is also default.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.connector_live.main" title="pyfsr.connector_live.main"><code class="xref py py-obj docutils literal notranslate"><span class="pre">main</span></code></a>(→ int)</p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="module-contents">
+<h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.SPEC_NAME">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">SPEC_NAME</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'live.yaml'</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.SPEC_NAME" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.TRACKED_RECORD">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">TRACKED_RECORD</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.TRACKED_RECORD" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.LOCAL_RECORD">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">LOCAL_RECORD</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.LOCAL_RECORD" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.SEED_FILE">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">SEED_FILE</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.SEED_FILE" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.PLACEHOLDER">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">PLACEHOLDER</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.PLACEHOLDER" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.NEEDS">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">NEEDS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'needs-provisioning'</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.NEEDS" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.SKIPPED">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">SKIPPED</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'skipped'</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.SKIPPED" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.NOT_RUN">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">NOT_RUN</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.NOT_RUN" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.FAILING_OP">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">FAILING_OP</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.FAILING_OP" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.FAILING_BRANCH">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">FAILING_BRANCH</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.FAILING_BRANCH" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.TRANSPORT_RETRIES">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">TRANSPORT_RETRIES</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.TRANSPORT_RETRIES" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.TRANSPORT_BACKOFF">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">TRANSPORT_BACKOFF</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(2.0,</span> <span class="pre">5.0)</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.TRANSPORT_BACKOFF" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.SAVE_NAME">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">SAVE_NAME</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.SAVE_NAME" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.PLAIN_PATH">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">PLAIN_PATH</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.PLAIN_PATH" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.WRITE_VERBS">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">WRITE_VERBS</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.WRITE_VERBS" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.is_write_op">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">is_write_op</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">op</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L182"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.is_write_op" title="Link to this definition">¶</a></dt>
+<dd><p>Whether an operation name marks it as a write: its first underscore-separated token is a write verb.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.transport_retries_for">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">transport_retries_for</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">spec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L188"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.transport_retries_for" title="Link to this definition">¶</a></dt>
+<dd><p>The transport retry count for one operation: its explicit <code class="docutils literal notranslate"><span class="pre">transport_retries</span></code>, else 0 for a
+write (see <a class="reference internal" href="#pyfsr.connector_live.WRITE_VERBS" title="pyfsr.connector_live.WRITE_VERBS"><code class="xref py py-data docutils literal notranslate"><span class="pre">WRITE_VERBS</span></code></a>), else <a class="reference internal" href="#pyfsr.connector_live.TRANSPORT_RETRIES" title="pyfsr.connector_live.TRANSPORT_RETRIES"><code class="xref py py-data docutils literal notranslate"><span class="pre">TRANSPORT_RETRIES</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.SAVED_ONLY">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">SAVED_ONLY</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.SAVED_ONLY" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="pyfsr.connector_live.SpecError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">SpecError</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L199"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.SpecError" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ValueError</span></code></a></p>
+<p>live.yaml is missing or malformed.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="pyfsr.connector_live.HarnessError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">HarnessError</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L203"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.HarnessError" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#RuntimeError" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RuntimeError</span></code></a></p>
+<p>A harness step (install, compile, deploy) could not complete.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.load_spec">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">load_spec</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L210"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.load_spec" title="Link to this definition">¶</a></dt>
+<dd><p>Read and validate <code class="docutils literal notranslate"><span class="pre">live.yaml</span></code>. Raises <a class="reference internal" href="#pyfsr.connector_live.SpecError" title="pyfsr.connector_live.SpecError"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpecError</span></code></a> on any problem.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.load_seed">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">load_seed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L322"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.load_seed" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.resolve">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">resolve</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">env</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">saved</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L331"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.resolve" title="Link to this definition">¶</a></dt>
+<dd><p>Substitute placeholders through a nested value. Returns (value, missing names).</p>
+<p><code class="docutils literal notranslate"><span class="pre">${saved:name}</span></code> reads a value an earlier operation saved. A string that is exactly one such
+placeholder takes the saved object itself (a list stays a list); inside a larger string it is
+stringified. A saved name that is not set is reported as <code class="docutils literal notranslate"><span class="pre">saved:name</span></code> among the missing.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.classify_op">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">classify_op</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ok</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">expect</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L387"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.classify_op" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.config_on_box">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">config_on_box</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">connector</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L393"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.config_on_box" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the box has a configuration of <code class="docutils literal notranslate"><span class="pre">connector</span></code> with this name.</p>
+<p><code class="docutils literal notranslate"><span class="pre">resolve_config</span></code> raises ConnectorConfigNotFoundError for an unknown name (it returns None only when
+the connector has no configuration at all). Both mean “not on the box” here.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">Run</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">connector</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">env</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sleep</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable" title="(in Python v3.15)"><span class="pre">collections.abc.Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">time.sleep</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L407"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run" title="Link to this definition">¶</a></dt>
+<dd><p>State for one harness run: the client, the connector version, counters.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.client">
+<span class="sig-name descname"><span class="pre">client</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.client" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.connector">
+<span class="sig-name descname"><span class="pre">connector</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.connector" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.version">
+<span class="sig-name descname"><span class="pre">version</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.version" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.config">
+<span class="sig-name descname"><span class="pre">config</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.config" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.config_name">
+<span class="sig-name descname"><span class="pre">config_name</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.config_name" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.env">
+<span class="sig-name descname"><span class="pre">env</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.env" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.seed">
+<span class="sig-name descname"><span class="pre">seed</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.seed" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.sleep">
+<span class="sig-name descname"><span class="pre">sleep</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.sleep" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.local_details">
+<span class="sig-name descname"><span class="pre">local_details</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">[]</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.local_details" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.config_missing">
+<span class="sig-name descname"><span class="pre">config_missing</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.config_missing" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.playbook_uuids">
+<span class="sig-name descname"><span class="pre">playbook_uuids</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><span class="pre">tuple</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.playbook_uuids" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.saved">
+<span class="sig-name descname"><span class="pre">saved</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.saved" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.next_ref">
+<span class="sig-name descname"><span class="pre">next_ref</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L435"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.next_ref" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.connector_live.Run.config_available">
+<span class="sig-name descname"><span class="pre">config_available</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L439"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.Run.config_available" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a configuration name is on the box. The run’s own configuration is checked once, up front.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.error_mode">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">error_mode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">expect_error</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L482"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.error_mode" title="Link to this definition">¶</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">typed</span></code> for a mapping of status/code/contains; <code class="docutils literal notranslate"><span class="pre">untyped</span></code> for true, text, or no declaration.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.refusal_mismatch">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">refusal_mismatch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">want</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">detail</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">http_status</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L487"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.refusal_mismatch" title="Link to this definition">¶</a></dt>
+<dd><p>The declared parts of an expected refusal that the error does not show. Empty when it matches.</p>
+<p><code class="docutils literal notranslate"><span class="pre">want</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code> or <code class="docutils literal notranslate"><span class="pre">True</span></code> (any refusal), a text (legacy: the text must appear), or a mapping
+whose <code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">code</span></code> and <code class="docutils literal notranslate"><span class="pre">contains</span></code> must each match. <code class="docutils literal notranslate"><span class="pre">status</span></code> is compared with the
+HTTP status of the error (<code class="docutils literal notranslate"><span class="pre">http_status</span></code>) only: a “404” in the message does not match it.
+Returns the names of the mismatched keys, never the error text, which can carry tenant values.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="pyfsr.connector_live.ERROR_TEXT_CAP">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">ERROR_TEXT_CAP</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">200</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.ERROR_TEXT_CAP" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.sanitize_error">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">sanitize_error</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">detail</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">http_status</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L532"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.sanitize_error" title="Link to this definition">¶</a></dt>
+<dd><p>A short, scrubbed description of a refusal or failure for the live record.</p>
+<p><code class="docutils literal notranslate"><span class="pre">HTTP</span> <span class="pre">&lt;status&gt;</span></code>, the connector or server error code when the text shows one, then the first
+<code class="docutils literal notranslate"><span class="pre">ERROR_TEXT_CAP</span></code> characters of the message. Hosts, URLs, IPs, UUID-like and token-like values,
+and e-mail addresses are replaced with <code class="docutils literal notranslate"><span class="pre">&lt;host&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;url&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;ip&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;uuid&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;email&gt;</span></code>
+and <code class="docutils literal notranslate"><span class="pre">&lt;token&gt;</span></code>. Returns None when there is nothing to describe.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.extract_path">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">extract_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L580"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.extract_path" title="Link to this definition">¶</a></dt>
+<dd><p>The value at <code class="docutils literal notranslate"><span class="pre">path</span></code> in an operation’s data, or None when the path is absent.</p>
+<p>A dotted path (<code class="docutils literal notranslate"><span class="pre">value[0].id</span></code>, <code class="docutils literal notranslate"><span class="pre">properties.0.name</span></code>) needs nothing. Any other expression is
+JMESPath and needs the optional <code class="docutils literal notranslate"><span class="pre">jmespath</span></code> package (checked at load time).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.run_op">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">run_op</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#pyfsr.connector_live.Run" title="pyfsr.connector_live.Run"><span class="pre">Run</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">spec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L607"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.run_op" title="Link to this definition">¶</a></dt>
+<dd><p>Execute one declared operation and return its record row.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.run_branch">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">run_branch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">run</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#pyfsr.connector_live.Run" title="pyfsr.connector_live.Run"><span class="pre">Run</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">spec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L741"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.run_branch" title="Link to this definition">¶</a></dt>
+<dd><p>Run one declared playbook branch and return its record row.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.install_repo">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">install_repo</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">repo</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">scratch</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">connector</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">info_version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L850"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.install_repo" title="Link to this definition">¶</a></dt>
+<dd><p>Make the box serve the staged version of <code class="docutils literal notranslate"><span class="pre">connector</span></code>; return that version.</p>
+<p>The harness never replaces. If the box already serves the staged version the
+install is skipped. Otherwise the staged bundle is installed with
+<code class="docutils literal notranslate"><span class="pre">replace=False</span></code>, and the call fails unless the box then serves that version:
+<code class="docutils literal notranslate"><span class="pre">replace=False</span></code> either is refused for a name that is already active, or
+installs alongside the old version while execution keeps routing to the old
+one (see the ghost-connector note in <code class="docutils literal notranslate"><span class="pre">install_from_file</span></code>).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.compile_playbooks">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">compile_playbooks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">repo</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">pb</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scratch</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">fsrpb</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L905"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.compile_playbooks" title="Link to this definition">¶</a></dt>
+<dd><p>Compile the playbook YAML with fsrpb and return the import envelope as a dict.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.strip_box_config_ids">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">strip_box_config_ids</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L929"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.strip_box_config_ids" title="Link to this definition">¶</a></dt>
+<dd><p>Replace every connector step’s configuration UUID with <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> (the box default).</p>
+<p>A configuration UUID exists on one box only, so a compiled playbook that carries one fails
+elsewhere (and on the same box once that configuration is gone). Applies to every connector,
+not just the repo’s own. A Jinja expression in <code class="docutils literal notranslate"><span class="pre">config</span></code> is the playbook’s choice and is kept.
+Returns the number of steps changed.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.pin_own_connector">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">pin_own_connector</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L952"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.pin_own_connector" title="Link to this definition">¶</a></dt>
+<dd><p>Pin every step of connector <code class="docutils literal notranslate"><span class="pre">name</span></code> to <code class="docutils literal notranslate"><span class="pre">version</span></code> and to the default configuration.</p>
+<p>fsrpb takes the version and the configuration UUID from its catalog. A stale catalog pins an
+old version, and a configuration UUID belongs to one box (another box, or the same box after an
+upgrade, has no such config). The repo’s info.json is the truth for its own connector, and
+<code class="docutils literal notranslate"><span class="pre">config:</span> <span class="pre">&quot;&quot;</span></code> means the box’s default configuration. Returns the number of steps changed.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.check_branch_collections">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">check_branch_collections</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">branches</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L976"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.check_branch_collections" title="Link to this definition">¶</a></dt>
+<dd><p>Refuse a branch whose <code class="docutils literal notranslate"><span class="pre">collection</span></code> is not one this run deploys.</p>
+<p>Otherwise the branch runs an older copy of the playbook left on the box (for example a
+renamed “(lab)” collection) and tests stale steps while the fresh deploy goes unused.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.deploy_playbooks">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">deploy_playbooks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L991"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.deploy_playbooks" title="Link to this definition">¶</a></dt>
+<dd><p>Dry-run the collection deploy, then deploy it non-destructively (prune=False).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.build_record">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">build_record</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">spec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">version</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">ops</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branches</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L1007"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.build_record" title="Link to this definition">¶</a></dt>
+<dd><p>The tracked record. No timestamps, box names, primary keys or secrets.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.merge_record">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">merge_record</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">prior</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">partial</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L1029"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.merge_record" title="Link to this definition">¶</a></dt>
+<dd><p>Fold a partial run (<code class="docutils literal notranslate"><span class="pre">--only</span></code>, <code class="docutils literal notranslate"><span class="pre">--ops-only</span></code>, <code class="docutils literal notranslate"><span class="pre">--branches-only</span></code>) into the tracked record.</p>
+<p>Without this a partial run replaced the whole record with its few rows. Op rows match by
+<code class="docutils literal notranslate"><span class="pre">id</span></code> (or op name) in order, branch rows by <code class="docutils literal notranslate"><span class="pre">branch</span></code>; a row that ran replaces the prior
+row with the same key, rows that did not run are kept, and new keys are appended. A prior
+record for another connector version is not merged (the partial run is the record).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.compare_with_prior">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">compare_with_prior</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">prior</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">ops</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L1059"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.compare_with_prior" title="Link to this definition">¶</a></dt>
+<dd><p>Human lines for every op whose status differs from the tracked record.</p>
+<p>Rows match in order by id (or op name), so an op that appears twice with different
+params is compared row for row. Rows that did not run (<code class="docutils literal notranslate"><span class="pre">needs-provisioning</span></code>) are skipped.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.render">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">render</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ops</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branches</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diffs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L1091"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.render" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.failed">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">failed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ops</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">branches</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">diffs</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L1125"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.failed" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.check_config_defaults">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">check_config_defaults</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">connector</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#set" title="(in Python v3.15)"><span class="pre">set</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L1173"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.check_config_defaults" title="Link to this definition">¶</a></dt>
+<dd><p>Refuse a run that names a configuration flagged default while another is also default.</p>
+<p>Two configurations flagged default for one connector is <code class="docutils literal notranslate"><span class="pre">INTEGRATION-13</span></code>: every operation with no
+explicit configuration fails. A second configuration used by a test must therefore not be a default.
+Runs only when the spec names a configuration and the box reports such a conflict.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.connector_live.main">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.connector_live.</span></span><span class="sig-name descname"><span class="pre">main</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">argv</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.5/src/pyfsr/connector_live.py#L1225"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.connector_live.main" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../../../reference-models.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">Typed models</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="../connector_icon/index.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">pyfsr.connector_icon</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, Dylan Spille
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/ftnt-dspille/pyfsr" aria-label="GitHub"><svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg></a>
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">pyfsr.connector_live</a><ul>
+<li><a class="reference internal" href="#attributes">Attributes</a></li>
+<li><a class="reference internal" href="#exceptions">Exceptions</a></li>
+<li><a class="reference internal" href="#classes">Classes</a></li>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#pyfsr.connector_live.SPEC_NAME"><code class="docutils literal notranslate"><span class="pre">SPEC_NAME</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.TRACKED_RECORD"><code class="docutils literal notranslate"><span class="pre">TRACKED_RECORD</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.LOCAL_RECORD"><code class="docutils literal notranslate"><span class="pre">LOCAL_RECORD</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.SEED_FILE"><code class="docutils literal notranslate"><span class="pre">SEED_FILE</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.PLACEHOLDER"><code class="docutils literal notranslate"><span class="pre">PLACEHOLDER</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.NEEDS"><code class="docutils literal notranslate"><span class="pre">NEEDS</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.SKIPPED"><code class="docutils literal notranslate"><span class="pre">SKIPPED</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.NOT_RUN"><code class="docutils literal notranslate"><span class="pre">NOT_RUN</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.FAILING_OP"><code class="docutils literal notranslate"><span class="pre">FAILING_OP</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.FAILING_BRANCH"><code class="docutils literal notranslate"><span class="pre">FAILING_BRANCH</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.TRANSPORT_RETRIES"><code class="docutils literal notranslate"><span class="pre">TRANSPORT_RETRIES</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.TRANSPORT_BACKOFF"><code class="docutils literal notranslate"><span class="pre">TRANSPORT_BACKOFF</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.SAVE_NAME"><code class="docutils literal notranslate"><span class="pre">SAVE_NAME</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.PLAIN_PATH"><code class="docutils literal notranslate"><span class="pre">PLAIN_PATH</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.WRITE_VERBS"><code class="docutils literal notranslate"><span class="pre">WRITE_VERBS</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.is_write_op"><code class="docutils literal notranslate"><span class="pre">is_write_op()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.transport_retries_for"><code class="docutils literal notranslate"><span class="pre">transport_retries_for()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.SAVED_ONLY"><code class="docutils literal notranslate"><span class="pre">SAVED_ONLY</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.SpecError"><code class="docutils literal notranslate"><span class="pre">SpecError</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.HarnessError"><code class="docutils literal notranslate"><span class="pre">HarnessError</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.load_spec"><code class="docutils literal notranslate"><span class="pre">load_spec()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.load_seed"><code class="docutils literal notranslate"><span class="pre">load_seed()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.resolve"><code class="docutils literal notranslate"><span class="pre">resolve()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.classify_op"><code class="docutils literal notranslate"><span class="pre">classify_op()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.config_on_box"><code class="docutils literal notranslate"><span class="pre">config_on_box()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run"><code class="docutils literal notranslate"><span class="pre">Run</span></code></a><ul>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.client"><code class="docutils literal notranslate"><span class="pre">Run.client</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.connector"><code class="docutils literal notranslate"><span class="pre">Run.connector</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.version"><code class="docutils literal notranslate"><span class="pre">Run.version</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.config"><code class="docutils literal notranslate"><span class="pre">Run.config</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.config_name"><code class="docutils literal notranslate"><span class="pre">Run.config_name</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.env"><code class="docutils literal notranslate"><span class="pre">Run.env</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.seed"><code class="docutils literal notranslate"><span class="pre">Run.seed</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.sleep"><code class="docutils literal notranslate"><span class="pre">Run.sleep</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.local_details"><code class="docutils literal notranslate"><span class="pre">Run.local_details</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.config_missing"><code class="docutils literal notranslate"><span class="pre">Run.config_missing</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.playbook_uuids"><code class="docutils literal notranslate"><span class="pre">Run.playbook_uuids</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.saved"><code class="docutils literal notranslate"><span class="pre">Run.saved</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.next_ref"><code class="docutils literal notranslate"><span class="pre">Run.next_ref()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.Run.config_available"><code class="docutils literal notranslate"><span class="pre">Run.config_available()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#pyfsr.connector_live.error_mode"><code class="docutils literal notranslate"><span class="pre">error_mode()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.refusal_mismatch"><code class="docutils literal notranslate"><span class="pre">refusal_mismatch()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.ERROR_TEXT_CAP"><code class="docutils literal notranslate"><span class="pre">ERROR_TEXT_CAP</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.sanitize_error"><code class="docutils literal notranslate"><span class="pre">sanitize_error()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.extract_path"><code class="docutils literal notranslate"><span class="pre">extract_path()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.run_op"><code class="docutils literal notranslate"><span class="pre">run_op()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.run_branch"><code class="docutils literal notranslate"><span class="pre">run_branch()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.install_repo"><code class="docutils literal notranslate"><span class="pre">install_repo()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.compile_playbooks"><code class="docutils literal notranslate"><span class="pre">compile_playbooks()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.strip_box_config_ids"><code class="docutils literal notranslate"><span class="pre">strip_box_config_ids()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.pin_own_connector"><code class="docutils literal notranslate"><span class="pre">pin_own_connector()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.check_branch_collections"><code class="docutils literal notranslate"><span class="pre">check_branch_collections()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.deploy_playbooks"><code class="docutils literal notranslate"><span class="pre">deploy_playbooks()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.build_record"><code class="docutils literal notranslate"><span class="pre">build_record()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.merge_record"><code class="docutils literal notranslate"><span class="pre">merge_record()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.compare_with_prior"><code class="docutils literal notranslate"><span class="pre">compare_with_prior()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.render"><code class="docutils literal notranslate"><span class="pre">render()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.failed"><code class="docutils literal notranslate"><span class="pre">failed()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.check_config_defaults"><code class="docutils literal notranslate"><span class="pre">check_config_defaults()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.connector_live.main"><code class="docutils literal notranslate"><span class="pre">main()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../../../_static/documentation_options.js?v=6cb07b42"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

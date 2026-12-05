@@ -1,0 +1,177 @@
+pyfsr.layout
+============
+
+.. py:module:: pyfsr.layout
+
+.. autoapi-nested-parse::
+
+   The layout tree behind dashboards, reports and detail/list view templates.
+
+   FortiSOAR stores a dashboard (``/api/3/dashboard``), a report (``/api/3/reporting``) and a module's
+   detail or list template (``system_view_templates``) the same way: a ``config`` whose ``rows`` is a
+   list of rows, each with ``columns``, each column with ``widgets`` (the tiles). A tile is
+   ``{"type": ..., "config": {...}}`` and its config carries a ``wid``: the platform matches a saved
+   setting to its tile through that key.
+
+   :class:`Layout` edits that tree in place and nothing else. It never builds a record from scratch, so
+   every key it does not know about (``actionButtons``, ``workspace``, ``filterArray``, ...) survives, and
+   it never drops a ``wid``. The API classes that read and write the three kinds of record
+   (:class:`~pyfsr.api.dashboards.DashboardsAPI`, :class:`~pyfsr.api.reporting.ReportingAPI`,
+   :class:`~pyfsr.api.view_templates.ViewTemplatesAPI`) all go through it.
+
+   .. rubric:: Example
+
+   >>> layout = Layout({"rows": []})
+   >>> row = layout.add_row([{"style": "col-lg-6", "widgets": [{"type": "cardCount", "config": {"title": "Open"}}]}])
+   >>> [t.type for t in layout.tiles()]
+   ['cardCount']
+   >>> wid = next(layout.tiles()).wid
+   >>> layout.set_tile_config(wid, {"title": "Open alerts"})
+   >>> layout.find(wid).title
+   'Open alerts'
+   >>> layout.remove_tile(wid)
+   >>> layout.rows
+   []
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.layout.ACTIONS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.layout.Tile
+   pyfsr.layout.Layout
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.layout.new_wid
+   pyfsr.layout.new_tile
+   pyfsr.layout.new_row
+
+
+Module Contents
+---------------
+
+.. py:data:: ACTIONS
+   :value: ('rename', 'add_row', 'remove_row', 'move_row', 'set_widget_config', 'remove_widget')
+
+
+.. py:class:: Tile
+
+   One tile found in a layout. ``widget`` is the live dict, so editing it edits the layout.
+
+
+   .. py:attribute:: wid
+      :type:  str | None
+
+
+   .. py:attribute:: type
+      :type:  str | None
+
+
+   .. py:attribute:: title
+      :type:  str | None
+
+
+   .. py:attribute:: widget
+      :type:  dict[str, Any]
+
+
+   .. py:attribute:: column
+      :type:  dict[str, Any]
+
+
+   .. py:attribute:: row
+      :type:  dict[str, Any]
+
+
+   .. py:attribute:: rows
+      :type:  list[dict[str, Any]]
+
+
+.. py:function:: new_wid() -> str
+
+.. py:function:: new_tile(spec: dict[str, Any]) -> dict[str, Any]
+
+   A tile from ``{"type": ..., "config": {...}}``, given a ``wid`` when its config has none.
+
+
+.. py:function:: new_row(columns: list[dict[str, Any]]) -> dict[str, Any]
+
+   A row from ``[{"style": "col-lg-6", "widgets": [tile, ...]}, ...]`` with fresh ``wid`` keys.
+
+
+.. py:class:: Layout(config: dict[str, Any])
+
+   A view onto a ``config`` dict's ``rows`` tree. Methods edit ``config`` in place.
+
+
+   .. py:attribute:: config
+
+
+   .. py:property:: rows
+      :type: list[dict[str, Any]]
+
+
+
+   .. py:method:: tiles(rows: list[dict[str, Any]] | None = None) -> collections.abc.Iterator[Tile]
+
+      Every tile, depth first, including tiles inside a nested ``rows`` tile.
+
+
+
+   .. py:method:: find(wid: str) -> Tile
+
+
+   .. py:method:: summary() -> list[dict[str, Any]]
+
+      Rows, columns and tiles as plain dicts: what an agent or a person needs to pick a ``wid``.
+
+
+
+   .. py:method:: add_row(columns: list[dict[str, Any]], index: int | None = None) -> dict[str, Any]
+
+
+   .. py:method:: remove_row(wid: str) -> None
+
+
+   .. py:method:: move_row(wid: str, index: int) -> None
+
+
+   .. py:method:: set_tile_config(wid: str, config: dict[str, Any]) -> None
+
+      Merge ``config`` into the tile's settings. The tile's ``wid`` never changes.
+
+
+
+   .. py:method:: remove_tile(wid: str) -> None
+
+      Remove a tile and any column or row that this leaves empty.
+
+
+
+   .. py:method:: apply(actions: list[dict[str, Any]]) -> list[str]
+
+      Apply layout actions in order and say what each did.
+
+      The layout actions are ``add_row {columns, index?}``, ``remove_row {wid}``,
+      ``move_row {wid, index}``, ``set_widget_config {wid, config}`` and ``remove_widget {wid}``.
+      ``rename`` is not a layout action: it changes the record, so the record's API handles it.
+      Raises ``ValueError`` on an unknown action or a ``wid`` that is not there; apply to a copy
+      (the record APIs do) when a half-applied list would matter.
+
+
+

@@ -1,0 +1,227 @@
+pyfsr.api.system_settings
+=========================
+
+.. py:module:: pyfsr.api.system_settings
+
+.. autoapi-nested-parse::
+
+   System Settings -- the single ``/api/3/system_settings`` configuration blob.
+
+   FortiSOAR keeps almost every appliance-wide UI/behaviour toggle in one root
+   ``SystemSettings`` record whose ``publicValues`` is a deeply-nested dict
+   (playbook-log filters, recycle-bin TTL, workflow-log config, themes, …). The
+   GUI re-PUTs the *entire* object on every save; this wrapper instead does a
+   read / deep-merge / minimal-PUT so callers only specify the keys they want to
+   change.
+
+   Accessed as ``client.system_settings``.
+
+   .. rubric:: Example
+
+   >>> # Exclude "test"-tagged runs from the playbook execution-log view
+   >>> client.system_settings.set_workflow_log_filter(["test"])
+   >>> # Or merge an arbitrary patch into publicValues
+   >>> client.system_settings.update({"recycleBin": {"enabled": True}})
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.system_settings.SystemSettingsAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: SystemSettingsAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Read and minimally update the root ``SystemSettings`` record.
+
+
+   .. py:method:: get_root() -> pyfsr.models.SystemSettings
+
+      Return the root settings record (the one whose ``parent`` is null).
+
+      ``GET /api/3/system_settings?$relationships=true`` returns the root plus
+      its ``sections`` (TAXII, iframe, …); this picks out the root object.
+      Returns a typed :class:`~pyfsr.models.SystemSettings` (live-verified
+      shape on 8.0.0: ``name``/``parent`` are ``None`` on the root,
+      ``sections`` inlines the child records; ``publicValues``/``privateValues``
+      are free-form JSON and stay plain dicts).
+
+      Example::
+
+          root = client.system_settings.get_root()
+          print(root["publicValues"].keys())
+
+
+
+   .. py:method:: get_public_values() -> dict[str, Any]
+
+      Return just the root record's ``publicValues`` dict.
+
+      Free-form, appliance-defined JSON (arbitrary by design -- like the
+      connector ``default_config`` map), so this stays a plain dict.
+
+      Example::
+
+          values = client.system_settings.get_public_values()
+
+
+
+   .. py:method:: get_named(name: str) -> pyfsr.models.SystemSettings
+
+      Return a ``SystemSettings`` record by its ``name``.
+
+      Some settings live in their own named records rather than the root blob
+      (e.g. ``"Advanced Development Settings"``). Raises ``ValueError`` if no
+      record with that name is returned. Returns a typed
+      :class:`~pyfsr.models.SystemSettings`.
+
+      Example::
+
+          dev = client.system_settings.get_named("Advanced Development Settings")
+
+
+
+   .. py:method:: update(public_values_patch: dict[str, Any] | None = None, *, private_values_patch: dict[str, Any] | None = None) -> pyfsr.models.SystemSettings
+
+      Deep-merge patches into the root record and PUT the minimal body.
+
+      Only ``publicValues`` / ``privateValues`` are sent (not the bulky
+      ``sections`` array), which is all the API needs. Returns the updated
+      root record as a typed :class:`~pyfsr.models.SystemSettings` (the PUT
+      answers the full record, live-verified on 8.0.0).
+
+      :param public_values_patch: keys to merge into ``publicValues``.
+      :param private_values_patch: keys to merge into ``privateValues``.
+
+      Example::
+
+          # Deep-merged into publicValues; only the keys you pass change.
+          client.system_settings.update({"<key>": "<value>"})
+
+
+
+   .. py:method:: get_development_mode() -> pyfsr.models.DevelopmentMode
+
+      Return the current dev-edit toggles as a typed :class:`~pyfsr.models.DevelopmentMode`.
+
+      Reads the *Advanced Development Settings* record (System Settings →
+      Application Editor → *Advanced Development Settings* in the UI).
+      Dict-compatible: ``modes["connectors"]`` keeps working.
+
+      Example::
+
+          modes = client.system_settings.get_development_mode()
+          print(modes.connectors, modes.widgets, modes.agents)
+
+
+
+   .. py:method:: set_development_mode(*, connectors: bool | None = None, widgets: bool | None = None, agents: bool | None = None) -> pyfsr.models.SystemSettings
+
+      Enable/disable editing custom connectors, widgets, and AI agents.
+
+      Flips the *Advanced Development Settings* flags that gate the in-product
+      editors -- ``allowCustomConnector`` / ``allowCustomWidget`` /
+      ``allow_ai_agent`` -- which live in their own named ``SystemSettings``
+      record (``privateValues.values[0]``), not the root blob. Each argument is
+      tri-state: ``True``/``False`` to set, ``None`` (default) to leave as-is.
+
+      .. rubric:: Example
+
+      >>> client.system_settings.set_development_mode(
+      ...     connectors=True, widgets=True, agents=True)
+
+      Returns the updated record as a typed
+      :class:`~pyfsr.models.SystemSettings` (the PUT answers the full
+      record, live-verified on 8.0.0). Raises ``ValueError`` if no flag is
+      given.
+
+
+
+   .. py:method:: set_custom_code_execution(enabled: bool = True) -> pyfsr.models.SystemSettings
+
+      Enable/disable *Custom Code Execution* (the ``code_snippet`` gate).
+
+      Convenience wrapper over :meth:`set_development_mode`: in FortiSOAR the
+      "Custom Code Execution" toggle in *System Settings → Advanced Development
+      Features* is the SAME flag as the custom-**connector** toggle
+      (``allowCustomConnector``) -- its in-product notice/risk strings are the
+      ``..._CUSTOM_CODE_EXECUTION`` ones. With it off, a ``code_snippet`` step
+      fails at runtime with *"Custom Code Execution is disabled. Enable this
+      feature in Settings"*.
+
+      Equivalent to ``set_development_mode(connectors=enabled)``; creates the
+      *Advanced Development Settings* record on a fresh appliance where it has
+      never been saved. Returns the updated record.
+
+      Example::
+
+          # Security-sensitive: lets code_snippet steps run arbitrary Python on the appliance.
+          client.system_settings.set_custom_code_execution(False)
+
+
+
+   .. py:method:: allow_agent_upload(enabled: bool = True) -> pyfsr.models.SystemSettings
+
+      Enable/disable custom AI agent upload (``allow_ai_agent``).
+
+      The agent counterpart of the custom connector/widget toggles, and
+      equivalent to ``set_development_mode(agents=enabled)``. Like those, it
+      gates the *UI* (the agent import button); fsr-ai's import endpoint does
+      not check it, so :meth:`~pyfsr.api.ai.AIApi.import_agent` works over the
+      API either way (8.0.1). Returns the updated record.
+
+      Example::
+
+          client.system_settings.allow_agent_upload(True)  # UI agent import button only
+
+
+
+   .. py:method:: agent_upload_allowed() -> bool
+
+      Whether custom AI agent upload (``allow_ai_agent``) is enabled.
+
+      Example::
+
+          if not client.system_settings.agent_upload_allowed():
+              print("custom AI agent upload is disabled in the UI")
+
+
+
+   .. py:method:: set_workflow_log_filter(tags: list[str], operation: str = 'exclude') -> pyfsr.models.SystemSettings
+
+      Set the playbook execution-log tag filter (Settings → Playbooks → Logs).
+
+      ``operation`` is ``"exclude"`` or ``"include"``. Note the FortiSOAR key
+      is the (misspelled) ``filterOpration`` -- handled here so callers don't
+      have to reproduce the typo.
+
+      Example::
+
+          client.system_settings.set_workflow_log_filter(["<tag>"], operation="exclude")
+
+
+
+   .. py:method:: set_playbook_debug_logging(enabled: bool = True, *, allow_playbook_override: bool = False) -> pyfsr.models.SystemSettings
+
+      Set the global playbook execution-log verbosity (Settings → Playbooks).
+
+      ``enabled`` turns on full debug logging for every run;
+      ``allow_playbook_override=False`` forces individual playbooks to use the
+      global setting (they can't opt out). Maps to
+      ``publicValues.workflow_log_config``.
+
+      Example::
+
+          client.system_settings.set_playbook_debug_logging(True)  # full debug logs for every run
+
+
+

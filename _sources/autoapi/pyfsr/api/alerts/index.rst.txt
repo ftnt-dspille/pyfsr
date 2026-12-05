@@ -1,0 +1,184 @@
+pyfsr.api.alerts
+================
+
+.. py:module:: pyfsr.api.alerts
+
+.. autoapi-nested-parse::
+
+   The alerts module - ``client.alerts``.
+
+   A typed shortcut over :class:`~pyfsr.records.RecordSet` for the alerts module:
+   create/read/update alerts with friendly picklist values (``severity``,
+   ``status``, ``type``) resolved to IRIs automatically. Reads return raw Hydra
+   dicts rather than typed models - see :doc:`/guides/records` for the
+   dict-vs-model distinction and when to reach for each.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.alerts.AlertsAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: AlertsAPI(client)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Typed shortcut for the alerts module.
+
+   ``client.alerts`` returns the same typed, dict-compatible models as
+   ``client.records("alerts")`` (:class:`~pyfsr.models.Alert`,
+   :class:`~pyfsr.models.HydraCollection[Alert]`) -- see
+   :doc:`/guides/records` for the dict-vs-model distinction.
+
+   >>> client = demo_client()
+   >>> alert = client.alerts.get("9f0eb603-ac1e-41c3-b47b-444589beed39")
+   >>> (alert["@type"], alert["name"])
+   ('Alert', 'Response Capture Test Alert')
+
+
+   .. py:attribute:: module
+      :value: 'alerts'
+
+
+
+   .. py:method:: create(*, resolve_picklists: bool = True, **data: Any) -> pyfsr.models._generated.Alert
+
+      Create a new alert in FortiSOAR.
+
+      :param resolve_picklists: When True (default), friendly picklist
+                                values (e.g. ``severity="High"``) are mapped to the IRIs the API
+                                stores before sending, and picklist fields in the created alert
+                                come back as friendly values. Pass ``resolve_picklists=False`` to
+                                skip that (and the metadata lookup it needs) when every value is
+                                already an IRI.
+      :type resolve_picklists: bool
+      :param \*\*data: Keyword arguments containing alert configuration.
+                       The following keys are expected:
+
+                       - **name** (*str*): Name of the alert.
+                       - **description** (*str, optional*): Description of the alert.
+                       - **severity** (*str*): Alert severity level, one of:
+                           'Critical', 'High', 'Medium', or 'Low'.
+      :type \*\*data: Any
+
+      :returns: The created alert as a typed (dict-compatible) model.
+      :rtype: Alert
+
+      Example::
+
+          alert = client.alerts.create(
+              name="Test Alert",
+              description="This is a test alert",
+              severity="High",  # friendly picklist value, resolved to its IRI
+          )
+          print(alert["uuid"])
+
+
+
+   .. py:method:: list(params: dict | None = None, *, resolve_picklists: bool = True) -> pyfsr.models.base.HydraCollection[pyfsr.models._generated.Alert]
+
+      List all alerts with optional filtering.
+
+      Picklist fields (``severity``, ``status``) come back as friendly values
+      (``"High"``) by default; pass ``resolve_picklists=False`` to keep the
+      raw picklist IRIs.
+
+      .. note::
+
+          This returns the page as a typed (dict-compatible)
+          :class:`~pyfsr.models.HydraCollection` envelope: ``page.members``
+          lists the :class:`~pyfsr.models.Alert` rows and ``page.total_items``
+          the match count, while the wire keys (``page["hydra:member"]``)
+          stay reachable. Prefer the modern
+          :meth:`client.records("alerts") <pyfsr.client.FortiSOAR.records>`
+          surface, which unpacks the envelope and offers ``.first()`` /
+          ``.list()`` / iteration::
+
+              from pyfsr import Query
+
+              latest = client.records("alerts").first(
+                  Query().sort("createDate", "DESC")
+              )
+
+      :param params: Optional query parameters for filtering results
+      :param resolve_picklists: When True (default), map picklist IRIs in the
+                                returned alerts to friendly values.
+
+      :returns: The page of alerts matching the criteria
+      :rtype: HydraCollection[Alert]
+
+      Example::
+
+          for alert in client.alerts.list()["hydra:member"]:
+              print(alert["name"])
+          high = client.alerts.list({"severity": "High"}).members
+
+
+
+   .. py:method:: get(alert_id: str, *, resolve_picklists: bool = True) -> pyfsr.models._generated.Alert
+
+      Get a specific alert by ID.
+
+      :param alert_id: The unique identifier of the alert
+      :param resolve_picklists: When True (default), map picklist IRIs in the
+                                returned alert to friendly values.
+
+      :returns: The alert as a typed (dict-compatible) model.
+      :rtype: Alert
+
+      Example::
+
+          alert = client.alerts.get("<alert-uuid>")
+          print(alert["name"], alert["severity"])
+
+
+
+   .. py:method:: update(alert_id: str, data: dict[str, Any], *, resolve_picklists: bool = True) -> pyfsr.models._generated.Alert
+
+      Update an existing alert.
+
+      :param alert_id: The unique identifier of the alert
+      :param data: Updated alert properties
+      :param resolve_picklists: When True (default), friendly picklist values are
+                                mapped to IRIs before sending, and picklist fields in the
+                                updated alert come back as friendly values.
+
+      :returns: The updated alert as a typed (dict-compatible) model.
+      :rtype: Alert
+
+      .. rubric:: Examples
+
+      .. code-block:: python
+
+          client.alerts.update("alert-123", {
+              "severity": "Critical",
+              "description": "Updated description",
+          })
+
+      Example::
+
+          client.alerts.update("<alert-uuid>", {"severity": "Critical"})
+
+
+
+   .. py:method:: delete(alert_id: str) -> None
+
+      Delete an alert.
+
+      :param alert_id: The unique identifier of the alert to delete
+
+      .. rubric:: Example
+
+      >>> client = demo_client()
+      >>> client.alerts.delete("9f0eb603-ac1e-41c3-b47b-444589beed39")
+
+
+

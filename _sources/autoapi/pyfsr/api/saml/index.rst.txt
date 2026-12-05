@@ -1,0 +1,526 @@
+pyfsr.api.saml
+==============
+
+.. py:module:: pyfsr.api.saml
+
+.. autoapi-nested-parse::
+
+   SAML single sign-on configuration (``/api/saml/config``).
+
+   FortiSOAR's SSO settings (Settings > Authentication > SSO in the UI) are served by
+   the platform gateway and proxied under ``/api/saml/*``. The UI reads the whole
+   config with ``GET /api/saml/config``, edits it, and saves it back with
+   ``POST /api/saml/config`` (the full object, not a patch). This wrapper does the
+   same: every write is read → merge → post, so fields you do not pass keep their
+   current values.
+
+   The config has these sections::
+
+       samlEnabled, autoRedirect
+       idpSettings       idpEntityid, idpSsoUrl, idpSlorequestUrl, idpX509Cert
+       spSettings        spEntityid, spAcsUrl, spSloPostUrl, spSloRedirectUrl,
+                         spX509Cert, spPublicKey, spPrivateKey (write-only), refreshHostname
+       securitySettings  authnrequestSigned, logoutrequestSigned,
+                         wantMessagesSigned, wantAssertionsEncrypted
+       userSettings      attributeMappings {firstName, lastName, email, roles},
+                         roleMapping {<IdP role>: [role UUIDs]},
+                         teamMapping {<IdP role>: [team UUIDs]},
+                         defaultRoles, defaultTeams, preProvisionUsers,
+                         overrideRbac, overrideUserAttribute
+
+   **High availability** (live-verified on 8.0.1). The config is stored once for
+   the whole cluster (one SP certificate, one entity ID); the last save from any
+   member wins. Each member's gateway serves an in-memory copy (what
+   :meth:`SamlAPI.get_config` returns); a save makes FortiSOAR restart ``cyops-tomcat`` on
+   every other member automatically, so the others pick it up about a minute
+   later and their SSO is briefly down meanwhile. Per-member entity IDs are not
+   possible; use one shared entity ID and ACS (a DNS name or load balancer) with
+   ``refreshHostname`` false (true makes each member rebuild its URLs from its own
+   hostname when its gateway starts).
+
+   Accessed as ``client.saml``. Needs a user with Security read (and update to save).
+
+   .. rubric:: Example
+
+   >>> cfg = client.saml.get_config()  # doctest: +SKIP
+   >>> client.saml.configure_idp(  # doctest: +SKIP
+   ...     entity_id="https://fac.example.com/saml-idp/soar/metadata/",
+   ...     sso_url="https://fac.example.com/saml-idp/soar/login/",
+   ...     x509_cert=open("fac-idp.pem").read(),
+   ... )
+   >>> client.saml.set_role_mapping(  # doctest: +SKIP
+   ...     "soar-admins", roles=["Full App Permissions"], teams=["SOC Team"]
+   ... )
+   >>> client.saml.enable()  # doctest: +SKIP
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.saml.SamlSpUrls
+   pyfsr.api.saml.SamlIdpSettings
+   pyfsr.api.saml.SamlSpSettings
+   pyfsr.api.saml.SamlSecuritySettings
+   pyfsr.api.saml.SamlUserSettings
+   pyfsr.api.saml.SamlConfig
+   pyfsr.api.saml.SamlAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: SamlSpUrls(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   The service-provider URLs one node presents to the IdP.
+
+
+   .. py:attribute:: entity_id
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: acs_url
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: slo_post_url
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: slo_redirect_url
+      :type:  str | None
+      :value: None
+
+
+
+.. py:class:: SamlIdpSettings(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   The identity-provider side of the config (``idpSettings``).
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: entity_id
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: sso_url
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: slo_request_url
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: x509_cert
+      :type:  str | None
+      :value: None
+
+
+
+.. py:class:: SamlSpSettings(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   The service-provider side of the config (``spSettings``, shared cluster-wide).
+
+   ``private_key`` is write-only: the gateway never returns it, and a save drops
+   it unless the caller passes one (as the UI does).
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: entity_id
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: acs_url
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: slo_post_url
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: slo_redirect_url
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: x509_cert
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: public_key
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: private_key
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: refresh_hostname
+      :type:  bool | None
+      :value: None
+
+
+
+.. py:class:: SamlSecuritySettings(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   The signing/encryption options (``securitySettings``).
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: authn_request_signed
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: logout_request_signed
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: want_messages_signed
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: want_assertions_encrypted
+      :type:  bool | None
+      :value: None
+
+
+
+.. py:class:: SamlUserSettings(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   How assertion attributes become FortiSOAR users (``userSettings``).
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: attribute_mappings
+      :type:  dict[str, str] | None
+      :value: None
+
+
+
+   .. py:attribute:: role_mapping
+      :type:  dict[str, list[str]]
+      :value: None
+
+
+
+   .. py:attribute:: team_mapping
+      :type:  dict[str, list[str]]
+      :value: None
+
+
+
+   .. py:attribute:: default_roles
+      :type:  list[str]
+      :value: None
+
+
+
+   .. py:attribute:: default_teams
+      :type:  list[str]
+      :value: None
+
+
+
+   .. py:attribute:: pre_provision_users
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: override_rbac
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: override_user_attribute
+      :type:  str | None
+      :value: None
+
+
+
+.. py:class:: SamlConfig(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   The full SAML SSO config as the UI sees it (``GET /api/saml/config``).
+
+   Unknown keys the gateway adds are kept (``extra="allow"``) so a
+   round-trip through :meth:`SamlAPI.update_config` loses nothing.
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: enabled
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: auto_redirect
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: idp_settings
+      :type:  SamlIdpSettings | None
+      :value: None
+
+
+
+   .. py:attribute:: sp_settings
+      :type:  SamlSpSettings | None
+      :value: None
+
+
+
+   .. py:attribute:: security_settings
+      :type:  SamlSecuritySettings | None
+      :value: None
+
+
+
+   .. py:attribute:: user_settings
+      :type:  SamlUserSettings | None
+      :value: None
+
+
+
+.. py:class:: SamlAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Read and write FortiSOAR's SAML SSO configuration.
+
+
+   .. py:method:: get_config() -> SamlConfig
+
+      The full SAML config as the UI sees it (``GET /api/saml/config``).
+
+      Example::
+
+          cfg = client.saml.get_config()  # doctest: +SKIP
+          cfg.enabled, cfg.sp_settings.acs_url
+
+
+
+   .. py:method:: is_enabled() -> bool
+
+      Whether SAML sign-in is switched on.
+
+      Example::
+
+          if client.saml.is_enabled():  # doctest: +SKIP
+              print("SSO is on; local accounts still work")
+
+
+
+   .. py:method:: sp_urls() -> SamlSpUrls
+
+      The SP entity ID, ACS and logout URLs as this node currently serves them.
+
+      Example::
+
+          urls = client.saml.sp_urls()  # doctest: +SKIP
+          print(urls.acs_url)           # the ACS/Reply URL to register with the IdP
+
+
+
+   .. py:method:: sp_certificate() -> str | None
+
+      The SP signing certificate (PEM); the same on every node of a cluster.
+
+      Example::
+
+          print(client.saml.sp_certificate())  # PEM, for IdPs that want SP signing certs
+
+
+
+   .. py:method:: sp_metadata() -> str
+
+      The SP metadata XML (the UI's Download button, ``GET /api/saml/metadata``).
+
+      Example::
+
+          xml = client.saml.sp_metadata()  # doctest: +SKIP
+          Path("soar-sp.xml").write_text(xml)
+
+
+
+   .. py:method:: update_config(changes: dict[str, Any]) -> SamlConfig
+
+      Merge ``changes`` into the current config and save it.
+
+      ``changes`` uses the config's own shape; nested sections are merged one
+      level deep (``{"idpSettings": {"idpSsoUrl": ...}}`` keeps the other IdP
+      fields). The write-only ``spPrivateKey`` is dropped unless you pass one,
+      as the UI does.
+
+      Example::
+
+          client.saml.update_config({"autoRedirect": True})  # rest of the config stays
+
+
+
+   .. py:method:: configure_idp(*, entity_id: str, sso_url: str, x509_cert: str, slo_url: str | None = None) -> SamlConfig
+
+      Set the identity provider (entity ID, SSO URL, signing certificate PEM).
+
+      Example::
+
+          client.saml.configure_idp(  # doctest: +SKIP
+              entity_id="https://idp.example.com/saml/metadata",
+              sso_url="https://idp.example.com/saml/login",
+              x509_cert=Path("idp.pem").read_text(),
+          )
+
+
+
+   .. py:method:: set_security(*, authn_request_signed: bool | None = None, logout_request_signed: bool | None = None, want_messages_signed: bool | None = None, want_assertions_encrypted: bool | None = None) -> SamlConfig
+
+      Set the signing/encryption options (only the ones you pass change).
+
+      Example::
+
+          client.saml.set_security(want_assertions_encrypted=True)  # doctest: +SKIP
+
+
+
+   .. py:method:: set_attribute_mappings(**mappings: str) -> SamlConfig
+
+      Map FortiSOAR user fields to IdP assertion attribute names.
+
+      Keys are ``firstName``, ``lastName``, ``email`` and ``roles``; values are
+      the attribute names the IdP sends (case-sensitive).
+
+      Example::
+
+          client.saml.set_attribute_mappings(email="mail", roles="memberOf")  # doctest: +SKIP
+
+
+
+   .. py:method:: set_role_mapping(saml_role: str, *, roles: list[str], teams: list[str] | None = None) -> SamlConfig
+
+      Map one IdP role value to FortiSOAR roles and teams (names, UUIDs or IRIs).
+
+      The IdP role value is matched exactly (case-sensitive) against the
+      assertion's roles attribute.
+
+      Example::
+
+          client.saml.set_role_mapping(  # doctest: +SKIP
+              "soar-admins", roles=["Full App Permissions"], teams=["SOC Team"]
+          )
+
+
+
+   .. py:method:: remove_role_mapping(saml_role: str) -> SamlConfig
+
+      Drop the mapping for one IdP role value.
+
+      Example::
+
+          client.saml.remove_role_mapping("old-idp-role")  # doctest: +SKIP
+
+
+
+   .. py:method:: set_defaults(*, roles: list[str], teams: list[str]) -> SamlConfig
+
+      Fallback roles and teams for users whose IdP roles match no mapping.
+
+      Example::
+
+          client.saml.set_defaults(roles=["Analyst"], teams=["SOC Tier 1"])  # doctest: +SKIP
+
+
+
+   .. py:method:: enable(*, auto_redirect: bool | None = None) -> SamlConfig
+
+      Switch SAML sign-in on (optionally sending users straight to the IdP).
+
+      Example::
+
+          client.saml.enable(auto_redirect=True)  # logins land on the IdP directly
+
+
+
+   .. py:method:: disable() -> SamlConfig
+
+      Switch SAML sign-in off (local accounts keep working).
+
+      Example::
+
+          client.saml.disable()  # back to local sign-in
+
+
+
