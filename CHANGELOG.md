@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- `users.delete(user, *, hard=True)`: deletes a user's People record by login ID or People UUID. The login is deactivated first, so the account cannot sign in; the das login row itself survives (`DELETE /api/auth/users` is refused by the API), and the result says so (`login_row_remains`). `hard=True` purges the row instead of leaving it in the recycle bin.
+
 ## [0.38.3] - 2026-12-04
 
 ### Fixed

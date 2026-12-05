@@ -90,6 +90,7 @@ class _Router:
     def __init__(self, person):
         self.person = person
         self.puts = []
+        self.deletes = []
 
     def get(self, endpoint, params=None, **kw):
         if endpoint == "/api/auth/users":
@@ -104,6 +105,9 @@ class _Router:
         if endpoint == "/api/auth/users":
             return {"response": "Success"}
         return dict(self.person, **data)
+
+    def delete(self, endpoint, params=None, **kw):
+        self.deletes.append((endpoint, params))
 
 
 def test_deactivate_blocks_login_then_marks_inactive():
@@ -248,6 +252,36 @@ def test_deactivate_unknown_login_id_raises_before_any_write():
     else:
         raise AssertionError("expected LookupError")
     assert rec.puts == []
+
+
+def test_delete_blocks_login_then_purges_people_row():
+    rec = _Router(dict(_PERSON, userId=_USER_ID))
+    out = UsersAPI(rec).delete(_PERSON["uuid"])
+    assert rec.puts[0][1]["update"]["status"] == 2  # login blocked first
+    assert rec.deletes == [(f"/api/3/people/{_PERSON['uuid']}", {"$hardDelete": "true", "$showDeleted": "true"})]
+    assert out == {
+        "person_uuid": _PERSON["uuid"],
+        "login_uuid": _USER_ID,
+        "login_blocked": True,
+        "login_row_remains": True,
+    }
+
+
+def test_delete_by_login_id_soft_when_hard_false():
+    rec = _Router(dict(_PERSON, userId=_USER_ID))
+    UsersAPI(rec).delete("admin", hard=False)
+    assert rec.deletes == [(f"/api/3/people/{_PERSON['uuid']}", None)]
+
+
+def test_delete_unknown_login_raises_before_any_write():
+    rec = _Router(dict(_PERSON, userId=_USER_ID))
+    try:
+        UsersAPI(rec).delete("nobody")
+    except LookupError as e:
+        assert "nobody" in str(e)
+    else:
+        raise AssertionError("expected LookupError")
+    assert rec.puts == [] and rec.deletes == []
 
 
 class _Resp:
