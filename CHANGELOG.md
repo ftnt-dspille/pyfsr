@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- `users.delete(user, *, hard=True)`: deletes a user's People record by login ID or People UUID. The login is deactivated first, so the account cannot sign in; the das login row itself survives (`DELETE /api/auth/users` is refused by the API; removing it needs the appliance's `userDelete` script). `hard=True` purges the People row instead of leaving it in the recycle bin.
+- `projection` summary (`summary=True`) keeps `sourceId`, the common dedup key of an ingested record.
+
 ## [0.38.3] - 2026-12-04
 
 ### Fixed

@@ -40,6 +40,7 @@ SUMMARY_FIELDS: tuple[str, ...] = (
     "assignedTo",
     "owner",
     "source",
+    "sourceId",  # the common dedup key of an ingested record: a summary that hides it cannot show a duplicate
     "createDate",
     "modifyDate",
 )

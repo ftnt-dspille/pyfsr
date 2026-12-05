@@ -638,6 +638,42 @@ class UsersAPI(BaseAPI):
 
     @requires_jwt(
         BaseAuth.OPERATION_AUTH,
+        "deleting a user goes through the das user-administration route, which is admin-only (403 under an API key)",
+    )
+    def delete(self, user: str, *, hard: bool = True) -> None:
+        """Delete a user's People record, by login ID or People UUID.
+
+        The login is blocked first (``deactivate``), so the account cannot sign in.
+        The das login row itself survives: ``DELETE /api/auth/users`` is refused by
+        the API, and removing the row needs the appliance's own ``userDelete`` script
+        (see ``pyfsr.cli.appliance.users.delete_logins``). ``hard=True`` (default)
+        purges the People row instead of leaving it in the recycle bin, so a later
+        user with the same login is not resurrected from it.
+
+        Raises:
+            LookupError: no such login, or no People record for it.
+
+        Example::
+
+            # Blocks the login, then purges the People record. Irreversible.
+            client.users.delete("jsmith")
+        """
+        if _is_uuid(user):
+            person_uuid = user
+            person = cast(dict[str, Any], self.client.get(f"/api/3/people/{person_uuid}"))
+            login_uuid = person.get("userId")
+        else:
+            ids = self.lookup(user)
+            person_uuid, login_uuid = ids["person_uuid"], ids["user_id"]
+        if not person_uuid:
+            raise LookupError(f"no People record for login {user!r}")
+        if login_uuid:
+            self.deactivate(person_uuid)  # block sign-in before the People row goes
+        params = {"$hardDelete": "true", "$showDeleted": "true"} if hard else None
+        self.client.delete(f"/api/3/people/{person_uuid}", params=params)
+
+    @requires_jwt(
+        BaseAuth.OPERATION_AUTH,
         "resolving a login ID goes through the das user-administration route, "
         "which is admin-only (403 under an API key, live-verified)",
     )
