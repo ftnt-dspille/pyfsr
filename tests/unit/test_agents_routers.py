@@ -26,6 +26,9 @@ class RecordingClient:
 
     def get(self, endpoint, params=None, **kw):
         self.calls.append(("GET", endpoint, params))
+        if endpoint == "/api/integration/connectors/":  # catalog lookup before agent installs
+            name = (params or {}).get("name")
+            return {"data": [r for r in CATALOG if r["name"] == name]}
         if self._get_payload is not None:
             return self._get_payload
         return {"hydra:member": self._members}
@@ -48,6 +51,12 @@ class RecordingClient:
     def request(self, method, endpoint, data=None, **kw):
         self.calls.append((method, endpoint, data))
         return _Resp(content=self._raw, payload=self._post_payload)
+
+
+CATALOG = [
+    {"name": "cyops_utilities", "version": "3.7.1"},
+    {"name": "hello-world", "version": "1.0.4"},
+]
 
 
 # --------------------------------------------------------------------- agents

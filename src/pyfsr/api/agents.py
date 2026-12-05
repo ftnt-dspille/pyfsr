@@ -31,7 +31,7 @@ Example:
     >>> agent = client.agents.create("edge-1", router=router, installer_type="docker")
     >>> agent.agentId
     'edge-1'
-    >>> client.agents.install_connector(agent.agentId, name="cyops_utilities", version="3.7.1")
+    >>> client.agents.install_connector(agent.agentId, name="cyops_utilities", version="3.7.1")  # doctest: +SKIP
     {'result': 'Success'}
     >>> client.agents.delete(agent.uuid)
 """
@@ -285,7 +285,7 @@ class AgentsAPI(BaseAPI):
 
         Example:
             >>> client = demo_client()
-            >>> client.agents.install_connector("edge-1", name="cyops_utilities", version="3.7.1")
+            >>> client.agents.install_connector("edge-1", name="cyops_utilities", version="3.7.1")  # doctest: +SKIP
             {'result': 'Success'}
         """
         if not isinstance(agent_id, str) or not agent_id.strip():
@@ -312,7 +312,7 @@ class AgentsAPI(BaseAPI):
         agent_id: str,
         *,
         name: str,
-        version: str,
+        version: str | None = None,
         rpm_full_name: str | None = None,
     ) -> dict[str, Any]:
         """Upgrade an installed connector on a remote agent to ``version``.
@@ -330,12 +330,13 @@ class AgentsAPI(BaseAPI):
 
         Example:
             >>> client = demo_client()
-            >>> client.agents.upgrade_connector("edge-1", name="cyops_utilities", version="3.8.0")
+            >>> client.agents.upgrade_connector("edge-1", name="cyops_utilities", version="3.8.0")  # doctest: +SKIP
             {'result': 'Success'}
         """
         if not isinstance(agent_id, str) or not agent_id.strip():
             raise ValueError("upgrade_connector() requires a non-empty agent_id")
         agent_id = resolve_agent_id(self.client, agent_id)
+        version = resolve_connector_version(self.client, name, version)
         body = {
             "name": name,
             "version": version,
@@ -371,6 +372,10 @@ class AgentsAPI(BaseAPI):
         """
         if not isinstance(agent_id, str) or not agent_id.strip():
             raise ValueError("uninstall_connector() requires a non-empty agent_id")
+        # Deliberately not catalog-checked: removing a placeholder row such as
+        # version "latest" is exactly what this is for.
+        if not isinstance(version, str) or not version.strip() or not name:
+            raise ValueError("uninstall_connector() requires name and a non-empty version")
         agent_id = resolve_agent_id(self.client, agent_id)
         body = {
             "name": name,
@@ -456,22 +461,24 @@ def _is_numeric_version(v: Any) -> bool:
 
 
 def resolve_connector_version(client: Any, name: str, version: str | None = None) -> str:
-    """Return a concrete catalog version of connector ``name``.
+    """Return a version of connector ``name`` that the appliance's catalog lists.
 
-    A numeric ``version`` (``"3.7.3"``) is returned unchanged. ``None`` or
-    ``"latest"`` resolves to the highest numeric version the appliance's
-    catalog (``GET /api/integration/connectors/?name=<name>``) lists; non-numeric
-    catalog entries (placeholder rows) are ignored. Anything else raises
-    ``ValueError``, because the install endpoint stores the string verbatim.
+    The agent install/upgrade endpoints store ``name`` and ``version`` verbatim: a
+    request with version ``"latest"`` or an unknown name answers 500 yet leaves an
+    ``install-in-progress`` row behind, and every later import of that connector
+    on the appliance then fails (``invalid literal for int() with base 10:
+    'latest'``). So nothing is sent until both are known to the catalog
+    (``GET /api/integration/connectors/?name=<name>``):
+
+    - ``None``/``""``/``"latest"`` resolves to the highest numeric version listed;
+    - a numeric version (``"3.7.3"``) must be one the catalog lists;
+    - anything else, or a name the catalog doesn't have, raises ``ValueError``.
 
     Example:
-        >>> client = demo_client()
-        >>> resolve_connector_version(client, "cyops_utilities", "3.7.3")
+        >>> resolve_connector_version(client, "cyops_utilities")  # doctest: +SKIP
         '3.7.3'
     """
-    if _is_numeric_version(version):
-        return version  # type: ignore[return-value]
-    if version not in (None, "", "latest"):
+    if version not in (None, "", "latest") and not _is_numeric_version(version):
         raise ValueError(f"connector version must be numeric like '3.7.3' or 'latest', got {version!r}")
     resp = client.get("/api/integration/connectors/", params={"name": name, "format": "json"})
     rows = resp.get("data", []) if isinstance(resp, dict) else (resp or [])
@@ -480,8 +487,14 @@ def resolve_connector_version(client: Any, name: str, version: str | None = None
         key=_version_key,
     )
     if not found:
-        raise ValueError(f"connector {name!r} has no numeric version in this appliance's catalog")
-    return found[-1]
+        raise ValueError(
+            f"connector {name!r} is not in this appliance's catalog (check the exact name, e.g. 'code-snippet')"
+        )
+    if version in (None, "", "latest"):
+        return found[-1]
+    if version not in found:
+        raise ValueError(f"connector {name!r} version {version!r} is not in the catalog; known: {', '.join(found)}")
+    return version  # type: ignore[return-value]
 
 
 def resolve_agent_id(client: Any, ref: str) -> str:

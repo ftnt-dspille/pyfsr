@@ -627,6 +627,13 @@ def _is_remote_action(raw: Any) -> bool:
     )
 
 
+def _require_numeric_version(version: Any, where: str) -> None:
+    """Refuse a non-numeric connector version (``"latest"``, ``""``) before it is sent:
+    the platform stores it verbatim and later imports fail on ``int(version)``."""
+    if not (isinstance(version, str) and version and all(p.isdigit() for p in version.split("."))):
+        raise ValueError(f"{where}(): connector version must be numeric like '3.7.3', got {version!r}")
+
+
 def _bump_version(version: str, part: str = "patch") -> str:
     """Increment a ``MAJOR.MINOR.PATCH`` version. Non-semver input gets a numeric
     suffix bumped if present, else ``.1`` appended -- never raises, so a reupload
@@ -774,6 +781,7 @@ class ConnectorsAPI(BaseAPI):
 
             client.connectors.install("fortinet-fortisiem", "6.1.0", wait=True)
         """
+        _require_numeric_version(version, "install")
         resp = self.client.post("/api/3/solutionpacks/install", data={"name": name, "version": version})
         resp = resp if isinstance(resp, dict) else {"result": resp}
         if not wait:
@@ -1126,6 +1134,7 @@ class ConnectorsAPI(BaseAPI):
             summary = client.connectors.ensure_version("code-snippet", "2.1.5", backup_dir="./backups")
             print(summary["action"], summary["configs_before"], summary["configs_after"])
         """
+        _require_numeric_version(version, "ensure_version")
         import os
 
         cur = self.resolve_version(name)
