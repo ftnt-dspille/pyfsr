@@ -640,18 +640,15 @@ class UsersAPI(BaseAPI):
         BaseAuth.OPERATION_AUTH,
         "deleting a user goes through the das user-administration route, which is admin-only (403 under an API key)",
     )
-    def delete(self, user: str, *, hard: bool = True) -> dict[str, Any]:
+    def delete(self, user: str, *, hard: bool = True) -> None:
         """Delete a user's People record, by login ID or People UUID.
 
-        The login is blocked first (``deactivate``), so the account cannot sign in
-        even though the das login row survives: ``DELETE /api/auth/users`` is refused
-        by the API, and removing the row needs the appliance's own ``userDelete``
-        script (see ``pyfsr.cli.appliance.users.delete_logins``). ``hard=True``
-        (default) purges the People row instead of leaving it in the recycle bin, so
-        a later user with the same login is not resurrected from it.
-
-        Returns:
-            ``{"person_uuid", "login_uuid", "login_blocked": True, "login_row_remains": True}``.
+        The login is blocked first (``deactivate``), so the account cannot sign in.
+        The das login row itself survives: ``DELETE /api/auth/users`` is refused by
+        the API, and removing the row needs the appliance's own ``userDelete`` script
+        (see ``pyfsr.cli.appliance.users.delete_logins``). ``hard=True`` (default)
+        purges the People row instead of leaving it in the recycle bin, so a later
+        user with the same login is not resurrected from it.
 
         Raises:
             LookupError: no such login, or no People record for it.
@@ -674,12 +671,6 @@ class UsersAPI(BaseAPI):
             self.deactivate(person_uuid)  # block sign-in before the People row goes
         params = {"$hardDelete": "true", "$showDeleted": "true"} if hard else None
         self.client.delete(f"/api/3/people/{person_uuid}", params=params)
-        return {
-            "person_uuid": person_uuid,
-            "login_uuid": login_uuid,
-            "login_blocked": bool(login_uuid),
-            "login_row_remains": bool(login_uuid),
-        }
 
     @requires_jwt(
         BaseAuth.OPERATION_AUTH,
