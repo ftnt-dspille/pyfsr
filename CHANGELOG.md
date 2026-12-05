@@ -8,6 +8,15 @@ All notable changes to this project will be documented in this file.
 - `users.delete(user, *, hard=True)`: deletes a user's People record by login ID or People UUID. The login is deactivated first, so the account cannot sign in; the das login row itself survives (`DELETE /api/auth/users` is refused by the API; removing it needs the appliance's `userDelete` script). `hard=True` purges the People row instead of leaving it in the recycle bin.
 - `projection` summary (`summary=True`) keeps `sourceId`, the common dedup key of an ingested record.
 
+## [0.38.4] - 2026-12-05
+
+### Fixed
+- `InstanceRegistry.load` honours `FSR_ENV_FILE`. A process started with `FSR_ENV_FILE=<file>` and a `~/.pyfsr/instances.toml` present used to answer for the registry's default alias -- another box -- because nothing read the variable. It now wins over the implicit registry file, like `FSR_BASE_URL`; a missing file is an error.
+- The summary projection keeps `sourceId`, a common de-duplication key.
+
+### Added
+- `users.delete(login)`: blocks the login, then deletes the user's People record.
+
 ## [0.38.3] - 2026-12-04
 
 ### Fixed
