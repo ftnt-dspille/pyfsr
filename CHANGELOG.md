@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `agents.is_alive(agent, timeout=60)`: real liveness. Sends a heartbeat and waits for the
+  record's `healthCheckLastSync` to move; the Online badge (`configurationHealth`) is stale.
+
+### Changed
+- `resolve_connector_version` is now `resolve_installed_connector_version` (the old name
+  still works). Docs and errors say what it checks: connectors installed on the appliance,
+  which is the only place an agent gets connectors from. It was never a catalog check.
+
 ## [0.38.5] - 2026-12-05
 
 ### Added

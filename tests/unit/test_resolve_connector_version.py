@@ -31,13 +31,13 @@ def test_listed_numeric_version_passes():
 
 
 def test_unlisted_numeric_version_is_refused():
-    with pytest.raises(ValueError, match="not in the catalog; known: 3.7.2, 3.10.0"):
+    with pytest.raises(ValueError, match="not installed on this appliance; installed: 3.7.2, 3.10.0"):
         resolve_connector_version(_Catalog(ROWS), "x", "1.2.3")
 
 
 def test_unknown_name_is_refused():
     # The FortiSOC placeholders used names like "code_snippet" (real: "code-snippet").
-    with pytest.raises(ValueError, match="not in this appliance's catalog"):
+    with pytest.raises(ValueError, match="not installed on this appliance"):
         resolve_connector_version(_Catalog(ROWS), "code_snippet", "latest")
 
 
@@ -49,7 +49,7 @@ def test_other_strings_are_refused_without_a_request():
 
 
 def test_only_placeholders_in_catalog_is_an_error():
-    with pytest.raises(ValueError, match="not in this appliance's catalog"):
+    with pytest.raises(ValueError, match="not installed on this appliance"):
         resolve_connector_version(_Catalog([{"name": "x", "version": "latest"}]), "x")
 
 
@@ -119,3 +119,9 @@ def test_agent_uninstall_still_allows_placeholder_versions():
     finally:
         ag.resolve_agent_id = orig
     assert sent["version"] == "latest"
+
+
+def test_old_name_is_the_installed_resolver():
+    from pyfsr.api.agents import resolve_installed_connector_version
+
+    assert resolve_connector_version is resolve_installed_connector_version
