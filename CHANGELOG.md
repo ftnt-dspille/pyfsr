@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.6] - 2026-12-07
+
+### Fixed
+- A client with `verify_ssl=False` no longer prints an `InsecureRequestWarning` on every request
+  (verification was turned off on purpose; the warnings buried CLI output such as `pyfsr instances check`).
+
 ### Added
 - `agents.is_alive(agent, timeout=60)`: real liveness. Sends a heartbeat and waits for the
   record's `healthCheckLastSync` to move; the Online badge (`configurationHealth`) is stale.
