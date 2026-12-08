@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.8] - 2026-12-08
+
+### Documentation
+- `connectors.execute()` notes that 8.0.1 agents reject a direct execute (it sends an empty
+  `secret_key`: "missing integrations verification key"); prove an agent-bound operation with a
+  playbook run.
+
 ## [0.38.7] - 2026-12-08
 
 ### Fixed
