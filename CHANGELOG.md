@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.7] - 2026-12-08
+
 ### Fixed
 - Connector configurations created on a remote agent are found by `resolve_config`,
   `ingestion_status`, `trigger_ingestion` and `data_ingest_wizard` (the hub listing omits
