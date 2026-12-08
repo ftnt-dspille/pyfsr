@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Connector configurations created on a remote agent are found by `resolve_config`,
+  `ingestion_status`, `trigger_ingestion` and `data_ingest_wizard` (the hub listing omits
+  them, so these raised "has no configuration"). `resolve_config` also accepts a config UUID.
+- `data_ingest_wizard(agent=...)` stamps the agent's hex agentId on the cloned steps (a name
+  failed every run with "No agent found with provided agent id") and pins the wired
+  connector version on them.
+- `update_configuration(agent=...)` refuses to move an existing configuration onto another
+  agent: the PUT left the row attached to no install. Create a configuration on the agent.
+
 ## [0.38.6] - 2026-12-07
 
 ### Fixed

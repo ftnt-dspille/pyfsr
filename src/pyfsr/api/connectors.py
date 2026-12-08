@@ -1434,6 +1434,22 @@ class ConnectorsAPI(BaseAPI):
         hit = self._find_configured(connector)
         return hit.configurations if hit else []
 
+    def _configurations_anywhere(self, connector: str) -> list[ConnectorConfigSummary]:
+        """:meth:`configurations` plus every configuration bound to a remote agent.
+
+        The hub listing carries only the hub's own install, so a configuration
+        created on an agent is invisible to it: name and default resolution then
+        failed ("has no configuration") for a connector configured only there.
+        Hub rows come first, so a hub default still wins a version-less lookup.
+        """
+        hub = list(self.configurations(connector))
+        seen = {c.config_id for c in hub}
+        for loc in self.configurations_by_location(connector):
+            if loc.agent and loc.config_id not in seen:
+                hub.append(ConnectorConfigSummary(config_id=loc.config_id, name=loc.name, default=loc.default))
+                seen.add(loc.config_id)
+        return hub
+
     def configurations_by_location(self, connector: str) -> list[ConfigurationLocation]:
         """Every configuration of ``connector`` on the hub AND on each remote agent.
 
@@ -1544,7 +1560,9 @@ class ConnectorsAPI(BaseAPI):
                 return int(row["conn_id"])
         return None
 
-    def resolve_config(self, connector: str, config_name: str | None = None) -> str | None:
+    def resolve_config(
+        self, connector: str, config_name: str | None = None, *, include_agents: bool = True
+    ) -> str | None:
         """Return a config UUID for ``connector``.
 
         With ``config_name`` given, matches by name; otherwise picks the
@@ -1566,13 +1584,18 @@ class ConnectorsAPI(BaseAPI):
             config_id = client.connectors.resolve_config("fortinet-fortisiem", "prod")  # unknown name raises
         """
         configs = self.configurations(connector)
-        if not configs:
-            return None
         chosen = None
         if config_name:
-            chosen = next((c for c in configs if c.name == config_name), None)
+            chosen = next((c for c in configs if config_name in (c.name, c.config_id)), None)
+            if chosen is None and include_agents:
+                configs = self._configurations_anywhere(connector)
+                chosen = next((c for c in configs if config_name in (c.name, c.config_id)), None)
             if chosen is None:
                 raise ConnectorConfigNotFoundError(connector, config_name, [c.name for c in configs if c.name])
+        if not configs and include_agents:
+            configs = self._configurations_anywhere(connector)
+        if not configs:
+            return None
         if chosen is None:
             chosen = next((c for c in configs if c.default), None) or configs[0]
         return chosen.config_id if chosen else None
@@ -2499,6 +2522,7 @@ class ConnectorsAPI(BaseAPI):
                 if agent
                 else f"{connector!r} is not installed"
             )
+        self._refuse_location_move(config_id, connector_id, agent)
         if refuse_unknown is not None:
             validate = True  # an explicit stance implies the schema check the gate needs
         if autofill:
@@ -2535,6 +2559,25 @@ class ConnectorsAPI(BaseAPI):
         # instead of 7.x's int active-flag. ``ConnectorConfig.status`` tolerates
         # this (coerced to None) -- see its validator in models/_integration.py.
         return ConnectorConfig.model_validate(raw)
+
+    def _refuse_location_move(self, config_id: str, connector_id: int, agent: str | None) -> None:
+        """Refuse a PUT that would move an existing configuration onto another agent.
+
+        The PUT re-parents the row onto the agent's install (``connector``) but
+        keeps its stored ``agent``, so the row belongs nowhere: the healthcheck
+        and every playbook step then answer "Could not find a configuration
+        matching the id". Create a configuration on the agent instead
+        (:meth:`create_configuration` with ``agent=``).
+        """
+        if not agent:
+            return
+        row = self._configuration_row(config_id, None)
+        current = getattr(row, "agent", None) if row is not None else None
+        if current and current != agent:
+            raise ValueError(
+                f"configuration {config_id} runs on agent {current!r}; update_configuration cannot move it to "
+                f"agent {agent!r} (install {connector_id}) -- create a new configuration there instead"
+            )
 
     def _default_candidates(self, connector: str, version: str | None = None) -> list[tuple[str, Any]]:
         """``(installed version, configuration summary)`` for every configuration
@@ -2602,7 +2645,7 @@ class ConnectorsAPI(BaseAPI):
         if hits:
             return hits[0][1].config_id
         try:
-            resolved = self.resolve_config(connector, config_id)
+            resolved = self.resolve_config(connector, config_id, include_agents=False)
         except ConnectorConfigNotFoundError:
             resolved = None
         return resolved or config_id
@@ -4027,6 +4070,8 @@ class ConnectorsAPI(BaseAPI):
             raise ValueError(f"{connector!r} is not installed (cannot resolve a version)")
 
         summaries = self.configurations(connector)
+        if not summaries or (config and not any(config in (c.config_id, c.name) for c in summaries)):
+            summaries = self._configurations_anywhere(connector)
         if not summaries:
             raise ValueError(f"{connector!r} has no configuration -- create one before setting up ingestion")
         chosen = None
@@ -4091,8 +4136,11 @@ class ConnectorsAPI(BaseAPI):
                 connector=connector,
                 config_id=config_id,
                 collection_uuid=config_id,
-                agent=agent,
+                # A step's arguments.agent must be the hex agentId: a name there
+                # fails every run with "No agent found with provided agent id".
+                agent=self._agent_id(agent),
                 activate=activate,
+                version=version,
             )
             result.playbooks = cloned
             result.cloned = True
@@ -4482,6 +4530,7 @@ class ConnectorsAPI(BaseAPI):
         collection_uuid: str,
         agent: str | None,
         activate: bool,
+        version: str | None = None,
     ) -> tuple[IngestionPlaybooks, list[Workflow]]:
         """Clone the sample ingestion playbooks and apply the wizard's rewrites.
 
@@ -4515,7 +4564,7 @@ class ConnectorsAPI(BaseAPI):
                 # tags (fetch/ingest/create/dataingestion/<connector>) onto the
                 # clone, which clone() would otherwise strip.
                 record_tags=[str(t) for t in (source.recordTags or []) if t],
-                transform=lambda body: _rewrite_ingestion_playbook(body, connector, config_id, suffix, agent),
+                transform=lambda body: _rewrite_ingestion_playbook(body, connector, config_id, suffix, agent, version),
             )
             uuid_map[source_uuid] = str(created.get("uuid"))
             clones[source_uuid] = Workflow.model_validate(created)
@@ -4579,6 +4628,7 @@ def _rewrite_ingestion_playbook(
     config_id: str,
     suffix: str,
     agent: str | None,
+    version: str | None = None,
 ) -> dict[str, Any]:
     """Apply the wizard's per-configuration rewrites to a cloned playbook body.
 
@@ -4612,6 +4662,10 @@ def _rewrite_ingestion_playbook(
             args["config"] = config_id
             if agent:
                 args["agent"] = agent
+            if version:
+                # The sample keeps the version it was authored against; an agent
+                # runs only what it has installed, so pin the wired version.
+                args["version"] = version
     return body
 
 
