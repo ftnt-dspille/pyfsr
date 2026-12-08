@@ -39,7 +39,11 @@ Example:
     immediately with an in-progress status and an empty ``data``, and the real
     result is pushed over a websocket (not pollable here). ``execute()`` does
     not -- and cannot -- wait for those; don't treat an empty ``data`` from an
-    agent-bound connector as failure.
+    agent-bound connector as failure. On 8.0.1 agents it can also fail outright:
+    the call sends an empty ``secret_key``, and the agent rejects it with
+    "missing integrations verification key" even when the agent is healthy.
+    Playbook runs carry the key, so prove an agent-bound operation with a
+    playbook run, not with ``execute()``.
 """
 
 from __future__ import annotations
