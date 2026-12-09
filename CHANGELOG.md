@@ -4,8 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.9] - 2026-12-09
+
 ### Added
-- `pyfsr api find <words>` / `show <path>` / `groups` and `pyfsr.api_index.find()`: offline search of the client's own methods and `fsr.records(module)` (path, signature, first docstring line; synonyms + stems; accuracy test: 40/40 tuned, 14/15 held-out in the top 3), so an agent finds `fsr.api_keys.create` instead of hand-building the HTTP call.
+- `pyfsr api find <words>` / `show <path>` / `groups` and `pyfsr.api_index.find()`: offline search of the client's own methods and `fsr.records(module)` (path, signature, first docstring line): synonyms, stems and typo correction, plus a weak-match signal when pyfsr has no method for the task; covered by an accuracy test over 175 task phrasings, so an agent finds `fsr.api_keys.create` instead of hand-building the HTTP call.
 
 ## [0.38.8] - 2026-12-08
 
