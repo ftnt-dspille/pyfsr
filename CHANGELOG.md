@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `pyfsr api find <words>` / `show <path>` / `groups` and `pyfsr.api_index.find()`: offline search of the client's own methods (path, signature, first docstring line), so an agent finds `fsr.api_keys.create` instead of hand-building the HTTP call.
+
 ## [0.38.8] - 2026-12-08
 
 ### Documentation

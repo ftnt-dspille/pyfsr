@@ -12,6 +12,7 @@ import sys
 
 from . import _output
 from . import ai_eval as ai_eval_cmds
+from . import api as api_cmds
 from . import connector as connector_cmds
 from . import hub as hub_cmds
 from . import instances as instances_cmds
@@ -574,6 +575,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_records_delete.add_argument("id", nargs="+", help="one or more record UUIDs to delete")
     p_records_delete.add_argument("--yes", action="store_true", help="skip confirmation")
     p_records_delete.set_defaults(func=cmd_records_delete)
+
+    # --- api group (top-level; offline search of pyfsr's own methods) ---
+    p_api = sub.add_parser("api", help="search pyfsr's own methods for a task (offline): find, show, groups")
+    api_sub = p_api.add_subparsers(dest="api_command", required=True)
+    api_cmds.build_subparser(api_sub)
 
     # --- jinja group (top-level; offline reference DB query, no appliance) ---
     p_jinja = sub.add_parser(
