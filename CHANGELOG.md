@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.10] - 2026-12-09
+
+### Documentation
+- Clearer first-line summaries (what `pyfsr api find` shows) for `api_keys.create` (it creates the key; make the API-key user first), `export_config.create_export_template`, `picklists.options`/`values`, and `records(module).list`/`query`.
+
 ## [0.38.9] - 2026-12-09
 
 ### Added
