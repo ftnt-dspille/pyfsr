@@ -984,7 +984,7 @@ class ExportConfigAPI(BaseAPI):
     def create_export_template(
         self, name: str, options: dict[str, Any], metadata: dict[str, Any] | None = None
     ) -> ExportTemplateRow:
-        """Create the actual export template - internal method
+        """Save an export template (what to export) under a name, for later export runs.
 
         Example::
 
