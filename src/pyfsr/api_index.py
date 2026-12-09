@@ -43,6 +43,20 @@ _STOP = {
     "my",
     "from",
     "get_all",
+    "all",
+    "up",
+    "new",
+    "some",
+    "any",
+    "that",
+    "this",
+    "me",
+    "please",
+    "using",
+    "via",
+    "pyfsr",
+    "fsr",
+    "fortisoar",
 }
 # A few FortiSOAR words agents use for the same thing.
 _SYN = {
@@ -56,6 +70,27 @@ _SYN = {
     "make": ["create"],
     "fetch": ["get", "list"],
     "show": ["get", "list"],
+    "look": ["find", "resolve", "lookup"],
+    "lookup": ["find", "resolve", "lookup"],
+    "schema": ["describe", "field", "schema"],
+    "endpoint": ["request"],
+    "rest": ["request"],
+    "http": ["request"],
+    "raw": ["request"],
+    "action": ["operation", "action"],
+    "actions": ["operation", "action"],
+    "give": ["grant"],
+    "allow": ["grant"],
+    "permission": ["permission", "grant"],
+    "permissions": ["permission", "grant"],
+    "secret": ["plaintext", "secret"],
+    "online": ["alive", "heartbeat"],
+    "approval": ["manual", "input", "approval"],
+    "approvals": ["manual", "input", "approval"],
+    "failed": ["fail", "failure"],
+    "fail": ["fail", "failure"],
+    "stop": ["terminate", "stop"],
+    "kill": ["terminate"],
     "find": ["search", "query", "find"],
     "run": ["run", "execute", "trigger"],
 }
@@ -110,15 +145,28 @@ def index() -> tuple[ApiMethod, ...]:
         seen.add(group)
         methods += _members(cls, group)
     methods += _members(client_mod.FortiSOAR, "")
+    # fsr.records("<module>") returns a RecordSet: the generic CRUD/query path for any module.
+    from pyfsr.records import RecordSet
+
+    methods += [
+        ApiMethod("records(module)", m.name, m.signature, m.summary, m.doc)
+        for m in _members(RecordSet, "records(module)")
+    ]
     return tuple(methods)
 
 
-def _terms(query: str) -> list[str]:
+def _stem(w: str) -> str:
+    """Crude plural/verb trim so 'records', 'alerts', 'installs' match 'record', 'alert', 'install'."""
+    for suf in ("ies", "es", "s"):
+        if len(w) > 4 and w.endswith(suf) and not w.endswith("ss"):
+            return w[: -len(suf)] + ("y" if suf == "ies" else "")
+    return w
+
+
+def _terms(query: str) -> list[list[str]]:
+    """One alternatives-list per query word (synonyms and stem), stopwords dropped."""
     words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if w not in _STOP]
-    out: list[str] = []
-    for w in words:
-        out += _SYN.get(w, [w])
-    return out
+    return [sorted({_stem(x) for x in _SYN.get(w, [w])} | {_stem(w)}) for w in words]
 
 
 def find(query: str, limit: int = 15) -> list[ApiMethod]:
@@ -128,19 +176,30 @@ def find(query: str, limit: int = 15) -> list[ApiMethod]:
         return []
     scored = []
     for m in index():
-        name = f"{m.group} {m.name}".replace("_", " ").lower()
+        name = f"{m.group} {m.name}".replace("_", " ").replace("(", " ").replace(")", " ").lower()
         summary, doc = m.summary.lower(), m.doc.lower()
-        score = 0.0
-        for t in terms:
-            if re.search(rf"\b{re.escape(t)}", name):
-                score += 3
-            elif t in name:
-                score += 2
-            if t in summary:
-                score += 1.5
-            elif t in doc:
-                score += 0.5
-        if score and all(t in f"{name} {doc}" for t in terms[:1]):
-            scored.append((score, m))
+        score, matched = 0.0, 0
+        for alts in terms:
+            best = 0.0
+            for t in alts:
+                if re.search(rf"\b{re.escape(t)}", name):
+                    best = max(best, 3 + (1 if re.search(rf"\b{re.escape(t)}\w*$", name) else 0))
+                elif t in name:
+                    best = max(best, 2)
+                if t in summary:
+                    best = max(best, 1.5) if best < 1.5 else best + 1
+                elif t in doc:
+                    best = max(best, 0.5)
+            score += best
+            matched += best > 0
+        # most of the task's words must land somewhere; the method's own name counts most
+        # group noun + method verb both asked for ("list agents" -> fsr.agents.list): the direct hit
+        g, n = _stem(m.group.split("(")[0].split("_")[-1]), m.name.split("_")[0]
+        if any(g in alts for alts in terms) and any(n in alts for alts in terms):
+            score += 3
+        if any(m.name in alts for alts in terms):  # the whole method name is a word of the task
+            score += 2
+        if matched and matched * 2 >= len(terms):
+            scored.append((score + matched, m))
     scored.sort(key=lambda sm: (-sm[0], sm[1].path))
     return [m for _, m in scored[:limit]]
