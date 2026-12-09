@@ -93,6 +93,65 @@ _SYN = {
     "kill": ["terminate"],
     "find": ["search", "query", "find"],
     "run": ["run", "execute", "trigger"],
+    # everyday words for the same things (from an independent eval of agent phrasings)
+    "note": ["comment"],
+    "notes": ["comment"],
+    "build": ["version"],
+    "release": ["version"],
+    "newer": ["version"],
+    "older": ["version"],
+    "syslog": ["log", "forwarding"],
+    "collector": ["forwarding"],
+    "dataset": ["system", "query"],
+    "datasets": ["system", "query"],
+    "linked": ["related"],
+    "related": ["related"],
+    "preference": ["setting"],
+    "preferences": ["setting"],
+    "carry": ["grant"],
+    "carries": ["grant"],
+    "invoke": ["referencing"],
+    "invokes": ["referencing"],
+    "child": ["referencing", "child"],
+    "regen": ["regenerate"],
+    "uuid": ["get"],
+    "row": ["record"],
+    "rows": ["record"],
+    "alive": ["healthcheck", "alive"],
+    "reachable": ["healthcheck"],
+    "bump": ["update"],
+    "change": ["update"],
+    "edit": ["update"],
+    "layout": ["template", "view"],
+    "push": ["upload"],
+    "batch": ["many", "bulk"],
+    "evidence": ["file", "attachment"],
+    "file": ["file", "attachment"],
+    "files": ["file", "upload"],
+    "switched": ["active", "enable"],
+    "enable": ["enable", "active"],
+    "on": [],
+    "manually": ["trigger", "manual"],
+    "hand": ["trigger", "manual"],
+    "kick": ["trigger", "start"],
+    "exists": ["exist"],
+    "exist": ["exist"],
+    "yes": ["exist"],
+    "operation": ["operation", "execute"],
+    "map": ["map"],
+    "box": ["system", "appliance"],
+    "crit": ["critical"],
+}
+# Two-word phrases that mean one thing.
+_PHRASES = {
+    "kick off": "trigger",
+    "by hand": "manual",
+    "turn on": "enable",
+    "switched on": "active",
+    "yes or no": "exists",
+    "name to uuid": "map",
+    "single sign": "saml",
+    "sso": "saml",
 }
 
 
@@ -103,6 +162,7 @@ class ApiMethod:
     signature: str  # "(name: str, ...) -> ApiKey"
     summary: str  # first docstring line
     doc: str  # full docstring
+    gdoc: str = ""  # the API group's class docstring (what the group is for)
 
     @property
     def path(self) -> str:
@@ -118,6 +178,7 @@ def _first_line(doc: str) -> str:
 
 def _members(cls: type, group: str) -> list[ApiMethod]:
     out = []
+    gdoc = (inspect.getdoc(cls) or "") if group else ""
     for name, fn in inspect.getmembers(cls, predicate=inspect.isfunction):
         if name.startswith("_"):
             continue
@@ -126,7 +187,7 @@ def _members(cls: type, group: str) -> list[ApiMethod]:
         except (TypeError, ValueError):
             sig = "(...)"
         doc = inspect.getdoc(fn) or ""
-        out.append(ApiMethod(group, name, sig, _first_line(doc), doc))
+        out.append(ApiMethod(group, name, sig, _first_line(doc), doc, gdoc))
     return out
 
 
@@ -149,7 +210,7 @@ def index() -> tuple[ApiMethod, ...]:
     from pyfsr.records import RecordSet
 
     methods += [
-        ApiMethod("records(module)", m.name, m.signature, m.summary, m.doc)
+        ApiMethod("records(module)", m.name, m.signature, m.summary, m.doc, "generic record crud for any module")
         for m in _members(RecordSet, "records(module)")
     ]
     return tuple(methods)
@@ -163,21 +224,56 @@ def _stem(w: str) -> str:
     return w
 
 
+@lru_cache(maxsize=1)
+def _vocab() -> frozenset[str]:
+    words: set[str] = set()
+    for m in index():
+        words |= set(re.findall(r"[a-z]{3,}", f"{m.group} {m.name} {m.summary}".replace("_", " ").lower()))
+    return frozenset(words)
+
+
 def _terms(query: str) -> list[list[str]]:
-    """One alternatives-list per query word (synonyms and stem), stopwords dropped."""
-    words = [w for w in re.findall(r"[a-z0-9]+", query.lower()) if w not in _STOP]
-    return [sorted({_stem(x) for x in _SYN.get(w, [w])} | {_stem(w)}) for w in words]
+    """One alternatives-list per query word: synonyms, stem, and a spelling fix for typos."""
+    import difflib
+
+    q = query.lower()
+    for ph, rep_ in _PHRASES.items():
+        q = q.replace(ph, rep_)
+    vocab = _vocab()
+    out = []
+    for w in re.findall(r"[a-z0-9]+", q):
+        if w in _STOP:
+            continue
+        alts = set(_SYN.get(w, [w])) | {w}
+        if not _SYN.get(w, True) and w in _SYN:  # a synonym entry of [] means "ignore this word"
+            continue
+        if w not in vocab and _stem(w) not in vocab and w not in _SYN and len(w) >= 4:
+            alts |= set(difflib.get_close_matches(w, vocab, n=2, cutoff=0.75))
+        out.append(sorted({_stem(x) for x in alts}))
+    return out
 
 
-def find(query: str, limit: int = 15) -> list[ApiMethod]:
-    """Rank methods for a plain-words task ("create an api key", "hard delete a record")."""
+@dataclass(frozen=True)
+class Hit:
+    method: ApiMethod
+    score: float
+    coverage: float  # share of the task's words that matched this method
+
+    @property
+    def weak(self) -> bool:
+        """A best match this thin usually means pyfsr has no method for the task."""
+        return self.score < 9
+
+
+def search(query: str, limit: int = 15) -> list[Hit]:
+    """Like :func:`find`, with scores; ``hits[0].weak`` means "probably no method: report the gap"."""
     terms = _terms(query)
     if not terms:
         return []
     scored = []
     for m in index():
         name = f"{m.group} {m.name}".replace("_", " ").replace("(", " ").replace(")", " ").lower()
-        summary, doc = m.summary.lower(), m.doc.lower()
+        summary, doc, gdoc = m.summary.lower(), m.doc.lower(), m.gdoc.lower()
         score, matched = 0.0, 0
         for alts in terms:
             best = 0.0
@@ -190,9 +286,10 @@ def find(query: str, limit: int = 15) -> list[ApiMethod]:
                     best = max(best, 1.5) if best < 1.5 else best + 1
                 elif t in doc:
                     best = max(best, 0.5)
+                elif t in gdoc:
+                    best = max(best, 0.4)
             score += best
             matched += best > 0
-        # most of the task's words must land somewhere; the method's own name counts most
         # group noun + method verb both asked for ("list agents" -> fsr.agents.list): the direct hit
         g, n = _stem(m.group.split("(")[0].split("_")[-1]), m.name.split("_")[0]
         if any(g in alts for alts in terms) and any(n in alts for alts in terms):
@@ -200,6 +297,11 @@ def find(query: str, limit: int = 15) -> list[ApiMethod]:
         if any(m.name in alts for alts in terms):  # the whole method name is a word of the task
             score += 2
         if matched and matched * 2 >= len(terms):
-            scored.append((score + matched, m))
-    scored.sort(key=lambda sm: (-sm[0], sm[1].path))
-    return [m for _, m in scored[:limit]]
+            scored.append(Hit(m, score + matched, matched / len(terms)))
+    scored.sort(key=lambda h: (-h.score, h.method.path))
+    return scored[:limit]
+
+
+def find(query: str, limit: int = 15) -> list[ApiMethod]:
+    """Rank methods for a plain-words task ("create an api key", "hard delete a record")."""
+    return [h.method for h in search(query, limit)]

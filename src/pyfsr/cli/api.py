@@ -5,23 +5,41 @@ from __future__ import annotations
 import argparse
 import json
 
-from pyfsr.api_index import find, index
+from pyfsr.api_index import index, search
 
 
 def cmd_find(args: argparse.Namespace) -> int:
-    hits = find(" ".join(args.query), limit=args.limit)
+    hits = search(" ".join(args.query), limit=args.limit)
     if args.json:
-        print(json.dumps([{"path": h.path, "signature": h.signature, "summary": h.summary} for h in hits], indent=2))
-        return 0 if hits else 1
-    if not hits:
-        print("No pyfsr method matches. Report the gap; don't build the HTTP call by hand.")
-        return 1
+        print(
+            json.dumps(
+                [
+                    {
+                        "path": h.method.path,
+                        "signature": h.method.signature,
+                        "summary": h.method.summary,
+                        "score": round(h.score, 1),
+                        "weak": h.weak,
+                    }
+                    for h in hits
+                ],
+                indent=2,
+            )
+        )
+        return 0 if hits and not hits[0].weak else 1
+    if not hits or hits[0].weak:
+        print(
+            "No strong match: pyfsr probably has no method for this. Report the gap; don't build the HTTP call by hand."
+        )
+        if not hits:
+            return 1
+        print("Weak candidates, only if one clearly fits:")
     for h in hits:
-        print(f"{h.path}{h.signature}")
-        if h.summary:
-            print(f"    {h.summary}")
+        print(f"{h.method.path}{h.method.signature}")
+        if h.method.summary:
+            print(f"    {h.method.summary}")
     print("\nFull docs: pyfsr api show <path>")
-    return 0
+    return 0 if not hits[0].weak else 1
 
 
 def cmd_show(args: argparse.Namespace) -> int:

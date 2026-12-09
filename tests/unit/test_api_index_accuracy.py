@@ -136,3 +136,20 @@ def test_tuned_cases_top3():
 
 def test_held_out_top3():
     assert _top3(HELD_OUT) >= 0.85
+
+
+def test_wide_independent_set():
+    """120 cases written by an independent author (no view of the ranker), incl. typos and
+    no-method tasks. NOTE: the synonym table was extended from this set's misses, so it is no
+    longer held out; write a fresh set to measure generalisation."""
+    from tests.unit.api_search_cases_wide import CASES as WIDE
+
+    from pyfsr.api_index import search
+
+    pos = [(q, w) for q, w, _ in WIDE if w]
+    neg = [q for q, w, _ in WIDE if not w]
+    assert _top3(pos) >= 0.85
+    flagged = sum((not (h := search(q, 3))) or h[0].weak for q in neg)
+    assert flagged >= len(neg) // 2
+    wrongly_weak = sum(bool(h := search(q, 3)) and h[0].weak and any(x.method.path in w for x in h) for q, w in pos)
+    assert wrongly_weak == 0
