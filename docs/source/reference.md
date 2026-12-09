@@ -164,6 +164,7 @@ autoapi/pyfsr/authoring/index
 :caption: CLI, appliance & content
 
 autoapi/pyfsr/cli/index
+autoapi/pyfsr/api_index/index
 autoapi/pyfsr/appliance/index
 autoapi/pyfsr/repo/index
 autoapi/pyfsr/content_catalog/index
