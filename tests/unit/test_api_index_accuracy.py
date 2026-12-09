@@ -153,3 +153,11 @@ def test_wide_independent_set():
     assert flagged >= len(neg) // 2
     wrongly_weak = sum(bool(h := search(q, 3)) and h[0].weak and any(x.method.path in w for x in h) for q, w in pos)
     assert wrongly_weak == 0
+
+
+def test_fresh_untuned_set():
+    """92 cases by a second independent author. Never tune the ranker on these: this is the honest
+    accuracy figure (80% top-3 when written). If a change lifts it, check it didn't drop elsewhere."""
+    from tests.unit.api_search_cases_fresh import CASES as FRESH
+
+    assert _top3([(q, w) for q, w, _ in FRESH if w]) >= 0.78
