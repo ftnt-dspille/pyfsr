@@ -1,0 +1,190 @@
+pyfsr.api.log_forwarding
+========================
+
+.. py:module:: pyfsr.api.log_forwarding
+
+.. autoapi-nested-parse::
+
+   Log forwarding -- ``client.log_forwarding``.
+
+   Wraps the *Settings → Log Forwarding* page, which sends appliance logs to an
+   external syslog server. The UI talks to the gateway config store at
+   ``/api/gateway/config/syslog``:
+
+   * ``GET``            -- list of configs (``[]`` when none is set up)
+   * ``POST``           -- create; the body carries a client-generated ``uuid``
+   * ``PUT``            -- update; the body is the whole config object
+   * ``DELETE /{uuid}`` -- remove (the UI does this when you untick *enabled*)
+
+   The appliance renders each config into rsyslog (``/etc/rsyslog.d``), the same
+   mechanism as ``csadm log forward``; the UI and CLI configs share one store.
+
+   Field rules (from the gateway's ``SyslogConfig`` bean validation, 8.0.1)::
+
+       field                 required  constraint
+       uuid                  yes       UUID; the client generates it on create
+       config_name           yes       non-blank, ^[a-zA-Z0-9]*$ (no spaces, dashes or dots)
+       server                yes       FQDN, "localhost" or IPv4; no IPv6, no single-label names
+       port                  yes       1-65535
+       protocol              no        tcp | udp | relp
+       syslog_filters        no        list of application | audit
+       enabled               no        bool
+       tls                   no        bool; csadm then needs ca_cert
+       ca_cert/client_cert/
+         client_key          no        PEM text, max 10000 chars each
+       audit_filter_setting  no        the UI's audit-rule object
+
+   A body that fails validation returns "One or more required inputs are missing."
+
+   ``syslog_filters`` picks what is forwarded:
+
+   * ``"application"`` -- FortiSOAR service logs **and** the OS syslog stream
+     (sshd logins, sudo, ...). Commands typed in an interactive shell are not in
+     the OS syslog stream unless shell/exec auditing is enabled on the appliance.
+   * ``"audit"`` -- the FortiSOAR application audit log (record/playbook/user
+     activity), optionally narrowed by ``audit_filter_setting``.
+
+   .. rubric:: Example
+
+   >>> cfg = client.log_forwarding.create("10.0.0.5", 514, config_name="siem",
+   ...                                    protocol="tcp", filters=["application", "audit"])
+   >>> client.log_forwarding.delete(cfg["uuid"])
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.log_forwarding.LOG_FILTERS
+   pyfsr.api.log_forwarding.PROTOCOLS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.log_forwarding.LogForwardingAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: LOG_FILTERS
+   :value: ('application', 'audit')
+
+
+.. py:data:: PROTOCOLS
+   :value: ('udp', 'tcp', 'relp')
+
+
+.. py:class:: LogForwardingAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Create, read, update, and delete syslog forwarding configs.
+
+
+   .. py:method:: list() -> list[pyfsr.models._system.SyslogConfig]
+
+      Return every forwarding config (``[]`` when none exist).
+
+      Returns typed, dict-compatible :class:`~pyfsr.models.SyslogConfig` rows
+      (live-verified stored shape on 8.0.0; the empty cert fields are absent
+      from the stored row).
+
+      Example::
+
+          for cfg in client.log_forwarding.list():
+              print(cfg["config_name"], cfg["server"], cfg["protocol"])
+
+
+
+   .. py:method:: get(config_uuid: str) -> pyfsr.models._system.SyslogConfig | None
+
+      Return the config with ``config_uuid``, or ``None``.
+
+      Example::
+
+          cfg = client.log_forwarding.get("00000000-0000-4000-8000-000000000004")
+          if cfg is None:
+              print("no such forwarding config")
+
+
+
+   .. py:method:: create(server: str, port: int = 514, *, config_name: str, protocol: str = 'udp', filters: list[str] | None = None, enabled: bool = True, tls: bool = False, ca_cert: str = '', client_cert: str = '', client_key: str = '', audit_filter_setting: dict[str, Any] | None = None) -> pyfsr.models._system.SyslogConfig
+
+      Add a forwarding destination.
+
+      :param server: Syslog server FQDN, ``localhost`` or IPv4 address (required).
+      :param port: Server port, 1-65535 (required).
+      :param config_name: Name for the config; letters and digits only (required).
+      :param protocol: ``udp``, ``tcp`` or ``relp``.
+      :param filters: Any of ``application`` / ``audit``; defaults to ``["application"]``
+                      like the UI.
+      :param enabled: Whether forwarding is active. **Ignored by the appliance**:
+                      it stores ``enabled: true`` no matter what is sent (live-verified
+                      on 8.0.0), and the UI's disable is a DELETE, not a PUT.
+      :param tls: Use TLS (requires ``ca_cert``).
+      :param ca_cert: CA chain PEM text, for TLS.
+      :param client_cert: Client certificate PEM text, for mutual TLS.
+      :param client_key: Client key PEM text, for mutual TLS.
+      :param audit_filter_setting: The UI's audit-rule object
+                                   (``{"auditFilter": {"filters": [...]}}``); omit to forward all audit events.
+
+      :returns: The stored config as a typed :class:`~pyfsr.models.SyslogConfig`
+                (live-verified shape; the empty cert fields are absent from the
+                stored row, and ``port`` comes back as a string but reads as int).
+
+      .. warning::
+         Live-verified on 8.0.0: for ``tcp``/``relp`` the appliance validates
+         the target at create time -- it connects to ``server:port`` and
+         relabels the port in SELinux -- so a refused target 400s with the
+         validation transcript as the body. ``udp`` skips that check.
+
+      Example::
+
+          cfg = client.log_forwarding.create(
+              "syslog.example.com",
+              514,
+              config_name="lab",  # letters and digits only
+              protocol="tcp",
+              filters=["application", "audit"],
+          )
+          print(cfg["uuid"])
+
+
+
+   .. py:method:: update(config_uuid: str, **changes: Any) -> pyfsr.models._system.SyslogConfig
+
+      Change fields on an existing config (read, merge, PUT the whole object).
+
+      The PUT answers an empty body (live-verified on 8.0.0), so the updated
+      row is re-read and returned as a typed
+      :class:`~pyfsr.models.SyslogConfig`. Note the appliance ignores
+      ``enabled`` changes on this store: the UI's disable is a DELETE.
+
+      :raises KeyError: no config has ``config_uuid``.
+
+      Example::
+
+          client.log_forwarding.update(
+              "00000000-0000-4000-8000-000000000004",
+              enabled=False,  # stops forwarding; the config is kept
+          )
+
+
+
+   .. py:method:: delete(config_uuid: str) -> None
+
+      Remove a forwarding config. The DELETE answers no body.
+
+      Example::
+
+          client.log_forwarding.delete("00000000-0000-4000-8000-000000000004")  # removes the destination
+
+
+

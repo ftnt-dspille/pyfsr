@@ -1,0 +1,157 @@
+pyfsr.api.layout_records
+========================
+
+.. py:module:: pyfsr.api.layout_records
+
+.. autoapi-nested-parse::
+
+   Records whose ``config`` is a layout tree: dashboards, reports (and, via a helper, view templates).
+
+   :class:`LayoutRecordsAPI` is the shared base for :class:`~pyfsr.api.dashboards.DashboardsAPI` and
+   :class:`~pyfsr.api.reporting.ReportingAPI`. It reads the stored record, edits its layout with
+   :class:`~pyfsr.layout.Layout` and writes it back, so a change never rebuilds a record from scratch
+   and never loses a key it does not know about.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.layout_records.R
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.layout_records.LayoutChange
+   pyfsr.api.layout_records.LayoutDeleted
+   pyfsr.api.layout_records.LayoutRecordsAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: R
+
+.. py:class:: LayoutChange
+
+   Bases: :py:obj:`Generic`\ [\ :py:obj:`R`\ ]
+
+
+   The result of :meth:`LayoutRecordsAPI.update`: the stored record, what was done, and whether it changed.
+
+
+   .. py:attribute:: record
+      :type:  R
+
+
+   .. py:attribute:: done
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:attribute:: changed
+      :type:  bool
+      :value: False
+
+
+
+.. py:class:: LayoutDeleted
+
+   What :meth:`LayoutRecordsAPI.delete` removed.
+
+
+   .. py:attribute:: deleted
+      :type:  bool
+
+
+   .. py:attribute:: uuid
+      :type:  str
+
+
+   .. py:attribute:: name
+      :type:  str | None
+
+
+.. py:class:: LayoutRecordsAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`, :py:obj:`Generic`\ [\ :py:obj:`R`\ ]
+
+
+   Create, read, change and delete records that hold a layout tree.
+
+   Subclasses set ``_BASE`` (the collection path), ``_MODEL`` (the typed record), ``_TEMPLATE_TYPE`` (the
+   ``templateType`` a new record gets) and ``_NOUN`` (for messages).
+
+
+   .. py:method:: layout(name_or_uuid: str) -> pyfsr.layout.Layout
+
+      The record's layout, to read (``summary()``, ``tiles()``). Edit through :meth:`update`, not this.
+
+      Example::
+
+          for tile in client.dashboards.layout("SOC wall").tiles():
+              print(tile.wid, tile.type, tile.title)
+
+
+
+   .. py:method:: create(name: str, rows: list[dict[str, Any]] | None = None, **extra: Any) -> R
+
+      Create a record with rows of columns of tiles (each tile gets a ``wid``). Refuses an existing name.
+
+      ``rows`` is ``[{"columns": [{"style": "col-lg-6", "widgets": [{"type": ..., "config": {...}}]}]}]``.
+
+      Example::
+
+          client.dashboards.create("SOC wall", [
+              {"columns": [{"style": "col-lg-6", "widgets": [{"type": "myWidget-1.0.0"}]}]},
+          ])
+
+
+
+   .. py:method:: update(name_or_uuid: str, actions: list[dict[str, Any]]) -> LayoutChange[R]
+
+      Change a record by actions, applied to the stored record.
+
+      Actions: ``rename {name}``, ``add_row {columns, index?}``, ``remove_row {wid}``, ``move_row {wid, index}``,
+      ``set_widget_config {wid, config}`` (merged; the tile's ``wid`` is kept) and ``remove_widget {wid}``.
+      Every action is applied to a copy first: a bad action raises and nothing is written.
+
+      Example::
+
+          change = client.dashboards.update("SOC wall", [
+              {"action": "rename", "name": "SOC wall 2"},
+              {"action": "set_widget_config", "wid": wid, "config": {"title": "Open alerts"}},
+          ])
+          print(change.changed, change.done)
+
+
+
+   .. py:method:: delete(name_or_uuid: str) -> LayoutDeleted
+
+      Delete a record by uuid or exact name. Refuses the default one (make another the default first).
+
+      Example::
+
+          result = client.dashboards.delete("SOC wall 2")
+          print(result.deleted, result.uuid)
+
+
+
+   .. py:method:: place_widget(name_or_uuid: str, widget: str, version: str, *, title: str | None = None, config: dict[str, Any] | None = None, create: bool = True) -> tuple[R, str]
+
+      Add an installed widget as a new row, creating the record when it does not exist.
+
+      Returns ``(record, wid)``. The ``wid`` is how a later read finds the tile's saved settings.
+
+      Example::
+
+          record, wid = client.dashboards.place_widget("SOC wall", "myWidget", "1.0.0", title="Open")
+
+
+

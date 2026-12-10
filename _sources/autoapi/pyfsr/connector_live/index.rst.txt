@@ -1,0 +1,452 @@
+pyfsr.connector_live
+====================
+
+.. py:module:: pyfsr.connector_live
+
+.. autoapi-nested-parse::
+
+   Shared live-test harness for connector repositories.
+
+   A connector repo declares its live test in ``live.yaml`` at the repo root. The
+   harness reads that file and, against one FortiSOAR box:
+
+   1. packs the repo and installs it with ``replace=False`` (a same-version
+      install is bumped by ``install_from_file``'s default ``bump_patch``, never
+      replaced);
+   2. runs every declared operation through ``connectors.execute``;
+   3. compiles the playbook YAML with ``fsrpb`` and deploys the collections
+      (``dry_run`` first, then ``prune=False``);
+   4. runs every declared playbook branch through ``playbooks.run_and_wait``,
+      which auto-answers manual-input and approval gates from ``answers``;
+   5. writes a tracked, machine-readable record (``docs/live-record.json``) and a
+      local record with timestamps, the box alias and run primary keys
+      (``scratch/live-record.json``, gitignored), prints one table, and exits
+      non-zero when anything failed.
+
+   Usage, from a connector repo root::
+
+       python -m pyfsr.connector_live --instance <alias> [--only a,b]
+           [--ops-only | --branches-only] [--no-install] [--no-deploy]
+           [--no-record] [--seed scratch/seed.json] [--fsrpb PATH]
+
+   ``--instance`` is required; there is no default box.
+
+   ``live.yaml`` schema (every key below is optional except ``connector``)::
+
+       connector: microsoft-office-365-feed-v2   # name the box knows the connector by
+       config: "Office 365 Feed Lab"             # configuration name (or ${NAME})
+       playbooks:
+         source: playbooks/playbooks.yaml        # compiled with fsrpb
+         fsrpb_db: .cache/fsr_reference.db       # optional catalog copy for fsrpb
+       setup: [ {op: create_scratch_user, save: {user_id: id}} ]   # runs once, first
+       teardown: [ {op: delete_scratch_user, params: {user_id: "${saved:user_id}"}} ]  # runs once, last, always
+       ops:
+         - op: fetch_indicator
+           id: fetch_indicator_ips               # optional; defaults to op
+           params: {region: Worldwide}
+           expect: ok                            # ok | error (an expected refusal)
+           expect_error: {status: 404}           # typed refusal: status, code and/or contains (all given must match)
+           config: "Office 365 Feed Bad Secret"  # optional: this operation's own configuration
+           auth_failure: 401                     # shorthand: config required, expect error with status 401
+           save: {feed_id: "value[0].id"}        # values from the result, for later ${saved:feed_id}
+           retry_seconds: 0                      # keep retrying a not-yet-visible object
+           delay_seconds: 0                      # wait before the call (Graph replication lag)
+           transport_retries: 2                  # ConnectionError / ReadTimeout retries (0 disables)
+           note: "IP feed"
+           requires: [SOME_ENV]                  # extra env names that must be set
+       branches:
+         - name: incremental
+           playbook: "Office 365 feed - Incremental indicator pull"
+           collection: "SOC Use Cases (lab)"     # optional, disambiguates the name
+           inputs: {}
+           env: {}
+           config: "Office 365 Feed Lab"         # optional: run's configuration for the playbook and before/after ops
+           answers:                              # exact prompt title or input name -> answer
+             "Approve": 0
+             "re:^Review export of case .*": "Approve"   # regex on the title (key prefix re:)
+           before: [ {op: ..., params: {...}} ]  # operations run before the branch
+           after: [ {op: ..., params: {...}} ]   # operations run after it, even on failure
+           expect_status: finished               # default finished
+           expect_step: "Fetch"                  # optional step that must finish
+           expect_not_steps: ["Notify Analyst"]  # optional steps that must not finish (skipped or absent is fine)
+           expect_outcome: "indicators_fetched"  # informational label in the record
+           timeout: 300
+       not_live_testable:
+         - item: "HTTP 401 from a bad secret"
+           reason: "the feed is anonymous, so no 401 can be produced live"
+
+   Placeholders: ``${NAME}`` resolves from the environment and ``${seed:key}``
+   from the seed file (``scratch/seed.json`` by default, written by ``make seed``).
+   An item whose placeholders (or ``requires``) are unresolved is reported as
+   ``needs-provisioning``. That status is not a failure: it means the lab does not
+   have the object the test needs yet. Secrets never reach the record.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.connector_live.SPEC_NAME
+   pyfsr.connector_live.TRACKED_RECORD
+   pyfsr.connector_live.LOCAL_RECORD
+   pyfsr.connector_live.SEED_FILE
+   pyfsr.connector_live.PLACEHOLDER
+   pyfsr.connector_live.NEEDS
+   pyfsr.connector_live.SKIPPED
+   pyfsr.connector_live.NOT_RUN
+   pyfsr.connector_live.FAILING_OP
+   pyfsr.connector_live.FAILING_BRANCH
+   pyfsr.connector_live.TRANSPORT_RETRIES
+   pyfsr.connector_live.TRANSPORT_BACKOFF
+   pyfsr.connector_live.SAVE_NAME
+   pyfsr.connector_live.PLAIN_PATH
+   pyfsr.connector_live.WRITE_VERBS
+   pyfsr.connector_live.SAVED_ONLY
+   pyfsr.connector_live.ERROR_TEXT_CAP
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   pyfsr.connector_live.SpecError
+   pyfsr.connector_live.HarnessError
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.connector_live.Run
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.connector_live.is_write_op
+   pyfsr.connector_live.transport_retries_for
+   pyfsr.connector_live.load_spec
+   pyfsr.connector_live.load_seed
+   pyfsr.connector_live.resolve
+   pyfsr.connector_live.classify_op
+   pyfsr.connector_live.config_on_box
+   pyfsr.connector_live.error_mode
+   pyfsr.connector_live.refusal_mismatch
+   pyfsr.connector_live.sanitize_error
+   pyfsr.connector_live.extract_path
+   pyfsr.connector_live.run_op
+   pyfsr.connector_live.run_branch
+   pyfsr.connector_live.install_repo
+   pyfsr.connector_live.compile_playbooks
+   pyfsr.connector_live.strip_box_config_ids
+   pyfsr.connector_live.pin_own_connector
+   pyfsr.connector_live.check_branch_collections
+   pyfsr.connector_live.deploy_playbooks
+   pyfsr.connector_live.build_record
+   pyfsr.connector_live.merge_record
+   pyfsr.connector_live.compare_with_prior
+   pyfsr.connector_live.render
+   pyfsr.connector_live.failed
+   pyfsr.connector_live.check_config_defaults
+   pyfsr.connector_live.main
+
+
+Module Contents
+---------------
+
+.. py:data:: SPEC_NAME
+   :value: 'live.yaml'
+
+
+.. py:data:: TRACKED_RECORD
+
+.. py:data:: LOCAL_RECORD
+
+.. py:data:: SEED_FILE
+
+.. py:data:: PLACEHOLDER
+
+.. py:data:: NEEDS
+   :value: 'needs-provisioning'
+
+
+.. py:data:: SKIPPED
+   :value: 'skipped'
+
+
+.. py:data:: NOT_RUN
+
+.. py:data:: FAILING_OP
+
+.. py:data:: FAILING_BRANCH
+
+.. py:data:: TRANSPORT_RETRIES
+   :value: 2
+
+
+.. py:data:: TRANSPORT_BACKOFF
+   :value: (2.0, 5.0)
+
+
+.. py:data:: SAVE_NAME
+
+.. py:data:: PLAIN_PATH
+
+.. py:data:: WRITE_VERBS
+
+.. py:function:: is_write_op(op: str) -> bool
+
+   Whether an operation name marks it as a write: its first underscore-separated token is a write verb.
+
+
+.. py:function:: transport_retries_for(spec: dict[str, Any]) -> int
+
+   The transport retry count for one operation: its explicit ``transport_retries``, else 0 for a
+   write (see :data:`WRITE_VERBS`), else :data:`TRANSPORT_RETRIES`.
+
+
+.. py:data:: SAVED_ONLY
+
+.. py:exception:: SpecError
+
+   Bases: :py:obj:`ValueError`
+
+
+   live.yaml is missing or malformed.
+
+
+.. py:exception:: HarnessError
+
+   Bases: :py:obj:`RuntimeError`
+
+
+   A harness step (install, compile, deploy) could not complete.
+
+
+.. py:function:: load_spec(path: pathlib.Path) -> dict[str, Any]
+
+   Read and validate ``live.yaml``. Raises :class:`SpecError` on any problem.
+
+
+.. py:function:: load_seed(path: pathlib.Path | None) -> dict[str, Any]
+
+.. py:function:: resolve(value: Any, env: dict[str, str], seed: dict[str, Any], saved: dict[str, Any] | None = None) -> tuple[Any, list[str]]
+
+   Substitute placeholders through a nested value. Returns (value, missing names).
+
+   ``${saved:name}`` reads a value an earlier operation saved. A string that is exactly one such
+   placeholder takes the saved object itself (a list stays a list); inside a larger string it is
+   stringified. A saved name that is not set is reported as ``saved:name`` among the missing.
+
+
+.. py:function:: classify_op(ok: bool, expect: str) -> str
+
+.. py:function:: config_on_box(client: Any, connector: str, name: str) -> bool
+
+   Whether the box has a configuration of ``connector`` with this name.
+
+   ``resolve_config`` raises ConnectorConfigNotFoundError for an unknown name (it returns None only when
+   the connector has no configuration at all). Both mean "not on the box" here.
+
+
+.. py:class:: Run(client: Any, connector: str, version: str, config: str | None, env: dict[str, str], seed: dict[str, Any], sleep: collections.abc.Callable[[float], None] = time.sleep)
+
+   State for one harness run: the client, the connector version, counters.
+
+
+   .. py:attribute:: client
+
+
+   .. py:attribute:: connector
+
+
+   .. py:attribute:: version
+
+
+   .. py:attribute:: config
+
+
+   .. py:attribute:: config_name
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: env
+
+
+   .. py:attribute:: seed
+
+
+   .. py:attribute:: sleep
+
+
+   .. py:attribute:: local_details
+      :type:  list[dict[str, Any]]
+      :value: []
+
+
+
+   .. py:attribute:: config_missing
+      :value: False
+
+
+
+   .. py:attribute:: playbook_uuids
+      :type:  dict[tuple[str, str], str]
+
+
+   .. py:attribute:: saved
+      :type:  dict[str, Any]
+
+
+   .. py:method:: next_ref(kind: str) -> str
+
+
+   .. py:method:: config_available(name: str | None) -> bool
+
+      Whether a configuration name is on the box. The run's own configuration is checked once, up front.
+
+
+
+.. py:function:: error_mode(expect_error: Any) -> str
+
+   ``typed`` for a mapping of status/code/contains; ``untyped`` for true, text, or no declaration.
+
+
+.. py:function:: refusal_mismatch(want: Any, detail: str | None, http_status: int | None) -> list[str]
+
+   The declared parts of an expected refusal that the error does not show. Empty when it matches.
+
+   ``want`` is ``None`` or ``True`` (any refusal), a text (legacy: the text must appear), or a mapping
+   whose ``status``, ``code`` and ``contains`` must each match. ``status`` is compared with the
+   HTTP status of the error (``http_status``) only: a "404" in the message does not match it.
+   Returns the names of the mismatched keys, never the error text, which can carry tenant values.
+
+
+.. py:data:: ERROR_TEXT_CAP
+   :value: 200
+
+
+.. py:function:: sanitize_error(detail: str | None, http_status: int | None) -> str | None
+
+   A short, scrubbed description of a refusal or failure for the live record.
+
+   ``HTTP <status>``, the connector or server error code when the text shows one, then the first
+   ``ERROR_TEXT_CAP`` characters of the message. Hosts, URLs, IPs, UUID-like and token-like values,
+   and e-mail addresses are replaced with ``<host>``, ``<url>``, ``<ip>``, ``<uuid>``, ``<email>``
+   and ``<token>``. Returns None when there is nothing to describe.
+
+
+.. py:function:: extract_path(data: Any, path: str) -> Any
+
+   The value at ``path`` in an operation's data, or None when the path is absent.
+
+   A dotted path (``value[0].id``, ``properties.0.name``) needs nothing. Any other expression is
+   JMESPath and needs the optional ``jmespath`` package (checked at load time).
+
+
+.. py:function:: run_op(run: Run, spec: dict[str, Any]) -> dict[str, Any]
+
+   Execute one declared operation and return its record row.
+
+
+.. py:function:: run_branch(run: Run, spec: dict[str, Any]) -> dict[str, Any]
+
+   Run one declared playbook branch and return its record row.
+
+
+.. py:function:: install_repo(client: Any, repo: pathlib.Path, scratch: pathlib.Path, connector: str, info_version: str) -> str
+
+   Make the box serve the staged version of ``connector``; return that version.
+
+   The harness never replaces. If the box already serves the staged version the
+   install is skipped. Otherwise the staged bundle is installed with
+   ``replace=False``, and the call fails unless the box then serves that version:
+   ``replace=False`` either is refused for a name that is already active, or
+   installs alongside the old version while execution keeps routing to the old
+   one (see the ghost-connector note in ``install_from_file``).
+
+
+.. py:function:: compile_playbooks(repo: pathlib.Path, pb: dict[str, Any], scratch: pathlib.Path, fsrpb: str | None) -> dict[str, Any]
+
+   Compile the playbook YAML with fsrpb and return the import envelope as a dict.
+
+
+.. py:function:: strip_box_config_ids(data: dict[str, Any]) -> int
+
+   Replace every connector step's configuration UUID with ``""`` (the box default).
+
+   A configuration UUID exists on one box only, so a compiled playbook that carries one fails
+   elsewhere (and on the same box once that configuration is gone). Applies to every connector,
+   not just the repo's own. A Jinja expression in ``config`` is the playbook's choice and is kept.
+   Returns the number of steps changed.
+
+
+.. py:function:: pin_own_connector(data: dict[str, Any], name: str, version: str) -> int
+
+   Pin every step of connector ``name`` to ``version`` and to the default configuration.
+
+   fsrpb takes the version and the configuration UUID from its catalog. A stale catalog pins an
+   old version, and a configuration UUID belongs to one box (another box, or the same box after an
+   upgrade, has no such config). The repo's info.json is the truth for its own connector, and
+   ``config: ""`` means the box's default configuration. Returns the number of steps changed.
+
+
+.. py:function:: check_branch_collections(branches: list[dict[str, Any]], data: dict[str, Any]) -> None
+
+   Refuse a branch whose ``collection`` is not one this run deploys.
+
+   Otherwise the branch runs an older copy of the playbook left on the box (for example a
+   renamed "(lab)" collection) and tests stale steps while the fresh deploy goes unused.
+
+
+.. py:function:: deploy_playbooks(client: Any, data: dict[str, Any]) -> dict[str, Any]
+
+   Dry-run the collection deploy, then deploy it non-destructively (prune=False).
+
+
+.. py:function:: build_record(spec: dict[str, Any], version: str, ops: list[dict[str, Any]], branches: list[dict[str, Any]]) -> dict[str, Any]
+
+   The tracked record. No timestamps, box names, primary keys or secrets.
+
+
+.. py:function:: merge_record(prior: dict[str, Any] | None, partial: dict[str, Any]) -> dict[str, Any]
+
+   Fold a partial run (``--only``, ``--ops-only``, ``--branches-only``) into the tracked record.
+
+   Without this a partial run replaced the whole record with its few rows. Op rows match by
+   ``id`` (or op name) in order, branch rows by ``branch``; a row that ran replaces the prior
+   row with the same key, rows that did not run are kept, and new keys are appended. A prior
+   record for another connector version is not merged (the partial run is the record).
+
+
+.. py:function:: compare_with_prior(prior: dict[str, Any] | None, ops: list[dict[str, Any]]) -> list[str]
+
+   Human lines for every op whose status differs from the tracked record.
+
+   Rows match in order by id (or op name), so an op that appears twice with different
+   params is compared row for row. Rows that did not run (``needs-provisioning``) are skipped.
+
+
+.. py:function:: render(ops: list[dict[str, Any]], branches: list[dict[str, Any]], spec: dict[str, Any], diffs: list[str]) -> str
+
+.. py:function:: failed(ops: list[dict[str, Any]], branches: list[dict[str, Any]], diffs: list[str], strict: bool) -> bool
+
+.. py:function:: check_config_defaults(client: Any, connector: str, names: set[str]) -> None
+
+   Refuse a run that names a configuration flagged default while another is also default.
+
+   Two configurations flagged default for one connector is ``INTEGRATION-13``: every operation with no
+   explicit configuration fails. A second configuration used by a test must therefore not be a default.
+   Runs only when the spec names a configuration and the box reports such a conflict.
+
+
+.. py:function:: main(argv: list[str] | None = None) -> int
+

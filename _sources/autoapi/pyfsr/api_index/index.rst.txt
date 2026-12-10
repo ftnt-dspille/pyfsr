@@ -1,0 +1,83 @@
+pyfsr.api_index
+===============
+
+.. py:module:: pyfsr.api_index
+
+.. autoapi-nested-parse::
+
+   Search pyfsr's own API: which ``fsr.<group>.<method>`` does a task.
+
+   Offline (no appliance): reads the API groups the ``FortiSOAR`` client attaches and their
+   public methods, with signature and the first docstring line. Use it before writing any
+   HTTP call by hand -- if a search finds nothing, that is a gap to report, not a reason to
+   build the request yourself.
+
+       >>> from pyfsr.api_index import find
+       >>> [h.path for h in find("api key create")][:1]
+       ['fsr.api_keys.create']
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api_index.ApiMethod
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.api_index.index
+   pyfsr.api_index.find
+
+
+Module Contents
+---------------
+
+.. py:class:: ApiMethod
+
+   .. py:attribute:: group
+      :type:  str
+
+
+   .. py:attribute:: name
+      :type:  str
+
+
+   .. py:attribute:: signature
+      :type:  str
+
+
+   .. py:attribute:: summary
+      :type:  str
+
+
+   .. py:attribute:: doc
+      :type:  str
+
+
+   .. py:attribute:: gdoc
+      :type:  str
+      :value: ''
+
+
+
+   .. py:property:: path
+      :type: str
+
+
+
+.. py:function:: index() -> tuple[ApiMethod, Ellipsis]
+
+   Every public method on every API group of the client (plus the client's own).
+
+
+.. py:function:: find(query: str, limit: int = 15) -> list[ApiMethod]
+
+   Rank methods for a plain-words task ("create an api key", "hard delete a record").
+
+
