@@ -27,7 +27,7 @@ import re
 import time
 import urllib.parse
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 from uuid import uuid4 as _uuid4
 
@@ -59,6 +59,7 @@ from ..models import (
     RunEnv,
     RunFailure,
     RunNode,
+    RunOrigin,
     RunResult,
     RunStep,
     RunStepSnapshot,
@@ -562,6 +563,13 @@ def _run_tree_fingerprint(node: Any) -> tuple:
     )
     children = tuple(_run_tree_fingerprint(c) for c in getattr(node, "children", []) or [])
     return (str(getattr(node, "status", None)), steps, children)
+
+
+def _iri_str(value: Any) -> str | None:
+    """A plain IRI string, or ``None`` (an ``{"@id": ...}`` object is unwrapped)."""
+    if isinstance(value, Mapping):
+        value = value.get("@id")
+    return value if isinstance(value, str) and value else None
 
 
 def _shape_run(m: dict[str, Any]) -> RunSummary:
@@ -2438,6 +2446,91 @@ class PlaybooksAPI(BaseAPI):
             return None
 
         return _run_failure_from_full(self.get_execution(pk, step_detail=True), pk)
+
+    def run_origin(self, run: str | int | RunSummary | dict[str, Any]) -> RunOrigin:
+        """Who or what started one run: a person, the appliance, another playbook, or a schedule.
+
+        ``run`` is a run pk, a :class:`~pyfsr.models.RunSummary`, or a raw run row.
+        A pk is fetched first. Returns a :class:`~pyfsr.models.RunOrigin`; see
+        :mod:`pyfsr.run_origin` for the rules. For many runs, use
+        :meth:`run_origins`, which shares one schedule fetch and one lookup per
+        playbook and per person.
+
+        Example:
+            >>> origin = client.playbooks.run_origin("1234")  # doctest: +SKIP
+            >>> origin.kind, origin.schedule_name  # doctest: +SKIP
+            ('schedule', 'Sync FortiSASE')
+        """
+        return self.run_origins([run])[0]
+
+    def run_origins(self, runs: Iterable[str | int | RunSummary | dict[str, Any]]) -> builtins.list[RunOrigin]:
+        """:meth:`run_origin` for many runs, in order, with each lookup made once.
+
+        Fetches the enabled schedules once (only if some run needs the schedule
+        check: no user and no parent), the trigger step of each distinct playbook,
+        and each distinct person's name. A failed lookup leaves its field empty.
+        The live run table's list omits ``user`` and ``template_iri``, so each live
+        run in the input costs one per-run GET to read it in full; historical rows
+        and rows that already carry both keys cost none.
+
+        Example:
+            >>> runs = client.playbooks.execution_history(limit=20)  # doctest: +SKIP
+            >>> kinds = [o.kind for o in client.playbooks.run_origins(runs)]  # doctest: +SKIP
+        """
+        from ..playbook_match import parse_playbook, trigger_step
+        from ..run_origin import classify_run_origin
+        from .schedules import SchedulesAPI
+
+        rows: builtins.list[Mapping[str, Any]] = []
+        for run in runs:
+            if isinstance(run, RunSummary):
+                row: dict[str, Any] = run.model_dump(by_alias=True)
+            elif isinstance(run, Mapping):
+                row = dict(run)
+            else:
+                row = {"pk": str(run)}
+            # The live run table's list omits user and template_iri (the historical list and
+            # the per-run GET carry them), so a row without both is read in full: one GET each.
+            if "user" not in row or "template_iri" not in row:
+                pk = row.get("pk") or uuid_from_iri(_iri_str(row.get("@id")))
+                if pk:
+                    row = self.get_execution(str(pk)).model_dump(by_alias=True)
+            rows.append(row)
+
+        def _needs_schedules(row: Mapping[str, Any]) -> bool:
+            return not row.get("user") and not row.get("parent_wf")
+
+        schedules: builtins.list[Any] = []
+        if any(_needs_schedules(r) for r in rows):
+            schedules = SchedulesAPI(self.client).list()
+
+        trigger_of: dict[str, str | None] = {}
+        names: dict[str, str | None] = {}
+        out: builtins.list[RunOrigin] = []
+        for row in rows:
+            template = uuid_from_iri(row.get("template_iri")) if row.get("template_iri") else None
+            if template and template not in trigger_of:
+                try:
+                    step = trigger_step(parse_playbook(self.get_definition(template, relationships=True)))
+                    trigger_of[template] = step.step_type_raw if step else None
+                except Exception:  # noqa: BLE001 - a deleted playbook leaves the trigger unknown
+                    trigger_of[template] = None
+            origin = classify_run_origin(
+                row,
+                trigger_step_type=trigger_of.get(template or ""),
+                schedules=schedules,
+            )
+            if origin.person_iri and origin.person_iri not in names:
+                try:
+                    person = self.client.get(origin.person_iri)
+                    parts = [person.get("firstname") or "", person.get("lastname") or ""]
+                    names[origin.person_iri] = " ".join(p for p in parts if p).strip() or None
+                except Exception:  # noqa: BLE001 - a person we cannot read stays unnamed
+                    names[origin.person_iri] = None
+            if origin.person_iri:
+                origin = origin.model_copy(update={"person_name": names[origin.person_iri]})
+            out.append(origin)
+        return out
 
     def run_failure(self, run: str | int | RunSummary) -> RunFailure | None:
         """Failure projection for a SPECIFIC run -- by pk, ``@id`` path, or task_id.

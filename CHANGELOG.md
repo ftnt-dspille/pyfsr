@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `client.playbooks.run_origin(run)` / `run_origins(runs)` say who or what started a run: `person` (a user), `system_trigger` (the appliance: a record trigger, or an approval-resumed run), `called` (another playbook, with the parent pk), `schedule` (a cron tick of an enabled schedule that targets the playbook, with the schedule name and tick), or `system`. The pure rules are `pyfsr.run_origin.classify_run_origin`; the batch form fetches schedules, playbook triggers and people once each. `RunOrigin` is the typed result.
+- `schedules.cron_matches(cron, when)`: the cron expansion behind `next_fire` as a predicate, shared with the run-origin tick check.
+
 ### Fixed
 - `playbooks.run_and_wait(answers=...)` never answered a prompt raised by the run itself when its Manual Input step links a record (`record:`, the Teams approval card pattern), so the wait timed out. The run-scoped pending lookup filters the GET by run and does not list record-linked prompts. `pending_for_run` / `pending_for_pk` now also find them through the inbox and `retrieve`, which reports the run. A row that cannot be opened is skipped.
 

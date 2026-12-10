@@ -33,6 +33,9 @@ from test_playbook_upsert_in_place import (
     FakeServer,
     _row,
 )
+from test_run_origin import PERSON as _ORIGIN_PERSON
+from test_run_origin import _FakeClient as _OriginClient
+from test_run_origin import _run as _origin_run
 
 from pyfsr import Query, RecordSet
 from pyfsr.api.agents import AgentsAPI
@@ -138,6 +141,7 @@ from pyfsr.models import (
     RepublishResult,
     RetryResult,
     Router,
+    RunOrigin,
     RunSummary,
     ScheduleAudit,
     ScheduleAuditRun,
@@ -2152,6 +2156,18 @@ def v_import_config_roundtrip() -> None:
     assert isinstance(trig, ImportTriggerResult) and trig.status.result == "Started import"
 
 
+def v_playbooks_run_origin() -> None:
+    client = _OriginClient(
+        runs={"1001": _origin_run(user=_ORIGIN_PERSON)},
+        people={_ORIGIN_PERSON: {"@id": _ORIGIN_PERSON, "firstname": "Pat", "lastname": "Example"}},
+    )
+    api = PlaybooksAPI(client)
+    origin = api.run_origin("1001")
+    assert isinstance(origin, RunOrigin) and origin.kind == "person" and origin.person_name == "Pat Example"
+    batch = api.run_origins([_origin_run(user=_ORIGIN_PERSON)])
+    assert isinstance(batch, list) and isinstance(batch[0], RunOrigin)
+
+
 VERIFIERS: dict[str, Callable[[], None]] = {
     "client.records(module).get(ref)": v_records_get,
     "client.records(module).list()": v_records_list,
@@ -2185,6 +2201,7 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.playbooks.historical_steps(task_id)": v_playbooks_historical_steps,
     "client.playbooks.query(query)": v_playbooks_query,
     "client.playbooks.diagnose_run(...)": v_playbooks_diagnose_run,
+    "client.playbooks.run_origin(run) / run_origins(runs)": v_playbooks_run_origin,
     "client.playbooks.set_step_timeout(step) / clear_step_timeout(step)": v_playbooks_step_timeout,
     "client.audit.activities()": v_audit_activities,
     "client.audit.lifecycle(uuid)": v_audit_lifecycle,

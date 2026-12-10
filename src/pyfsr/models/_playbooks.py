@@ -58,6 +58,34 @@ class RunSummary(ApiResult):
     source: str | None = None
 
 
+class RunOrigin(ApiResult):
+    """Who or what started one playbook run (:meth:`~pyfsr.api.playbooks.PlaybooksAPI.run_origin`).
+
+    Derived client-side from the run row, the playbook's trigger step and the
+    enabled schedules; not a wire entity. ``kind`` is one of:
+
+    - ``person``: a user started it (the Execute button, the API as a user).
+      ``person_iri`` is the ``/api/3/people/<uuid>``; ``person_name`` when looked up.
+    - ``system_trigger``: the appliance fired it (a record create/update, or a
+      run resumed from an approval link). ``trigger_step`` says which trigger.
+    - ``called``: another playbook started it (``parent_pk`` is that run's pk).
+    - ``schedule``: a cron tick started it. ``schedule_name`` is the periodic
+      task, ``schedule_tick`` the UTC minute it matched.
+    - ``system``: none of the above could be shown from the row.
+
+    ``trigger_step`` is the playbook's trigger ``stepType`` name when it was known
+    (for example ``cybersponse.post_create``).
+    """
+
+    kind: str
+    person_iri: str | None = None
+    person_name: str | None = None
+    parent_pk: str | None = None
+    schedule_name: str | None = None
+    schedule_tick: str | None = None
+    trigger_step: str | None = None
+
+
 class RunStep(ApiResult):
     """One step's outcome within a run, as reshaped by :meth:`~pyfsr.api.playbooks.PlaybooksAPI.run_env`.
 

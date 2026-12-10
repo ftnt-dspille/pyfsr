@@ -154,6 +154,7 @@ from ._playbooks import (
     RunEnv,
     RunFailure,
     RunNode,
+    RunOrigin,
     RunResult,
     RunStep,
     RunStepSnapshot,
@@ -457,6 +458,7 @@ __all__ = [
     "ReusableBlock",
     "WorkflowRun",
     # playbook-run output shapes
+    "RunOrigin",
     "RunSummary",
     "RunStep",
     "RunStepSnapshot",
