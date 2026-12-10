@@ -217,7 +217,8 @@ stub MCP servers with known ground truth (`deploy`, `run`, `cost`, `balance`,
 `log`, `teardown`).
 
 **`pyfsr connector`** -- local connector-package helpers (no appliance):
-`scaffold`, `package`, `deploy`, `export`, and `icon` (renders an SVG to the
+`scaffold` (`--template vault` for a Password Vault Manager provider), `package`,
+`deploy`, `export`, and `icon` (renders an SVG to the
 stock Fortinet icon sizes; needs `pip install 'pyfsr[icons]'`).
 
 **`pyfsr pack`** -- build solution packs from live content plus bundled

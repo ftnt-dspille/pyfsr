@@ -297,6 +297,341 @@ def _info_json_multi(name: str, label: str, description: str, ops: list[dict]) -
     return info
 
 
+# -------- vault scaffold (FortiSOAR Password Vault Manager provider) --------
+# A vault connector is an ordinary connector that the platform also calls for
+# secrets. It declares ``"tags": ["vault"]`` (the tag puts it in the Selected Vault
+# Manager dropdown), ``"category": "Vault"``, and three hidden operations that
+# return the picker rows, the masked attribute names and the password. The
+# skeleton keeps that contract exact and leaves the backend to ``VaultClient``.
+
+#: Scaffold templates accepted by :func:`scaffold_connector` (``basic`` is the default).
+SCAFFOLD_TEMPLATES = ("basic", "vault")
+
+#: The contract operations every vault connector declares (``visible: false``).
+#: Each parameter is ``(name, title, description)``; all are required text.
+_VAULT_TEMPLATE_OPS = (
+    {
+        "operation": "get_credentials",
+        "title": "Get Credentials",
+        "description": "Vault picker source: the secrets this vault exposes. Each key is the id get_credential takes.",
+        "parameters": (),
+        "output_schema": {"key": "", "display_name": ""},
+    },
+    {
+        "operation": "get_credentials_details",
+        "title": "Get Credentials Details",
+        "description": "Vault picker details: the attribute names inside one secret. Values are always masked.",
+        "parameters": (("secret_id", "Secret ID", "Secret id returned by Get Credentials."),),
+        "output_schema": {"field_name": "", "value": ""},
+    },
+    {
+        "operation": "get_credential",
+        "title": "Get Credential",
+        "description": (
+            "Return one attribute of a secret as the password. FortiSOAR calls it before each run "
+            "that uses a vault reference."
+        ),
+        "parameters": (
+            ("secret_id", "Secret ID", "Secret id returned by Get Credentials."),
+            ("attribute_name", "Attribute Name", "Attribute inside the secret, as listed by Get Credentials Details."),
+        ),
+        "output_schema": {"password": ""},
+    },
+)
+
+
+def _info_json_vault(name: str, label: str, description: str) -> dict[str, Any]:
+    info = _info_json(name, label, description)
+    info["category"] = "Vault"
+    info["tags"] = ["vault"]
+    info["configuration"]["fields"] = [
+        {
+            "name": "server",
+            "title": "Server URL",
+            "type": "text",
+            "editable": True,
+            "visible": True,
+            "required": True,
+            "placeholder": "e.g. https://vault.example.com",
+            "description": "Base URL of the secret store.",
+        },
+        {
+            "name": "token",
+            "title": "Token",
+            "type": "password",
+            "editable": True,
+            "visible": True,
+            "required": True,
+            "description": "Credential the connector uses to read secrets. Grant read-only access.",
+        },
+        {
+            "name": "verify",
+            "title": "Verify SSL",
+            "type": "checkbox",
+            "editable": True,
+            "visible": True,
+            "required": False,
+            "value": True,
+            "description": "Verify the server's TLS certificate. Turn off only for a self-signed lab certificate.",
+        },
+    ]
+    info["operations"] = [
+        {
+            "operation": op["operation"],
+            "title": op["title"],
+            "description": op["description"],
+            "category": "investigation",
+            "annotation": op["operation"],
+            "visible": False,
+            "enabled": True,
+            "parameters": [
+                {
+                    "name": pname,
+                    "title": ptitle,
+                    "type": "text",
+                    "required": True,
+                    "editable": True,
+                    "visible": True,
+                    "description": pdesc,
+                }
+                for pname, ptitle, pdesc in op["parameters"]
+            ],
+            "output_schema": op["output_schema"],
+        }
+        for op in _VAULT_TEMPLATE_OPS
+    ]
+    return info
+
+
+# Placeholders are replaced with str.replace (__LABEL__, __NAME__) so the literal
+# braces of Python code need no escaping.
+_VAULT_OPERATIONS_PY = '''\
+"""Operation handlers for the __LABEL__ vault connector.
+
+FortiSOAR's Password Vault Manager calls the three vault operations at run time:
+get_credentials and get_credentials_details fill the pickers, and get_credential
+runs before every connector action that uses a vault reference. check_health runs
+when the vault configuration is saved. The contract below is final. Only
+VaultClient is backend-specific: implement its TODOs for your secret store.
+
+Never put a secret value into an error message or a log line.
+"""
+
+import functools
+
+from connectors.core.connector import ConnectorError, get_logger
+
+logger = get_logger('__NAME__')
+
+#: Shown in place of every secret value in the picker. Never return a real value there.
+MASK = '*****'
+
+
+class VaultClient:
+    """Reads secrets from the backend. TODO: implement the three methods for your store."""
+
+    def __init__(self, config):
+        self.server = str(config.get('server', '')).rstrip('/')
+        self.token = config.get('token')
+        self.verify = config.get('verify', True)
+        # TODO: open the backend session here (token exchange, login, client certificate).
+
+    def list_secrets(self):
+        """Return [(secret_id, display_name), ...] for every secret the credential can see.
+
+        TODO: call the backend's list endpoint. secret_id must be stable: get_credential
+        is called with it, so return the same id that read_secret accepts.
+        """
+        raise ConnectorError('TODO: implement VaultClient.list_secrets for the __LABEL__ backend')
+
+    def read_secret(self, secret_id):
+        """Return {attribute_name: value} for one secret; raise ConnectorError if it does not exist.
+
+        TODO: read one secret by its id from the backend.
+        """
+        raise ConnectorError('TODO: implement VaultClient.read_secret for the __LABEL__ backend')
+
+
+def _guarded(fn):
+    """Re-raise any failure as ConnectorError, so FortiSOAR shows it cleanly."""
+
+    @functools.wraps(fn)
+    def wrapper(config, params=None):
+        try:
+            return fn(config, params or {})
+        except ConnectorError:
+            raise
+        except Exception as err:
+            logger.exception(str(err))
+            raise ConnectorError(str(err))
+
+    return wrapper
+
+
+def _required(params, name):
+    value = params.get(name)
+    if value in (None, ''):
+        raise ConnectorError('{0} is required'.format(name))
+    return value
+
+
+@_guarded
+def get_credentials(config, params):
+    """Picker source: every secret the vault exposes."""
+    return [{'key': secret_id, 'display_name': display}
+            for secret_id, display in VaultClient(config).list_secrets()]
+
+
+@_guarded
+def get_credentials_details(config, params):
+    """Picker details: the attribute names of one secret, every value masked."""
+    fields = VaultClient(config).read_secret(_required(params, 'secret_id'))
+    return [{'field_name': name, 'value': MASK} for name in fields]
+
+
+@_guarded
+def get_credential(config, params):
+    """Password contract: one attribute's value, returned as {'password': value}."""
+    secret_id = _required(params, 'secret_id')
+    attribute_name = _required(params, 'attribute_name')
+    fields = VaultClient(config).read_secret(secret_id)
+    if attribute_name not in fields:
+        raise ConnectorError("Attribute '{0}' not found in secret '{1}'".format(attribute_name, secret_id))
+    return {'password': fields[attribute_name]}
+
+
+def check_health(config):
+    """Save-time check: the backend answers and the configured credential is accepted."""
+    try:
+        VaultClient(config).list_secrets()
+    except ConnectorError:
+        raise
+    except Exception as err:
+        logger.exception(str(err))
+        raise ConnectorError(str(err))
+    return True
+
+
+operations = {
+    'get_credentials': get_credentials,
+    'get_credentials_details': get_credentials_details,
+    'get_credential': get_credential,
+}
+'''
+
+_VAULT_CONFTEST_PY = '''\
+"""Test setup for the __LABEL__ vault connector.
+
+Puts the connector folder on sys.path and, when the FortiSOAR connector runtime
+is not installed, stands in for the two names the connector imports from it.
+"""
+
+import logging
+import sys
+import types
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+try:
+    import connectors.core.connector  # noqa: F401 - the FortiSOAR runtime, when installed
+except ImportError:
+    _core = types.ModuleType('connectors.core.connector')
+
+    class ConnectorError(Exception):
+        pass
+
+    class Connector:
+        pass
+
+    _core.ConnectorError = ConnectorError
+    _core.Connector = Connector
+    _core.get_logger = logging.getLogger
+    _pkg = types.ModuleType('connectors')
+    _pkg.__path__ = []
+    _sub = types.ModuleType('connectors.core')
+    _sub.connector = _core
+    _pkg.core = _sub
+    sys.modules.update({'connectors': _pkg, 'connectors.core': _sub, 'connectors.core.connector': _core})
+'''
+
+_VAULT_TESTS_PY = '''\
+"""Contract tests for the __LABEL__ vault connector.
+
+Offline: VaultClient is replaced by an in-memory fake, so these pass on the
+skeleton and keep guarding the contract once VaultClient talks to the backend.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+
+import operations
+from connectors.core.connector import ConnectorError
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class FakeVault:
+    def __init__(self, secrets):
+        self.secrets = secrets
+
+    def list_secrets(self):
+        return [(sid, sid.rsplit('/', 1)[-1]) for sid in self.secrets]
+
+    def read_secret(self, secret_id):
+        if secret_id not in self.secrets:
+            raise ConnectorError('secret {0} not found'.format(secret_id))
+        return dict(self.secrets[secret_id])
+
+
+@pytest.fixture
+def vault(monkeypatch):
+    fake = FakeVault({'team/app1': {'api_key': 'fake-value', 'user': 'svc'}})
+    monkeypatch.setattr(operations, 'VaultClient', lambda config: fake)
+    return fake
+
+
+def test_declared_operations_match_the_implementation():
+    info = json.loads((ROOT / 'info.json').read_text())
+    assert info['tags'] == ['vault'] and info['category'] == 'Vault'
+    declared = {op['operation']: op for op in info['operations']}
+    assert set(declared) == {'get_credentials', 'get_credentials_details', 'get_credential'}
+    assert set(declared) == set(operations.operations)
+    assert all(op['visible'] is False for op in declared.values())
+
+
+def test_get_credentials_lists_picker_rows(vault):
+    assert operations.get_credentials({}, {}) == [{'key': 'team/app1', 'display_name': 'app1'}]
+
+
+def test_get_credentials_details_masks_every_value(vault):
+    rows = operations.get_credentials_details({}, {'secret_id': 'team/app1'})
+    assert sorted(row['field_name'] for row in rows) == ['api_key', 'user']
+    assert {row['value'] for row in rows} == {operations.MASK}
+
+
+def test_get_credential_returns_the_password_contract(vault):
+    result = operations.get_credential({}, {'secret_id': 'team/app1', 'attribute_name': 'api_key'})
+    assert result == {'password': 'fake-value'}
+
+
+def test_get_credential_unknown_attribute_raises(vault):
+    with pytest.raises(ConnectorError):
+        operations.get_credential({}, {'secret_id': 'team/app1', 'attribute_name': 'missing'})
+
+
+def test_get_credential_requires_both_parameters(vault):
+    with pytest.raises(ConnectorError):
+        operations.get_credential({}, {'secret_id': 'team/app1'})
+
+
+def test_check_health_passes_when_the_backend_answers(vault):
+    assert operations.check_health({}) is True
+'''
+
+
 def scaffold_connector(
     name: str,
     directory: str | Path | None = None,
@@ -304,6 +639,7 @@ def scaffold_connector(
     label: str | None = None,
     description: str = "A custom FortiSOAR connector.",
     ops: list[dict] | None = None,
+    template: str = "basic",
 ) -> list[Path]:
     """Write an installable ConnectorsV2 skeleton and return the paths.
 
@@ -315,12 +651,26 @@ def scaffold_connector(
     parameters?:[{name,type?,required?,title?}], output_schema?}``) the skeleton
     instead gets a shared, antipattern-clean request helper and one handler per op
     over a ``base_url``/``api_key``/``verify`` configuration -- a real-API
-    foundation to fill in, not just a hello-world. Refuses to overwrite.
+    foundation to fill in, not just a hello-world.
+
+    With ``template="vault"`` the skeleton is a Password Vault Manager provider:
+    ``tags: ["vault"]``, ``category: "Vault"``, the three hidden contract
+    operations (``get_credentials``, ``get_credentials_details``,
+    ``get_credential``), an ``operations.py`` whose only backend-specific code is
+    the ``VaultClient`` class (TODOs), a ``check_health`` and offline contract
+    tests under ``tests/``. ``ops`` cannot be combined with it.
+
+    Refuses to overwrite an existing skeleton.
     """
     name = _validate_name(name)
+    if template not in SCAFFOLD_TEMPLATES:
+        raise ValueError(f"unknown scaffold template {template!r}; choose one of {', '.join(SCAFFOLD_TEMPLATES)}")
+    if template == "vault" and ops:
+        raise ValueError("the vault template fixes its own operations; drop ops or use the basic template")
     root = Path(directory) if directory is not None else Path(name)
     root.mkdir(parents=True, exist_ok=True)
-    existing = [f for f in REQUIRED_FILES if (root / f).exists()]
+    extra = ("__init__.py", "tests/conftest.py", "tests/test_operations.py") if template == "vault" else ()
+    existing = [f for f in (*REQUIRED_FILES, *extra) if (root / f).exists()]
     if existing:
         raise FileExistsError(f"{root} already holds {', '.join(existing)}; refusing to overwrite")
 
@@ -331,10 +681,17 @@ def scaffold_connector(
 
     def _write(rel: str, text: str) -> None:
         p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
         written.append(p)
 
-    if ops:
+    if template == "vault":
+        info = _info_json_vault(name, label, description)
+        operations_py = _VAULT_OPERATIONS_PY.replace("__LABEL__", label).replace("__NAME__", name)
+        _write("__init__.py", "")
+        _write("tests/conftest.py", _VAULT_CONFTEST_PY.replace("__LABEL__", label))
+        _write("tests/test_operations.py", _VAULT_TESTS_PY.replace("__LABEL__", label))
+    elif ops:
         info = _info_json_multi(name, label, description, ops)
         operations_py = _multi_operations_py(name, label, ops)
     else:

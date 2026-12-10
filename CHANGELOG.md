@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `pyfsr connector scaffold --template vault` writes a Password Vault Manager provider: `tags: ["vault"]`, `category: "Vault"`, the three hidden contract operations (`get_credentials`, `get_credentials_details`, `get_credential`), an `operations.py` whose only backend code is a `VaultClient` class with TODOs, `check_health`, a package `__init__.py` and offline contract tests under `tests/` (they pass on the skeleton). The skeleton passes `validate_connector_source` strictly. `scaffold_connector(..., template="vault")` is the same switch in Python.
+
 ### Fixed
 - `playbooks.run_and_wait(answers=...)` never answered a prompt raised by the run itself when its Manual Input step links a record (`record:`, the Teams approval card pattern), so the wait timed out. The run-scoped pending lookup filters the GET by run and does not list record-linked prompts. `pending_for_run` / `pending_for_pk` now also find them through the inbox and `retrieve`, which reports the run. A row that cannot be opened is skipped.
 

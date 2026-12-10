@@ -2,8 +2,9 @@
 
 Subcommands:
 
-- ``scaffold <name> [--dir DIR]`` -- write a minimal, installable connector skeleton
-  (info.json, connector.py, operations.py, requirements.txt). See
+- ``scaffold <name> [--dir DIR] [--template basic|vault]`` -- write a minimal, installable
+  connector skeleton (info.json, connector.py, operations.py, requirements.txt). ``--template vault``
+  writes a Password Vault Manager provider with its contract operations and offline tests. See
   :mod:`pyfsr.connector_dev`.
 - ``package [DIR]`` -- build ``dist/<name>-<version>.tgz`` from a checkout
   (git-tracked files preferred; tests and packaging furniture excluded).
@@ -24,6 +25,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+
+from ..connector_dev import SCAFFOLD_TEMPLATES
 
 
 def cmd_icon(args: argparse.Namespace) -> int:
@@ -48,13 +51,21 @@ def cmd_scaffold(args: argparse.Namespace) -> int:
     from ..connector_dev import scaffold_connector
 
     try:
-        written = scaffold_connector(args.name, args.dir, label=args.label, description=args.description)
+        written = scaffold_connector(
+            args.name, args.dir, label=args.label, description=args.description, template=args.template
+        )
     except (ValueError, FileExistsError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     for path in written:
         print(f"wrote {path}")
-    print("next: edit operations.py + info.json, then `pyfsr connector package` and `pyfsr connector deploy`")
+    if args.template == "vault":
+        print(
+            "next: implement VaultClient in operations.py, run `python -m pytest tests`, then "
+            "`pyfsr connector package` and `pyfsr connector deploy`; configure it under Settings > Password Vault"
+        )
+    else:
+        print("next: edit operations.py + info.json, then `pyfsr connector package` and `pyfsr connector deploy`")
     return 0
 
 
@@ -128,6 +139,12 @@ def build_subparser(sub: argparse._SubParsersAction) -> None:
     p_scaffold.add_argument("--dir", help="target directory (default: ./<name>)")
     p_scaffold.add_argument("--label", help="display label (default: the name title-cased)")
     p_scaffold.add_argument("--description", default="A custom FortiSOAR connector.", help="connector description")
+    p_scaffold.add_argument(
+        "--template",
+        choices=SCAFFOLD_TEMPLATES,
+        default="basic",
+        help="basic (default: ping skeleton) or vault (Password Vault Manager provider with contract ops and tests)",
+    )
     p_scaffold.set_defaults(func=cmd_scaffold)
 
     p_package = sub.add_parser("package", help="build dist/<name>-<version>.tgz from a connector checkout")

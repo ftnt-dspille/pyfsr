@@ -526,3 +526,20 @@ True
 ```python
 conn.install_dependencies("mitre-attack")   # retry the failed auto-install
 ```
+
+## Scaffolding a vault connector
+
+A Password Vault Manager provider is a connector with `"tags": ["vault"]` and
+three hidden operations (`get_credentials`, `get_credentials_details`,
+`get_credential`). `pyfsr connector scaffold` writes that contract with the
+backend left as TODOs in one `VaultClient` class, plus offline contract tests:
+
+```bash
+pyfsr connector scaffold acme-vault --template vault --dir ./acme-vault
+cd acme-vault && python -m pytest -q tests      # passes on the skeleton
+pyfsr connector package .                       # then: pyfsr connector deploy
+```
+
+Configure the installed vault under **Settings > Password Vault**, not the
+connector's normal configuration page. The contract is in the FortiSOAR
+connector building guide ("Vault Connector Support").
