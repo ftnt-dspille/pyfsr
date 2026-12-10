@@ -1,5 +1,10 @@
 # Agent workflows
 
+:::{note}
+The toolkit has its own documentation site: [fsr-agentic-toolkit docs](https://ftnt-dspille.github.io/fsr-agentic-toolkit/), with setup for each agent,
+the [full tool reference](https://ftnt-dspille.github.io/fsr-agentic-toolkit/reference/tools/) and the [skills](https://ftnt-dspille.github.io/fsr-agentic-toolkit/reference/skills/).
+:::
+
 The **agent layer** lives in the separate
 [`fsr-agentic-toolkit`](https://pypi.org/project/fsr-agentic-toolkit/) package
 (`pip install fsr-agentic-toolkit`; pyfsr is the SDK underneath it,
