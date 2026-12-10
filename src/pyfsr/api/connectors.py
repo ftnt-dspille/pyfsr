@@ -3221,6 +3221,15 @@ class ConnectorsAPI(BaseAPI):
         Raises ``ValueError`` if ``connector`` isn't installed, or re-raises the
         publish error (after cleaning up the twin) if the publish itself fails.
 
+        Warning: the Connector Studio publish rewrites the installed info.json
+        without ``publisher``, ``cs_approved`` and ``ingestion_supported``, so a
+        connector that supports Data Ingestion drops out of the wizard's
+        connector list (:meth:`ingestion_sources`). A ``RuntimeWarning`` is
+        emitted when ``connector`` is currently an ingestion source. For those
+        connectors, ship a patch-bumped version with :meth:`install_from_file`
+        instead (a new version imports fresh, so no recycle is needed), or
+        file-install again afterwards to restore the flags.
+
         Example::
 
             # Recycles integrations workers after a same-version tgz install
@@ -3229,6 +3238,14 @@ class ConnectorsAPI(BaseAPI):
         connector_id = self.resolve_connector_id(connector)
         if connector_id is None:
             raise ValueError(f"{connector!r} is not installed")
+        if self._is_ingestion_source(connector):
+            warnings.warn(
+                f"republish({connector!r}) removes ingestion_supported, publisher and cs_approved from the "
+                "installed connector, so it disappears from the Data Ingestion connector list. Install a "
+                "patch-bumped version with install_from_file() instead, or file-install again afterwards.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         # Entering edit mode clones the installed tree into the dev workspace.
         dev = self.dev_edit(connector_id)
         dev_id = dev.get("id")
@@ -3253,6 +3270,14 @@ class ConnectorsAPI(BaseAPI):
                 pass
             raise
         return RepublishResult(ok=True, dev_id=dev_id)
+
+    def _is_ingestion_source(self, connector: str) -> bool:
+        """True when ``connector`` is in :meth:`ingestion_sources`; False if the
+        list can't be read (the check only decides whether to warn)."""
+        try:
+            return any(getattr(row, "name", None) == connector for row in self.ingestion_sources())
+        except Exception:  # noqa: BLE001 -- advisory check, never blocks a republish
+            return False
 
     def _find_configuration_by_name(
         self, connector: str, name: str, *, agent: str | None = None
