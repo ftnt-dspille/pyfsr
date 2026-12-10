@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- `connectors.install_from_file(on_existing_version="bump_patch")` (the default) installs the bumped copy as a **replace** of the installed connector, so the box holds one version. It used to install a second copy beside the old one (the 1.2.4/1.2.5 duplicate). Configurations and the ingestion flags (`publisher`, `cs_approved`, `ingestion_supported`) carry over; live-proved on a box with a cross-version replace (1.2.6 to 1.2.7).
+- `connectors.install_from_dir()` writes a bumped version back into `source_dir/info.json` after the install succeeds (only the top-level `version` value changes), so the source matches the box. A failed install leaves the source alone.
+- The same-version refusal (`on_existing_version="error"`) names the fix (`bump_patch`) instead of suggesting `"allow"` plus `republish()`.
+- `on_existing_version="allow"` is documented as an unsafe escape hatch. `connectors.republish()` is documented as not part of a release flow; the install docstrings no longer recommend it.
 - `connectors.republish()` warns (`RuntimeWarning`) when the connector is a Data Ingestion source: the Connector Studio publish strips `ingestion_supported`, `publisher` and `cs_approved` from the installed info.json, so the connector drops out of the Data Ingestion list. Ship a patch-bumped version with `install_from_file()` instead.
 
 ## [0.38.11] - 2026-12-10

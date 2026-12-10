@@ -658,6 +658,42 @@ def _bump_version(version: str, part: str = "patch") -> str:
     return f"{version}.1"
 
 
+def _source_version(source_dir: str | Path) -> str:
+    """The top-level ``version`` of a connector source folder's info.json."""
+    return str(json.loads((Path(source_dir) / "info.json").read_text(encoding="utf-8"))["version"])
+
+
+def _upload_succeeded(result: Any) -> bool:
+    """True when an install reports success: an upload that returned, or a waited install at Import Complete."""
+    if isinstance(result, InstallJobStatus):
+        return (result.status or "").lower() == "import complete" and not result.errorMessage
+    return True
+
+
+def _write_back_version(source_dir: str | Path, old: str, new: str) -> None:
+    """Set the top-level ``version`` in source_dir/info.json from ``old`` to ``new``, changing nothing else.
+
+    The edit is textual (the file keeps its formatting) and is verified: parsed before and after, the two
+    documents must differ only in that one value.
+    """
+    path = Path(source_dir) / "info.json"
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(r'^(\s*"version"\s*:\s*)"' + re.escape(old) + r'"', re.MULTILINE)
+    new_text, count = pattern.subn(lambda m: f'{m.group(1)}"{new}"', text, count=1)
+    before = json.loads(text)
+    if count != 1 or before.get("version") != old:
+        warnings.warn(
+            f"could not write version {new!r} back to {path}: its top-level version is not {old!r}; "
+            "set it by hand so the source matches the box",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+        return
+    if json.loads(new_text) != dict(before, version=new):  # pragma: no cover - the edit must touch only the version
+        raise ConnectorPackageError(f"refusing to write {path}: the edit would change more than the version")
+    path.write_text(new_text, encoding="utf-8")
+
+
 def _tgz_identity(tgz: str | Path) -> tuple[str, str]:
     """(name, version) read from a built bundle's archived info.json."""
     with tarfile.open(tgz, "r:gz") as tar:
@@ -834,23 +870,21 @@ class ConnectorsAPI(BaseAPI):
             interval: seconds between polls when ``wait`` (default 3).
             timeout: give up waiting after this many seconds (default 300).
             on_existing_version: what to do when the box already has this
-                connector at the bundle's version (the "ghost connector" case).
-                Reinstalling the same version leaves the integrations workers
-                serving the previously loaded code -- on a live appliance most
-                calls still ran the old code minutes later, and an uninstall
-                plus fresh install did not clear it; a new version took effect
-                on the first call. ``"bump_patch"`` (default) installs a copy of
-                the bundle with the patch version bumped (the result records
-                ``bumped``; configurations carry over to the new version).
-                ``"error"`` raises :class:`ConnectorPackageError`. ``"allow"``
-                installs over it anyway; follow with :meth:`republish` to recycle
-                the workers.
+                connector at the bundle's version. A connector is never installed
+                at the same version: the box holds one version of it, and a
+                same-version install leaves the integrations workers running the
+                old code. ``"bump_patch"`` (default) installs the bundle with its
+                patch version bumped as a replacement of the installed connector
+                (the result records ``bumped``; configurations and the ingestion
+                flags carry over). ``"error"`` raises :class:`ConnectorPackageError`.
+                ``"allow"`` is an unsafe escape hatch: it installs the same version
+                over the old one and the workers keep the old code until a restart.
 
         Returns:
             With ``wait=False``, the install response as a typed
             :class:`~pyfsr.models.InstalledConnector` -- the connector record,
             carrying any import-job id (and ``bumped`` when
-            ``on_existing_version="bump_patch"`` re-versioned the bundle). With
+            ``on_existing_version="bump_patch"`` installed a new patch version). With
             ``wait=True``, the final :meth:`install_status` payload as a typed
             :class:`~pyfsr.models.InstallJobStatus`. The configured-connector
             cache is dropped on a successful upload/wait.
@@ -874,15 +908,37 @@ class ConnectorsAPI(BaseAPI):
             >>> result
             (42, 'demo-connector', '1.0.0')
         """
+        result, _bumped = self._install_bundle(
+            path,
+            replace=replace,
+            wait=wait,
+            interval=interval,
+            timeout=timeout,
+            on_existing_version=on_existing_version,
+        )
+        return result
+
+    def _install_bundle(
+        self,
+        path: str,
+        *,
+        replace: bool,
+        wait: bool,
+        interval: float,
+        timeout: float,
+        on_existing_version: str,
+    ) -> tuple[Any, str | None]:
+        """Upload a bundle; returns ``(result, bumped)`` where ``bumped`` is the version this call installed instead.
+
+        ``bumped`` is set only when the bundle's version was already on the box and ``bump_patch`` re-versioned it.
+        Such an install is always a replace: the box holds one version of a connector at a time.
+        """
         if on_existing_version not in ("bump_patch", "error", "allow"):
             raise ValueError(
                 f"on_existing_version must be 'bump_patch', 'error' or 'allow', not {on_existing_version!r}"
             )
         if not Path(path).exists():
             raise FileNotFoundError(path)
-        if replace:
-            # Before anything reaches the box: a replace removes the active record first.
-            _precheck_replace_bundle(path)
         bumped = None
         if on_existing_version != "allow":
             try:
@@ -901,13 +957,17 @@ class ConnectorsAPI(BaseAPI):
             if installed and installed == version:
                 if on_existing_version == "error":
                     raise ConnectorPackageError(
-                        f"{name} {version} is already installed. Reinstalling the same version leaves the "
-                        f"box's workers running the old code; bump the version in info.json, pass "
-                        f"on_existing_version='bump_patch', or 'allow' and then call republish({name!r})."
+                        f"{name} {version} is already installed on this box. A connector is never installed at the "
+                        f"same version: use on_existing_version='bump_patch' (the default), which installs the next "
+                        f"patch as a replacement, or set the version in info.json yourself. 'allow' is unsafe: it "
+                        f"leaves the workers running the old code, and republish() is not a release step."
                     )
                 bumped = _bump_version(version)
                 path = _rebundle_with_version(path, bumped)
-                replace = False
+                replace = True  # one version on the box: the bumped bundle replaces the installed one
+        if replace:
+            # Before anything reaches the box: a replace removes the active record first.
+            _precheck_replace_bundle(path)
         if BaseAuth.OPERATION_SOLUTIONPACK_INSTALL in getattr(
             getattr(self.client, "auth", None), "unsupported_operations", ()
         ):
@@ -919,7 +979,7 @@ class ConnectorsAPI(BaseAPI):
             record = dict(resp) if isinstance(resp, dict) else {"result": resp}
             if bumped:
                 record["bumped"] = bumped
-            return InstalledConnector.model_validate(record)
+            return InstalledConnector.model_validate(record), bumped
         mime_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
         # NOTE: kept on the mimetypes-guessed content-type (unlike widgets, which
         # default to the live-verified "application/gzip") to avoid changing this
@@ -928,11 +988,11 @@ class ConnectorsAPI(BaseAPI):
         resp = upload_solutionpack(self.client, path, type_="connector", replace=replace, content_type=mime_type)
         self.clear_cache()
         if wait and (job_id := _import_job_id(resp)):
-            return self.wait_for_install(job_id, interval=interval, timeout=timeout)
+            return self.wait_for_install(job_id, interval=interval, timeout=timeout), bumped
         record = dict(resp) if isinstance(resp, dict) else {"result": resp}
         if bumped:
             record["bumped"] = bumped
-        return InstalledConnector.model_validate(record)
+        return InstalledConnector.model_validate(record), bumped
 
     def _import_connector_file(self, path: str, *, replace: bool) -> Any:
         """Upload a connector ``.tgz`` the way the UI's Upload Connector button does (works with an API key).
@@ -976,6 +1036,11 @@ class ConnectorsAPI(BaseAPI):
         build-test loop on a locally edited connector; defaults to
         ``replace=True`` since you're almost always re-pushing the same name.
 
+        When the install bumps the version (the box already had this version),
+        the new version is written back into ``source_dir/info.json`` so the source
+        matches the box; nothing else in the file changes. A failed install leaves
+        the source alone.
+
         Args mirror :meth:`install_from_file` plus ``source_dir`` (the connector
         folder containing ``info.json``). Returns what :meth:`install_from_file`
         returns: a typed :class:`~pyfsr.models.InstalledConnector` (the connector
@@ -986,9 +1051,10 @@ class ConnectorsAPI(BaseAPI):
 
             result = client.connectors.install_from_dir("./my-connector", wait=True)  # build-test loop
         """
+        source_version = _source_version(source_dir)
         with tempfile.TemporaryDirectory() as tmp:
             tgz = pack_connector(source_dir, output=str(Path(tmp) / "bundle.tgz"))
-            return self.install_from_file(
+            result, bumped = self._install_bundle(
                 tgz,
                 replace=replace,
                 wait=wait,
@@ -996,6 +1062,10 @@ class ConnectorsAPI(BaseAPI):
                 timeout=timeout,
                 on_existing_version=on_existing_version,
             )
+        if bumped and _upload_succeeded(result):
+            # The box now holds bumped; the source must say so too, or the next push bumps again from the old number.
+            _write_back_version(source_dir, source_version, bumped)
+        return result
 
     def install_status(self, job_id: str) -> InstallJobStatus:
         """Fetch a connector install's import-job progress.
@@ -3198,9 +3268,10 @@ class ConnectorsAPI(BaseAPI):
     def republish(self, connector: str, *, replace: bool = True, discard: bool = True) -> RepublishResult:
         """Recycle the integrations workers onto a connector's installed code.
 
-        A same-version ``$replace`` tgz install (see :meth:`install_from_file`)
-        writes the new files but does **not** refresh the long-lived integrations
-        uwsgi workers, so they keep serving the previously-imported module object
+        A same-version ``$replace`` tgz install (only reachable with the unsafe
+        ``on_existing_version="allow"``; see :meth:`install_from_file`) writes the
+        new files but does **not** refresh the long-lived integrations uwsgi
+        workers, so they keep serving the previously-imported module object
         from ``sys.modules`` (the "ghost bytecode" bug: a request randomly hits a
         stale worker and same-named-module edits silently don't take). This is the
         supported, SSH-free recycle: open the installed connector in the Connector
@@ -3213,8 +3284,10 @@ class ConnectorsAPI(BaseAPI):
         deleted explicitly here (an unreadable file in an orphaned ``_dev`` can
         wedge HA file-sync). ``replace`` overwrites the same name+version.
 
-        Run this after a same-version ``install_from_file(..., replace=True)`` so
-        every worker imports the new code. Returns a typed
+        Not part of a release flow. A release installs a new version (see
+        :meth:`install_from_file`, ``on_existing_version="bump_patch"``). This
+        recycle only exists for the unsafe ``on_existing_version="allow"`` install.
+        Returns a typed
         :class:`~pyfsr.models.RepublishResult` (``ok``/``dev_id``;
         dict-compatible).
 
@@ -3225,14 +3298,13 @@ class ConnectorsAPI(BaseAPI):
         without ``publisher``, ``cs_approved`` and ``ingestion_supported``, so a
         connector that supports Data Ingestion drops out of the wizard's
         connector list (:meth:`ingestion_sources`). A ``RuntimeWarning`` is
-        emitted when ``connector`` is currently an ingestion source. For those
-        connectors, ship a patch-bumped version with :meth:`install_from_file`
-        instead (a new version imports fresh, so no recycle is needed), or
-        file-install again afterwards to restore the flags.
+        emitted when ``connector`` is currently an ingestion source. Ship a
+        new version with :meth:`install_from_file` or :meth:`install_from_dir`
+        instead.
 
         Example::
 
-            # Recycles integrations workers after a same-version tgz install
+            # Only after an unsafe on_existing_version="allow" install (not a release step)
             client.connectors.republish("code-snippet", replace=True)
         """
         connector_id = self.resolve_connector_id(connector)
