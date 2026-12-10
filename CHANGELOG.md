@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `playbooks.run_and_wait(answers=...)` never answered a prompt raised by the run itself when its Manual Input step links a record (`record:`, the Teams approval card pattern), so the wait timed out. The run-scoped pending lookup filters the GET by run and does not list record-linked prompts. `pending_for_run` / `pending_for_pk` now also find them through the inbox and `retrieve`, which reports the run. A row that cannot be opened is skipped.
+
 ## [0.38.10] - 2026-12-09
 
 ### Documentation
