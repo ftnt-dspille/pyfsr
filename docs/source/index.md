@@ -108,6 +108,13 @@ Author playbooks in YAML, compile them, and deploy through the API or CLI.
 Expose FortiSOAR as tools to Claude, OpenAI, or the bundled MCP server.
 :::
 
+:::{grid-item-card} fsr-agentic-toolkit docs
+:link: https://ftnt-dspille.github.io/fsr-agentic-toolkit/
+
+The agent layer built on pyfsr: an MCP server for Claude Code, Codex, Copilot and others, its tools and skills,
+and a hosted server for a team.
+:::
+
 :::{grid-item-card} Appliance CLI
 :link: guides/appliance-cli
 :link-type: doc
