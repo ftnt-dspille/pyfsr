@@ -100,7 +100,7 @@ class ApiKeyUsersAPI(BaseAPI):
         return ApiKeyUser.model_validate(members[0] if members else (resp if isinstance(resp, dict) else {}))
 
     def query(self, uuids: list[str], *, show_api_key: bool = False) -> list[ApiKeyUser]:
-        """Bulk-fetch API-key users by uuid (``POST /api/auth/query/users``).
+        """Bulk-fetch API-key users by a list of uuids (``POST /api/auth/query/users``).
 
         ``uuids`` are ``userId`` values from ``GET /api/3/api_keys``. Keys are
         masked unless ``show_api_key=True`` (and the user was ``retrievable_mode``).
@@ -264,7 +264,7 @@ class ApiKeyUsersAPI(BaseAPI):
         return self.lifecycle(uuid, "DEACTIVATE", key_type=key_type)
 
     def regenerate(self, uuid: str, *, api_key_validity: int = 365, key_type: str = "API_KEY") -> ApiKeyUser:
-        """Regenerate an API-key user's key (lifecycle ``REGENERATE``).
+        """Regenerate an API-key user's key (lifecycle ``REGENERATE``): the old key stops working.
 
         ``api_key_validity`` (days) is **required by the server** for a
         regenerate -- omitting it errors -- so it carries a default here. The
@@ -272,8 +272,8 @@ class ApiKeyUsersAPI(BaseAPI):
 
         Example::
 
-            user = client.api_users.regenerate("<api-key-user-uuid>", api_key_validity=90)
-            new_key = user.api_key.key  # the previous key value stops working
+            user = client.api_users.regenerate("<uuid of the svc-siem API-key user>", api_key_validity=90)
+            new_key = user.api_key.key
         """
         return self.lifecycle(uuid, "REGENERATE", key_type=key_type, api_key_validity=api_key_validity)
 

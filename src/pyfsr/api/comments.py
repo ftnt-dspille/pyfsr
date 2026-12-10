@@ -45,7 +45,9 @@ class CommentsAPI(BaseAPI):
         record: str | list[str] | None = None,
         **data: Any,
     ) -> Comment:
-        """Create a comment, optionally linked to one or more parent records.
+        """Create a comment: the internal note analysts leave on an alert, incident or other record.
+
+        The comment is optionally linked to one or more parent records.
 
         Args:
             content: The comment body text.

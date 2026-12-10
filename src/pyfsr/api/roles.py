@@ -131,9 +131,10 @@ class RolesAPI(BaseAPI):
 
     # ------------------------------------------------------ name/uuid resolution
     def role_map(self) -> NameUuidMap:
-        """Return ``{name: uuid}`` for all roles, cached for the instance lifetime.
+        """Map every role's display name to its UUID (a ``{name: uuid}`` view of all roles on the box).
 
-        Returns a :class:`~pyfsr.models.NameUuidMap` - a mapping-style view
+        The map is cached for the instance lifetime. Returns a
+        :class:`~pyfsr.models.NameUuidMap` - a mapping-style view
         (``roles["Full App Permissions"]``, iteration over the names).
 
         Example::

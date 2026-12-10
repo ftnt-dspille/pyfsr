@@ -106,7 +106,7 @@ class LogForwardingAPI(BaseAPI):
         client_key: str = "",
         audit_filter_setting: dict[str, Any] | None = None,
     ) -> SyslogConfig:
-        """Add a forwarding destination.
+        """Send appliance logs to a syslog collector: add a new forwarding destination (Settings → Log Forwarding).
 
         Args:
             server: Syslog server FQDN, ``localhost`` or IPv4 address (required).
