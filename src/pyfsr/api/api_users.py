@@ -25,6 +25,7 @@ Example:
 from __future__ import annotations
 
 import logging
+import warnings
 from typing import Any
 
 from ..auth.base import BaseAuth
@@ -99,7 +100,7 @@ class ApiKeyUsersAPI(BaseAPI):
         members = self._members(resp)
         return ApiKeyUser.model_validate(members[0] if members else (resp if isinstance(resp, dict) else {}))
 
-    def query(self, uuids: list[str], *, show_api_key: bool = False) -> list[ApiKeyUser]:
+    def bulk_get(self, uuids: list[str], *, show_api_key: bool = False) -> list[ApiKeyUser]:
         """Bulk-fetch API-key users by a list of uuids (``POST /api/auth/query/users``).
 
         ``uuids`` are ``userId`` values from ``GET /api/3/api_keys``. Keys are
@@ -108,7 +109,7 @@ class ApiKeyUsersAPI(BaseAPI):
 
         Example:
             >>> client = demo_client_jwt()
-            >>> users = client.api_users.query(["550e8400-e29b-41d4-a716-446655440007"])
+            >>> users = client.api_users.bulk_get(["550e8400-e29b-41d4-a716-446655440007"])
             >>> len(users)
             1
             >>> users[0]["uuid"]
@@ -123,6 +124,26 @@ class ApiKeyUsersAPI(BaseAPI):
             body["show_api_key"] = True
         resp = self.client.post("/api/auth/query/users", data=body)
         return [ApiKeyUser.model_validate(m) for m in self._members(resp)]
+
+    def query(self, uuids: list[str], *, show_api_key: bool = False) -> list[ApiKeyUser]:
+        """Deprecated alias for :meth:`bulk_get` -- bulk-fetch API-key users by a list of uuids.
+
+        .. deprecated::
+            Renamed to :meth:`bulk_get` -- "query" everywhere else in pyfsr means
+            the query DSL (``fsr.query``, ``records.query``), not a fetch by uuid
+            list. This alias still works (and emits a ``DeprecationWarning``);
+            it will be removed in a future release.
+
+        Example::
+
+            users = client.api_users.query([...])  # deprecated: api_users.bulk_get([...])
+        """
+        warnings.warn(
+            "api_users.query() is deprecated; use api_users.bulk_get() -- same endpoint and behaviour, clearer name.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.bulk_get(uuids, show_api_key=show_api_key)
 
     def create(
         self,
