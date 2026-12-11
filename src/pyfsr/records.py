@@ -420,7 +420,7 @@ class RecordSet(Generic[T]):
         raw: bool = False,
         resolve_picklists: bool = True,
     ) -> HydraPage[Any]:
-        """List records via ``GET /api/3/<module>`` (one page).
+        """List one page of a module's records, unfiltered (``GET /api/3/<module>``); use :meth:`query` to filter.
 
         For structured filtering use :meth:`filter` (or :meth:`query` with a
         :class:`~pyfsr.query.Query`); for free-text search use :meth:`search`;
@@ -556,7 +556,7 @@ class RecordSet(Generic[T]):
         summary: bool = False,
         resolve_picklists: bool = True,
     ) -> Any:
-        """Run a structured query via ``POST /api/query/<module>``.
+        """Filter records by field conditions (structured query, ``POST /api/query/<module>``).
 
         FortiSOAR paginates this endpoint with the ``$limit``/``$page``/``$search``
         *query params* -- the ``limit``/``search`` keys in the body are ignored -- so

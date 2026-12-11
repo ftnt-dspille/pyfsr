@@ -61,6 +61,7 @@ verifier.
 | `client.playbooks.historical_steps(task_id)` | `list[HistoricalStep]` | -- |
 | `client.playbooks.query(query)` | `list[Workflow]` / `HydraPage` / `Projection` (dict-compatible) | -- |
 | `client.playbooks.diagnose_run(...)` | `DiagnoseReport` | -- |
+| `client.playbooks.run_origin(run) / run_origins(runs)` | `RunOrigin` / `list[RunOrigin]` (derived: person, system_trigger, called, schedule, system) | -- |
 | `client.playbooks.set_step_timeout(step) / clear_step_timeout(step)` | `WorkflowStep` | -- |
 | `client.audit.activities()` | `RecordPage[AuditActivity]` | -- |
 | `client.audit.lifecycle(uuid)` | `RecordLifecycle` | -- |
@@ -164,6 +165,7 @@ autoapi/pyfsr/authoring/index
 :caption: CLI, appliance & content
 
 autoapi/pyfsr/cli/index
+autoapi/pyfsr/api_index/index
 autoapi/pyfsr/appliance/index
 autoapi/pyfsr/repo/index
 autoapi/pyfsr/content_catalog/index

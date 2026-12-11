@@ -39,7 +39,11 @@ Example:
     immediately with an in-progress status and an empty ``data``, and the real
     result is pushed over a websocket (not pollable here). ``execute()`` does
     not -- and cannot -- wait for those; don't treat an empty ``data`` from an
-    agent-bound connector as failure.
+    agent-bound connector as failure. On 8.0.1 agents it can also fail outright:
+    the call sends an empty ``secret_key``, and the agent rejects it with
+    "missing integrations verification key" even when the agent is healthy.
+    Playbook runs carry the key, so prove an agent-bound operation with a
+    playbook run, not with ``execute()``.
 """
 
 from __future__ import annotations
@@ -654,6 +658,42 @@ def _bump_version(version: str, part: str = "patch") -> str:
     return f"{version}.1"
 
 
+def _source_version(source_dir: str | Path) -> str:
+    """The top-level ``version`` of a connector source folder's info.json."""
+    return str(json.loads((Path(source_dir) / "info.json").read_text(encoding="utf-8"))["version"])
+
+
+def _upload_succeeded(result: Any) -> bool:
+    """True when an install reports success: an upload that returned, or a waited install at Import Complete."""
+    if isinstance(result, InstallJobStatus):
+        return (result.status or "").lower() == "import complete" and not result.errorMessage
+    return True
+
+
+def _write_back_version(source_dir: str | Path, old: str, new: str) -> None:
+    """Set the top-level ``version`` in source_dir/info.json from ``old`` to ``new``, changing nothing else.
+
+    The edit is textual (the file keeps its formatting) and is verified: parsed before and after, the two
+    documents must differ only in that one value.
+    """
+    path = Path(source_dir) / "info.json"
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(r'^(\s*"version"\s*:\s*)"' + re.escape(old) + r'"', re.MULTILINE)
+    new_text, count = pattern.subn(lambda m: f'{m.group(1)}"{new}"', text, count=1)
+    before = json.loads(text)
+    if count != 1 or before.get("version") != old:
+        warnings.warn(
+            f"could not write version {new!r} back to {path}: its top-level version is not {old!r}; "
+            "set it by hand so the source matches the box",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+        return
+    if json.loads(new_text) != dict(before, version=new):  # pragma: no cover - the edit must touch only the version
+        raise ConnectorPackageError(f"refusing to write {path}: the edit would change more than the version")
+    path.write_text(new_text, encoding="utf-8")
+
+
 def _tgz_identity(tgz: str | Path) -> tuple[str, str]:
     """(name, version) read from a built bundle's archived info.json."""
     with tarfile.open(tgz, "r:gz") as tar:
@@ -830,23 +870,21 @@ class ConnectorsAPI(BaseAPI):
             interval: seconds between polls when ``wait`` (default 3).
             timeout: give up waiting after this many seconds (default 300).
             on_existing_version: what to do when the box already has this
-                connector at the bundle's version (the "ghost connector" case).
-                Reinstalling the same version leaves the integrations workers
-                serving the previously loaded code -- on a live appliance most
-                calls still ran the old code minutes later, and an uninstall
-                plus fresh install did not clear it; a new version took effect
-                on the first call. ``"bump_patch"`` (default) installs a copy of
-                the bundle with the patch version bumped (the result records
-                ``bumped``; configurations carry over to the new version).
-                ``"error"`` raises :class:`ConnectorPackageError`. ``"allow"``
-                installs over it anyway; follow with :meth:`republish` to recycle
-                the workers.
+                connector at the bundle's version. A connector is never installed
+                at the same version: the box holds one version of it, and a
+                same-version install leaves the integrations workers running the
+                old code. ``"bump_patch"`` (default) installs the bundle with its
+                patch version bumped as a replacement of the installed connector
+                (the result records ``bumped``; configurations and the ingestion
+                flags carry over). ``"error"`` raises :class:`ConnectorPackageError`.
+                ``"allow"`` is an unsafe escape hatch: it installs the same version
+                over the old one and the workers keep the old code until a restart.
 
         Returns:
             With ``wait=False``, the install response as a typed
             :class:`~pyfsr.models.InstalledConnector` -- the connector record,
             carrying any import-job id (and ``bumped`` when
-            ``on_existing_version="bump_patch"`` re-versioned the bundle). With
+            ``on_existing_version="bump_patch"`` installed a new patch version). With
             ``wait=True``, the final :meth:`install_status` payload as a typed
             :class:`~pyfsr.models.InstallJobStatus`. The configured-connector
             cache is dropped on a successful upload/wait.
@@ -870,15 +908,37 @@ class ConnectorsAPI(BaseAPI):
             >>> result
             (42, 'demo-connector', '1.0.0')
         """
+        result, _bumped = self._install_bundle(
+            path,
+            replace=replace,
+            wait=wait,
+            interval=interval,
+            timeout=timeout,
+            on_existing_version=on_existing_version,
+        )
+        return result
+
+    def _install_bundle(
+        self,
+        path: str,
+        *,
+        replace: bool,
+        wait: bool,
+        interval: float,
+        timeout: float,
+        on_existing_version: str,
+    ) -> tuple[Any, str | None]:
+        """Upload a bundle; returns ``(result, bumped)`` where ``bumped`` is the version this call installed instead.
+
+        ``bumped`` is set only when the bundle's version was already on the box and ``bump_patch`` re-versioned it.
+        Such an install is always a replace: the box holds one version of a connector at a time.
+        """
         if on_existing_version not in ("bump_patch", "error", "allow"):
             raise ValueError(
                 f"on_existing_version must be 'bump_patch', 'error' or 'allow', not {on_existing_version!r}"
             )
         if not Path(path).exists():
             raise FileNotFoundError(path)
-        if replace:
-            # Before anything reaches the box: a replace removes the active record first.
-            _precheck_replace_bundle(path)
         bumped = None
         if on_existing_version != "allow":
             try:
@@ -897,13 +957,17 @@ class ConnectorsAPI(BaseAPI):
             if installed and installed == version:
                 if on_existing_version == "error":
                     raise ConnectorPackageError(
-                        f"{name} {version} is already installed. Reinstalling the same version leaves the "
-                        f"box's workers running the old code; bump the version in info.json, pass "
-                        f"on_existing_version='bump_patch', or 'allow' and then call republish({name!r})."
+                        f"{name} {version} is already installed on this box. A connector is never installed at the "
+                        f"same version: use on_existing_version='bump_patch' (the default), which installs the next "
+                        f"patch as a replacement, or set the version in info.json yourself. 'allow' is unsafe: it "
+                        f"leaves the workers running the old code, and republish() is not a release step."
                     )
                 bumped = _bump_version(version)
                 path = _rebundle_with_version(path, bumped)
-                replace = False
+                replace = True  # one version on the box: the bumped bundle replaces the installed one
+        if replace:
+            # Before anything reaches the box: a replace removes the active record first.
+            _precheck_replace_bundle(path)
         if BaseAuth.OPERATION_SOLUTIONPACK_INSTALL in getattr(
             getattr(self.client, "auth", None), "unsupported_operations", ()
         ):
@@ -915,7 +979,7 @@ class ConnectorsAPI(BaseAPI):
             record = dict(resp) if isinstance(resp, dict) else {"result": resp}
             if bumped:
                 record["bumped"] = bumped
-            return InstalledConnector.model_validate(record)
+            return InstalledConnector.model_validate(record), bumped
         mime_type = mimetypes.guess_type(path)[0] or "application/octet-stream"
         # NOTE: kept on the mimetypes-guessed content-type (unlike widgets, which
         # default to the live-verified "application/gzip") to avoid changing this
@@ -924,11 +988,11 @@ class ConnectorsAPI(BaseAPI):
         resp = upload_solutionpack(self.client, path, type_="connector", replace=replace, content_type=mime_type)
         self.clear_cache()
         if wait and (job_id := _import_job_id(resp)):
-            return self.wait_for_install(job_id, interval=interval, timeout=timeout)
+            return self.wait_for_install(job_id, interval=interval, timeout=timeout), bumped
         record = dict(resp) if isinstance(resp, dict) else {"result": resp}
         if bumped:
             record["bumped"] = bumped
-        return InstalledConnector.model_validate(record)
+        return InstalledConnector.model_validate(record), bumped
 
     def _import_connector_file(self, path: str, *, replace: bool) -> Any:
         """Upload a connector ``.tgz`` the way the UI's Upload Connector button does (works with an API key).
@@ -972,6 +1036,11 @@ class ConnectorsAPI(BaseAPI):
         build-test loop on a locally edited connector; defaults to
         ``replace=True`` since you're almost always re-pushing the same name.
 
+        When the install bumps the version (the box already had this version),
+        the new version is written back into ``source_dir/info.json`` so the source
+        matches the box; nothing else in the file changes. A failed install leaves
+        the source alone.
+
         Args mirror :meth:`install_from_file` plus ``source_dir`` (the connector
         folder containing ``info.json``). Returns what :meth:`install_from_file`
         returns: a typed :class:`~pyfsr.models.InstalledConnector` (the connector
@@ -982,9 +1051,10 @@ class ConnectorsAPI(BaseAPI):
 
             result = client.connectors.install_from_dir("./my-connector", wait=True)  # build-test loop
         """
+        source_version = _source_version(source_dir)
         with tempfile.TemporaryDirectory() as tmp:
             tgz = pack_connector(source_dir, output=str(Path(tmp) / "bundle.tgz"))
-            return self.install_from_file(
+            result, bumped = self._install_bundle(
                 tgz,
                 replace=replace,
                 wait=wait,
@@ -992,6 +1062,10 @@ class ConnectorsAPI(BaseAPI):
                 timeout=timeout,
                 on_existing_version=on_existing_version,
             )
+        if bumped and _upload_succeeded(result):
+            # The box now holds bumped; the source must say so too, or the next push bumps again from the old number.
+            _write_back_version(source_dir, source_version, bumped)
+        return result
 
     def install_status(self, job_id: str) -> InstallJobStatus:
         """Fetch a connector install's import-job progress.
@@ -1434,6 +1508,22 @@ class ConnectorsAPI(BaseAPI):
         hit = self._find_configured(connector)
         return hit.configurations if hit else []
 
+    def _configurations_anywhere(self, connector: str) -> list[ConnectorConfigSummary]:
+        """:meth:`configurations` plus every configuration bound to a remote agent.
+
+        The hub listing carries only the hub's own install, so a configuration
+        created on an agent is invisible to it: name and default resolution then
+        failed ("has no configuration") for a connector configured only there.
+        Hub rows come first, so a hub default still wins a version-less lookup.
+        """
+        hub = list(self.configurations(connector))
+        seen = {c.config_id for c in hub}
+        for loc in self.configurations_by_location(connector):
+            if loc.agent and loc.config_id not in seen:
+                hub.append(ConnectorConfigSummary(config_id=loc.config_id, name=loc.name, default=loc.default))
+                seen.add(loc.config_id)
+        return hub
+
     def configurations_by_location(self, connector: str) -> list[ConfigurationLocation]:
         """Every configuration of ``connector`` on the hub AND on each remote agent.
 
@@ -1544,7 +1634,9 @@ class ConnectorsAPI(BaseAPI):
                 return int(row["conn_id"])
         return None
 
-    def resolve_config(self, connector: str, config_name: str | None = None) -> str | None:
+    def resolve_config(
+        self, connector: str, config_name: str | None = None, *, include_agents: bool = True
+    ) -> str | None:
         """Return a config UUID for ``connector``.
 
         With ``config_name`` given, matches by name; otherwise picks the
@@ -1566,13 +1658,18 @@ class ConnectorsAPI(BaseAPI):
             config_id = client.connectors.resolve_config("fortinet-fortisiem", "prod")  # unknown name raises
         """
         configs = self.configurations(connector)
-        if not configs:
-            return None
         chosen = None
         if config_name:
-            chosen = next((c for c in configs if c.name == config_name), None)
+            chosen = next((c for c in configs if config_name in (c.name, c.config_id)), None)
+            if chosen is None and include_agents:
+                configs = self._configurations_anywhere(connector)
+                chosen = next((c for c in configs if config_name in (c.name, c.config_id)), None)
             if chosen is None:
                 raise ConnectorConfigNotFoundError(connector, config_name, [c.name for c in configs if c.name])
+        if not configs and include_agents:
+            configs = self._configurations_anywhere(connector)
+        if not configs:
+            return None
         if chosen is None:
             chosen = next((c for c in configs if c.default), None) or configs[0]
         return chosen.config_id if chosen else None
@@ -2499,6 +2596,7 @@ class ConnectorsAPI(BaseAPI):
                 if agent
                 else f"{connector!r} is not installed"
             )
+        self._refuse_location_move(config_id, connector_id, agent)
         if refuse_unknown is not None:
             validate = True  # an explicit stance implies the schema check the gate needs
         if autofill:
@@ -2535,6 +2633,25 @@ class ConnectorsAPI(BaseAPI):
         # instead of 7.x's int active-flag. ``ConnectorConfig.status`` tolerates
         # this (coerced to None) -- see its validator in models/_integration.py.
         return ConnectorConfig.model_validate(raw)
+
+    def _refuse_location_move(self, config_id: str, connector_id: int, agent: str | None) -> None:
+        """Refuse a PUT that would move an existing configuration onto another agent.
+
+        The PUT re-parents the row onto the agent's install (``connector``) but
+        keeps its stored ``agent``, so the row belongs nowhere: the healthcheck
+        and every playbook step then answer "Could not find a configuration
+        matching the id". Create a configuration on the agent instead
+        (:meth:`create_configuration` with ``agent=``).
+        """
+        if not agent:
+            return
+        row = self._configuration_row(config_id, None)
+        current = getattr(row, "agent", None) if row is not None else None
+        if current and current != agent:
+            raise ValueError(
+                f"configuration {config_id} runs on agent {current!r}; update_configuration cannot move it to "
+                f"agent {agent!r} (install {connector_id}) -- create a new configuration there instead"
+            )
 
     def _default_candidates(self, connector: str, version: str | None = None) -> list[tuple[str, Any]]:
         """``(installed version, configuration summary)`` for every configuration
@@ -2602,7 +2719,7 @@ class ConnectorsAPI(BaseAPI):
         if hits:
             return hits[0][1].config_id
         try:
-            resolved = self.resolve_config(connector, config_id)
+            resolved = self.resolve_config(connector, config_id, include_agents=False)
         except ConnectorConfigNotFoundError:
             resolved = None
         return resolved or config_id
@@ -3151,9 +3268,10 @@ class ConnectorsAPI(BaseAPI):
     def republish(self, connector: str, *, replace: bool = True, discard: bool = True) -> RepublishResult:
         """Recycle the integrations workers onto a connector's installed code.
 
-        A same-version ``$replace`` tgz install (see :meth:`install_from_file`)
-        writes the new files but does **not** refresh the long-lived integrations
-        uwsgi workers, so they keep serving the previously-imported module object
+        A same-version ``$replace`` tgz install (only reachable with the unsafe
+        ``on_existing_version="allow"``; see :meth:`install_from_file`) writes the
+        new files but does **not** refresh the long-lived integrations uwsgi
+        workers, so they keep serving the previously-imported module object
         from ``sys.modules`` (the "ghost bytecode" bug: a request randomly hits a
         stale worker and same-named-module edits silently don't take). This is the
         supported, SSH-free recycle: open the installed connector in the Connector
@@ -3166,22 +3284,40 @@ class ConnectorsAPI(BaseAPI):
         deleted explicitly here (an unreadable file in an orphaned ``_dev`` can
         wedge HA file-sync). ``replace`` overwrites the same name+version.
 
-        Run this after a same-version ``install_from_file(..., replace=True)`` so
-        every worker imports the new code. Returns a typed
+        Not part of a release flow. A release installs a new version (see
+        :meth:`install_from_file`, ``on_existing_version="bump_patch"``). This
+        recycle only exists for the unsafe ``on_existing_version="allow"`` install.
+        Returns a typed
         :class:`~pyfsr.models.RepublishResult` (``ok``/``dev_id``;
         dict-compatible).
 
         Raises ``ValueError`` if ``connector`` isn't installed, or re-raises the
         publish error (after cleaning up the twin) if the publish itself fails.
 
+        Warning: the Connector Studio publish rewrites the installed info.json
+        without ``publisher``, ``cs_approved`` and ``ingestion_supported``, so a
+        connector that supports Data Ingestion drops out of the wizard's
+        connector list (:meth:`ingestion_sources`). A ``RuntimeWarning`` is
+        emitted when ``connector`` is currently an ingestion source. Ship a
+        new version with :meth:`install_from_file` or :meth:`install_from_dir`
+        instead.
+
         Example::
 
-            # Recycles integrations workers after a same-version tgz install
+            # Only after an unsafe on_existing_version="allow" install (not a release step)
             client.connectors.republish("code-snippet", replace=True)
         """
         connector_id = self.resolve_connector_id(connector)
         if connector_id is None:
             raise ValueError(f"{connector!r} is not installed")
+        if self._is_ingestion_source(connector):
+            warnings.warn(
+                f"republish({connector!r}) removes ingestion_supported, publisher and cs_approved from the "
+                "installed connector, so it disappears from the Data Ingestion connector list. Install a "
+                "patch-bumped version with install_from_file() instead, or file-install again afterwards.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         # Entering edit mode clones the installed tree into the dev workspace.
         dev = self.dev_edit(connector_id)
         dev_id = dev.get("id")
@@ -3206,6 +3342,14 @@ class ConnectorsAPI(BaseAPI):
                 pass
             raise
         return RepublishResult(ok=True, dev_id=dev_id)
+
+    def _is_ingestion_source(self, connector: str) -> bool:
+        """True when ``connector`` is in :meth:`ingestion_sources`; False if the
+        list can't be read (the check only decides whether to warn)."""
+        try:
+            return any(getattr(row, "name", None) == connector for row in self.ingestion_sources())
+        except Exception:  # noqa: BLE001 -- advisory check, never blocks a republish
+            return False
 
     def _find_configuration_by_name(
         self, connector: str, name: str, *, agent: str | None = None
@@ -4027,6 +4171,8 @@ class ConnectorsAPI(BaseAPI):
             raise ValueError(f"{connector!r} is not installed (cannot resolve a version)")
 
         summaries = self.configurations(connector)
+        if not summaries or (config and not any(config in (c.config_id, c.name) for c in summaries)):
+            summaries = self._configurations_anywhere(connector)
         if not summaries:
             raise ValueError(f"{connector!r} has no configuration -- create one before setting up ingestion")
         chosen = None
@@ -4091,8 +4237,11 @@ class ConnectorsAPI(BaseAPI):
                 connector=connector,
                 config_id=config_id,
                 collection_uuid=config_id,
-                agent=agent,
+                # A step's arguments.agent must be the hex agentId: a name there
+                # fails every run with "No agent found with provided agent id".
+                agent=self._agent_id(agent),
                 activate=activate,
+                version=version,
             )
             result.playbooks = cloned
             result.cloned = True
@@ -4482,6 +4631,7 @@ class ConnectorsAPI(BaseAPI):
         collection_uuid: str,
         agent: str | None,
         activate: bool,
+        version: str | None = None,
     ) -> tuple[IngestionPlaybooks, list[Workflow]]:
         """Clone the sample ingestion playbooks and apply the wizard's rewrites.
 
@@ -4515,7 +4665,7 @@ class ConnectorsAPI(BaseAPI):
                 # tags (fetch/ingest/create/dataingestion/<connector>) onto the
                 # clone, which clone() would otherwise strip.
                 record_tags=[str(t) for t in (source.recordTags or []) if t],
-                transform=lambda body: _rewrite_ingestion_playbook(body, connector, config_id, suffix, agent),
+                transform=lambda body: _rewrite_ingestion_playbook(body, connector, config_id, suffix, agent, version),
             )
             uuid_map[source_uuid] = str(created.get("uuid"))
             clones[source_uuid] = Workflow.model_validate(created)
@@ -4579,6 +4729,7 @@ def _rewrite_ingestion_playbook(
     config_id: str,
     suffix: str,
     agent: str | None,
+    version: str | None = None,
 ) -> dict[str, Any]:
     """Apply the wizard's per-configuration rewrites to a cloned playbook body.
 
@@ -4612,6 +4763,10 @@ def _rewrite_ingestion_playbook(
             args["config"] = config_id
             if agent:
                 args["agent"] = agent
+            if version:
+                # The sample keeps the version it was authored against; an agent
+                # runs only what it has installed, so pin the wired version.
+                args["version"] = version
     return body
 
 

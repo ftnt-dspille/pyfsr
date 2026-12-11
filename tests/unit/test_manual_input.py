@@ -570,6 +570,113 @@ def test_pending_for_pk_lists_by_the_given_run_pk():
             seen.append(params)
             return {"hydra:member": [{"id": 9, "workflow": "11"}], "hydra:nextPage": None}
 
+        def post(self, endpoint, data=None, params=None, **kwargs):  # empty inbox: no record-linked prompts
+            return {"hydra:member": [], "hydra:nextPage": None}
+
     rows = ManualInputAPI(_Client()).pending_for_pk(11)
     assert [(r["id"], r["workflow"]) for r in rows] == [(9, "11")]
     assert seen[-1]["workflow"] == "11"
+
+
+# ---------------------------------------------------------------------------
+# record-linked prompts: the run-scoped GET (workflow=<run pk>) does not list
+# them, so the lookup finds them through the inbox and retrieve (the 8.0.1 live
+# miss on a root run whose approval card links an alert)
+# ---------------------------------------------------------------------------
+
+
+class _LinkedRunClient(FakeClient):
+    """A box where a root run (pk 900) and a child (pk 901) each pause on a prompt.
+
+    The GET filtered by ``workflow`` lists only unlinked prompts; the inbox lists
+    every prompt with its ``record``, and ``retrieve`` reports the numeric run."""
+
+    def __init__(self, *, linked_run=900, extra=()):
+        super().__init__()
+        self.playbooks = _FakePlaybooks(run_pk=900, child_pk=901)
+        self.rows = {
+            # linked: in the inbox only (record set), run pk comes from retrieve
+            5: {"id": 5, "record": "/api/3/alerts/aaaa", "is_approval": True, "workflow": "gAAAtoken5"},
+            # unlinked child prompt: the GET finds it
+            6: {"id": 6, "record": "", "is_approval": False, "workflow": "gAAAtoken6"},
+            **{r["id"]: r for r in extra},
+        }
+        self.run_of = {5: linked_run, 6: 901, **{r["id"]: r.get("_run", 900) for r in extra}}
+        self.retrieved = []
+        self.unauth_seen = []
+
+    def get(self, endpoint, params=None, **kwargs):
+        self.gets = getattr(self, "gets", []) + [params]
+        if endpoint == "/api/wf/api/manual-wf-input/":
+            hits = [
+                dict(r, workflow=str(self.run_of[i]))
+                for i, r in self.rows.items()
+                if not r["record"] and str(self.run_of[i]) == str(params["workflow"])
+            ]
+            return {"hydra:member": hits, "hydra:nextPage": None}
+        return super().get(endpoint, params=params, **kwargs)
+
+    def post(self, endpoint, data=None, params=None, **kwargs):
+        if endpoint.endswith("list_wfinput/"):
+            unauth = str((params or {}).get("unauthenticated_input")) == "true"
+            self.unauth_seen.append(unauth)
+            return {"hydra:member": [dict(r) for r in self.rows.values()], "hydra:nextPage": None}
+        if "retrieve_wfinput" in endpoint:
+            mid = int(endpoint.split("manual-wf-input/")[1].split("/")[0])
+            self.retrieved.append(mid)
+            r = self.rows[mid]
+            return _retrieve_doc_for(mid, r, self.run_of[mid])
+        return super().post(endpoint, data=data, params=params, **kwargs)
+
+
+def _retrieve_doc_for(mid, row, run):
+    return {
+        "id": mid,
+        "workflow": run,
+        "record": row["record"],
+        "is_approval": row["is_approval"],
+        "step_id": 7,
+        "input": {"schema": {"title": f"Prompt {mid}", "inputVariables": []}},
+        "response_mapping": {"options": [{"option": "Continue", "step_iri": "/api/3/wf-steps/x"}]},
+    }
+
+
+def test_pending_for_run_finds_a_root_prompt_that_links_a_record():
+    client = _LinkedRunClient()
+    rows = ManualInputAPI(client).pending_for_run("tid")  # root run 900 via log_list
+    assert [r.id for r in rows] == [5]  # the linked root prompt, not the child's
+    assert rows[0].workflow == 900 and rows[0].record == "/api/3/alerts/aaaa"
+    assert rows[0].input.schema_.title == "Prompt 5"  # full row from retrieve
+    assert client.retrieved == [5]  # only the linked row was opened
+    assert client.unauth_seen == [False, True]  # both inbox scopes were read
+
+
+def test_pending_for_pk_finds_a_linked_child_prompt_too():
+    client = _LinkedRunClient(linked_run=901)
+    assert sorted(r.id for r in ManualInputAPI(client).pending_for_pk(901)) == [5, 6]
+
+
+def test_linked_rows_are_opened_once_and_not_for_other_runs():
+    client = _LinkedRunClient(linked_run=777)  # the linked prompt belongs to another run
+    api = ManualInputAPI(client)
+    assert [r.id for r in api.pending_for_run("tid")] == []
+    api.pending_for_run("tid")
+    api.pending_for_run("tid")
+    assert client.retrieved == [5]  # run is cached per input id
+
+
+def test_a_row_that_cannot_be_opened_does_not_hide_the_others():
+    class _Refuses(_LinkedRunClient):
+        def post(self, endpoint, data=None, params=None, **kwargs):
+            if "retrieve_wfinput" in endpoint and "/5/" in endpoint:
+                raise PermissionError("owner-scoped")
+            return super().post(endpoint, data=data, params=params, **kwargs)
+
+    client = _Refuses(linked_run=901)  # both prompts on the child run
+    assert [r.id for r in ManualInputAPI(client).pending_for_pk(901)] == [6]
+
+
+def test_limit_returns_the_single_run_page_only():
+    client = _LinkedRunClient(linked_run=901)
+    assert [r.id for r in ManualInputAPI(client).pending_for_pk(901, limit=10)] == [6]
+    assert client.unauth_seen == []  # no inbox listing for a paged read

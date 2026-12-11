@@ -3,6 +3,7 @@
 import io
 import json
 import tarfile
+import warnings
 
 import pytest
 
@@ -1395,6 +1396,22 @@ def test_republish_cleans_up_dev_twin_on_publish_failure():
     assert client.delete_calls == [("/api/integration/connector/development/entity/dev-1/", None)]
 
 
+def test_republish_warns_for_ingestion_connector(monkeypatch):
+    api, _ = _scripted()
+    monkeypatch.setattr(api, "ingestion_sources", lambda: [SimpleNamespace(name="virustotal")])
+    with pytest.warns(RuntimeWarning, match="Data Ingestion"):
+        out = api.republish("virustotal")
+    assert out["ok"] is True  # still republishes; the warning is advisory
+
+
+def test_republish_silent_for_non_ingestion_connector(monkeypatch):
+    api, _ = _scripted()
+    monkeypatch.setattr(api, "ingestion_sources", lambda: [SimpleNamespace(name="other")])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        api.republish("virustotal")
+
+
 def test_republish_unknown_connector_raises():
     api, _ = _scripted()
     with pytest.raises(ValueError, match="not installed"):
@@ -2264,7 +2281,7 @@ def test_set_default_configuration_resolves_a_name_passed_positionally():
     empty shell, and the call takes the destructive path.
     """
     api, client = _api(get_map={"/api/integration/configuration/fg-1/": _FG_RECORD})
-    api.resolve_config = lambda connector, ident: "fg-1"
+    api.resolve_config = lambda connector, ident, **kw: "fg-1"
     api.set_default_configuration("fortigate-firewall", "fortigate-lab")
     endpoint, body = client.put_calls[0]
     assert endpoint == "/api/integration/configuration/fg-1/"
@@ -2666,3 +2683,40 @@ def test_set_default_resends_owner_teams_as_iris():
     client.teams = TeamsAPI(client)
     api.set_default_configuration("fortigate-firewall", "fg-1")
     assert client.put_calls[-1][1]["teams"] == [f"/api/3/teams/{_TEAM_UUID}"]
+
+
+def test_update_refuses_to_move_a_config_onto_another_agent():
+    api, client = _scripted()
+    api._agent_id = lambda agent: agent  # type: ignore[assignment]
+    api._install_id = lambda connector, version, agent: 190  # type: ignore[assignment]
+    api._configuration_row = lambda cid, name: SimpleNamespace(config_id=cid, agent="hub-agent", connector=163)  # type: ignore[assignment]
+    with pytest.raises(ValueError, match="cannot move it"):
+        api.update_configuration(
+            "virustotal", "cfg-a", {"k": "v"}, name="Lab", version="1.0.0", agent="ag-1", validate=False, autofill=False
+        )
+    assert client.put_calls == []
+
+
+def test_resolve_config_finds_an_agent_bound_config():
+    api, _ = _scripted()
+    api.configurations = lambda connector: []  # type: ignore[assignment]
+    api.configurations_by_location = lambda connector: [  # type: ignore[assignment]
+        SimpleNamespace(config_id="cfg-ag", name="Lab", default=True, agent="ag-1")
+    ]
+    assert api.resolve_config("virustotal", "Lab") == "cfg-ag"
+    assert api.resolve_config("virustotal", "cfg-ag") == "cfg-ag"
+    assert api.resolve_config("virustotal") == "cfg-ag"
+
+
+def test_ingestion_rewrite_pins_agent_and_version():
+    from pyfsr.api.connectors import _rewrite_ingestion_playbook
+
+    body = {"steps": [{"arguments": {"connector": "acme", "version": "1.0.0", "operation": "pull"}}]}
+    out = _rewrite_ingestion_playbook(body, "acme", "cfg-1", "cfg_1", "abc123", "1.0.9")
+    assert out["steps"][0]["arguments"] == {
+        "connector": "acme",
+        "version": "1.0.9",
+        "operation": "pull",
+        "config": "cfg-1",
+        "agent": "abc123",
+    }

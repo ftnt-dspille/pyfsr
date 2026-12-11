@@ -266,12 +266,13 @@ class AgentsAPI(BaseAPI):
         Connectors* view makes so the connector shows as installed on ``agent_id``. ``agent_id``
         accepts the agent's name, hex ``agentId`` or record uuid (resolved via
         :func:`resolve_agent_id`; the raw endpoint only knows the hex id). ``name``
-        and ``version`` **must match the appliance's connector catalog** (look it up via
+        and ``version`` **must be installed on the appliance itself** (see
         ``GET /api/integration/connectors/?name=<name>&format=json``); a version the catalog
         doesn't know returns a bare 500. Poll :meth:`connector_install_status` for progress.
 
-        ``version`` omitted or ``"latest"`` resolves to the highest version in that
-        catalog (:func:`resolve_connector_version`). Any other non-numeric version
+        ``version`` omitted or ``"latest"`` resolves to the highest version installed
+        on the appliance (:func:`resolve_installed_connector_version`): an agent can
+        only get connectors installed there, at that version. Any other non-numeric version
         raises ``ValueError``: the server stores it as given, and a row with version
         ``latest`` is left ``install-in-progress`` even though the call 500s; every
         later import of that connector on the appliance then fails with
@@ -294,7 +295,7 @@ class AgentsAPI(BaseAPI):
         # agentId or /api/3 uuid here (a bare record uuid 400s with
         # "Object with agent_id=<uuid> does not exist." otherwise).
         agent_id = resolve_agent_id(self.client, agent_id)
-        version = resolve_connector_version(self.client, name, version)
+        version = resolve_installed_connector_version(self.client, name, version)
         body = {
             "name": name,
             "label": label or name,
@@ -336,7 +337,7 @@ class AgentsAPI(BaseAPI):
         if not isinstance(agent_id, str) or not agent_id.strip():
             raise ValueError("upgrade_connector() requires a non-empty agent_id")
         agent_id = resolve_agent_id(self.client, agent_id)
-        version = resolve_connector_version(self.client, name, version)
+        version = resolve_installed_connector_version(self.client, name, version)
         body = {
             "name": name,
             "version": version,
@@ -419,6 +420,43 @@ class AgentsAPI(BaseAPI):
         resp = self.client.get(f"/api/integration/agent-heartbeat/{agent_id}/")
         return AgentHeartbeat.model_validate(resp if isinstance(resp, dict) else {"result": resp})
 
+    def is_alive(self, agent: str, *, timeout: float = 60.0, interval: float = 3.0) -> bool:
+        """Whether the agent really answers right now.
+
+        The record's Online badge (``configurationHealth``) is stale: a dead agent
+        keeps "Remote Node Connected", and a brand-new one shows it before anything
+        connected. This asks for a :meth:`heartbeat`, then waits up to ``timeout``
+        seconds for the record's ``healthCheckLastSync`` to move. A live agent
+        answers within seconds (live-verified on FortiSOC 7.6.6).
+
+        ``agent`` is a name, ``agentId`` or record uuid.
+
+        Example:
+            >>> client = demo_client()
+            >>> client.agents.is_alive("edge-1", timeout=0)  # doctest: +SKIP
+            False
+        """
+        import time
+
+        agent_id = resolve_agent_id(self.client, agent)
+
+        def last_sync() -> Any:
+            rows = extract_members(self.client.get(_BASE, params={"$limit": _ALL_LIMIT}))
+            for r in rows:
+                if isinstance(r, dict) and r.get("agentId") == agent_id:
+                    return r.get("healthCheckLastSync")
+            return None
+
+        before = last_sync()
+        self.heartbeat(agent_id)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            time.sleep(interval)
+            now = last_sync()
+            if now and now != before:
+                return True
+        return False
+
     def connector_install_status(
         self,
         connector: str,
@@ -460,22 +498,28 @@ def _is_numeric_version(v: Any) -> bool:
     return isinstance(v, str) and bool(v) and all(p.isdigit() for p in v.split("."))
 
 
-def resolve_connector_version(client: Any, name: str, version: str | None = None) -> str:
-    """Return a version of connector ``name`` that the appliance's catalog lists.
+def resolve_installed_connector_version(client: Any, name: str, version: str | None = None) -> str:
+    """Return a version of connector ``name`` that is **installed on the main box**.
 
-    The agent install/upgrade endpoints store ``name`` and ``version`` verbatim: a
-    request with version ``"latest"`` or an unknown name answers 500 yet leaves an
-    ``install-in-progress`` row behind, and every later import of that connector
-    on the appliance then fails (``invalid literal for int() with base 10:
-    'latest'``). So nothing is sent until both are known to the catalog
-    (``GET /api/integration/connectors/?name=<name>``):
+    ``GET /api/integration/connectors/?name=<name>`` lists the connectors installed
+    on the appliance itself, not a catalog: Content Hub (``/api/query/solutionpacks``)
+    is the catalog. That installed list is the right check for agents, because an
+    agent fetches every connector package from the main box at the main box's
+    version. A connector only in Content Hub, or a newer version than the main box
+    has, is registered but never installs: its record stays ``in-progress``
+    (live-verified on FortiSOC 7.6.6). Install it on the appliance first.
 
-    - ``None``/``""``/``"latest"`` resolves to the highest numeric version listed;
-    - a numeric version (``"3.7.3"``) must be one the catalog lists;
-    - anything else, or a name the catalog doesn't have, raises ``ValueError``.
+    The agent install/upgrade endpoints also store ``name`` and ``version``
+    verbatim: version ``"latest"`` answers 500 yet leaves an ``install-in-progress``
+    row, and every later import of that connector on the appliance fails
+    (``invalid literal for int() with base 10: 'latest'``). So:
+
+    - ``None``/``""``/``"latest"`` resolves to the highest numeric version installed;
+    - a numeric version (``"3.7.3"``) must be one that is installed;
+    - anything else, or a connector not installed on the main box, raises ``ValueError``.
 
     Example:
-        >>> resolve_connector_version(client, "cyops_utilities")  # doctest: +SKIP
+        >>> resolve_installed_connector_version(client, "cyops_utilities")  # doctest: +SKIP
         '3.7.3'
     """
     if version not in (None, "", "latest") and not _is_numeric_version(version):
@@ -488,13 +532,20 @@ def resolve_connector_version(client: Any, name: str, version: str | None = None
     )
     if not found:
         raise ValueError(
-            f"connector {name!r} is not in this appliance's catalog (check the exact name, e.g. 'code-snippet')"
+            f"connector {name!r} is not installed on this appliance, so an agent can't get it "
+            "(install it on the appliance first; check the exact name, e.g. 'code-snippet')"
         )
     if version in (None, "", "latest"):
         return found[-1]
     if version not in found:
-        raise ValueError(f"connector {name!r} version {version!r} is not in the catalog; known: {', '.join(found)}")
+        raise ValueError(
+            f"connector {name!r} version {version!r} is not installed on this appliance; installed: {', '.join(found)}"
+        )
     return version  # type: ignore[return-value]
+
+
+#: Old name, kept so existing code keeps working. It always checked the installed list.
+resolve_connector_version = resolve_installed_connector_version
 
 
 def resolve_agent_id(client: Any, ref: str) -> str:

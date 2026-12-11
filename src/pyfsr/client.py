@@ -176,7 +176,7 @@ class FortiSOAR:
                such a client. Defaults to False.
            verify_ssl (bool, optional): Whether to verify SSL certificates. Defaults to True.
            suppress_insecure_warnings (bool, optional): Whether to suppress insecure request
-               warnings. Defaults to False.
+               warnings. Defaults to False; they are always suppressed when ``verify_ssl`` is False.
            port (int, optional): Port to connect to. Overrides any port in base_url.
                Falls back to the ``FSR_PORT`` environment variable when omitted
                (same var :meth:`pyfsr.config.EnvConfig.from_env` reads), so a
@@ -299,7 +299,8 @@ class FortiSOAR:
             adapter = HTTPAdapter(max_retries=retry)
             self.session.mount("https://", adapter)
             self.session.mount("http://", adapter)
-        if suppress_insecure_warnings:
+        # Verification was turned off on purpose: a warning on every request repeats that choice and buries the output.
+        if suppress_insecure_warnings or not verify_ssl:
             requests.packages.urllib3.disable_warnings(requests.packages.urllib3.exceptions.InsecureRequestWarning)
 
         # Setup authentication. `public=True` builds a no-auth client for the

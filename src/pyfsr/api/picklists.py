@@ -156,7 +156,7 @@ class PicklistsAPI(BaseAPI):
         return PicklistCatalog(root=self._items or {})
 
     def values(self, picklist_name: str) -> list[PicklistItem]:
-        """List a picklist's items as typed :class:`~pyfsr.models.PicklistItem` rows.
+        """A picklist's items with uuid/IRI/order as typed :class:`~pyfsr.models.PicklistItem` rows.
 
         Each row carries ``itemValue``/``uuid``/``iri``/``order_index`` (and the
         legacy ``ordinal`` alias); dict-style access (``item["iri"]``) works
@@ -254,8 +254,9 @@ class PicklistsAPI(BaseAPI):
         return None
 
     def options(self, picklist_name: str) -> list[str]:
-        """The valid friendly values (itemValues) of a picklist - what an AI
-        should choose from. Cached via :meth:`values`.
+        """A picklist's allowed values as plain strings (e.g. severity: Low, Medium, ...).
+
+        What an AI should choose from. Cached via :meth:`values`; use that for uuids/IRIs.
 
         Example::
 

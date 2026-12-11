@@ -4,6 +4,66 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- `connectors.install_from_file(on_existing_version="bump_patch")` (the default) installs the bumped copy as a **replace** of the installed connector, so the box holds one version. It used to install a second copy beside the old one (the 1.2.4/1.2.5 duplicate). Configurations and the ingestion flags (`publisher`, `cs_approved`, `ingestion_supported`) carry over; live-proved on a box with a cross-version replace (1.2.6 to 1.2.7).
+- `connectors.install_from_dir()` writes a bumped version back into `source_dir/info.json` after the install succeeds (only the top-level `version` value changes), so the source matches the box. A failed install leaves the source alone.
+- The same-version refusal (`on_existing_version="error"`) names the fix (`bump_patch`) instead of suggesting `"allow"` plus `republish()`.
+- `on_existing_version="allow"` is documented as an unsafe escape hatch. `connectors.republish()` is documented as not part of a release flow; the install docstrings no longer recommend it.
+- `connectors.republish()` warns (`RuntimeWarning`) when the connector is a Data Ingestion source: the Connector Studio publish strips `ingestion_supported`, `publisher` and `cs_approved` from the installed info.json, so the connector drops out of the Data Ingestion list. Ship a patch-bumped version with `install_from_file()` instead.
+
+## [0.38.11] - 2026-12-10
+
+### Added
+- `client.playbooks.run_origin(run)` / `run_origins(runs)` say who or what started a run: `person` (a user), `system_trigger` (the appliance: a record trigger, or an approval-resumed run), `called` (another playbook, with the parent pk), `schedule` (a cron tick of an enabled schedule that targets the playbook, with the schedule name and tick), or `system`. The pure rules are `pyfsr.run_origin.classify_run_origin`; the batch form fetches schedules, playbook triggers and people once each. `RunOrigin` is the typed result.
+- `schedules.cron_matches(cron, when)`: the cron expansion behind `next_fire` as a predicate, shared with the run-origin tick check.
+
+### Fixed
+- `playbooks.run_and_wait(answers=...)` never answered a prompt raised by the run itself when its Manual Input step links a record (`record:`, the Teams approval card pattern), so the wait timed out. The run-scoped pending lookup filters the GET by run and does not list record-linked prompts. `pending_for_run` / `pending_for_pk` now also find them through the inbox and `retrieve`, which reports the run. A row that cannot be opened is skipped.
+
+## [0.38.10] - 2026-12-09
+
+### Documentation
+- Clearer first-line summaries (what `pyfsr api find` shows) for `api_keys.create` (it creates the key; make the API-key user first), `export_config.create_export_template`, `picklists.options`/`values`, and `records(module).list`/`query`.
+
+## [0.38.9] - 2026-12-09
+
+### Added
+- `pyfsr api find <words>` / `show <path>` / `groups` and `pyfsr.api_index.find()`: offline search of the client's own methods and `fsr.records(module)` (path, signature, first docstring line): synonyms, stems and typo correction, plus a weak-match signal when pyfsr has no method for the task; covered by an accuracy test over 175 task phrasings, so an agent finds `fsr.api_keys.create` instead of hand-building the HTTP call.
+
+## [0.38.8] - 2026-12-08
+
+### Documentation
+- `connectors.execute()` notes that 8.0.1 agents reject a direct execute (it sends an empty
+  `secret_key`: "missing integrations verification key"); prove an agent-bound operation with a
+  playbook run.
+
+## [0.38.7] - 2026-12-08
+
+### Fixed
+- Connector configurations created on a remote agent are found by `resolve_config`,
+  `ingestion_status`, `trigger_ingestion` and `data_ingest_wizard` (the hub listing omits
+  them, so these raised "has no configuration"). `resolve_config` also accepts a config UUID.
+- `data_ingest_wizard(agent=...)` stamps the agent's hex agentId on the cloned steps (a name
+  failed every run with "No agent found with provided agent id") and pins the wired
+  connector version on them.
+- `update_configuration(agent=...)` refuses to move an existing configuration onto another
+  agent: the PUT left the row attached to no install. Create a configuration on the agent.
+
+## [0.38.6] - 2026-12-07
+
+### Fixed
+- A client with `verify_ssl=False` no longer prints an `InsecureRequestWarning` on every request
+  (verification was turned off on purpose; the warnings buried CLI output such as `pyfsr instances check`).
+
+### Added
+- `agents.is_alive(agent, timeout=60)`: real liveness. Sends a heartbeat and waits for the
+  record's `healthCheckLastSync` to move; the Online badge (`configurationHealth`) is stale.
+
+### Changed
+- `resolve_connector_version` is now `resolve_installed_connector_version` (the old name
+  still works). Docs and errors say what it checks: connectors installed on the appliance,
+  which is the only place an agent gets connectors from. It was never a catalog check.
+
 ## [0.38.5] - 2026-12-05
 
 ### Added

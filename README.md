@@ -114,7 +114,9 @@ the [API reference](https://ftnt-dspille.github.io/pyfsr/reference.html):
 
 The agent layer (tool registry, MCP server, workflows) lives in
 [`fsr-agentic-toolkit`](https://pypi.org/project/fsr-agentic-toolkit/); the
-`pyfsr-mcp` command hands off to it when it is installed. Setup and usage:
+`pyfsr-mcp` command hands off to it when it is installed. Its documentation:
+**[fsr-agentic-toolkit docs](https://ftnt-dspille.github.io/fsr-agentic-toolkit/)** (setup in Claude Code, Codex, Copilot, OpenCode
+and FortiAgent; every tool and skill; a hosted server for a team). The pyfsr side:
 the [AI & Agents guide](https://github.com/ftnt-dspille/pyfsr/blob/main/docs/source/guides/ai-agents.md).
 
 Reads accept `summary=True` or `fields=[...]` to keep payloads small:

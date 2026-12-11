@@ -44,3 +44,19 @@ def test_a_run_from_before_the_schedule_is_not_a_fire():
     assert _after("2026-03-02T10:31:00Z", "2026-03-02T10:30:15Z")
     assert not _after("2026-03-01T09:00:00Z", "2026-03-02T10:30:15Z")
     assert _after("t1", "2026-03-02T10:30:15Z")  # unreadable: not evidence against
+
+
+@pytest.mark.parametrize(
+    ("cron", "when", "want"),
+    [
+        ("30 9 * * *", dt.datetime(2026, 12, 10, 9, 30, 42), True),  # seconds ignored
+        ("30 9 * * *", dt.datetime(2026, 12, 10, 9, 31), False),
+        ("0 9 * * 1-5", dt.datetime(2026, 12, 12, 9, 0), False),  # Saturday
+        ("0 9 * * 0", dt.datetime(2026, 12, 13, 9, 0), True),  # Sunday
+        ("not a cron", dt.datetime(2026, 12, 10, 9, 0), False),
+    ],
+)
+def test_cron_matches(cron, when, want):
+    from pyfsr.api.schedules import cron_matches
+
+    assert cron_matches(cron, when) is want

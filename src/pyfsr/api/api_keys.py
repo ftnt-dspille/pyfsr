@@ -138,7 +138,9 @@ class ApiKeysAPI(BaseAPI):
         roles: list[str] | None = None,
         teams: list[str] | None = None,
     ) -> ApiKey:
-        """Bind roles/teams to an API-key user (``POST /api/3/api_keys``).
+        """Create an API key: grant roles/teams to an API-key user (``POST /api/3/api_keys``).
+
+        Step 2 of making a key; step 1 is :meth:`~pyfsr.api.api_users.ApiKeyUsersAPI.create`.
 
         Args:
             name: friendly identifier for the key binding.
