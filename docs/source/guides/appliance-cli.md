@@ -275,8 +275,33 @@ pyfsr appliance logs forward                 # csadm log forward show-config (UI
 pyfsr appliance host os-password status csadmin   # chage -l for the OS account
 PYFSR_NEW_OS_PASSWORD=... pyfsr appliance host os-password set csadmin --yes   # chpasswd via sudo; never on argv
 pyfsr appliance diagnose                     # run fsr_diagnose.sh on the appliance
+pyfsr appliance diagnose --local-script ./fsr_diagnose.sh   # upload a copy for this run only
 pyfsr appliance license drift                # device-UUID file vs csadm; exit 1 if drifted
 ```
+
+## Tuning the backend
+
+`pyfsr appliance tune` reads and sizes the services that set a box's load: celery,
+uwsgi, php-fpm, tomcat, postgres, fsr-workflow and fsr-ai-celery. The `small` and
+`full` profiles are data in `tune_profiles.py`, each value with its reason.
+
+```bash
+pyfsr appliance tune show                    # settings, service memory, risk flags (--json)
+pyfsr appliance tune profile small           # dry run: the diff and the units it would restart
+pyfsr appliance tune profile small --apply --diagnose-script ./fsr_diagnose.sh
+pyfsr appliance tune profile full --apply    # back to stock 8.0.1
+pyfsr appliance tune rollback --yes          # newest backup under /root/pyfsr-tune/
+pyfsr appliance tune bench --no-load --label read-only   # API and UI checks, no writes
+pyfsr appliance tune report -o report.html fsr-tune-results
+```
+
+`--apply` backs up every file it edits under `/root/pyfsr-tune/<ts>/` first, then
+restarts only the affected units and verifies. `--diagnose-script` uploads a local
+copy of `fsr_diagnose.sh` for that run; without one, verification uses the built-in
+checks. `--no-es` (small only) stops and masks Elasticsearch, which breaks global search
+and the FortiAI knowledge base. `bench` creates tagged alerts, so it needs `--yes`
+unless you pass `--no-load`. The UI audit needs `pip install 'pyfsr[tune]'` and
+`playwright install chromium`.
 
 ## Destructive commands
 
