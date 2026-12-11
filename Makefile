@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help lint format test typecheck check ci docs docs-doctest docs-examples \
+.PHONY: help lint format test typecheck check ci hooks docs docs-doctest docs-examples \
 	docs-cli docs-check release release-check
 
 help: ## Show this help
@@ -58,7 +58,19 @@ docs-cli: ## Lint guide examples: python symbols + CLI flags against the real pa
 
 docs-check: docs docs-doctest docs-examples docs-cli ## Every docs gate
 
-ci: check docs-check ## Everything CI runs, locally (slow: includes the Sphinx build)
+# `ci` runs what pr-tests.yml and docs.yml run, in the same order with the same flags,
+# from the uv.lock toolchain (--frozen / --locked). Slow: includes the Sphinx build.
+ci: ## Everything CI runs (uv.lock check, lint, format, mypy, tests, docs gates)
+	uv lock --check
+	uv sync --locked --extra test --extra playbooks --extra docs --group dev
+	uv run --frozen ruff check .
+	uv run --frozen ruff format --check .
+	uv run --frozen mypy
+	uv run --no-sync pytest tests/ -q
+	$(MAKE) docs-check
+
+hooks: ## Install the pre-push hook (uv lock --check + ruff) into this clone's hooks dir
+	@d="$$(git rev-parse --git-path hooks)" && mkdir -p "$$d" && cp .githooks/pre-push "$$d/pre-push" && chmod +x "$$d/pre-push" && echo "pre-push hook installed: $$d/pre-push"
 
 
 release-check: ## Release preflight only -- changes nothing

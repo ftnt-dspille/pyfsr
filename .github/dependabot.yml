@@ -14,7 +14,9 @@ updates:
 
   # Surface breaking runtime/dev dependency bumps as PRs (CI runs against them)
   # instead of discovering them at release time. Grouped to limit PR noise.
-  - package-ecosystem: "pip"
+  # `uv`, not `pip`: the repo locks with uv.lock, and the pip ecosystem bumped
+  # pyproject.toml alone, leaving uv.lock stale so `uv sync --locked` went red.
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
