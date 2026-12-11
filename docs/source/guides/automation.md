@@ -95,6 +95,24 @@ for problem in report.problems:
     print("problem:", problem)
 ```
 
+### Who started a run
+
+A run row does not name its trigger, so `client.playbooks.run_origin(run)` infers
+it: a person (Execute, or the API as a user), the appliance (a record trigger), another
+playbook (`parent_wf`), or a schedule (a cron tick of an enabled schedule that targets the
+run's playbook, within a few seconds of the run's `created`). `run_origins(runs)` does the
+same for a list and fetches the schedules, playbook triggers and people once each:
+
+```{code-block} python
+runs = client.playbooks.execution_history(limit=50)
+for origin in client.playbooks.run_origins(runs):
+    print(origin.kind, origin.person_name or origin.schedule_name or "")
+```
+
+`kind` is `person`, `system_trigger`, `called`, `schedule` or `system`. A run resumed from an
+approval link has no user and no tick, so it reads as `system_trigger` when its playbook is
+triggered by a record, not as a schedule. The rules are in `pyfsr.run_origin`.
+
 ## System notifications
 
 `client.notifications` reads (and prunes) the per-user notification feed the

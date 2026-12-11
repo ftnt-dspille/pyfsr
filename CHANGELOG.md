@@ -5,10 +5,24 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Changed
+- `connectors.install_from_file(on_existing_version="bump_patch")` (the default) installs the bumped copy as a **replace** of the installed connector, so the box holds one version. It used to install a second copy beside the old one (the 1.2.4/1.2.5 duplicate). Configurations and the ingestion flags (`publisher`, `cs_approved`, `ingestion_supported`) carry over; live-proved on a box with a cross-version replace (1.2.6 to 1.2.7).
+- `connectors.install_from_dir()` writes a bumped version back into `source_dir/info.json` after the install succeeds (only the top-level `version` value changes), so the source matches the box. A failed install leaves the source alone.
+- The same-version refusal (`on_existing_version="error"`) names the fix (`bump_patch`) instead of suggesting `"allow"` plus `republish()`.
+- `on_existing_version="allow"` is documented as an unsafe escape hatch. `connectors.republish()` is documented as not part of a release flow; the install docstrings no longer recommend it.
+- `connectors.republish()` warns (`RuntimeWarning`) when the connector is a Data Ingestion source: the Connector Studio publish strips `ingestion_supported`, `publisher` and `cs_approved` from the installed info.json, so the connector drops out of the Data Ingestion list. Ship a patch-bumped version with `install_from_file()` instead.
 - `api_users.query` renamed to `api_users.bulk_get` — "query" everywhere else in pyfsr means the query DSL (`fsr.query`, `records(module).query`), not a fetch by uuid list. `api_users.query` remains as a deprecated alias (emits `DeprecationWarning`, same endpoint and behaviour) and will be removed in a future release.
 
 ### Documentation
 - Clearer first-line summaries (what `pyfsr api find` shows) for `comments.create` (the internal note analysts leave on a record), `connectors.execute` (input goes in `params`), `connectors.ensure_configured` ("make sure … exists"), `roles.role_map`/`users.role_map` ("map every role's display name to its UUID"), `api_users.regenerate` (the old key stops working), `content_hub.updates` ("update available"), `view_templates.set_default_template`, `user_settings.set` ("save a preference"), `log_forwarding.create` ("send appliance logs to a syslog collector"), and `system_queries.create`/`ensure` ("saved dataset … stored query with filter criteria"). Lifts the independent wide search eval from 0.90 to 0.99 top-3; the held-out fresh eval is unchanged at 0.80.
+
+## [0.38.11] - 2026-12-10
+
+### Added
+- `client.playbooks.run_origin(run)` / `run_origins(runs)` say who or what started a run: `person` (a user), `system_trigger` (the appliance: a record trigger, or an approval-resumed run), `called` (another playbook, with the parent pk), `schedule` (a cron tick of an enabled schedule that targets the playbook, with the schedule name and tick), or `system`. The pure rules are `pyfsr.run_origin.classify_run_origin`; the batch form fetches schedules, playbook triggers and people once each. `RunOrigin` is the typed result.
+- `schedules.cron_matches(cron, when)`: the cron expansion behind `next_fire` as a predicate, shared with the run-origin tick check.
+
+### Fixed
+- `playbooks.run_and_wait(answers=...)` never answered a prompt raised by the run itself when its Manual Input step links a record (`record:`, the Teams approval card pattern), so the wait timed out. The run-scoped pending lookup filters the GET by run and does not list record-linked prompts. `pending_for_run` / `pending_for_pk` now also find them through the inbox and `retrieve`, which reports the run. A row that cannot be opened is skipped.
 
 ## [0.38.10] - 2026-12-09
 

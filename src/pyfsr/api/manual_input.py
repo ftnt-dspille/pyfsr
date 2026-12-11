@@ -90,6 +90,12 @@ def _record_iri(record: str | dict[str, Any] | BaseRecord) -> str:
 class ManualInputAPI(BaseAPI):
     """List and delete pending manual workflow inputs (Manual Input / Approval steps)."""
 
+    def __init__(self, client: Any) -> None:
+        super().__init__(client)
+        # Record-linked prompts seen by the run-scoped lookup, by input id:
+        # the prompt's run pk (fixed for the prompt's life) and its full row.
+        self._linked: dict[str, tuple[str, ManualInput]] = {}
+
     # Note: each row's ``.title`` is the prompt's *schema* title -- the Manual
     # Input step's ``title:``, NOT the step name. The two coincide only when the
     # step declares no ``title:`` (the schema title then defaults to the step
@@ -376,7 +382,7 @@ class ManualInputAPI(BaseAPI):
                 return []
             time.sleep(2.0)
 
-        return self._pending_rows(rpk, is_approval=is_approval, ordering=ordering, limit=limit, offset=offset)
+        return self._run_pending(rpk, is_approval=is_approval, ordering=ordering, limit=limit, offset=offset)
 
     def pending_for_pk(
         self,
@@ -399,7 +405,51 @@ class ManualInputAPI(BaseAPI):
 
             pending = client.manual_input.pending_for_pk("<run-pk>")  # a sub-playbook run's pk
         """
-        return self._pending_rows(str(run_pk), is_approval=is_approval, ordering=ordering, limit=limit, offset=offset)
+        return self._run_pending(str(run_pk), is_approval=is_approval, ordering=ordering, limit=limit, offset=offset)
+
+    def _run_pending(
+        self,
+        rpk: str,
+        *,
+        is_approval: bool | None,
+        ordering: str,
+        limit: int | None,
+        offset: int,
+    ) -> builtins.list[ManualInput]:
+        """The run's pending prompts: the run-scoped GET plus its record-linked prompts.
+
+        The GET ``workflow=<run pk>`` filter does not return a prompt whose Manual
+        Input step links a record (``record:``, ``isRecordLinked``): the run is
+        paused on it and its own ``retrieve`` reports the run pk, but the filtered
+        GET lists nothing. Such prompts are found through the inbox listing, which
+        carries their ``record``; each one is opened with ``retrieve`` to read its
+        numeric run. Only record-linked rows are opened, and each row's run is
+        cached per input id. A row that cannot be opened (not visible to this
+        caller) is skipped, so one row cannot hide the others or fail the wait.
+
+        With ``limit`` set, only the GET's single page is returned.
+        """
+        rows = self._pending_rows(rpk, is_approval=is_approval, ordering=ordering, limit=limit, offset=offset)
+        if limit is not None:
+            return rows
+        found = {str(m.id) for m in rows}
+        for unauthenticated in (False, True):
+            inbox = self.list(assigned_to="all", is_approval=is_approval, unauthenticated_input=unauthenticated)
+            for item in inbox:
+                key = str(item.id)
+                if key in found or not item.record:
+                    continue
+                if key not in self._linked:
+                    try:
+                        full = self.retrieve(item.id, unauthenticated_input=unauthenticated)
+                    except Exception:  # noqa: BLE001 - one unreadable row must not hide the rest
+                        continue
+                    self._linked[key] = (str(full.workflow), full)
+                run, full = self._linked[key]
+                if run == str(rpk):
+                    found.add(key)
+                    rows.append(full)
+        return rows
 
     def _pending_rows(
         self,

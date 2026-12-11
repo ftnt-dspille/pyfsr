@@ -11,6 +11,7 @@ top-level sidebar next to `pyfsr.client` / `pyfsr.records` / etc.
 autoapi/pyfsr/playbook_catalog/index
 autoapi/pyfsr/playbook_lint/index
 autoapi/pyfsr/playbook_match/index
+autoapi/pyfsr/run_origin/index
 autoapi/pyfsr/concurrency/index
 autoapi/pyfsr/jinja_validate/index
 autoapi/pyfsr/projection/index
