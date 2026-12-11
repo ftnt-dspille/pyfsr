@@ -491,7 +491,81 @@ def build_parser() -> argparse.ArgumentParser:
         default="/opt/cyops/scripts/fsr_diagnose.sh",
         help="path to fsr_diagnose.sh on the appliance",
     )
+    p_diag.add_argument(
+        "--local-script",
+        dest="local_script",
+        help="upload this local copy of fsr_diagnose.sh for one run (temp file on the box, removed after)",
+    )
     p_diag.set_defaults(func=cmd_diagnose)
+
+    # --- tune group (backend tuning: show / profile / rollback / bench / report) ---
+    p_tune = asub.add_parser(
+        "tune",
+        help="backend tuning: show settings, apply a small or full profile, roll back, benchmark",
+        description=(
+            "Read the tuned settings and service state (show), plan or apply a profile (profile; "
+            "dry run unless --apply), restore a backup (rollback --yes), run a load and UI benchmark "
+            "(bench), or build an HTML report from bench results (report)."
+        ),
+    )
+    tunesub = p_tune.add_subparsers(dest="tune_command", required=True)
+
+    p_tune_show = tunesub.add_parser("show", help="current tuned settings, service memory and risk flags")
+    _add_connection_args(p_tune_show)
+    _add_fmt(p_tune_show)
+    p_tune_show.set_defaults(func=cmd_tune_show)
+
+    p_tune_profile = tunesub.add_parser("profile", help="plan a profile (small or full); dry run unless --apply")
+    _add_connection_args(p_tune_profile)
+    p_tune_profile.add_argument("name", choices=["small", "full"], help="profile to apply")
+    mode = p_tune_profile.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="print the planned diff and restarts (default)")
+    mode.add_argument("--apply", action="store_true", help="back up, edit, restart affected units, verify")
+    p_tune_profile.add_argument(
+        "--no-es",
+        action="store_true",
+        help="small only, opt-in: stop and mask Elasticsearch (breaks global search and the FortiAI KB)",
+    )
+    p_tune_profile.add_argument(
+        "--diagnose-script",
+        help="local copy of fsr_diagnose.sh to run for verification (uploaded for the run only)",
+    )
+    p_tune_profile.set_defaults(func=cmd_tune_profile)
+
+    p_tune_rb = tunesub.add_parser("rollback", help="restore a backup under /root/pyfsr-tune and restart (gated)")
+    _add_connection_args(p_tune_rb)
+    p_tune_rb.add_argument("ts", nargs="?", help="backup name (YYYYMMDD-HHMMSS); default: the newest")
+    p_tune_rb.add_argument("--yes", action="store_true", help="confirm the rollback")
+    p_tune_rb.add_argument("--diagnose-script", help="local copy of fsr_diagnose.sh for verification")
+    p_tune_rb.set_defaults(func=cmd_tune_rollback)
+
+    p_tune_bench = tunesub.add_parser(
+        "bench", help="load + API/playbook + UI checks; records settings at start and end"
+    )
+    _add_connection_args(p_tune_bench)
+    p_tune_bench.add_argument("--env-file", help="FSR_* env file for the API client and the UI audit")
+    p_tune_bench.add_argument("--label", default="run", help="name for this run in the results file")
+    p_tune_bench.add_argument("--rate", type=int, default=600, help="sustained alerts per hour (default 600)")
+    p_tune_bench.add_argument("--minutes", type=float, default=60.0, help="sustained phase length (default 60)")
+    p_tune_bench.add_argument("--burst", type=int, default=300, help="alerts created up front (default 300)")
+    p_tune_bench.add_argument(
+        "--ui-audit", type=int, default=0, metavar="N", help="UI cache audit repeats (needs pyfsr[tune]); 0 skips it"
+    )
+    p_tune_bench.add_argument(
+        "--no-load", action="store_true", help="read-only: no alerts, no playbook probe (API and UI checks only)"
+    )
+    p_tune_bench.add_argument(
+        "--yes",
+        action="store_true",
+        help="allow the load to create and delete its own tagged alerts and probe playbook",
+    )
+    p_tune_bench.add_argument("--out-dir", default="fsr-tune-results", help="folder for the results JSON")
+    p_tune_bench.set_defaults(func=cmd_tune_bench)
+
+    p_tune_report = tunesub.add_parser("report", help="build an HTML report from bench results")
+    p_tune_report.add_argument("dir", nargs="?", default="fsr-tune-results", help="folder of results JSON")
+    p_tune_report.add_argument("-o", "--output", default="report.html", help="HTML file to write")
+    p_tune_report.set_defaults(func=cmd_tune_report)
 
     # --- playbook group (top-level; API-based, distinct from the SSH appliance group) ---
     p_pb = sub.add_parser(
@@ -1177,7 +1251,83 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_diagnose(args: argparse.Namespace) -> int:
-    print(diagnose_cmds.run(_make_transport(args), path=args.script), end="")
+    print(
+        diagnose_cmds.run(_make_transport(args), path=args.script, local_script=args.local_script),
+        end="",
+    )
+    return 0
+
+
+# --- tune handlers -------------------------------------------------------
+def cmd_tune_show(args: argparse.Namespace) -> int:
+    from .appliance import tune as tune_cmds
+
+    state = tune_cmds.read_state(_make_transport(args))
+    if getattr(args, "fmt", "table") == "json":
+        print(json.dumps(tune_cmds.settings_view(state), indent=2))
+    else:
+        print(tune_cmds.render_show(state))
+    return 0
+
+
+def cmd_tune_profile(args: argparse.Namespace) -> int:
+    from .appliance import tune as tune_cmds
+
+    transport = _make_transport(args)
+    state = tune_cmds.read_state(transport)
+    plan = tune_cmds.build_plan(state, args.name, no_es=args.no_es)
+    if not args.apply:
+        print(tune_cmds.render_plan(plan, dry_run=True))
+        return 1 if plan.errors else 0
+    if plan.errors:
+        print(tune_cmds.render_plan(plan, dry_run=False), file=sys.stderr)
+        return 1
+    result = tune_cmds.apply_plan(transport, plan, diagnose_script=args.diagnose_script)
+    print(tune_cmds.render_result(result, verb="apply"))
+    return 0
+
+
+def cmd_tune_rollback(args: argparse.Namespace) -> int:
+    from .appliance import tune as tune_cmds
+
+    if not args.yes:
+        print("refusing to roll back without --yes (the backup's files replace the current ones)", file=sys.stderr)
+        return 2
+    result = tune_cmds.rollback(_make_transport(args), args.ts, diagnose_script=args.diagnose_script)
+    print(tune_cmds.render_result(result, verb="rollback"))
+    return 0
+
+
+def cmd_tune_bench(args: argparse.Namespace) -> int:
+    from .appliance import tune_bench as bench_cmds
+
+    if not args.no_load and not args.yes:
+        print(
+            "bench creates and then deletes its own tagged alerts and a probe playbook on the box.\n"
+            "Re-run with --yes to allow that, or with --no-load for a read-only run.",
+            file=sys.stderr,
+        )
+        return 2
+    path = bench_cmds.run(
+        transport=_make_transport(args),
+        env_file=args.env_file,
+        label=args.label,
+        rate_per_hour=args.rate,
+        minutes=args.minutes,
+        burst=args.burst,
+        ui_repeats=args.ui_audit,
+        load=not args.no_load,
+        out_dir=args.out_dir,
+    )
+    print(f"results: {path}")
+    return 0
+
+
+def cmd_tune_report(args: argparse.Namespace) -> int:
+    from .appliance import tune_report
+
+    out = tune_report.write(args.dir, args.output)
+    print(f"report: {out}")
     return 0
 
 
