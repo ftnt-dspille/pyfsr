@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `pyfsr appliance host os-password status|set <account>` and `pyfsr appliance logs forward`: CLI verbs for the existing `set_os_password` / `os_password_status` wrappers and `csadm log forward show-config`. The new password comes from `PYFSR_NEW_OS_PASSWORD` or a prompt, never argv; `set` needs `--yes`. The OS account (`csadmin` over SSH) is a separate credential from the application login of the same name, which `client.users.reset_password` / `change_password` change.
+
 ### Changed
 - `connectors.install_from_file(on_existing_version="bump_patch")` (the default) installs the bumped copy as a **replace** of the installed connector, so the box holds one version. It used to install a second copy beside the old one (the 1.2.4/1.2.5 duplicate). Configurations and the ingestion flags (`publisher`, `cs_approved`, `ingestion_supported`) carry over; live-proved on a box with a cross-version replace (1.2.6 to 1.2.7).
 - `connectors.install_from_dir()` writes a bumped version back into `source_dir/info.json` after the install succeeds (only the top-level `version` value changes), so the source matches the box. A failed install leaves the source alone.
