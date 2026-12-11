@@ -31,9 +31,16 @@ A body that fails validation returns "One or more required inputs are missing."
 
 ``syslog_filters`` picks what is forwarded:
 
-* ``"application"`` -- FortiSOAR service logs **and** the OS syslog stream
-  (sshd logins, sudo, ...). Commands typed in an interactive shell are not in
-  the OS syslog stream unless shell/exec auditing is enabled on the appliance.
+* ``"application"`` -- FortiSOAR service logs **and** the OS journal (the
+  generated rsyslog rule is ``*.*``). Live-verified on 8.0.1 with a UDP
+  destination: sshd session open/close and every ``sudo`` command line
+  (``COMMAND=...``) are forwarded, but commands run over SSH **without** sudo
+  are not -- non-interactive ``ssh host cmd``, ``ssh -tt host cmd`` and typed
+  interactive shell input all left no trace. Capturing those needs shell/exec
+  auditing on the appliance (auditd ``execve`` rules, which log to
+  ``audit.log`` and not the journal, so they would also need forwarding).
+  Expect a large initial burst: rsyslog replays the whole journal on first
+  start (about 100k lines in the test).
 * ``"audit"`` -- the FortiSOAR application audit log (record/playbook/user
   activity), optionally narrowed by ``audit_filter_setting``.
 
@@ -106,7 +113,7 @@ class LogForwardingAPI(BaseAPI):
         client_key: str = "",
         audit_filter_setting: dict[str, Any] | None = None,
     ) -> SyslogConfig:
-        """Add a forwarding destination.
+        """Send appliance logs to a syslog collector: add a new forwarding destination (Settings → Log Forwarding).
 
         Args:
             server: Syslog server FQDN, ``localhost`` or IPv4 address (required).

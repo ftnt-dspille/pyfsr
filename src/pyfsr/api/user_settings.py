@@ -101,13 +101,13 @@ class UserSettingsAPI(BaseAPI):
         return node
 
     def set(self, key: str, value: Any) -> dict[str, Any]:
-        """Write ``value`` at ``key`` via the only working path (``/current/<key>``).
+        """Save a preference in the calling user's settings: write ``value`` at ``key`` (only ``/current/<key>`` works).
 
-        ``PUT /api/3/user_settings/current/<key>`` with ``value`` as the JSON
-        body; FortiSOAR deep-merges it into the user's settings at ``key``.
-        ``key`` may be ``/``-separated to target a nested path. Returns the
-        full merged settings blob (live-verified on 8.0.0: the PUT answers
-        the whole ``@settings`` object, not just the written key).
+        The value is deep-merged into the user's settings blob at ``key``;
+        typical keys hold grid choices, saved filters or the default landing
+        module. ``key`` may be ``/``-separated to target a nested path.
+        FortiSOAR answers the PUT with the whole merged ``@settings``
+        object, not just the written key (live-verified on 8.0.0).
 
         Note: do **not** try to persist user settings by PUTing ``@settings`` on
         ``actors/current`` — that returns 200 but silently drops the write.

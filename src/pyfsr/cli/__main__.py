@@ -347,6 +347,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_host_proc.add_argument("pattern", help="regex matched against the process command line")
     p_host_proc.set_defaults(func=cmd_host_rss)
 
+    p_host_pw = hostsub.add_parser(
+        "os-password",
+        help="OS account password (csadmin/admin over SSH) -- separate from the app login of the same name",
+    )
+    pwsub = p_host_pw.add_subparsers(dest="os_password_command", required=True)
+    p_pw_status = pwsub.add_parser("status", help="password aging for an OS account (chage -l)")
+    _add_connection_args(p_pw_status)
+    _add_fmt(p_pw_status)
+    p_pw_status.add_argument("account", help="OS account, e.g. csadmin")
+    p_pw_status.set_defaults(func=cmd_host_os_password_status)
+    p_pw_set = pwsub.add_parser(
+        "set",
+        help="set an OS account password (chpasswd via sudo; gated). The new password is read from "
+        "PYFSR_NEW_OS_PASSWORD or prompted, never taken from argv",
+    )
+    _add_connection_args(p_pw_set)
+    p_pw_set.add_argument("account", help="OS account, e.g. csadmin")
+    p_pw_set.add_argument("--yes", action="store_true", help="confirm the change")
+    p_pw_set.set_defaults(func=cmd_host_os_password_set)
+
     # --- license group ---
     p_lic = asub.add_parser("license", help="licensing / identity (device UUID, drift)")
     licsub = p_lic.add_subparsers(dest="license_command", required=True)
@@ -402,6 +422,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_logs_bundle = logssub.add_parser("bundle", help="csadm log --collect → tarball path")
     _add_connection_args(p_logs_bundle)
     p_logs_bundle.set_defaults(func=cmd_logs_bundle)
+
+    p_logs_fwd = logssub.add_parser(
+        "forward", help="csadm log forward show-config (rsyslog destinations, UI- and CLI-created alike)"
+    )
+    _add_connection_args(p_logs_fwd)
+    p_logs_fwd.set_defaults(func=cmd_logs_forward)
 
     # --- es group ---
     p_es = asub.add_parser("es", help="Elasticsearch health / shard verbs")
@@ -936,6 +962,33 @@ def cmd_host_rss(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_host_os_password_status(args: argparse.Namespace) -> int:
+    status = host_cmds.os_password_status(_make_transport(args), args.account)
+    # Printed directly: _output.kv masks every "Password ..." key, and these are aging dates, not secrets.
+    if args.fmt == "json":
+        import json
+
+        print(json.dumps(status, indent=2))
+    else:
+        width = max((len(k) for k in status), default=0)
+        for k, v in status.items():
+            print(f"{k.ljust(width)}  {v}")
+    return 0
+
+
+def cmd_host_os_password_set(args: argparse.Namespace) -> int:
+    import getpass
+    import os
+
+    if not args.yes:
+        print(f"refusing to change the OS password of {args.account!r} without --yes", file=sys.stderr)
+        return 2
+    pw = os.environ.get("PYFSR_NEW_OS_PASSWORD") or getpass.getpass(f"New OS password for {args.account}: ")
+    host_cmds.set_os_password(_make_transport(args), args.account, pw, yes=True)
+    print(f"OS password for {args.account} changed")
+    return 0
+
+
 _MQ_HANDLERS = {
     "status": cmd_mq_status,
     "queues": cmd_mq_queues,
@@ -1031,6 +1084,11 @@ def cmd_logs_tail(args: argparse.Namespace) -> int:
 
 def cmd_logs_scan(args: argparse.Namespace) -> int:
     print(logs_cmds.scan(_make_transport(args), minutes=args.minutes))
+    return 0
+
+
+def cmd_logs_forward(args: argparse.Namespace) -> int:
+    print(logs_cmds.forward_configs(_make_transport(args)))
     return 0
 
 

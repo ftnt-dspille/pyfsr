@@ -545,7 +545,7 @@ class ContentHubSearch(BaseAPI):
         *,
         include_development: bool = False,
     ) -> list[ContentUpdate]:
-        """Installed items with a newer version on the Content Hub.
+        """Installed items with an update available on the Content Hub (a newer version is out).
 
         The same query the Content Hub page runs with *Update available* ticked:
         ``installed = true`` and ``latestAvailableVersion`` set, excluding

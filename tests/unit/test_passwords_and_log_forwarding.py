@@ -285,3 +285,48 @@ def test_os_password_status_parses_chage():
     box = _Box(stdout="Last password change\t\t\t\t\t: Sep 26, 2026\nPassword expires\t\t\t\t\t: never\n")
     status = host_cmds.os_password_status(box, "csadmin")
     assert status == {"Last password change": "Sep 26, 2026", "Password expires": "never"}
+
+
+# --- CLI verbs ---------------------------------------------------------------
+
+
+def _patch_transport(monkeypatch, box):
+    from pyfsr.cli import __main__ as cli
+
+    monkeypatch.setattr(cli, "_make_transport", lambda args: box)
+    return cli
+
+
+def test_cli_os_password_set_reads_env_never_argv(monkeypatch, capsys):
+    box = _Box()
+    cli = _patch_transport(monkeypatch, box)
+    monkeypatch.setenv("PYFSR_NEW_OS_PASSWORD", "<your-password>")
+    rc = cli.main(["appliance", "host", "os-password", "set", "csadmin", "--yes", "--host", "h"])
+    assert rc == 0
+    assert box.calls[0]["input_text"] == "csadmin:<your-password>\n"
+    assert "<your-password>" not in capsys.readouterr().out
+
+
+def test_cli_os_password_set_needs_yes(monkeypatch):
+    box = _Box()
+    cli = _patch_transport(monkeypatch, box)
+    monkeypatch.setenv("PYFSR_NEW_OS_PASSWORD", "x")
+    assert cli.main(["appliance", "host", "os-password", "set", "csadmin", "--host", "h"]) == 2
+    assert box.calls == []
+
+
+def test_cli_os_password_status_and_ssh_user_flag_do_not_collide(monkeypatch, capsys):
+    box = _Box(stdout="Password expires\t: never\n")
+    cli = _patch_transport(monkeypatch, box)
+    rc = cli.main(["appliance", "host", "os-password", "status", "csadmin", "--user", "admin", "--host", "h"])
+    assert rc == 0
+    assert box.calls[0]["argv"] == ["chage", "-l", "csadmin"]
+    assert "never" in capsys.readouterr().out
+
+
+def test_cli_logs_forward_runs_show_config(monkeypatch, capsys):
+    box = _Box(stdout="uuid  config_name\n")
+    cli = _patch_transport(monkeypatch, box)
+    assert cli.main(["appliance", "logs", "forward", "--host", "h"]) == 0
+    assert box.calls[0]["argv"] == ["csadm", "log", "forward", "show-config"]
+    assert "config_name" in capsys.readouterr().out

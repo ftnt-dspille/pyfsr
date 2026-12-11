@@ -344,11 +344,24 @@ def test_api_users_get_returns_typed_apikeyuser_with_nested_material():
     assert u.get("api_key").get("retrievable") is True
 
 
-def test_api_users_query_returns_list_of_typed():
+def test_api_users_bulk_get_returns_list_of_typed():
     c = _api_users_client()
-    users = ApiKeyUsersAPI(c).query([_U_UID], show_api_key=True)
+    users = ApiKeyUsersAPI(c).bulk_get([_U_UID], show_api_key=True)
     assert isinstance(users, list) and isinstance(users[0], ApiKeyUser)
     assert users[0]["uuid"] == _U_UID
+
+
+def test_api_users_query_is_deprecated_alias_of_bulk_get():
+    c = _api_users_client()
+    api = ApiKeyUsersAPI(c)
+    with pytest.warns(DeprecationWarning, match="bulk_get"):
+        users = api.query([_U_UID])
+    assert isinstance(users, list) and isinstance(users[0], ApiKeyUser)
+    assert users[0]["uuid"] == _U_UID
+    # the alias posts the exact same request bulk_get would
+    bulk_client = _api_users_client()
+    ApiKeyUsersAPI(bulk_client).bulk_get([_U_UID])
+    assert c.calls[-1] == bulk_client.calls[-1]
 
 
 def test_api_users_create_and_lifecycle_typed():

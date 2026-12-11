@@ -3547,7 +3547,7 @@ class ConnectorsAPI(BaseAPI):
         interval: float = 3.0,
         timeout: float = 300.0,
     ) -> ConnectorConfig:
-        """Ensure ``connector`` is installed **and** has the named configuration.
+        """Make sure ``connector`` is installed and its named configuration exists, as the connector's default.
 
         Consolidates the common setup sequence -- "install from Content Hub if it
         isn't here yet, then create-or-update the config" -- into one idempotent
@@ -3605,7 +3605,7 @@ class ConnectorsAPI(BaseAPI):
         config_id: str | None = None,
         config_name: str | None = None,
     ) -> ExecuteResult:
-        """Run a single connector operation via ``POST /api/integration/execute/``.
+        """Run a single connector operation with its input params via ``POST /api/integration/execute/``.
 
         ``config`` selects which connector configuration to run against. It
         accepts either a configuration **UUID** or a display **name** -- the

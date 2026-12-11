@@ -271,6 +271,9 @@ ValueError: refusing to run a mutating statement via `db query` ��� use `d
 pyfsr appliance logs tail workflow -n 200    # tail a cyops service log
 pyfsr appliance logs scan --minutes 60       # roll up recent journal errors
 pyfsr appliance logs bundle                  # csadm log --collect → tarball path (slow)
+pyfsr appliance logs forward                 # csadm log forward show-config (UI- and CLI-made destinations)
+pyfsr appliance host os-password status csadmin   # chage -l for the OS account
+PYFSR_NEW_OS_PASSWORD=... pyfsr appliance host os-password set csadmin --yes   # chpasswd via sudo; never on argv
 pyfsr appliance diagnose                     # run fsr_diagnose.sh on the appliance
 pyfsr appliance license drift                # device-UUID file vs csadm; exit 1 if drifted
 ```
