@@ -479,7 +479,7 @@ class ViewTemplatesAPI(BaseAPI):
     def set_default_template(
         self, template: dict[str, Any] | SystemViewTemplate, *, isDefault: bool = True
     ) -> HydraCollection[SystemViewTemplate]:
-        """Mark a ``system_view_templates`` row as the default for its module/layout.
+        """Make an existing view template the default for its module and layout kind (list/detail).
 
         A default is the ``isDefault`` flag on an SVT row, not a separate resource -
         the editor's "Mark as default" sets ``isDefault = true`` on the full template

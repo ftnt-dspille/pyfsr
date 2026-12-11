@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 - The same-version refusal (`on_existing_version="error"`) names the fix (`bump_patch`) instead of suggesting `"allow"` plus `republish()`.
 - `on_existing_version="allow"` is documented as an unsafe escape hatch. `connectors.republish()` is documented as not part of a release flow; the install docstrings no longer recommend it.
 - `connectors.republish()` warns (`RuntimeWarning`) when the connector is a Data Ingestion source: the Connector Studio publish strips `ingestion_supported`, `publisher` and `cs_approved` from the installed info.json, so the connector drops out of the Data Ingestion list. Ship a patch-bumped version with `install_from_file()` instead.
+- `api_users.query` renamed to `api_users.bulk_get` — "query" everywhere else in pyfsr means the query DSL (`fsr.query`, `records(module).query`), not a fetch by uuid list. `api_users.query` remains as a deprecated alias (emits `DeprecationWarning`, same endpoint and behaviour) and will be removed in a future release.
+
+### Documentation
+- Clearer first-line summaries (what `pyfsr api find` shows) for `comments.create` (the internal note analysts leave on a record), `connectors.execute` (input goes in `params`), `connectors.ensure_configured` ("make sure … exists"), `roles.role_map`/`users.role_map` ("map every role's display name to its UUID"), `api_users.regenerate` (the old key stops working), `content_hub.updates` ("update available"), `view_templates.set_default_template`, `user_settings.set` ("save a preference"), `log_forwarding.create` ("send appliance logs to a syslog collector"), and `system_queries.create`/`ensure` ("saved dataset … stored query with filter criteria"). Lifts the independent wide search eval from 0.90 to 0.99 top-3; the held-out fresh eval is unchanged at 0.80.
 
 ## [0.38.11] - 2026-12-10
 

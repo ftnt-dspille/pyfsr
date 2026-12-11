@@ -128,7 +128,13 @@ CASES = [
         "api_keys",
     ),
     ("which roles and teams does the key svc-siem carry", {"fsr.api_keys.grants"}, "api_keys"),
-    ("bulk fetch API-key users by a list of uuids", {"fsr.api_users.query"}, "api_keys"),
+    # query was renamed to bulk_get (0.38.11: "query" collides with the query DSL);
+    # the deprecated alias still performs the task, so both paths are acceptable.
+    (
+        "bulk fetch API-key users by a list of uuids",
+        {"fsr.api_users.bulk_get", "fsr.api_users.query"},
+        "api_keys",
+    ),
     ("sso certficate updte", {"fsr.saml.configure_idp", "fsr.saml.update_config"}, "auth_saml"),
     ("switch on SAML single sign-on", {"fsr.saml.enable"}, "auth_saml"),
     ("which assertion attribute carries the email and display name", {"fsr.saml.set_attribute_mappings"}, "auth_saml"),

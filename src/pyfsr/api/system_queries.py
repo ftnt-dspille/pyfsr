@@ -144,7 +144,7 @@ class SystemQueriesAPI(BaseAPI):
         filters: list[QueryFilter | dict[str, Any]] | None = None,
         **fields: Any,
     ) -> SystemQuery:
-        """Create a dataset targeting ``module``.
+        """Create a saved dataset -- a named, stored query with filter criteria -- targeting ``module``.
 
         Pass either a built ``query`` or bare ``filters`` (wrapped via
         :meth:`query`, so ``logic`` is always set). ``module`` is a slug — the
@@ -181,7 +181,10 @@ class SystemQueriesAPI(BaseAPI):
         filters: list[QueryFilter | dict[str, Any]] | None = None,
         **fields: Any,
     ) -> SystemQuery:
-        """Idempotent :meth:`create` — reuse the dataset named ``name`` if present.
+        """Idempotent :meth:`create` -- reuse the saved dataset named ``name`` if present, don't duplicate it.
+
+        The reused dataset keeps its existing module and filter criteria;
+        nothing is overwritten.
 
         Example:
             >>> client = demo_client()

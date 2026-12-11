@@ -190,7 +190,7 @@ class UsersAPI(BaseAPI):
     """
 
     def role_map(self) -> NameUuidMap:
-        """Return ``{name: uuid}`` for all roles (delegates to :class:`~pyfsr.api.roles.RolesAPI`).
+        """Map every role's display name to its UUID (delegates to :class:`~pyfsr.api.roles.RolesAPI`).
 
         Example::
 
