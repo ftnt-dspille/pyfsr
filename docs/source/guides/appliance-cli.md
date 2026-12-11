@@ -292,6 +292,7 @@ pyfsr appliance tune profile small --apply --diagnose-script ./fsr_diagnose.sh
 pyfsr appliance tune profile full --apply    # back to stock 8.0.1
 pyfsr appliance tune rollback --yes          # newest backup under /root/pyfsr-tune/
 pyfsr appliance tune bench --no-load --label read-only   # API and UI checks, no writes
+pyfsr appliance info --host fortisoar.example.com --ssh-jump bastion.example.com   # reach the box through a jump host (ssh -J)
 pyfsr appliance tune report -o report.html fsr-tune-results
 ```
 
@@ -300,7 +301,8 @@ restarts only the affected units and verifies. `--diagnose-script` uploads a loc
 copy of `fsr_diagnose.sh` for that run; without one, verification uses the built-in
 checks. `--no-es` (small only) stops and masks Elasticsearch, which breaks global search
 and the FortiAI knowledge base. `bench` creates tagged alerts, so it needs `--yes`
-unless you pass `--no-load`. The UI audit needs `pip install 'pyfsr[tune]'` and
+unless you pass `--no-load`. Its default rate is 100 alerts/hour, the small-profile
+definition (a few playbooks per alert, no noticeable UI difference). The UI audit needs `pip install 'pyfsr[tune]'` and
 `playwright install chromium`.
 
 ## Destructive commands

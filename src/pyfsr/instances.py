@@ -142,6 +142,8 @@ class ApplianceSpec(BaseModel):
     insecure_skip_host_key_check: bool = False
     #: ``debug = true`` (or ``PYFSR_SSH_DEBUG=1`` in the env_file) logs every SSH command.
     debug: bool = False
+    #: Jump host for ``ssh -J`` (``ssh_jump`` or ``PYFSR_APPLIANCE_SSH_JUMP``), e.g. ``user@bastion``.
+    ssh_jump: str | None = None
 
 
 def _appliance_spec_from_table(
@@ -195,7 +197,9 @@ def _appliance_spec_from_table(
     insecure = bool(insecure_raw and str(insecure_raw).strip().lower() in _APPLIANCE_TRUTHY)
     debug_raw = pick("debug", "PYFSR_SSH_DEBUG")
     debug = bool(debug_raw and str(debug_raw).strip().lower() in _APPLIANCE_TRUTHY)
+    ssh_jump = pick("ssh_jump", "PYFSR_APPLIANCE_SSH_JUMP") or None
     return ApplianceSpec(
+        ssh_jump=str(ssh_jump) if ssh_jump else None,
         host=str(host),
         user=str(user),
         password=password,
@@ -397,6 +401,7 @@ class InstanceRegistry:
             key_path=spec.key_path,
             sudo_password=spec.sudo_password,
             insecure_skip_host_key_check=spec.insecure_skip_host_key_check,
+            ssh_jump=spec.ssh_jump,
             # The profile turns it on; PYFSR_SSH_DEBUG=1 turns it on for any profile.
             debug=True if spec.debug else None,
         )

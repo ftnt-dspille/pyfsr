@@ -36,7 +36,7 @@ from .appliance import logs as logs_cmds
 from .appliance import mq as mq_cmds
 from .appliance import service as service_cmds
 from .appliance.facts import Facts
-from .appliance.transport import Transport, TransportError, make_transport
+from .appliance.transport import SSHTransport, Transport, TransportError, jump_opts, make_transport
 
 
 def _add_connection_args(p: argparse.ArgumentParser) -> None:
@@ -55,6 +55,12 @@ def _add_connection_args(p: argparse.ArgumentParser) -> None:
         "Distinct from --password: a key-auth box logs in without one but still needs sudo creds for csadm.",
     )
     g.add_argument("--port", type=int, default=22, help="SSH port (default: 22)")
+    g.add_argument(
+        "--ssh-jump",
+        dest="ssh_jump",
+        metavar="HOST",
+        help="reach the appliance through this jump host (ssh -J HOST); also ssh_jump in the instance profile",
+    )
     g.add_argument("--key", dest="key_path", help="SSH private key path")
     g.add_argument(
         "--insecure-skip-host-key-check",
@@ -86,6 +92,8 @@ def _make_transport(args: argparse.Namespace) -> Transport:
         t = InstanceRegistry.load().transport(instance)
         if getattr(args, "debug", None):
             t.debug = True
+        if getattr(args, "ssh_jump", None) and isinstance(t, SSHTransport):  # the flag wins over the profile
+            t.extra_ssh_opts = jump_opts(args.ssh_jump)
         return t
     return make_transport(
         host=args.host,
@@ -96,6 +104,7 @@ def _make_transport(args: argparse.Namespace) -> Transport:
         key_path=args.key_path,
         insecure_skip_host_key_check=args.insecure_skip_host_key_check,
         debug=getattr(args, "debug", None),
+        ssh_jump=getattr(args, "ssh_jump", None),
     )
 
 
@@ -545,7 +554,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_connection_args(p_tune_bench)
     p_tune_bench.add_argument("--env-file", help="FSR_* env file for the API client and the UI audit")
     p_tune_bench.add_argument("--label", default="run", help="name for this run in the results file")
-    p_tune_bench.add_argument("--rate", type=int, default=600, help="sustained alerts per hour (default 600)")
+    p_tune_bench.add_argument(
+        "--rate",
+        type=int,
+        default=100,
+        help="sustained alerts per hour (default 100: the small-profile definition, 100 alerts/hour with a few "
+        "playbooks per alert and no noticeable UI difference)",
+    )
     p_tune_bench.add_argument("--minutes", type=float, default=60.0, help="sustained phase length (default 60)")
     p_tune_bench.add_argument("--burst", type=int, default=300, help="alerts created up front (default 300)")
     p_tune_bench.add_argument(

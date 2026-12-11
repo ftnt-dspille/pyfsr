@@ -442,6 +442,11 @@ def is_onbox() -> bool:
     return Path(_ONBOX_MARKER).is_dir()
 
 
+def jump_opts(ssh_jump: str | None) -> list[str]:
+    """``ssh -J <jump>`` arguments for a jump host (empty when none is given)."""
+    return ["-J", ssh_jump] if ssh_jump else []
+
+
 def make_transport(
     *,
     host: str | None = None,
@@ -452,6 +457,7 @@ def make_transport(
     sudo_password: str | None = None,
     insecure_skip_host_key_check: bool = False,
     debug: bool | None = None,
+    ssh_jump: str | None = None,
 ) -> Transport:
     """Pick a transport: explicit ``host`` → SSH; else local if on-box.
 
@@ -472,6 +478,7 @@ def make_transport(
             sudo_password=sudo_password,
             insecure_skip_host_key_check=insecure_skip_host_key_check,
             debug=debug,
+            extra_ssh_opts=jump_opts(ssh_jump),
         )
     if is_onbox():
         return LocalTransport(sudo_password=sudo_password or password, debug=debug)
