@@ -302,7 +302,14 @@ copy of `fsr_diagnose.sh` for that run; without one, verification uses the built
 checks. `--no-es` (small only) stops and masks Elasticsearch, which breaks global search
 and the FortiAI knowledge base. `bench` creates tagged alerts, so it needs `--yes`
 unless you pass `--no-load`. Its default rate is 100 alerts/hour, the small-profile
-definition (a few playbooks per alert, no noticeable UI difference). The UI audit needs `pip install 'pyfsr[tune]'` and
+definition (a few playbooks per alert, no noticeable UI difference).
+Its defaults are 100 alerts/hour (`--rate`) and a burst of 10 (`--burst`). The UI audit
+uses Google Chrome when it is installed (`--browser-channel chrome`), otherwise Playwright's
+bundled Chromium (`playwright install chromium`); pass `--browser-channel chromium` to force
+the bundled one. The `tune` verbs are quiet: add `-v` to see each SSH command. The
+php-fpm `pm.max_children` count is reported all time and as the hits since the apply, rollback
+or bench started. An instance profile can also hold `diagnose_script`, a local copy of
+`fsr_diagnose.sh` used by `diagnose`, `profile --apply` and `rollback` when no flag is given. The UI audit needs `pip install 'pyfsr[tune]'` and
 `playwright install chromium`.
 
 ## Destructive commands

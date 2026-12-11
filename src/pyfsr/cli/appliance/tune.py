@@ -65,8 +65,8 @@ class BoxState:
             out.append(
                 {
                     "level": "warn",
-                    "what": f"php-fpm reached pm.max_children {self.php_max_children_hits} "
-                    f"time(s) ({PHP_ERROR_LOG}); raise php.max_children",
+                    "what": f"php-fpm reached pm.max_children {self.php_max_children_hits} time(s) in total, "
+                    f"all time ({PHP_ERROR_LOG}); bench and apply report the hits in their own window",
                 }
             )
         if self.unlabeled_etc:
@@ -299,6 +299,8 @@ class VerifyResult:
     diagnose_output: str | None
     diagnose_skipped: str | None  # why diagnose did not run
     warnings: list[str]
+    #: php-fpm pm.max_children hits added during this apply or rollback (None if unknown).
+    php_hits_since: int | None = None
 
 
 @dataclass
@@ -343,6 +345,7 @@ def _verify(
     diagnose_script: str | None,
     sleep: Sleep,
     timeout: float = 180,
+    php_before: int | None = None,
 ) -> VerifyResult:
     warnings: list[str] = []
     active = {u: wait_active(transport, u, timeout=timeout, sleep=sleep) for u in units}
@@ -373,7 +376,8 @@ def _verify(
     except (TransportError, OSError) as e:  # verification must not fail the apply
         skipped = f"fsr_diagnose.sh failed: {str(e)[:200]}"
         warnings.append(skipped)
-    return VerifyResult(active, hits, failed, restorecon_ok, diag_out, skipped, warnings)
+    since = hits - php_before if hits is not None and php_before is not None else None
+    return VerifyResult(active, hits, failed, restorecon_ok, diag_out, skipped, warnings, since)
 
 
 def _php_hits(transport: Transport) -> int | None:
@@ -403,6 +407,7 @@ def apply_plan(
     ts = ts or _now_ts()
     bdir = f"{BACKUP_ROOT}/{ts}"
     edited = sorted(plan.new_files)
+    php_before = _php_hits(transport)  # the window starts before anything changes
     # 1. backup before any edit, then the manifest that rollback reads
     _must(transport, ["mkdir", "-p", "-m", "700", bdir])
     for path in edited:
@@ -427,7 +432,7 @@ def apply_plan(
         _must(transport, ["systemctl", "daemon-reload"])
     for unit in plan.units:
         _must(transport, ["systemctl", "restart", unit], timeout=300)
-    verify = _verify(transport, plan.units, edited, diagnose_script=diagnose_script, sleep=sleep)
+    verify = _verify(transport, plan.units, edited, diagnose_script=diagnose_script, sleep=sleep, php_before=php_before)
     return ApplyResult(ts, bdir, edited, plan.units, plan.es_disable, verify)
 
 
@@ -449,6 +454,7 @@ def rollback(
 ) -> ApplyResult:
     """Restore the files a backup holds, undo the ES change, restart the same units, verify."""
     ts = ts or latest_backup(transport)
+    php_before = _php_hits(transport)
     if not _TS.match(ts):
         raise ValueError(f"not a backup name: {ts!r} (expected YYYYMMDD-HHMMSS)")
     bdir = f"{BACKUP_ROOT}/{ts}"
@@ -466,7 +472,7 @@ def rollback(
     units = list(manifest.get("units", []))
     for unit in units:
         _must(transport, ["systemctl", "restart", unit], timeout=300)
-    verify = _verify(transport, units, files, diagnose_script=diagnose_script, sleep=sleep)
+    verify = _verify(transport, units, files, diagnose_script=diagnose_script, sleep=sleep, php_before=php_before)
     return ApplyResult(ts, bdir, files, units, bool(manifest.get("es_disabled")), verify)
 
 
@@ -538,9 +544,9 @@ def render_result(result: ApplyResult, *, verb: str) -> str:
         "units: " + ", ".join(f"{u}={st}" for u, st in v.units_active.items()) if v.units_active else "units: none"
     )
     lines.append(f"restorecon: {'ok' if v.restorecon_ok else 'FAILED'}")
-    lines.append(
-        f"php max_children hits: {v.php_max_children_hits if v.php_max_children_hits is not None else 'unknown'}"
-    )
+    total = v.php_max_children_hits if v.php_max_children_hits is not None else "unknown"
+    since = v.php_hits_since if v.php_hits_since is not None else "unknown"
+    lines.append(f"php max_children hits: {total} all time, {since} since this {verb}")
     lines.append(f"failed units: {v.failed_units if v.failed_units is not None else 'unknown'}")
     if v.diagnose_output is not None:
         lines.append("--- fsr_diagnose ---")

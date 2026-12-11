@@ -69,3 +69,36 @@ def test_labels_are_escaped(tmp_path):
     page = tune_report.write(tmp_path, tmp_path / "r.html").read_text(encoding="utf-8")
     assert "<script>x</script>" not in page
     assert "&lt;script&gt;" in page
+
+
+def test_report_renders_guest_samples_over_time_and_peaks(tmp_path):
+    run = _run("guest", "2026-12-11T08:00:00Z", "10,4", 9, None)
+    run["load"]["samples"] = [
+        {
+            "t": 1000 + 30 * i,
+            "used_mb": 8000 + i,
+            "cpu_busy": 20.0 + i,
+            "iowait": 1.0,
+            "queued": i % 3,
+            "php_procs": 12,
+            "celery_procs": 4,
+            "integ_procs": 2,
+            "svc_mb": {"celeryd": 700 + i, "uwsgi": 2000},
+        }
+        for i in range(4)
+    ]
+    run["php_max_children"] = {"start_total": 45, "end_total": 46, "since_start": 1}
+    (tmp_path / "g.json").write_text(json.dumps(run))
+    page = tune_report.write(tmp_path, tmp_path / "g.html").read_text(encoding="utf-8")
+    assert "Guest over time" in page and "CPU busy" in page and "memory used" in page
+    assert "per-service memory, guest" in page and "uwsgi" in page
+    assert "Guest peaks per run" in page and "<td>23.0</td>" in page  # CPU peak (20 + 3)
+    assert "php hits in run" in page and "<td>1</td>" in page
+
+
+def test_report_without_samples_says_there_was_no_load(tmp_path):
+    (tmp_path / "r.json").write_text(
+        json.dumps({"kind": "bench", "label": "ro", "started": "2026-12-11T08:00:00Z", "load_enabled": False})
+    )
+    page = tune_report.write(tmp_path, tmp_path / "r.html").read_text(encoding="utf-8")
+    assert "no load phase" in page

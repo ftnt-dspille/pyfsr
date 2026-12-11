@@ -165,31 +165,59 @@ def backlog_drained(backlog: list[tuple[float, int]], base: int, load_end: float
     return bool(backlog) and backlog[-1][0] > load_end + 30 and backlog[-1][1] <= base + 2
 
 
+PHP_LOG = "/var/log/php-fpm/error.log"
+PHP_HIT = "server reached pm.max_children"
+
+
 def parse_sample(out: str) -> dict[str, Any]:
-    """Parse the guest sample script's ``key value...`` lines."""
+    """Parse the guest sample script's ``key value...`` lines into one sample."""
     sample: dict[str, Any] = {"svc_mb": {}}
     for line in out.splitlines():
         parts = line.split()
-        if not parts:
+        if len(parts) < 2:
             continue
-        if parts[0] == "used" and len(parts) >= 4:
-            sample["used_mb"], sample["avail_mb"] = int(parts[1]), int(parts[3])
-        elif parts[0] == "load":
-            sample["load1"] = float(parts[1])
-        elif parts[0] in ("queued", "oom", "failed") and len(parts) >= 2 and parts[1].isdigit():
-            sample[{"queued": "queued", "oom": "oom", "failed": "failed_units"}[parts[0]]] = int(parts[1])
-        elif parts[0] == "svc" and len(parts) >= 3 and parts[2].isdigit():
-            sample["svc_mb"][parts[1]] = int(parts[2])
+        key, nums = parts[0], parts[1:]
+        if key == "used" and len(nums) >= 3 and nums[0].isdigit() and nums[2].isdigit():
+            sample["used_mb"], sample["avail_mb"] = int(nums[0]), int(nums[2])
+        elif key == "cpu" and len(nums) >= 2:
+            sample["cpu_busy"], sample["iowait"] = _num(nums[0]), _num(nums[1])
+        elif key == "load":
+            sample["load1"] = _num(nums[0])
+        elif key in ("queued", "oom", "failed", "php_hits") and nums[0].isdigit():
+            sample[{"failed": "failed_units", "php_hits": "php_hits_total"}.get(key, key)] = int(nums[0])
+        elif key == "procs" and len(nums) >= 6:  # procs php N celery N integ N
+            sample["php_procs"], sample["celery_procs"], sample["integ_procs"] = (
+                _int(nums[1]),
+                _int(nums[3]),
+                _int(nums[5]),
+            )
+        elif key == "svc" and len(nums) >= 2 and nums[1].isdigit():
+            sample["svc_mb"][nums[0]] = int(nums[1])
     return sample
+
+
+def _num(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _int(text: str) -> int | None:
+    return int(text) if text.isdigit() else None
 
 
 _SAMPLE_SCRIPT = "\n".join(
     [
         'free -m | awk \'/Mem:/{print "used", $3, "avail", $7}\'',
         "echo \"load $(cut -d' ' -f1 /proc/loadavg)\"",
+        "vmstat 1 2 | tail -1 | awk '{print \"cpu\", 100-$15, $16}'",
         "echo \"queued $(rabbitmqctl -q list_queues messages 2>/dev/null | awk '{s+=$1} END{print s+0}')\"",
         "echo \"oom $(journalctl -k --since '-2min' 2>/dev/null | grep -ci 'out of memory')\"",
         'echo "failed $(systemctl --failed --no-legend | wc -l)"',
+        f"echo \"php_hits $(grep -c '{PHP_HIT}' {PHP_LOG} 2>/dev/null || echo 0)\"",
+        "echo \"procs php $(pgrep -c php-fpm) celery $(pgrep -fc 'celery worker') "
+        'integ $(pgrep -fc integrations_wsgi)"',
         *(
             f'echo "svc {s} $(systemctl show -p MemoryCurrent --value {s}.service 2>/dev/null | '
             f"awk '{{print int($1/1048576)}}')\""
@@ -197,6 +225,18 @@ _SAMPLE_SCRIPT = "\n".join(
         ),
     ]
 )
+
+
+def _php_window(start: dict[str, Any], end: dict[str, Any]) -> dict[str, Any]:
+    """php-fpm ``pm.max_children`` hits: the all-time total at each end, and what happened in between.
+
+    The log is never rotated by the tool, so a total read on its own reads as a current problem. The
+    delta says whether the run itself hit the limit.
+    """
+    before = start.get("php_max_children_hits")
+    after = end.get("php_max_children_hits")
+    since = after - before if isinstance(before, int) and isinstance(after, int) else None
+    return {"start_total": before, "end_total": after, "since_start": since}
 
 
 # --- run ----------------------------------------------------------------------------------
@@ -434,6 +474,7 @@ def run(
     out_dir: str,
     client: Any = None,
     ui_runner: Callable[..., dict[str, Any]] | None = None,
+    browser_channel: str | None = None,
 ) -> pathlib.Path:
     """Execute one bench run and write its results JSON. Returns the file path."""
     if ui_repeats and not tune_ui.available():
@@ -474,11 +515,13 @@ def run(
                     cfg.auth[1],
                     repeats=ui_repeats,
                     alert_uuid=alert_uuid,
+                    channel=browser_channel,
                     verify_tls=cfg.verify_ssl,
                 )
             except Exception as e:  # noqa: BLE001
                 out["errors"].append(f"UI audit failed: {str(e)[:300]}")
     out["settings_end"] = tune_state.settings_view(tune_state.read_state(transport))
+    out["php_max_children"] = _php_window(out["settings_start"], out["settings_end"])
     out["seconds"] = round(time.time() - t0)
     folder = pathlib.Path(out_dir)
     folder.mkdir(parents=True, exist_ok=True)

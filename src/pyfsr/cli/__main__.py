@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from . import _output
@@ -106,6 +107,30 @@ def _make_transport(args: argparse.Namespace) -> Transport:
         debug=getattr(args, "debug", None),
         ssh_jump=getattr(args, "ssh_jump", None),
     )
+
+
+def _tune_transport(args: argparse.Namespace) -> Transport:
+    """The transport for a tune verb: quiet by default.
+
+    Per-call SSH logging (and the server banner behind it) shows only with ``--debug`` or ``-v``.
+    ``PYFSR_SSH_DEBUG`` and a profile's ``debug = true`` do not switch it on for tune.
+    """
+    t = _make_transport(args)
+    t.debug = bool(getattr(args, "debug", None) or getattr(args, "verbose", False))
+    return t
+
+
+def _profile_diagnose_script(args: argparse.Namespace) -> str | None:
+    """The local ``fsr_diagnose.sh`` copy from the instance profile or the environment, if any."""
+    instance = getattr(args, "instance", None)
+    if instance:
+        from ..instances import InstanceRegistry
+
+        reg = InstanceRegistry.load()
+        spec = reg.appliance_specs.get(reg.resolve(instance))
+        if spec is not None and spec.diagnose_script:
+            return spec.diagnose_script
+    return os.environ.get("PYFSR_APPLIANCE_DIAGNOSE_SCRIPT") or None
 
 
 def _make_facts(args: argparse.Namespace) -> Facts:
@@ -521,11 +546,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_tune_show = tunesub.add_parser("show", help="current tuned settings, service memory and risk flags")
     _add_connection_args(p_tune_show)
+    p_tune_show.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
     _add_fmt(p_tune_show)
     p_tune_show.set_defaults(func=cmd_tune_show)
 
     p_tune_profile = tunesub.add_parser("profile", help="plan a profile (small or full); dry run unless --apply")
     _add_connection_args(p_tune_profile)
+    p_tune_profile.add_argument(
+        "-v", "--verbose", action="store_true", help="show each SSH command and its exit status"
+    )
     p_tune_profile.add_argument("name", choices=["small", "full"], help="profile to apply")
     mode = p_tune_profile.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="print the planned diff and restarts (default)")
@@ -543,6 +572,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_tune_rb = tunesub.add_parser("rollback", help="restore a backup under /root/pyfsr-tune and restart (gated)")
     _add_connection_args(p_tune_rb)
+    p_tune_rb.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
     p_tune_rb.add_argument("ts", nargs="?", help="backup name (YYYYMMDD-HHMMSS); default: the newest")
     p_tune_rb.add_argument("--yes", action="store_true", help="confirm the rollback")
     p_tune_rb.add_argument("--diagnose-script", help="local copy of fsr_diagnose.sh for verification")
@@ -552,6 +582,7 @@ def build_parser() -> argparse.ArgumentParser:
         "bench", help="load + API/playbook + UI checks; records settings at start and end"
     )
     _add_connection_args(p_tune_bench)
+    p_tune_bench.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
     p_tune_bench.add_argument("--env-file", help="FSR_* env file for the API client and the UI audit")
     p_tune_bench.add_argument("--label", default="run", help="name for this run in the results file")
     p_tune_bench.add_argument(
@@ -562,7 +593,15 @@ def build_parser() -> argparse.ArgumentParser:
         "playbooks per alert and no noticeable UI difference)",
     )
     p_tune_bench.add_argument("--minutes", type=float, default=60.0, help="sustained phase length (default 60)")
-    p_tune_bench.add_argument("--burst", type=int, default=300, help="alerts created up front (default 300)")
+    p_tune_bench.add_argument(
+        "--burst", type=int, default=10, help="alerts created up front, about 1 per second (default 10)"
+    )
+    p_tune_bench.add_argument(
+        "--browser-channel",
+        dest="browser_channel",
+        help="browser for the UI audit: chrome (installed Google Chrome), chromium (Playwright's bundled "
+        "Chromium) or any Playwright channel; default: chrome when Google Chrome is installed, else chromium",
+    )
     p_tune_bench.add_argument(
         "--ui-audit", type=int, default=0, metavar="N", help="UI cache audit repeats (needs pyfsr[tune]); 0 skips it"
     )
@@ -1267,7 +1306,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 def cmd_diagnose(args: argparse.Namespace) -> int:
     print(
-        diagnose_cmds.run(_make_transport(args), path=args.script, local_script=args.local_script),
+        diagnose_cmds.run(
+            _make_transport(args),
+            path=args.script,
+            local_script=args.local_script or _profile_diagnose_script(args),
+        ),
         end="",
     )
     return 0
@@ -1277,7 +1320,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
 def cmd_tune_show(args: argparse.Namespace) -> int:
     from .appliance import tune as tune_cmds
 
-    state = tune_cmds.read_state(_make_transport(args))
+    state = tune_cmds.read_state(_tune_transport(args))
     if getattr(args, "fmt", "table") == "json":
         print(json.dumps(tune_cmds.settings_view(state), indent=2))
     else:
@@ -1288,7 +1331,7 @@ def cmd_tune_show(args: argparse.Namespace) -> int:
 def cmd_tune_profile(args: argparse.Namespace) -> int:
     from .appliance import tune as tune_cmds
 
-    transport = _make_transport(args)
+    transport = _tune_transport(args)
     state = tune_cmds.read_state(transport)
     plan = tune_cmds.build_plan(state, args.name, no_es=args.no_es)
     if not args.apply:
@@ -1297,7 +1340,9 @@ def cmd_tune_profile(args: argparse.Namespace) -> int:
     if plan.errors:
         print(tune_cmds.render_plan(plan, dry_run=False), file=sys.stderr)
         return 1
-    result = tune_cmds.apply_plan(transport, plan, diagnose_script=args.diagnose_script)
+    result = tune_cmds.apply_plan(
+        transport, plan, diagnose_script=args.diagnose_script or _profile_diagnose_script(args)
+    )
     print(tune_cmds.render_result(result, verb="apply"))
     return 0
 
@@ -1308,7 +1353,9 @@ def cmd_tune_rollback(args: argparse.Namespace) -> int:
     if not args.yes:
         print("refusing to roll back without --yes (the backup's files replace the current ones)", file=sys.stderr)
         return 2
-    result = tune_cmds.rollback(_make_transport(args), args.ts, diagnose_script=args.diagnose_script)
+    result = tune_cmds.rollback(
+        _tune_transport(args), args.ts, diagnose_script=args.diagnose_script or _profile_diagnose_script(args)
+    )
     print(tune_cmds.render_result(result, verb="rollback"))
     return 0
 
@@ -1324,8 +1371,9 @@ def cmd_tune_bench(args: argparse.Namespace) -> int:
         )
         return 2
     path = bench_cmds.run(
-        transport=_make_transport(args),
+        transport=_tune_transport(args),
         env_file=args.env_file,
+        browser_channel=args.browser_channel,
         label=args.label,
         rate_per_hour=args.rate,
         minutes=args.minutes,

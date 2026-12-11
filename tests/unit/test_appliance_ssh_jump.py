@@ -91,3 +91,22 @@ def test_cli_flag_overrides_the_instance_profile_jump(monkeypatch):
 def test_tune_bench_rate_defaults_to_100_per_hour():
     args = cli.build_parser().parse_args(["appliance", "tune", "bench", "--no-load"])
     assert args.rate == 100
+
+
+def test_instance_profile_reads_diagnose_script_path_and_env_var(tmp_path):
+    spec = instances._appliance_spec_from_table(
+        {"host": "appliance.example.com", "diagnose_script": "/srv/copies/fsr_diagnose.sh"},
+        default_host=None,
+        base_dir=Path("."),
+        source="test",
+    )
+    assert spec is not None and spec.diagnose_script == "/srv/copies/fsr_diagnose.sh"
+    env = tmp_path / "appliance.env"
+    env.write_text("PYFSR_APPLIANCE_HOST=h\nPYFSR_APPLIANCE_DIAGNOSE_SCRIPT=copies/diag.sh\n", encoding="utf-8")
+    spec = instances._appliance_spec_from_table(
+        {"env_file": str(env)},
+        default_host=None,
+        base_dir=tmp_path,
+        source="test",
+    )
+    assert spec is not None and spec.diagnose_script == str(tmp_path / "copies/diag.sh")

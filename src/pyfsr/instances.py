@@ -144,6 +144,9 @@ class ApplianceSpec(BaseModel):
     debug: bool = False
     #: Jump host for ``ssh -J`` (``ssh_jump`` or ``PYFSR_APPLIANCE_SSH_JUMP``), e.g. ``user@bastion``.
     ssh_jump: str | None = None
+    #: Local path of a copy of ``fsr_diagnose.sh`` to upload for diagnose, apply and rollback
+    #: (``diagnose_script`` or ``PYFSR_APPLIANCE_DIAGNOSE_SCRIPT``). Never bundled with pyfsr.
+    diagnose_script: str | None = None
 
 
 def _appliance_spec_from_table(
@@ -198,8 +201,13 @@ def _appliance_spec_from_table(
     debug_raw = pick("debug", "PYFSR_SSH_DEBUG")
     debug = bool(debug_raw and str(debug_raw).strip().lower() in _APPLIANCE_TRUTHY)
     ssh_jump = pick("ssh_jump", "PYFSR_APPLIANCE_SSH_JUMP") or None
+    diagnose_script = pick("diagnose_script", "PYFSR_APPLIANCE_DIAGNOSE_SCRIPT") or None
+    if diagnose_script:
+        script = Path(str(diagnose_script)).expanduser()
+        diagnose_script = str(script if script.is_absolute() else base_dir / script)
     return ApplianceSpec(
         ssh_jump=str(ssh_jump) if ssh_jump else None,
+        diagnose_script=diagnose_script,
         host=str(host),
         user=str(user),
         password=password,

@@ -122,6 +122,10 @@ class FakeBox(Transport):
         return 0, "", ""
 
     def _script(self, text: str) -> str:
+        if "list_queues" in text:  # the bench sampler (checked first: it also reads MemoryCurrent)
+            return f"used 9000 avail {self.avail_mb}\nload 1.00\nqueued 0\noom 0\nfailed 0\n" + "".join(
+                f"svc {s} 0\n" for s in SERVICES
+            )
         if "@@SVC" in text or "MemoryCurrent" in text:
             lines = [f"@@SVC {s} {'active' if s in self.active else 'inactive'} 0" for s in SERVICES]
             lines += [f"@@MEM 9000 {self.avail_mb}", f"@@SWAP {self.swap_mb}", f"@@PHP {self.php_hits}"]

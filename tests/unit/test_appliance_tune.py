@@ -5,9 +5,12 @@ diagnose upload path. Everything runs against :class:`_tune_fakes.FakeBox`.
 
 from __future__ import annotations
 
+import argparse
+
 import pytest
 from _tune_fakes import STOCK_FILES, TOMCAT_UNIT, FakeBox
 
+from pyfsr.cli import __main__ as cli
 from pyfsr.cli.appliance import diagnose as diagnose_cmds
 from pyfsr.cli.appliance import tune
 from pyfsr.cli.appliance.transport import TransportError
@@ -329,3 +332,46 @@ def test_diagnose_other_exit_status_is_an_error(tmp_path):
     script.write_text("exit 3\n", encoding="utf-8")
     with pytest.raises(TransportError, match="command failed \\(3\\)"):
         diagnose_cmds.run(Broken(), local_script=str(script))
+
+
+def test_tune_transport_is_quiet_even_with_the_debug_env_var(monkeypatch):
+    monkeypatch.setenv("PYFSR_SSH_DEBUG", "1")
+    args = argparse.Namespace(
+        instance=None,
+        host="appliance.example.com",
+        user="admin",
+        password=None,
+        sudo_password=None,
+        port=22,
+        key_path=None,
+        insecure_skip_host_key_check=False,
+        debug=None,
+        verbose=False,
+        ssh_jump=None,
+    )
+    assert cli._tune_transport(args).debug is False
+    args.verbose = True
+    assert cli._tune_transport(args).debug is True
+    args.verbose, args.debug = False, True
+    assert cli._tune_transport(args).debug is True
+
+
+def test_apply_reports_php_hits_since_the_apply_as_well_as_the_total():
+    box = FakeBox(php_hits=4)
+    plan = tune.build_plan(tune.read_state(box), "small")
+    result = tune.apply_plan(box, plan, sleep=_no_sleep, ts="20260102-101130")
+    assert result.verify.php_max_children_hits == 4
+    assert result.verify.php_hits_since == 0  # nothing new was logged during the apply
+    assert "4 all time, 0 since this apply" in tune.render_result(result, verb="apply")
+
+
+def test_show_flag_says_the_php_count_is_all_time():
+    flags = tune.read_state(FakeBox(php_hits=45)).flags()
+    assert any("45 time(s) in total, all time" in f["what"] for f in flags)
+
+
+def test_profile_diagnose_script_comes_from_the_environment_when_no_profile(monkeypatch):
+    monkeypatch.setenv("PYFSR_APPLIANCE_DIAGNOSE_SCRIPT", "/opt/copies/fsr_diagnose.sh")
+    assert cli._profile_diagnose_script(argparse.Namespace(instance=None)) == "/opt/copies/fsr_diagnose.sh"
+    monkeypatch.delenv("PYFSR_APPLIANCE_DIAGNOSE_SCRIPT")
+    assert cli._profile_diagnose_script(argparse.Namespace(instance=None)) is None

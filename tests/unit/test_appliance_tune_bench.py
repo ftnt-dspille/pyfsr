@@ -242,3 +242,50 @@ def test_cli_parser_knows_the_tune_verbs():
     assert ns.local_script == "/x/diag.sh"
     with pytest.raises(SystemExit):
         parser.parse_args(["appliance", "tune", "profile", "huge"])
+
+
+# --- sampler, php window, browser channel, defaults --------------------------------------
+def test_parse_sample_reads_cpu_php_and_process_counts():
+    out = "used 9000 avail 3000\ncpu 37 2\nload 1.25\nphp_hits 45\nprocs php 12 celery 5 integ 3\nsvc celeryd 812\n"
+    s = bench.parse_sample(out)
+    assert (s["cpu_busy"], s["iowait"]) == (37.0, 2.0)
+    assert s["php_hits_total"] == 45
+    assert (s["php_procs"], s["celery_procs"], s["integ_procs"]) == (12, 5, 3)
+    assert s["svc_mb"] == {"celeryd": 812}
+
+
+def test_load_samples_carry_the_guest_series(tmp_path, monkeypatch):
+    monkeypatch.setattr(bench, "backlog_drained", lambda *a, **k: True)
+    monkeypatch.setattr(bench.time, "sleep", lambda s: None)
+    path = bench.run(
+        transport=FakeBox(),
+        env_file=None,
+        label="smp",
+        rate_per_hour=3600,
+        minutes=0,
+        burst=1,
+        ui_repeats=0,
+        load=True,
+        out_dir=str(tmp_path),
+        client=FakeClient(),
+    )
+    samples = json.loads(path.read_text(encoding="utf-8"))["load"]["samples"]
+    assert samples and {"t", "used_mb", "avail_mb", "queued", "svc_mb"} <= set(samples[0])
+
+
+def test_php_window_is_the_delta_between_start_and_end():
+    start = {"php_max_children_hits": 45}
+    end = {"php_max_children_hits": 47}
+    assert bench._php_window(start, end) == {"start_total": 45, "end_total": 47, "since_start": 2}
+    assert bench._php_window({}, {})["since_start"] is None
+
+
+def test_bench_defaults_are_burst_10_and_rate_100():
+    args = cli.build_parser().parse_args(["appliance", "tune", "bench", "--no-load"])
+    assert args.burst == 10 and args.rate == 100 and args.browser_channel is None
+
+
+def test_verbose_flag_is_accepted_by_the_tune_verbs():
+    parser = cli.build_parser()
+    for verb in (["show"], ["profile", "small"], ["rollback"], ["bench", "--no-load"]):
+        assert parser.parse_args(["appliance", "tune", *verb, "-v"]).verbose is True

@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import shutil
 import statistics
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 NAV_PATHS = ("/dashboard", "/modules/alerts", "/modules/incidents", "/modules/indicators")
@@ -28,6 +30,47 @@ MISSING_MESSAGE = (
     "  pip install 'pyfsr[tune]'\n"
     "  playwright install chromium"
 )
+#: Values for ``--browser-channel`` that mean "Playwright's bundled Chromium".
+BUNDLED = ("chromium", "bundled")
+_CHROME_PATHS = (
+    "/Applications/Google Chrome.app",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+)
+
+
+def chrome_installed() -> bool:
+    """True when Google Chrome is installed where Playwright's ``chrome`` channel looks for it."""
+    if any(Path(p).exists() for p in _CHROME_PATHS):
+        return True
+    return shutil.which("google-chrome") is not None or shutil.which("google-chrome-stable") is not None
+
+
+def resolve_channel(requested: str | None) -> str | None:
+    """The Playwright channel for a ``--browser-channel`` value.
+
+    ``None`` or ``"auto"`` picks Google Chrome when it is installed and the bundled Chromium
+    otherwise. ``"chromium"`` / ``"bundled"`` always mean the bundled Chromium (returns ``None``).
+    Any other value is passed to Playwright as the channel name.
+    """
+    if requested in BUNDLED:
+        return None
+    if requested in (None, "", "auto"):
+        return "chrome" if chrome_installed() else None
+    return requested
+
+
+def browser_error(err: BaseException, channel: str | None) -> RuntimeError:
+    """A plain-language error for a browser that would not start."""
+    where = f"channel {channel!r}" if channel else "the bundled Chromium"
+    fix = (
+        "run `playwright install chromium`, or pass --browser-channel chrome (Google Chrome must be installed)"
+        if channel is None
+        else "install Google Chrome for --browser-channel chrome, or run `playwright install chromium` and pass "
+        "--browser-channel chromium"
+    )
+    first = str(err).strip().splitlines()[0] if str(err).strip() else type(err).__name__
+    return RuntimeError(f"the UI audit could not start {where}: {first}. To fix: {fix}.")
 
 
 def available() -> bool:
@@ -102,7 +145,10 @@ async def _one_audit(
     state: dict[str, str | None] = {"phase": None}
     phase_rows: list[dict[str, Any]] = []
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(channel=channel) if channel else await pw.chromium.launch()
+        try:
+            browser = await pw.chromium.launch(channel=channel) if channel else await pw.chromium.launch()
+        except Exception as exc:  # noqa: BLE001 - re-raised with the fix spelled out
+            raise browser_error(exc, channel) from exc
         context = await browser.new_context(ignore_https_errors=not verify_tls)
         page = await context.new_page()
         cdp = await context.new_cdp_session(page)
@@ -179,8 +225,12 @@ def audit(
     channel: str | None = None,
     verify_tls: bool = True,
 ) -> dict[str, Any]:
-    """Run the audit ``repeats`` times, each in a fresh browser profile, and return medians."""
+    """Run the audit ``repeats`` times, each in a fresh browser profile, and return medians.
+
+    ``channel`` is the requested browser (see :func:`resolve_channel`).
+    """
     require()
+    channel = resolve_channel(channel)
     alert_path = f"/modules/alerts/{alert_uuid}" if alert_uuid else None
     runs = [
         asyncio.run(

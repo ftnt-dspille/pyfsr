@@ -80,6 +80,68 @@ def _svg_line(
     )
 
 
+GUEST_METRICS = (
+    ("used_mb", "memory used", "MB"),
+    ("cpu_busy", "CPU busy", "%"),
+    ("iowait", "iowait", "%"),
+    ("queued", "queued RabbitMQ messages", "messages"),
+    ("php_procs", "php-fpm processes", "count"),
+    ("celery_procs", "celery processes", "count"),
+    ("integ_procs", "integration processes", "count"),
+)
+
+
+def _guest_section(h: list[str], runs: list[dict[str, Any]]) -> None:
+    """Guest samples (every 30 s during load): charts over time, per-service memory, peaks."""
+    load_runs = [r for r in runs if (r.get("load") or {}).get("samples")]
+    h.append("<h2>Guest over time (sampled every 30 s during load)</h2>")
+    if not load_runs:
+        h.append("<p class='muted'>No guest samples: these runs have no load phase.</p>")
+        return
+    for key, title, unit in GUEST_METRICS:
+        series = []
+        for r in load_runs:
+            pts = [
+                (float(x["t"]), float(x[key]))
+                for x in r["load"]["samples"]
+                if x.get(key) is not None and x.get("t") is not None
+            ]
+            if pts:
+                series.append((str(r.get("label")), pts))
+        if series:
+            h.append(_svg_line(series, title, unit))
+    for r in load_runs:
+        per_svc: dict[str, list[tuple[float, float]]] = {}
+        for x in r["load"]["samples"]:
+            if x.get("t") is None:
+                continue
+            for svc, mb in (x.get("svc_mb") or {}).items():
+                per_svc.setdefault(svc, []).append((float(x["t"]), float(mb)))
+        top = sorted(per_svc, key=lambda k: max(v for _, v in per_svc[k]), reverse=True)[:6]
+        if top:
+            h.append(_svg_line([(k, per_svc[k]) for k in top], f"per-service memory, {r.get('label')}", "MB"))
+
+    h.append("<h2>Guest peaks per run</h2>")
+    cols = [
+        ("memory used MB", "used_mb"),
+        ("CPU busy %", "cpu_busy"),
+        ("iowait %", "iowait"),
+        ("queued max", "queued"),
+        ("php-fpm procs max", "php_procs"),
+        ("celery procs max", "celery_procs"),
+        ("integration procs max", "integ_procs"),
+    ]
+    h.append("<table><tr><th>run</th>" + "".join(f"<th>{c}</th>" for c, _ in cols) + "</tr>")
+    for r in load_runs:
+        samples = r["load"]["samples"]
+        cells = []
+        for _, key in cols:
+            vals = [x[key] for x in samples if x.get(key) is not None]
+            cells.append(f"<td>{_esc(round(max(vals), 1) if vals else 'n/a')}</td>")
+        h.append(f"<tr><td>{_esc(r.get('label'))}</td>" + "".join(cells) + "</tr>")
+    h.append("</table>")
+
+
 def build(runs: list[dict[str, Any]]) -> str:
     h: list[str] = [
         "<!doctype html><meta charset='utf-8'><title>pyfsr appliance tune report</title>",
@@ -94,7 +156,8 @@ def build(runs: list[dict[str, Any]]) -> str:
 
     h.append(
         "<h2>Runs</h2><table><tr><th>#</th><th>label</th><th>started (UTC)</th><th>load</th>"
-        "<th>alerts</th><th>processed</th><th>backlog max</th><th>drain s</th><th>errors</th></tr>"
+        "<th>alerts</th><th>processed</th><th>backlog max</th><th>drain s</th><th>php hits in run</th>"
+        "<th>errors</th></tr>"
     )
     for i, r in enumerate(runs, 1):
         ld = r.get("load") or {}
@@ -103,7 +166,8 @@ def build(runs: list[dict[str, Any]]) -> str:
             f"<tr><td>{i}</td><td>{_esc(r.get('label'))}</td><td>{_esc(r.get('started'))}</td>"
             f"<td>{'yes' if r.get('load_enabled') else 'no'}</td><td>{_esc(ld.get('alerts'))}</td>"
             f"<td>{_esc(ld.get('processed'))}</td><td>{_esc(ld.get('backlog_max'))}</td>"
-            f"<td>{_esc(ld.get('drain_s'))}</td><td>{err}</td></tr>"
+            f"<td>{_esc(ld.get('drain_s'))}</td>"
+            f"<td>{_esc((r.get('php_max_children') or {}).get('since_start', 'n/a'))}</td><td>{err}</td></tr>"
         )
     h.append("</table>")
 
@@ -169,6 +233,7 @@ def build(runs: list[dict[str, Any]]) -> str:
         if pts:
             series.append((str(r.get("label")), pts))
     h.append(_svg_line(series, "playbook backlog", "runs not final"))
+    _guest_section(h, runs)
 
     h.append("<h2>UI cache audit (median wall ms per step)</h2>")
     ui_runs = [r for r in runs if (r.get("ui") or {}).get("phases")]
