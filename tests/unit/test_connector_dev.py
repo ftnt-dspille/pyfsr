@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import argparse
 import json
+import subprocess
+import sys
 import tarfile
 
 import pytest
 
+from pyfsr.api.connectors import validate_connector_source
+from pyfsr.cli.connector import build_subparser
 from pyfsr.connector_dev import (
     REQUIRED_FILES,
     deploy_connector,
@@ -333,3 +338,93 @@ def test_package_drops_dev_only_root_folders(tmp_path):
     assert not any(n.startswith(dev_prefixes) for n in names)
     assert "acme-feed/playbooks/flow.yaml" not in names
     assert "acme-feed/info.json" in names
+
+
+# --------------------------------------------------------------------------- vault template
+
+
+def _vault_root(tmp_path, name="acme-vault"):
+    root = tmp_path / name
+    scaffold_connector(name, root, template="vault")
+    return root
+
+
+def test_vault_template_declares_the_provider_contract(tmp_path):
+    root = _vault_root(tmp_path)
+    info = json.loads((root / "info.json").read_text())
+    assert info["tags"] == ["vault"]
+    assert info["category"] == "Vault"
+    ops = {op["operation"]: op for op in info["operations"]}
+    assert set(ops) == {"get_credentials", "get_credentials_details", "get_credential"}
+    assert all(op["visible"] is False for op in ops.values())
+    assert ops["get_credentials"]["output_schema"] == {"key": "", "display_name": ""}
+    assert ops["get_credentials_details"]["output_schema"] == {"field_name": "", "value": ""}
+    assert ops["get_credential"]["output_schema"] == {"password": ""}
+    assert [p["name"] for p in ops["get_credential"]["parameters"]] == ["secret_id", "attribute_name"]
+    fields = {f["name"]: f for f in info["configuration"]["fields"]}
+    assert fields["token"]["type"] == "password"
+
+
+def test_vault_template_writes_package_and_tests(tmp_path):
+    root = _vault_root(tmp_path)
+    for rel in (
+        "__init__.py",
+        "connector.py",
+        "operations.py",
+        "info.json",
+        "requirements.txt",
+        "tests/conftest.py",
+        "tests/test_operations.py",
+    ):
+        assert (root / rel).exists(), rel
+    operations_py = (root / "operations.py").read_text()
+    assert "TODO" in operations_py and "class VaultClient" in operations_py
+    assert "__LABEL__" not in operations_py and "__NAME__" not in operations_py
+
+
+def test_vault_skeleton_passes_connector_validation(tmp_path):
+    root = _vault_root(tmp_path)
+    assert validate_connector_source(str(root), strict=True) == []
+
+
+def test_vault_skeleton_contract_tests_pass(tmp_path):
+    root = _vault_root(tmp_path)
+    proc = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(root / "tests")],
+        capture_output=True,
+        text=True,
+        cwd=root,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_vault_package_ships_the_connector_but_not_its_tests(tmp_path):
+    root = _vault_root(tmp_path)
+    tgz = package_connector(root, out_dir=tmp_path / "out")
+    with tarfile.open(tgz) as archive:
+        names = archive.getnames()
+    assert "acme-vault/info.json" in names and "acme-vault/operations.py" in names
+    assert "acme-vault/__init__.py" in names
+    assert not [n for n in names if "/tests/" in n]
+
+
+def test_vault_template_rejects_ops_unknown_template_and_overwrite(tmp_path):
+    with pytest.raises(ValueError):
+        scaffold_connector("acme-vault", tmp_path / "a", template="vault", ops=[{"operation": "x"}])
+    with pytest.raises(ValueError):
+        scaffold_connector("acme-vault", tmp_path / "b", template="ldap")
+    root = _vault_root(tmp_path, "dup-vault")
+    with pytest.raises(FileExistsError):
+        scaffold_connector("dup-vault", root, template="vault")
+
+
+def test_scaffold_cli_takes_the_template_flag(tmp_path, capsys):
+    parser = argparse.ArgumentParser()
+    build_subparser(parser.add_subparsers(dest="cmd", required=True))
+    target = tmp_path / "cli-vault"
+    args = parser.parse_args(["scaffold", "cli-vault", "--dir", str(target), "--template", "vault"])
+    assert args.func(args) == 0
+    assert json.loads((target / "info.json").read_text())["tags"] == ["vault"]
+    assert "Password Vault" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        parser.parse_args(["scaffold", "cli-bad", "--template", "nope"])
