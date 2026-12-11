@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Local copy of the cheap CI gates. uv.lock must match pyproject.toml (CI installs with --locked), then ruff.
+# The full gate is `make ci`. Install with `make hooks`.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+command -v uv >/dev/null || { echo "pre-push: uv is not installed (CI uses it)" >&2; exit 1; }
+echo "pre-push: uv lock --check" >&2
+uv lock --check || { echo "pre-push: uv.lock is stale; run 'uv lock' and commit it (CI's --locked would fail)" >&2; exit 1; }
+echo "pre-push: ruff check + format" >&2
+uv run --frozen ruff check . || { echo "pre-push: ruff check failed (CI's lint would too)" >&2; exit 1; }
+uv run --frozen ruff format --check . || { echo "pre-push: ruff format needed (CI's lint would fail)" >&2; exit 1; }
