@@ -3,6 +3,7 @@
 import io
 import json
 import tarfile
+import warnings
 
 import pytest
 
@@ -1393,6 +1394,22 @@ def test_republish_cleans_up_dev_twin_on_publish_failure():
         api.republish("virustotal")
     # the orphaned dev twin is deleted so no _dev dir lingers
     assert client.delete_calls == [("/api/integration/connector/development/entity/dev-1/", None)]
+
+
+def test_republish_warns_for_ingestion_connector(monkeypatch):
+    api, _ = _scripted()
+    monkeypatch.setattr(api, "ingestion_sources", lambda: [SimpleNamespace(name="virustotal")])
+    with pytest.warns(RuntimeWarning, match="Data Ingestion"):
+        out = api.republish("virustotal")
+    assert out["ok"] is True  # still republishes; the warning is advisory
+
+
+def test_republish_silent_for_non_ingestion_connector(monkeypatch):
+    api, _ = _scripted()
+    monkeypatch.setattr(api, "ingestion_sources", lambda: [SimpleNamespace(name="other")])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        api.republish("virustotal")
 
 
 def test_republish_unknown_connector_raises():

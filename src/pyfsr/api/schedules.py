@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import copy
 import datetime as _dt
+from collections.abc import Callable
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -106,12 +107,11 @@ def _cron_values(field: str, low: int, high: int) -> set[int]:
     return out
 
 
-def next_fire(cron: str, after: _dt.datetime, *, horizon_days: int = 8) -> _dt.datetime | None:
-    """The first minute after ``after`` that a 5-field cron matches, or ``None``.
+def _cron_matcher(cron: str) -> Callable[[_dt.datetime], bool] | None:
+    """A predicate: does a wall-clock minute match a 5-field cron? ``None`` if the cron does not parse.
 
     Supports ``*``, ``a-b``, ``*/n``, ``a-b/n`` and lists; day-of-month and
-    day-of-week combine with OR when both are restricted (cron's rule). Searches
-    ``horizon_days`` ahead; a rarer cron returns ``None``.
+    day-of-week combine with OR when both are restricted (cron's rule).
     """
     try:
         minute, hour, dom, month, dow = cron.split()
@@ -121,13 +121,38 @@ def next_fire(cron: str, after: _dt.datetime, *, horizon_days: int = 8) -> _dt.d
     except ValueError:
         return None
     dom_any, dow_any = dom == "*", dow == "*"
+
+    def matches(t: _dt.datetime) -> bool:
+        if t.month not in months or t.hour not in hours or t.minute not in mins:
+            return False
+        dom_ok, dow_ok = t.day in doms, (t.isoweekday() % 7) in dows
+        return (dom_ok and dow_ok) if dom_any or dow_any else (dom_ok or dow_ok)
+
+    return matches
+
+
+def cron_matches(cron: str, when: _dt.datetime) -> bool:
+    """Whether the wall-clock minute ``when`` (naive, in the cron's own timezone) is a fire of ``cron``.
+
+    Seconds are ignored. An unparseable cron matches nothing.
+    """
+    matches = _cron_matcher(cron)
+    return matches is not None and matches(when.replace(second=0, microsecond=0))
+
+
+def next_fire(cron: str, after: _dt.datetime, *, horizon_days: int = 8) -> _dt.datetime | None:
+    """The first minute after ``after`` that a 5-field cron matches, or ``None``.
+
+    Searches ``horizon_days`` ahead; a rarer cron returns ``None``. Field expansion
+    is the same as :func:`cron_matches` uses.
+    """
+    matches = _cron_matcher(cron)
+    if matches is None:
+        return None
     t = after.replace(second=0, microsecond=0) + _dt.timedelta(minutes=1)
     for _ in range(horizon_days * 24 * 60):
-        if t.month in months and t.hour in hours and t.minute in mins:
-            dom_ok, dow_ok = t.day in doms, (t.isoweekday() % 7) in dows
-            day_ok = (dom_ok and dow_ok) if dom_any or dow_any else (dom_ok or dow_ok)
-            if day_ok:
-                return t
+        if matches(t):
+            return t
         t += _dt.timedelta(minutes=1)
     return None
 

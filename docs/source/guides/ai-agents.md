@@ -1,5 +1,10 @@
 # AI & Agents
 
+:::{note}
+The toolkit has its own documentation site: [fsr-agentic-toolkit docs](https://ftnt-dspille.github.io/fsr-agentic-toolkit/), with setup for each agent,
+the [full tool reference](https://ftnt-dspille.github.io/fsr-agentic-toolkit/reference/tools/) and the [skills](https://ftnt-dspille.github.io/fsr-agentic-toolkit/reference/skills/).
+:::
+
 pyfsr ships a **framework-agnostic tool registry** -- a declarative catalogue of
 core FortiSOAR operations (record CRUD, discovery, picklists, connectors,
 playbook runs) as JSON-Schema tool definitions, plus a `dispatch()` that
