@@ -43,7 +43,7 @@ def test_launch_error_for_a_named_channel_says_how_to_fix_it():
 def test_audit_resolves_the_channel_before_launching(monkeypatch):
     seen = {}
 
-    async def fake_one(base_url, user, password, alert_path, *, channel, verify_tls):
+    async def fake_one(base_url, user, password, *, channel, verify_tls):
         seen["channel"] = channel
         return []
 
@@ -52,3 +52,71 @@ def test_audit_resolves_the_channel_before_launching(monkeypatch):
     monkeypatch.setattr(tune_ui, "_one_audit", fake_one)
     tune_ui.audit("https://fortisoar.example.com", "u", "p", repeats=1, channel=None)
     assert seen["channel"] == "chrome"
+
+
+class _Resp:
+    def __init__(self, status: int, url: str) -> None:
+        self.status = status
+        self.url = url
+        self.request = type("R", (), {"method": "POST"})()
+
+
+class _ExpectCtx:
+    def __init__(self, resp: _Resp) -> None:
+        self._resp = resp
+        self.value = self._get()
+
+    async def _get(self) -> _Resp:
+        return self._resp
+
+    async def __aenter__(self) -> _ExpectCtx:
+        return self
+
+    async def __aexit__(self, *exc: object) -> bool:
+        return False
+
+
+class _Page:
+    def __init__(self, status: int, has_form: bool = True) -> None:
+        self.url = "https://fortisoar.example.com/login"
+        self._status = status
+        self._has_form = has_form
+
+    async def wait_for_selector(self, selector: str, timeout: int) -> None:
+        if not self._has_form:
+            raise TimeoutError("no form")
+
+    def expect_response(self, predicate, timeout: int) -> _ExpectCtx:
+        return _ExpectCtx(_Resp(self._status, "https://fortisoar.example.com/auth/authenticate"))
+
+    async def fill(self, selector: str, value: str, timeout: int) -> None:
+        return None
+
+    async def click(self, selector: str, timeout: int) -> None:
+        return None
+
+
+def test_sign_in_failure_is_a_clear_error_not_a_timing():
+    import asyncio
+
+    with pytest.raises(tune_ui.SignInError, match="HTTP 401"):
+        asyncio.run(tune_ui.sign_in(_Page(401), "u", "p"))
+
+
+def test_sign_in_without_a_form_says_the_page_is_not_the_login_screen():
+    import asyncio
+
+    with pytest.raises(tune_ui.SignInError, match="no sign-in form"):
+        asyncio.run(tune_ui.sign_in(_Page(200, has_form=False), "u", "p"))
+
+
+def test_sign_in_accepts_a_200_auth_response():
+    import asyncio
+
+    asyncio.run(tune_ui.sign_in(_Page(200), "u", "p"))
+
+
+def test_app_state_script_matches_the_alert_detail_path_with_a_real_slash_regex():
+    # alert detail is the view panel route: /modules/view-panel/alerts/<uuid>
+    assert r"/^\/modules\/view-panel\/alerts\/[^\/]+/" in tune_ui._APP_STATE_JS
+    assert "$state" in tune_ui._APP_STATE_JS and "login" in tune_ui._APP_STATE_JS

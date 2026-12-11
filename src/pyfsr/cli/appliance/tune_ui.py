@@ -15,11 +15,13 @@ import asyncio
 import functools
 import shutil
 import statistics
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-NAV_PATHS = ("/dashboard", "/modules/alerts", "/modules/incidents", "/modules/indicators")
+# The dashboard is the root route ("/" lands on main.dashboard); "/dashboard" is a 404 on this build.
+NAV_PATHS = ("/modules/incidents", "/modules/alerts", "/", "/modules/indicators")
 USER_SELECTOR = "input#username, input[name='login_username'], input[name='username'], input[type='email']"
 PASS_SELECTOR = "input#login_password, input[name='login_password'], input[name='password'], input[type='password']"
 SUBMIT_SELECTOR = "#login_button, button[type='submit'], input[type='submit']"
@@ -99,15 +101,24 @@ def summarize_phases(records: list[dict[str, Any]], phases: list[str]) -> list[d
         rows = [r for r in records if r.get("phase") == name]
         total = len(rows)
         cached = sum(1 for r in rows if r.get("cached"))
+        ok = sum(1 for r in rows if r.get("status") is not None and 200 <= int(r["status"]) < 400)
         out.append(
             {
                 "phase": name,
                 "total_requests": total,
+                "successful_request_count": ok,
+                "failed_request_count": sum(1 for r in rows if r.get("status") is not None and int(r["status"]) >= 400),
                 "wire_bytes": sum(int(r.get("bytes") or 0) for r in rows),
+                "wire_mb": round(sum(int(r.get("bytes") or 0) for r in rows) / 1048576, 2),
                 "cache_hit_ratio": round(cached / total, 3) if total else None,
             }
         )
     return out
+
+
+def _median_of(rows: list[dict[str, Any]], key: str) -> float | None:
+    vals = [r[key] for r in rows if r.get(key) is not None]
+    return round(statistics.median(vals), 2) if vals else None
 
 
 def aggregate(runs: list[list[dict[str, Any]]]) -> dict[str, Any]:
@@ -121,23 +132,105 @@ def aggregate(runs: list[list[dict[str, Any]]]) -> dict[str, Any]:
         walls = [p["wall_ms"] for p in rows if p.get("wall_ms") is not None]
         ratios = [p["cache_hit_ratio"] for p in rows if p.get("cache_hit_ratio") is not None]
         reqs = [p["total_requests"] for p in rows]
+
         phases.append(
             {
                 "phase": name,
                 "wall_ms": round(statistics.median(walls)) if walls else None,
                 "wall_all": walls,
                 "total_requests": round(statistics.median(reqs)) if reqs else None,
+                "successful_request_count": _median_of(rows, "successful_request_count"),
+                "failed_request_count": _median_of(rows, "failed_request_count"),
+                "wire_mb": _median_of(rows, "wire_mb"),
                 "cache_hit_ratio": round(statistics.median(ratios), 3) if ratios else None,
             }
         )
     return {"runs": len(runs), "phases": phases}
 
 
-PHASES = ("cold_login_page", "sign_in", *(f"warm:{p}" for p in NAV_PATHS), "alert_open", "alert_reopen", "full_reload")
+PHASES = (
+    "cold_login_page",
+    "login_auth",
+    "post_login_bootstrap",
+    *(f"warm:{p}" for p in NAV_PATHS),
+    "alert_click",
+    "alert_reopen",
+    "full_reload",
+)
+ALERT_ROW_SELECTOR = (
+    "[role='row'].ng-isolate-scope .ui-grid-cell-contents, [role='row'].ng-isolate-scope a.btn-link, "
+    "table tbody tr td a, .ag-center-cols-container .ag-row a, .ag-center-cols-container .ag-row, "
+    "[ui-sref*='alerts.detail'], a[href*='/alerts/']"
+)
+AUTH_PATH = "/auth/authenticate"
+SIGN_IN_TIMEOUT_MS = 30_000
+NAV_TIMEOUT_MS = 60_000
+
+# Non-login ui-router state, on the given path prefix (or the alert detail page when `detail`).
+# Same signal as docubot's soarSessionAlive: $state.current.name, not a login state.
+_APP_STATE_JS = r"""(arg) => {
+  if (document.querySelector('#login_password')) return false;
+  const ng = window.angular;
+  if (!ng) return false;
+  let st;
+  try { st = ng.element(document.body).injector().get('$state'); } catch (e) { return false; }
+  const name = st && st.current && st.current.name;
+  if (!name || /login/i.test(name)) return false;
+  const path = location.pathname;
+  if (arg.prefix && (arg.exact ? path !== arg.prefix : !path.startsWith(arg.prefix))) return false;
+  if (arg.detail && !/^\/modules\/view-panel\/alerts\/[^\/]+/.test(path)) return false;
+  return name;
+}"""
+
+
+class SignInError(RuntimeError):
+    """The sign-in did not reach an application page; the audit stops here."""
+
+
+async def wait_app_state(
+    page: Any,
+    *,
+    prefix: str | None = None,
+    detail: bool = False,
+    exact: bool = False,
+    timeout_ms: int = NAV_TIMEOUT_MS,
+) -> str:
+    """Wait until the app is in a non-login state (on ``prefix`` or an alert detail). Returns the state name."""
+    try:
+        handle = await page.wait_for_function(
+            _APP_STATE_JS, arg={"prefix": prefix, "detail": detail, "exact": exact}, timeout=timeout_ms
+        )
+    except Exception as exc:  # noqa: BLE001 - a timed-out wait is an audit failure, named below
+        want = "alert detail" if detail else (prefix or "an application page")
+        raise RuntimeError(
+            f"the UI audit did not reach {want} within {timeout_ms // 1000}s "
+            f"(now at {page.url}): {str(exc).splitlines()[0]}"
+        ) from exc
+    return str(await handle.json_value())
+
+
+async def sign_in(page: Any, user: str, password: str) -> None:
+    """Sign in through the login form, as the scratch audit does; fail clearly if it does not work."""
+    try:
+        await page.wait_for_selector(PASS_SELECTOR, timeout=NAV_TIMEOUT_MS)
+    except Exception as exc:  # noqa: BLE001
+        raise SignInError(f"no sign-in form on {page.url}; is the box reachable and on the login page?") from exc
+    async with page.expect_response(
+        lambda r: AUTH_PATH in r.url and r.request.method.upper() == "POST", timeout=SIGN_IN_TIMEOUT_MS
+    ) as info:
+        await page.fill(USER_SELECTOR, user, timeout=15_000)
+        await page.fill(PASS_SELECTOR, password, timeout=15_000)
+        await page.click(SUBMIT_SELECTOR, timeout=15_000)
+    response = await info.value
+    if response.status != 200:
+        raise SignInError(
+            f"sign-in failed: POST {AUTH_PATH} returned HTTP {response.status} "
+            "(check the user and password in the env file)"
+        )
 
 
 async def _one_audit(
-    base_url: str, user: str, password: str, alert_path: str | None, *, channel: str | None, verify_tls: bool
+    base_url: str, user: str, password: str, *, channel: str | None, verify_tls: bool
 ) -> list[dict[str, Any]]:
     from playwright.async_api import async_playwright
 
@@ -168,50 +261,94 @@ async def _one_audit(
             if rec is not None:
                 resp = ev.get("response", {})
                 rec["status"] = resp.get("status")
-                rec["cached"] = _is_cached(resp)
+                rec["cached"] = bool(rec["cached"]) or _is_cached(resp)  # the cache event may come first
 
         def on_finished(ev: dict[str, Any]) -> None:
             rec = records.get(ev["requestId"])
             if rec is not None:
                 rec["bytes"] = ev.get("encodedDataLength", 0)
 
+        def on_from_cache(ev: dict[str, Any]) -> None:
+            rec = records.get(ev["requestId"])
+            if rec is not None:
+                rec["cached"] = True
+
         cdp.on("Network.requestWillBeSent", on_request)
+        cdp.on("Network.requestServedFromCache", on_from_cache)
         cdp.on("Network.responseReceived", on_response)
         cdp.on("Network.loadingFinished", on_finished)
 
         async def timed(name: str, step: Callable[[], Awaitable[Any]]) -> None:
+            """Time one step; the step itself waits on conditions and fails if they are not met."""
             state["phase"] = name
-            t = asyncio.get_event_loop().time()
+            t = time.perf_counter()
             await step()
-            await asyncio.sleep(0.2)  # let trailing CDP events land
-            phase_rows.append({"phase": name, "wall_ms": round((asyncio.get_event_loop().time() - t) * 1000)})
+            phase_rows.append({"phase": name, "wall_ms": round((time.perf_counter() - t) * 1000)})
+            state["phase"] = None
 
-        async def goto(url: str) -> None:
-            await page.goto(url, wait_until="networkidle")
+        async def settle() -> None:
+            await page.wait_for_load_state("networkidle", timeout=NAV_TIMEOUT_MS)
 
-        async def sign_in() -> None:
-            if await page.locator(PASS_SELECTOR).count() == 0:
-                return  # already signed in
-            await page.fill(USER_SELECTOR, user)
-            await page.fill(PASS_SELECTOR, password)
-            await page.click(SUBMIT_SELECTOR)
-            await page.wait_for_load_state("networkidle")
+        async def goto(url: str, prefix: str, exact: bool = False) -> None:
+            await page.goto(url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+            await wait_app_state(page, prefix=prefix, exact=exact)
+            await settle()
 
-        await timed("cold_login_page", functools.partial(goto, base_url + "/"))
-        await timed("sign_in", sign_in)
+        async def cold_login() -> None:
+            # Cold cache, login page: the one phase that is meant to be the login screen.
+            await page.goto(base_url + "/login", wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+            await settle()
+
+        async def auth() -> None:
+            # the phase is the sign-in request alone; sign_in raises SignInError unless the POST returned 200
+            await sign_in(page, user, password)
+
+        async def bootstrap() -> None:
+            # the first real app load; the session check is here: the SPA must be on a non-login state
+            await goto(base_url + "/", "/", exact=True)
+
+        async def open_alert() -> None:
+            await goto(base_url + "/modules/alerts", "/modules/alerts")
+            # The grid has many empty cells; open the first visible row that carries text.
+            await page.wait_for_function(
+                """(sel) => [...document.querySelectorAll(sel)].some(
+                    (e) => e.offsetParent !== null && e.innerText.replace(/\\u00a0/g, '').trim() !== '')""",
+                arg=ALERT_ROW_SELECTOR,
+                timeout=NAV_TIMEOUT_MS,
+            )
+            rows = page.locator(ALERT_ROW_SELECTOR)
+            for i in range(await rows.count()):
+                row = rows.nth(i)
+                if await row.is_visible() and (await row.inner_text()).replace("\u00a0", "").strip():
+                    await row.click(timeout=NAV_TIMEOUT_MS)
+                    break
+            else:
+                raise RuntimeError("the alerts list shows no visible row to open")
+            await wait_app_state(page, detail=True)
+            await settle()
+
+        async def reopen_alert() -> None:
+            await open_alert()
+
+        async def reload() -> None:
+            await page.reload(wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+            await wait_app_state(page)
+            await settle()
+
+        await timed("cold_login_page", cold_login)
+        await timed("login_auth", auth)
+        await timed("post_login_bootstrap", bootstrap)
         for path in NAV_PATHS:
-            await timed(f"warm:{path}", functools.partial(goto, base_url + path))
-        if alert_path:
-            await timed("alert_open", functools.partial(goto, base_url + alert_path))
-            await timed("alert_reopen", functools.partial(goto, base_url + alert_path))
-        await timed("full_reload", functools.partial(page.reload, wait_until="networkidle"))
+            await timed(f"warm:{path}", functools.partial(goto, base_url + path, path, exact=path == "/"))
+        await timed("alert_click", open_alert)
+        await timed("alert_reopen", reopen_alert)
+        await timed("full_reload", reload)
         await browser.close()
 
     recs = list(records.values())
-    phases = [p["phase"] for p in phase_rows]
-    summary = summarize_phases(recs, phases)
-    for row, s in zip(phase_rows, summary, strict=True):
-        s["wall_ms"] = row["wall_ms"]
+    summary = summarize_phases(recs, [p["phase"] for p in phase_rows])
+    for row, s_row in zip(phase_rows, summary, strict=True):
+        s_row["wall_ms"] = row["wall_ms"]
     return summary
 
 
@@ -221,7 +358,6 @@ def audit(
     password: str,
     *,
     repeats: int,
-    alert_uuid: str | None = None,
     channel: str | None = None,
     verify_tls: bool = True,
 ) -> dict[str, Any]:
@@ -231,11 +367,8 @@ def audit(
     """
     require()
     channel = resolve_channel(channel)
-    alert_path = f"/modules/alerts/{alert_uuid}" if alert_uuid else None
     runs = [
-        asyncio.run(
-            _one_audit(base_url.rstrip("/"), user, password, alert_path, channel=channel, verify_tls=verify_tls)
-        )
+        asyncio.run(_one_audit(base_url.rstrip("/"), user, password, channel=channel, verify_tls=verify_tls))
         for _ in range(repeats)
     ]
     return aggregate(runs)

@@ -501,9 +501,6 @@ def run(
     if load:
         out["load"] = _load(client, transport, label=label, rate_per_hour=rate_per_hour, minutes=minutes, burst=burst)
     if ui_repeats:
-        alert = client.get("/api/3/alerts?$limit=1&$orderby=-createDate&__selectFields=uuid")
-        rows = alert.get("hydra:member", [])
-        alert_uuid = rows[0].get("uuid") if rows else None
         if cfg is None or not isinstance(cfg.auth, tuple):
             out["errors"].append("UI audit skipped: it needs FSR_USERNAME and FSR_PASSWORD (not an API key)")
         else:
@@ -514,7 +511,6 @@ def run(
                     cfg.auth[0],
                     cfg.auth[1],
                     repeats=ui_repeats,
-                    alert_uuid=alert_uuid,
                     channel=browser_channel,
                     verify_tls=cfg.verify_ssl,
                 )
