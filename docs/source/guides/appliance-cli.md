@@ -352,6 +352,25 @@ Settings changed by `profile small`, and why (the reasons are in `tune_profiles.
 | postgres `shared_buffers` | 1GB | 512MB | reduced memory |
 | postgres `max_connections` | 200 | 100 | 30 client sockets measured before |
 
+### Concurrent UI users
+
+`bench --ui-users 10,25,50,100` ramps signed-in users. It creates `bench-NNN` accounts with
+the SOC Analyst role on the first team, so it needs `--yes` and deletes the accounts again on
+every exit, Ctrl-C included (the teardown reads each account back). Each level runs independent
+browser contexts for `--ui-hold-minutes` (default 5): each session signs in, then loops over
+incidents, alerts, an alert, and indicators with a short random pause between pages. Contexts
+share browser processes, `--ui-browsers-per-process` per process (default 10). The results carry
+per-page p50/p95/max, errors and timeouts, failed sign-ins, the sessions still signed in at the
+end, the box's CPU, memory, php-fpm and max_children hits, and the client's CPU.
+
+The ramp stops early when a level's p95 exceeds twice the first level's p95, or when more than
+5% of requests or sign-ins fail or time out. The last level that held is the supported count.
+"Signed in" is counted twice: in the browser at the end of each hold, and on the box from
+`csadm user show-logged-in-users` (Concurrent list, capped at 30 names per read) during the hold.
+Teardown deletes each People record, then removes the `bench-` auth logins with Fortinet's
+`userDelete` script over SSH, and reads back the count. Leftover `bench-` logins from an
+interrupted run are removed before the next run starts.
+
 ### Checking a box
 
 ```bash

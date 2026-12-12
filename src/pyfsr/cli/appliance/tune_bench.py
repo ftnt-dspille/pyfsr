@@ -34,7 +34,7 @@ from concurrent import futures
 from typing import Any
 
 from . import tune as tune_state
-from . import tune_ui
+from . import tune_ramp, tune_ui
 from .transport import Transport
 from .tune_profiles import SERVICES
 
@@ -475,9 +475,12 @@ def run(
     client: Any = None,
     ui_runner: Callable[..., dict[str, Any]] | None = None,
     browser_channel: str | None = None,
+    ui_users: list[int] | None = None,
+    ui_hold_minutes: float = tune_ramp.DEFAULT_HOLD_MINUTES,
+    ui_browsers_per_process: int = tune_ramp.DEFAULT_BROWSERS_PER_PROCESS,
 ) -> pathlib.Path:
     """Execute one bench run and write its results JSON. Returns the file path."""
-    if ui_repeats and not tune_ui.available():
+    if (ui_repeats or ui_users) and not tune_ui.available():
         tune_ui.require()  # fail before any load is created
     from ...config import EnvConfig
 
@@ -500,7 +503,33 @@ def run(
     out["api_ms"] = _api_checks(client)
     if load:
         out["load"] = _load(client, transport, label=label, rate_per_hour=rate_per_hour, minutes=minutes, burst=burst)
-    if ui_repeats:
+    if ui_users:
+        if cfg is None or not isinstance(cfg.auth, tuple):
+            out["errors"].append("UI ramp skipped: it needs FSR_USERNAME and FSR_PASSWORD (not an API key)")
+        else:
+            try:
+                out["ui_ramp"] = tune_ramp.run_ramp(
+                    client=client,
+                    transport=transport,
+                    base_url=cfg.base_url.rstrip("/"),
+                    verify_tls=cfg.verify_ssl,
+                    levels=ui_users,
+                    hold_minutes=ui_hold_minutes,
+                    per_process=ui_browsers_per_process,
+                    channel=browser_channel,
+                    sample_fn=lambda: {
+                        **parse_sample(
+                            transport.run(["bash", "-s"], input_text=_SAMPLE_SCRIPT, sudo=True, timeout=60).stdout
+                        ),
+                        "logged_bench": tune_ramp.bench_logged_in(transport),
+                    },
+                )
+            except Exception as e:  # noqa: BLE001 - the report keeps what was measured
+                out["errors"].append(f"UI ramp failed: {str(e)[:300]}")
+            else:
+                if out["ui_ramp"].get("error"):
+                    out["errors"].append(f"UI ramp stopped: {out['ui_ramp']['error']}")
+    elif ui_repeats:
         if cfg is None or not isinstance(cfg.auth, tuple):
             out["errors"].append("UI audit skipped: it needs FSR_USERNAME and FSR_PASSWORD (not an API key)")
         else:

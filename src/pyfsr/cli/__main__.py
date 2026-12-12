@@ -606,6 +606,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--ui-audit", type=int, default=0, metavar="N", help="UI cache audit repeats (needs pyfsr[tune]); 0 skips it"
     )
     p_tune_bench.add_argument(
+        "--ui-users",
+        metavar="LEVELS",
+        help="ramp concurrent signed-in users, e.g. 10,25,50,100 (the first level is the baseline); creates "
+        "bench-NNN accounts with the SOC Analyst role and deletes them afterwards (needs --yes and pyfsr[tune])",
+    )
+    p_tune_bench.add_argument(
+        "--ui-hold-minutes",
+        type=float,
+        default=5.0,
+        metavar="M",
+        help="how long each --ui-users level holds (default 5)",
+    )
+    p_tune_bench.add_argument(
+        "--ui-browsers-per-process",
+        type=int,
+        default=10,
+        metavar="K",
+        help="browser contexts sharing one browser process in a --ui-users level (default 10)",
+    )
+    p_tune_bench.add_argument(
         "--no-load", action="store_true", help="read-only: no alerts, no playbook probe (API and UI checks only)"
     )
     p_tune_bench.add_argument(
@@ -1363,13 +1383,16 @@ def cmd_tune_rollback(args: argparse.Namespace) -> int:
 def cmd_tune_bench(args: argparse.Namespace) -> int:
     from .appliance import tune_bench as bench_cmds
 
-    if not args.no_load and not args.yes:
+    ui_arg = getattr(args, "ui_users", None)
+    if (not args.no_load or ui_arg) and not args.yes:
         print(
-            "bench creates and then deletes its own tagged alerts and a probe playbook on the box.\n"
-            "Re-run with --yes to allow that, or with --no-load for a read-only run.",
+            "bench creates and then deletes its own tagged alerts and a probe playbook on the box"
+            + (", and bench user accounts for --ui-users" if ui_arg else "")
+            + ".\nRe-run with --yes to allow that, or with --no-load for a read-only run (not with --ui-users).",
             file=sys.stderr,
         )
         return 2
+    ui_users = [int(x) for x in ui_arg.split(",") if x.strip()] if ui_arg else None
     path = bench_cmds.run(
         transport=_tune_transport(args),
         env_file=args.env_file,
@@ -1381,6 +1404,9 @@ def cmd_tune_bench(args: argparse.Namespace) -> int:
         ui_repeats=args.ui_audit,
         load=not args.no_load,
         out_dir=args.out_dir,
+        ui_users=ui_users,
+        ui_hold_minutes=getattr(args, "ui_hold_minutes", 5.0),
+        ui_browsers_per_process=getattr(args, "ui_browsers_per_process", 10),
     )
     print(f"results: {path}")
     return 0

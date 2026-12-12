@@ -91,6 +91,65 @@ GUEST_METRICS = (
 )
 
 
+def _ui_ramp_section(h: list[str], runs: list[dict[str, Any]]) -> None:
+    """Concurrent UI users (``bench --ui-users``): ramp table, p95 against users, client CPU, guest peaks."""
+    ramps = [(r, r["ui_ramp"]) for r in runs if r.get("ui_ramp")]
+    if not ramps:
+        return
+    h.append("<h2>UI ramp: concurrent signed-in users</h2>")
+    for run, ramp in ramps:
+        levels = ramp.get("levels") or []
+        h.append(
+            f"<p><b>{_esc(run.get('label'))}</b>: supported "
+            f"<b>{_esc(ramp.get('supported_users') if ramp.get('supported_users') is not None else 'none')}</b> users"
+            f" (baseline p95 {_esc(ramp.get('baseline_p95_ms'))} ms, hold {_esc(ramp.get('hold_minutes'))} min,"
+            f" {_esc(ramp.get('browsers_per_process'))} contexts per browser)"
+            + (
+                f"; stopped at {_esc(ramp['stopped']['at_users'])} users: {_esc(ramp['stopped']['reason'])}"
+                if ramp.get("stopped")
+                else "; no stop reached"
+            )
+            + "</p>"
+        )
+        h.append(
+            "<table><tr><th>users</th><th>p50 ms</th><th>p95 ms</th><th>max ms</th><th>requests</th>"
+            "<th>errors + timeouts</th><th>error rate</th><th>failed sign-ins</th><th>active at end</th>"
+            "<th>client CPU mean / max %</th><th>box CPU peak %</th><th>box avail MB min</th>"
+            "<th>box logged-in bench peak</th>"
+            "<th>php max_children hits</th></tr>"
+        )
+        for lv in levels:
+            g = lv.get("guest") or {}
+            c = lv.get("client_cpu") or {}
+            h.append(
+                f"<tr><td>{_esc(lv.get('users'))}</td><td>{_esc(lv.get('p50_ms'))}</td>"
+                f"<td>{_esc(lv.get('p95_ms'))}</td><td>{_esc(lv.get('max_ms'))}</td>"
+                f"<td>{_esc(lv.get('requests'))}</td><td>{_esc(lv.get('errors_and_timeouts'))}</td>"
+                f"<td>{_esc(round((lv.get('error_rate') or 0) * 100, 1))}%</td>"
+                f"<td>{_esc(lv.get('failed_sign_ins'))}</td><td>{_esc(lv.get('active_at_end'))}"
+                f" / {_esc(lv.get('sessions'))}</td>"
+                f"<td>{_esc(c.get('mean_pct'))} / {_esc(c.get('max_pct'))} (of {_esc(c.get('cpus'))} cores)</td>"
+                f"<td>{_esc(g.get('cpu_busy_peak'))}</td><td>{_esc(g.get('avail_mb_min'))}</td>"
+                f"<td>{_esc(g.get('logged_bench_peak'))}</td>"
+                f"<td>{_esc(g.get('php_max_children_hits'))}</td></tr>"
+            )
+        h.append("</table>")
+        pts = [
+            (float(lv["users"]), float(lv["p95_ms"]))
+            for lv in levels
+            if lv.get("p95_ms") is not None and lv.get("users") is not None
+        ]
+        if pts:
+            h.append(_svg_line([(str(run.get("label")), pts)], "p95 page time against concurrent users", "ms"))
+        teardown = ramp.get("teardown") or {}
+        h.append(
+            f"<p class='muted'>Bench accounts: {_esc(teardown.get('people_deleted'))} of "
+            f"{_esc(teardown.get('requested'))} People records deleted, "
+            f"{_esc(teardown.get('logins_removed'))} logins removed; still present: "
+            f"{_esc(teardown.get('still_present'))}.</p>"
+        )
+
+
 def _guest_section(h: list[str], runs: list[dict[str, Any]]) -> None:
     """Guest samples (every 30 s during load): charts over time, per-service memory, peaks."""
     load_runs = [r for r in runs if (r.get("load") or {}).get("samples")]
@@ -234,6 +293,8 @@ def build(runs: list[dict[str, Any]]) -> str:
             series.append((str(r.get("label")), pts))
     h.append(_svg_line(series, "playbook backlog", "runs not final"))
     _guest_section(h, runs)
+
+    _ui_ramp_section(h, runs)
 
     h.append("<h2>UI cache audit (median wall ms per step)</h2>")
     ui_runs = [r for r in runs if (r.get("ui") or {}).get("phases")]
