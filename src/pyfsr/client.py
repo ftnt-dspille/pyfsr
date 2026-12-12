@@ -32,6 +32,7 @@ from .api.dashboards import DashboardsAPI
 from .api.export_config import ExportConfigAPI
 from .api.export_templates import ExportTemplatesAPI
 from .api.feeds import IngestFeedsAPI
+from .api.health_monitoring import HealthMonitoringAPI
 from .api.import_config import ImportConfigAPI
 from .api.incidents import IncidentsAPI
 from .api.indicator_extraction import IndicatorExtractionAPI
@@ -435,6 +436,7 @@ class FortiSOAR:
         self.taxii: TaxiiAPI = TaxiiAPI(self)
         self.retention: RetentionAPI = RetentionAPI(self)
         self.app_settings: AppSettingsAPI = AppSettingsAPI(self)
+        self.health_monitoring: HealthMonitoringAPI = HealthMonitoringAPI(self)
         self.indicator_extraction: IndicatorExtractionAPI = IndicatorExtractionAPI(self)
         self.audit: AuditAPI = AuditAPI(self)
 
