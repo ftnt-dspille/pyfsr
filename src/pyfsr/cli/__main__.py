@@ -1068,6 +1068,7 @@ def cmd_license_deploy_flex(args: argparse.Namespace) -> int:
             "ok": res["ok"],
             "depl_status": res["depl_status"],
             "depl_message": res["depl_message"] or "",
+            "reason": res.get("reason") or "",
             "polls": res["polls"],
         },
         fmt=args.fmt,

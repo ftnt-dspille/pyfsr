@@ -1755,8 +1755,14 @@ class FlexDeployResult(ApiResult):
     """
 
     ok: bool = False
+    #: True when a status belonging to this deployment resolved (see deploy_flex_license).
+    confirmed: bool = False
     depl_status: str | None = None
     depl_message: str | None = None
+    serial_before: str | None = None
+    serial_after: str | None = None
+    #: Why ``ok`` is False when the deployment did not confirm; None on success.
+    reason: str | None = None
     install: Any = None
     polls: int = 0
 

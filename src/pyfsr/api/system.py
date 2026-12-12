@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..auth.base import BaseAuth
-from ..auth.guards import requires_jwt
+from ..auth.guards import ensure_jwt, requires_jwt
 from ..models._system import (
     ClusterNodeHealth,
     DailyActionCount,
@@ -291,15 +291,22 @@ class SystemAPI(BaseAPI):
     def deploy_flex_license(
         self, license_token: str, *, node_id: str | None = None, timeout: float = 600, poll_interval: float = 5
     ) -> FlexDeployResult:
-        """Redeem a FortiFlex token and wait for the deployment to resolve.
+        """Redeem a FortiFlex token and wait for *this* deployment to resolve.
 
-        Submits the token (:meth:`install_flex_license`) then polls
-        :meth:`flex_license_status` until ``depl_status`` is ``finished`` or
-        ``failed`` (or ``timeout`` seconds elapse). Returns a typed
-        :class:`~pyfsr.models.FlexDeployResult` (derived client-side,
-        dict-compatible) -- ``ok`` is True only on a ``finished`` deployment.
+        Reads the deployment status before the token is submitted, submits it
+        (:meth:`install_flex_license`), then polls :meth:`flex_license_status`.
+        A status only counts as this deployment's when it either showed
+        ``in_progress`` during the poll loop or differs from the status read
+        before the install; otherwise it is the previous deployment's leftover
+        and polling continues. A confirmed ``finished`` is still not ``ok``
+        until the appliance serial read after the deploy matches the one read
+        before it. The result's ``depl_message`` is the box's own message.
+
+        Returns a typed :class:`~pyfsr.models.FlexDeployResult` (dict-compatible).
         Never raises on a ``failed`` redemption; the failure is reported in
         the result (the token is spent regardless - mint a fresh one to retry).
+        If no status for this deployment resolves before ``timeout``,
+        ``confirmed`` is False and ``reason`` says so.
 
         On a license-locked appliance no credential authenticates, so build the
         client with ``public=True`` (a no-auth client for the unauthenticated
@@ -313,9 +320,22 @@ class SystemAPI(BaseAPI):
         """
         import time
 
+        def read_serial() -> str | None:
+            # advisory: an unreadable license (no auth, API key) is "no serial", not a deploy error
+            try:
+                ensure_jwt(self, BaseAuth.OPERATION_AUTH, "the DAS /api/auth routes reject API keys")
+                return self.license_identity().serial_no
+            except Exception:  # noqa: BLE001
+                return None
+
+        baseline = self.flex_license_status(node_id=node_id)
+        baseline_key = (baseline.depl_status, baseline.depl_message)
+        serial_before = read_serial()
         install = self.install_flex_license(license_token, node_id=node_id)
         deadline = time.monotonic() + timeout
         polls = 0
+        seen_running = False
+        confirmed = False
         depl_status = None
         depl_message = None
         while time.monotonic() < deadline:
@@ -323,13 +343,33 @@ class SystemAPI(BaseAPI):
             status = self.flex_license_status(node_id=node_id)
             depl_status = status.depl_status
             depl_message = status.depl_message
-            if depl_status in ("finished", "failed"):
+            if depl_status == "in_progress":
+                seen_running = True
+            elif depl_status in ("finished", "failed") and (
+                seen_running or (depl_status, depl_message) != baseline_key
+            ):
+                confirmed = True
                 break
             time.sleep(poll_interval)
+        serial_after = read_serial() if confirmed else None
+        if not confirmed:
+            reason = "no status for this deployment resolved before the timeout"
+        elif depl_status != "finished":
+            reason = "the deployment failed"
+        elif serial_before is None or serial_after is None:
+            reason = "the appliance serial could not be read before and after the deployment"
+        elif serial_before != serial_after:
+            reason = "the appliance serial changed during the deployment"
+        else:
+            reason = None
         return FlexDeployResult(
-            ok=depl_status == "finished",
+            ok=confirmed and depl_status == "finished" and reason is None,
+            confirmed=confirmed,
             depl_status=depl_status,
             depl_message=depl_message,
+            serial_before=serial_before,
+            serial_after=serial_after,
+            reason=reason,
             install=install,
             polls=polls,
         )
