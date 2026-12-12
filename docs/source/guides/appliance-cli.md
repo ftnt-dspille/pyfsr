@@ -275,8 +275,99 @@ pyfsr appliance logs forward                 # csadm log forward show-config (UI
 pyfsr appliance host os-password status csadmin   # chage -l for the OS account
 PYFSR_NEW_OS_PASSWORD=... pyfsr appliance host os-password set csadmin --yes   # chpasswd via sudo; never on argv
 pyfsr appliance diagnose                     # run fsr_diagnose.sh on the appliance
+pyfsr appliance diagnose --local-script ./fsr_diagnose.sh   # upload a copy for this run only
 pyfsr appliance license drift                # device-UUID file vs csadm; exit 1 if drifted
 ```
+
+## Tuning the backend
+
+`pyfsr appliance tune` reads and sizes the services that set a box's load: celery,
+uwsgi, php-fpm, tomcat, postgres, fsr-workflow and fsr-ai-celery. The `small` and
+`full` profiles are data in `tune_profiles.py`, each value with its reason.
+
+```bash
+pyfsr appliance tune show                    # settings, service memory, risk flags (--json)
+pyfsr appliance tune profile small           # dry run: the diff and the units it would restart
+pyfsr appliance tune profile small --apply --diagnose-script ./fsr_diagnose.sh
+pyfsr appliance tune profile full --apply    # back to stock 8.0.1
+pyfsr appliance tune rollback --yes          # newest backup under /root/pyfsr-tune/
+pyfsr appliance tune bench --no-load --label read-only   # API and UI checks, no writes
+pyfsr appliance info --host fortisoar.example.com --ssh-jump bastion.example.com   # reach the box through a jump host (ssh -J)
+pyfsr appliance tune report -o report.html fsr-tune-results
+```
+
+`--apply` backs up every file it edits under `/root/pyfsr-tune/<ts>/` first, then
+restarts only the affected units and verifies. `--diagnose-script` uploads a local
+copy of `fsr_diagnose.sh` for that run; without one, verification uses the built-in
+checks. `--no-es` (small only) stops and masks Elasticsearch, which breaks global search
+and the FortiAI knowledge base. `bench` creates tagged alerts, so it needs `--yes`
+unless you pass `--no-load`. Its default rate is 100 alerts/hour, the small-profile
+definition (a few playbooks per alert, no noticeable UI difference).
+Its defaults are 100 alerts/hour (`--rate`) and a burst of 10 (`--burst`). The UI audit
+uses Google Chrome when it is installed (`--browser-channel chrome`), otherwise Playwright's
+bundled Chromium (`playwright install chromium`); pass `--browser-channel chromium` to force
+the bundled one. The `tune` verbs are quiet: add `-v` to see each SSH command. The
+php-fpm `pm.max_children` count is reported all time and as the hits since the apply, rollback
+or bench started. An instance profile can also hold `diagnose_script`, a local copy of
+`fsr_diagnose.sh` used by `diagnose`, `profile --apply` and `rollback` when no flag is given. The UI audit needs `pip install 'pyfsr[tune]'` and
+`playwright install chromium`.
+
+### The small profile
+
+`profile small` sizes a box for **6 vCPU / 12 GB RAM**; the stock `full` profile
+(`profile full`) is sized for **12 vCPU / 48 GB RAM**. Measured with `tune bench`
+(definitions in the `tune bench` notes above):
+
+| Load | Result (small profile) |
+|---|---|
+| 100 alerts/hour, a few playbooks per alert | supported |
+| About 290 alerts/hour | backlog peak 14, drained within 60 s, 0 failed runs, 0 OOM, at least 2 GB available, API p50 about 450 ms |
+| UI, warm (small vs full) | incidents and alerts about 2.4 s, alert open about 2.5 s, reload about 6.5 s (same level as full) |
+| UI, cold login | 6.3 s small vs 4.8 s full |
+| 6 concurrent playbooks | 16.4 s small vs 16.0 s full |
+
+Not covered yet:
+
+- concurrent UI users (a benchmark is planned);
+- Elasticsearch off (`--no-es`) disables global search and the FortiAI org-context
+  knowledge base;
+- FortiAI investigations were not part of the pass criteria.
+
+Settings changed by `profile small`, and why (the reasons are in `tune_profiles.py`):
+
+| Setting | Stock (full) | Small | Reason |
+|---|---|---|---|
+| celeryd pool `--autoscale` | 18,14 | 10,4 | 4,2 fell behind at about 10 alerts/min; enrichment is I/O-bound |
+| fsr-workflow gunicorn `workers` | 8 | 2 | workers reduced to match the load |
+| fsr-ai-celery `--autoscale` | 3,2 | 2,1 | fewer AI workers; slower AI investigations |
+| uwsgi integrations `processes` | 14 | 10 | 4 made every connector call queue at medium volume |
+| uwsgi sealab `processes` | 14 | 4 | reduced to match the load |
+| php-fpm `pm.max_children` | 20 | 12 | 6 ran out under alert load; idle children are reaped |
+| php-fpm `pm.start_servers` | 6 | 2 | smaller pool |
+| php-fpm `pm.min_spare_servers` | 4 | 1 | reduced with the smaller pool |
+| php-fpm `pm.max_spare_servers` | 8 | 3 | reduced with the smaller pool |
+| tomcat `-Xmx` | 4096M | 1024M | reduced heap |
+| tomcat `-XX:+Use…GC` | ParallelGC | SerialGC | SerialGC replaces ParallelGC for the smaller heap |
+| tomcat SSL `maxThreads` | 150 | 50 | the Executor block is commented out, so this is the live limit |
+| postgres `shared_buffers` | 1GB | 512MB | reduced memory |
+| postgres `max_connections` | 200 | 100 | 30 client sockets measured before |
+
+### Checking a box
+
+```bash
+pyfsr appliance tune show
+pyfsr appliance tune bench --rate 100 --minutes 60 --ui-audit 3
+```
+
+`bench` creates tagged alerts (it needs `--yes` unless you pass `--no-load`). It reports
+these figures, and the box passes when they meet the criteria:
+
+- every alert is processed (none left unprocessed);
+- the playbook backlog drains back to its starting level;
+- no php-fpm `max_children` hits during the run (the report shows the hits since the bench started);
+- the UI page medians are in the range above.
+
+`bench` does not print a pass/fail verdict; compare the figures against these criteria.
 
 ## Destructive commands
 
