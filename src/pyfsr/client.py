@@ -21,6 +21,7 @@ from .api.alerts import AlertsAPI
 from .api.api_keys import ApiKeysAPI
 from .api.api_users import ApiKeyUsersAPI
 from .api.app_config import AppConfigAPI
+from .api.app_settings import AppSettingsAPI
 from .api.attachments import AttachmentsAPI
 from .api.audit import AuditAPI
 from .api.auth_config import AuthConfigAPI
@@ -433,6 +434,7 @@ class FortiSOAR:
         self.feeds: IngestFeedsAPI = IngestFeedsAPI(self)
         self.taxii: TaxiiAPI = TaxiiAPI(self)
         self.retention: RetentionAPI = RetentionAPI(self)
+        self.app_settings: AppSettingsAPI = AppSettingsAPI(self)
         self.indicator_extraction: IndicatorExtractionAPI = IndicatorExtractionAPI(self)
         self.audit: AuditAPI = AuditAPI(self)
 
