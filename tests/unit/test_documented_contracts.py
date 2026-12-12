@@ -1149,6 +1149,7 @@ def v_log_forwarding_crud() -> None:
 def v_system_introspection_types() -> None:
     polls = iter(
         [
+            {"depl_status": None, "depl_message": None},  # baseline read before the install
             {},  # install_flex_license ack
             {"depl_status": "in_progress"},
             {"depl_status": "finished", "depl_message": None},
@@ -1195,6 +1196,15 @@ def v_system_introspection_types() -> None:
                 ],
             ),
             ("POST", "/api/public/license", [_poll]),
+            # the serial is read before and after the deployment (license_identity)
+            (
+                "GET",
+                "/api/auth/license",
+                {
+                    "details": {"serial_no": "FSRVMTEST000001"},
+                    "nodes": {"n1": {"node": {"role": "primary", "nodeId": "n1"}, "details": {}}},
+                },
+            ),
         ]
     )
     api = SystemAPI(client)
@@ -1216,6 +1226,7 @@ def v_system_introspection_types() -> None:
 
     res = api.deploy_flex_license("TOKEN", poll_interval=0)  # polls in_progress -> finished
     assert isinstance(res, FlexDeployResult) and res.ok is True and res.depl_status == "finished" and res.polls == 2
+    assert res.confirmed is True and res.serial_before == res.serial_after == "FSRVMTEST000001"
 
     status = api.flex_license_status()
     assert isinstance(status, FlexLicenseStatus) and status.depl_status == "finished"
