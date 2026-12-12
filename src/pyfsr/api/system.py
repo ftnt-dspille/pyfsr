@@ -295,12 +295,14 @@ class SystemAPI(BaseAPI):
 
         Reads the deployment status before the token is submitted, submits it
         (:meth:`install_flex_license`), then polls :meth:`flex_license_status`.
-        A status only counts as this deployment's when it either showed
-        ``in_progress`` during the poll loop or differs from the status read
-        before the install; otherwise it is the previous deployment's leftover
-        and polling continues. A confirmed ``finished`` is still not ``ok``
-        until the appliance serial read after the deploy matches the one read
-        before it. The result's ``depl_message`` is the box's own message.
+        A status only counts as this deployment's when it showed
+        ``in_progress`` during the poll loop, differs from the status read before
+        the install, or the appliance serial changed (a deploy can start and end
+        between two polls). Anything else is the previous deployment's leftover
+        and polling continues. ``ok`` is True on this deployment's ``finished``.
+        ``serial_before`` / ``serial_after`` are advisory: a new entitlement
+        changes the serial, a renewed one keeps it, and a no-auth client cannot
+        read it at all. The result's ``depl_message`` is the box's own message.
 
         Returns a typed :class:`~pyfsr.models.FlexDeployResult` (dict-compatible).
         Never raises on a ``failed`` redemption; the failure is reported in
@@ -332,12 +334,14 @@ class SystemAPI(BaseAPI):
         baseline_key = (baseline.depl_status, baseline.depl_message)
         serial_before = read_serial()
         install = self.install_flex_license(license_token, node_id=node_id)
-        deadline = time.monotonic() + timeout
+        start = time.monotonic()
+        deadline = start + timeout
         polls = 0
         seen_running = False
         confirmed = False
         depl_status = None
         depl_message = None
+        serial_after = None
         while time.monotonic() < deadline:
             polls += 1
             status = self.flex_license_status(node_id=node_id)
@@ -345,25 +349,30 @@ class SystemAPI(BaseAPI):
             depl_message = status.depl_message
             if depl_status == "in_progress":
                 seen_running = True
-            elif depl_status in ("finished", "failed") and (
-                seen_running or (depl_status, depl_message) != baseline_key
-            ):
-                confirmed = True
-                break
-            time.sleep(poll_interval)
-        serial_after = read_serial() if confirmed else None
+            elif depl_status in ("finished", "failed"):
+                if seen_running or (depl_status, depl_message) != baseline_key:
+                    confirmed = True
+                    break
+                # same terminal status as before: a deploy that finished between polls shows only as a new serial
+                serial_after = read_serial()
+                if depl_status == "finished" and serial_before and serial_after and serial_after != serial_before:
+                    confirmed = True
+                    break
+            # poll fast while the redemption is starting, so its in_progress is not missed
+            time.sleep(min(poll_interval, 1.0) if time.monotonic() - start < 30 else poll_interval)
+        if confirmed:
+            serial_after = read_serial()
         if not confirmed:
-            reason = "no status for this deployment resolved before the timeout"
+            reason = (
+                "no status for this deployment resolved before the timeout; "
+                "the shown status may be an earlier deployment's"
+            )
         elif depl_status != "finished":
-            reason = "the deployment failed"
-        elif serial_before is None or serial_after is None:
-            reason = "the appliance serial could not be read before and after the deployment"
-        elif serial_before != serial_after:
-            reason = "the appliance serial changed during the deployment"
+            reason = depl_message or "the deployment failed and the appliance gave no reason"
         else:
             reason = None
         return FlexDeployResult(
-            ok=confirmed and depl_status == "finished" and reason is None,
+            ok=confirmed and depl_status == "finished",
             confirmed=confirmed,
             depl_status=depl_status,
             depl_message=depl_message,

@@ -123,7 +123,7 @@ def test_deploy_flex_license_reports_failure_without_raising(monkeypatch):
     assert res["ok"] is False
     assert res["depl_status"] == "failed"
     assert "FSR-Auth-001" in (res["depl_message"] or "")
-    assert res["reason"] == "the deployment failed"
+    assert res["reason"] == "FSR-Auth-001"
 
 
 def test_deploy_flex_license_times_out(monkeypatch):
@@ -138,28 +138,41 @@ def test_deploy_flex_license_times_out(monkeypatch):
     assert "timeout" in res["reason"]
 
 
-def test_finished_without_serial_match_is_not_ok(monkeypatch):
+def test_new_entitlement_changes_serial_and_is_ok(monkeypatch):
+    # redeeming a different entitlement installs a new serial: that is success, not an error
     fake = _Fake(
         [{"depl_status": None}, {"depl_status": "in_progress"}, {"depl_status": "finished"}],
         serials=("SN-1", "SN-2"),
     )
     c = _wire(monkeypatch, fake)
     res = c.system.deploy_flex_license("TOKEN123", poll_interval=0)
-    assert res["depl_status"] == "finished" and res["confirmed"] is True
-    assert res["ok"] is False
-    assert res["reason"] == "the appliance serial changed during the deployment"
+    assert res["ok"] is True and res["confirmed"] is True and res["reason"] is None
+    assert (res["serial_before"], res["serial_after"]) == ("SN-1", "SN-2")
 
 
-def test_finished_with_unreadable_serial_is_not_ok(monkeypatch):
-    fake = _Fake([{"depl_status": None}, {"depl_status": "finished"}], serials=(None, None))
+def test_fast_deploy_between_polls_confirmed_by_new_serial(monkeypatch):
+    # in_progress was never seen and the status reads the same as before; only the serial moved
+    fake = _Fake(
+        [{"depl_status": "finished", "depl_message": None}, {"depl_status": "finished", "depl_message": None}],
+        serials=("SN-1", "SN-2"),
+    )
     c = _wire(monkeypatch, fake)
     res = c.system.deploy_flex_license("TOKEN123", poll_interval=0)
-    assert res["ok"] is False
-    assert "could not be read" in res["reason"]
+    assert res["ok"] is True and res["confirmed"] is True
+    assert res["serial_after"] == "SN-2"
 
 
-def test_unreadable_serial_means_not_ok(monkeypatch):
-    fake = _Fake([{"depl_status": None}, {"depl_status": "finished"}])
+def test_failed_without_message_gives_a_reason(monkeypatch):
+    fake = _Fake([{"depl_status": None}, {"depl_status": "failed", "depl_message": None}])
+    c = _wire(monkeypatch, fake)
+    res = c.system.deploy_flex_license("TOKEN123", poll_interval=0)
+    assert res["ok"] is False and res["confirmed"] is True
+    assert "gave no reason" in res["reason"]
+
+
+def test_public_client_without_serial_still_ok(monkeypatch):
+    # a license-locked box: the no-auth client cannot read the serial, but the status is this deployment's
+    fake = _Fake([{"depl_status": None}, {"depl_status": "in_progress"}, {"depl_status": "finished"}])
     c = _public_client()
     monkeypatch.setattr(time, "sleep", lambda _s: None)
     monkeypatch.setattr(c, "post", fake.post)
@@ -169,4 +182,4 @@ def test_unreadable_serial_means_not_ok(monkeypatch):
 
     monkeypatch.setattr(c.system, "license_identity", boom)
     res = c.system.deploy_flex_license("TOKEN123", poll_interval=0)
-    assert res["ok"] is False and res["serial_before"] is None
+    assert res["ok"] is True and res["serial_before"] is None and res["serial_after"] is None
