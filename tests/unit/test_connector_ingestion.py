@@ -268,6 +268,18 @@ class FakeSchedules:
         self.created.append({"name": name, "wf_iri": workflow_iri, "cron": cron, **kw})
         return {"id": "sched-1", "name": name}
 
+    def get_or_create(self, name, workflow_iri, cron, *, update_if_exists=False, **kw):
+        from pyfsr.models._schedules import ScheduledTask
+
+        if name in self.tasks:
+            if update_if_exists:
+                self.updated = getattr(self, "updated", [])
+                self.updated.append({"name": name, "wf_iri": workflow_iri, "cron": cron, **kw})
+                self.tasks[name] = dict(self.tasks[name], kwargs={"wf_iri": workflow_iri})
+            return ScheduledTask.model_validate(self.tasks[name]), False
+        created = self.create(name, workflow_iri, cron, **kw)
+        return ScheduledTask.model_validate(created), True
+
     def get(self, name, *, typed=True):
         from pyfsr.models._schedules import ScheduledTask
 
@@ -372,6 +384,38 @@ def test_wizard_reuses_existing_ingestion_playbooks():
     assert out.cloned is False
     assert client.playbooks.clones == []
     assert client.schedules.created[0]["wf_iri"] == _INGEST_PB["@id"]
+
+
+def test_wizard_activates_reused_inactive_playbooks():
+    # A half-finished UI wizard leaves the ingestion playbooks inactive; reusing them must activate them.
+    inactive = [dict(_FETCH_PB, isActive=False), dict(_INGEST_PB, isActive=False)]
+    api, client = _api(existing_ingestion=inactive, collection_exists=True)
+    api.data_ingest_wizard("fortinet-fortisiem", config="prod", cron="0 * * * *")
+    activated = {url.rsplit("/", 1)[-1] for url, fields in client.puts if fields.get("isActive") is True}
+    assert activated == {_FETCH_PB["uuid"], _INGEST_PB["uuid"]}
+
+
+def test_wizard_reuse_leaves_active_playbooks_alone():
+    active = [dict(_FETCH_PB, isActive=True), dict(_INGEST_PB, isActive=True)]
+    api, client = _api(existing_ingestion=active, collection_exists=True)
+    api.data_ingest_wizard("fortinet-fortisiem", config="prod", cron="0 * * * *")
+    assert not any(fields.get("isActive") for _, fields in client.puts)
+
+
+def test_wizard_updates_an_existing_schedule_instead_of_failing_on_the_name():
+    # A UI wizard that stopped half way leaves a schedule of the same name, with a doubled wf_iri.
+    api, client = _api(existing_ingestion=[_FETCH_PB, _INGEST_PB], collection_exists=True)
+    name = "Ingestion_fortinet-fortisiem_prod_" + CONFIG_ID
+    client.schedules.tasks[name] = {
+        "id": "old-1",
+        "name": name,
+        "enabled": True,
+        "kwargs": {"wf_iri": "/api/3/workflows/" + _INGEST_PB["@id"]},
+    }
+    out = api.data_ingest_wizard("fortinet-fortisiem", config="prod", cron="0 */6 * * *")
+    assert client.schedules.created == []
+    assert client.schedules.updated[0]["wf_iri"] == _INGEST_PB["@id"]
+    assert out.schedule_id == "old-1" and out.scheduled is True
 
 
 def test_wizard_reclones_when_reuse_disabled():
