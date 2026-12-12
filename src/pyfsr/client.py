@@ -28,11 +28,13 @@ from .api.comments import CommentsAPI
 from .api.connectors import ConnectorsAPI
 from .api.content_hub import ContentHubSearch
 from .api.dashboards import DashboardsAPI
+from .api.email_settings import EmailSettingsAPI
 from .api.export_config import ExportConfigAPI
 from .api.export_templates import ExportTemplatesAPI
 from .api.feeds import IngestFeedsAPI
 from .api.import_config import ImportConfigAPI
 from .api.incidents import IncidentsAPI
+from .api.ldap_config import LdapAPI
 from .api.log_forwarding import LogForwardingAPI
 from .api.manual_input import ManualInputAPI
 from .api.modules import ModulesAPI
@@ -42,6 +44,7 @@ from .api.native_mcp import NativeMCPApi
 from .api.notifications import NotificationsAPI
 from .api.picklists import PicklistsAPI
 from .api.playbooks import PlaybooksAPI
+from .api.proxy import ProxyAPI
 from .api.reporting import ReportingAPI
 from .api.roles import RolesAPI
 from .api.routers import RoutersAPI
@@ -401,6 +404,9 @@ class FortiSOAR:
         self.log_forwarding: LogForwardingAPI = LogForwardingAPI(self)
         self.user_settings: UserSettingsAPI = UserSettingsAPI(self)
         self.auth_config: AuthConfigAPI = AuthConfigAPI(self)
+        self.ldap: LdapAPI = LdapAPI(self)
+        self.proxy: ProxyAPI = ProxyAPI(self)
+        self.email_settings: EmailSettingsAPI = EmailSettingsAPI(self)
         self.saml: SamlAPI = SamlAPI(self)
         self.schedules: SchedulesAPI = SchedulesAPI(self)
         self.notifications: NotificationsAPI = NotificationsAPI(self)
