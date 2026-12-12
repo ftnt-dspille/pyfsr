@@ -22,6 +22,7 @@ Example:
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -30,6 +31,22 @@ if TYPE_CHECKING:
 TIM_CONFIG_KEY = "threat-intel-management-configuration"
 CONFIGURED = "Configured"
 NOT_CONFIGURED = "Not Configured"
+DEFAULT_FEED_CONNECTORS = ("fortinet-fortiguard-threat-intelligence",)
+
+
+@dataclass
+class ThreatIntelSetupResult:
+    """What :meth:`ThreatIntelAPI.setup` did and found, read back from the box."""
+
+    taxii_enabled: bool | None = None
+    feeds: dict[str, Any] = field(default_factory=dict)  # connector -> IngestionSetupResult
+    skipped: dict[str, str] = field(default_factory=dict)  # connector -> reason
+    status: str | None = None
+    dry_run: bool = False
+
+    @property
+    def ok(self) -> bool:
+        return not self.skipped and (self.dry_run or self.status == CONFIGURED)
 
 
 class ThreatIntelAPI:
@@ -74,3 +91,43 @@ class ThreatIntelAPI:
         if got != want:
             raise RuntimeError(f"{TIM_CONFIG_KEY!r} reads back {got!r} after setting {want!r}")
         return got
+
+    def setup(
+        self,
+        connectors: list[str] | tuple[str, ...] = DEFAULT_FEED_CONNECTORS,
+        *,
+        cron: str = "0 */6 * * *",
+        taxii: bool | None = True,
+        mark_configured: bool = True,
+        dry_run: bool = False,
+    ) -> ThreatIntelSetupResult:
+        """Do what the "Setup Threat Intel Management" wizard does, in one call.
+
+        For each feed connector: set up its data ingestion (ingestion collection,
+        active playbooks, a schedule on ``cron``) with
+        :meth:`~pyfsr.api.connectors.ConnectorsAPI.data_ingest_wizard`, which also
+        repairs what a half-finished UI wizard leaves behind. Then switch the TAXII
+        server on (``taxii=True``; ``None`` leaves it) and set the TIM flag so the
+        Feed Configurations page stops offering the wizard.
+
+        A connector that is not installed, has no configuration, or whose
+        configuration is not healthy is skipped with its reason, and the flag is
+        then not set (``result.ok`` is False). ``dry_run`` writes nothing.
+        """
+        result = ThreatIntelSetupResult(dry_run=dry_run)
+        for name in connectors:
+            try:
+                result.feeds[name] = self.client.connectors.data_ingest_wizard(
+                    name, cron=cron, reuse_existing=True, dry_run=dry_run
+                )
+            except (ValueError, LookupError) as err:
+                result.skipped[name] = str(err)
+        if taxii is not None and not dry_run:
+            result.taxii_enabled = self.client.taxii.set_server_enabled(taxii)
+        else:
+            result.taxii_enabled = self.client.taxii.server_enabled()
+        if mark_configured and not dry_run and not result.skipped:
+            result.status = self.mark_configured()
+        else:
+            result.status = self.setup_status()
+        return result

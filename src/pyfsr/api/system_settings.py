@@ -102,6 +102,29 @@ class SystemSettingsAPI(BaseAPI):
                 return SystemSettings.model_validate(record)
         raise ValueError(f"No system_settings record named {name!r}")
 
+    def update_named(
+        self,
+        name: str,
+        public_values_patch: dict[str, Any] | None = None,
+        *,
+        private_values_patch: dict[str, Any] | None = None,
+    ) -> SystemSettings:
+        """Deep-merge patches into the named record ``name`` (e.g. ``"TAXII Server
+        Details"``) and PUT the changed values. :meth:`update` writes only the root
+        record; settings that live in their own named records go through here.
+        Raises ``ValueError`` when no patch is given or no record has that name.
+        """
+        if not public_values_patch and not private_values_patch:
+            raise ValueError("update_named() needs at least one patch")
+        record = self.get_named(name)
+        body: dict[str, Any] = {}
+        if public_values_patch:
+            body["publicValues"] = _deep_merge(record.public_values or {}, public_values_patch)
+        if private_values_patch:
+            body["privateValues"] = _deep_merge(record.private_values or {}, private_values_patch)
+        resp = self.client.put(f"{self._ENDPOINT}/{record.uuid}", data=body, params=_RELATIONSHIPS)
+        return SystemSettings.model_validate(resp)
+
     def update(
         self,
         public_values_patch: dict[str, Any] | None = None,

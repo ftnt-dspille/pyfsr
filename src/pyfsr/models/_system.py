@@ -1600,6 +1600,13 @@ class SystemSettings(ApiResult):
     parent: str | None = None
     public_values: dict[str, Any] = Field(default_factory=dict, alias="publicValues")
     private_values: dict[str, Any] = Field(default_factory=dict, alias="privateValues")
+
+    # Named records such as "TAXII Server Details" carry privateValues: null.
+    @field_validator("public_values", "private_values", mode="before")
+    @classmethod
+    def _null_values_to_empty(cls, v: Any) -> Any:
+        return {} if v is None else v
+
     global_values: dict[str, Any] | None = Field(default=None, alias="globalValues")
     restriction: Any = None
     sections: list[Any] = Field(default_factory=list)
