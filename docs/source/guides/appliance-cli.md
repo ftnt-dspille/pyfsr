@@ -312,6 +312,63 @@ or bench started. An instance profile can also hold `diagnose_script`, a local c
 `fsr_diagnose.sh` used by `diagnose`, `profile --apply` and `rollback` when no flag is given. The UI audit needs `pip install 'pyfsr[tune]'` and
 `playwright install chromium`.
 
+### The small profile
+
+`profile small` sizes a box for **6 vCPU / 12 GB RAM**; the stock `full` profile
+(`profile full`) is sized for **12 vCPU / 48 GB RAM**. Measured with `tune bench`
+(definitions in the `tune bench` notes above):
+
+| Load | Result (small profile) |
+|---|---|
+| 100 alerts/hour, a few playbooks per alert | supported |
+| About 290 alerts/hour | backlog peak 14, drained within 60 s, 0 failed runs, 0 OOM, at least 2 GB available, API p50 about 450 ms |
+| UI, warm (small vs full) | incidents and alerts about 2.4 s, alert open about 2.5 s, reload about 6.5 s (same level as full) |
+| UI, cold login | 6.3 s small vs 4.8 s full |
+| 6 concurrent playbooks | 16.4 s small vs 16.0 s full |
+
+Not covered yet:
+
+- concurrent UI users (a benchmark is planned);
+- Elasticsearch off (`--no-es`) disables global search and the FortiAI org-context
+  knowledge base;
+- FortiAI investigations were not part of the pass criteria.
+
+Settings changed by `profile small`, and why (the reasons are in `tune_profiles.py`):
+
+| Setting | Stock (full) | Small | Reason |
+|---|---|---|---|
+| celeryd pool `--autoscale` | 18,14 | 10,4 | 4,2 fell behind at about 10 alerts/min; enrichment is I/O-bound |
+| fsr-workflow gunicorn `workers` | 8 | 2 | workers reduced to match the load |
+| fsr-ai-celery `--autoscale` | 3,2 | 2,1 | fewer AI workers; slower AI investigations |
+| uwsgi integrations `processes` | 14 | 10 | 4 made every connector call queue at medium volume |
+| uwsgi sealab `processes` | 14 | 4 | reduced to match the load |
+| php-fpm `pm.max_children` | 20 | 12 | 6 ran out under alert load; idle children are reaped |
+| php-fpm `pm.start_servers` | 6 | 2 | smaller pool |
+| php-fpm `pm.min_spare_servers` | 4 | 1 | reduced with the smaller pool |
+| php-fpm `pm.max_spare_servers` | 8 | 3 | reduced with the smaller pool |
+| tomcat `-Xmx` | 4096M | 1024M | reduced heap |
+| tomcat `-XX:+Use…GC` | ParallelGC | SerialGC | SerialGC replaces ParallelGC for the smaller heap |
+| tomcat SSL `maxThreads` | 150 | 50 | the Executor block is commented out, so this is the live limit |
+| postgres `shared_buffers` | 1GB | 512MB | reduced memory |
+| postgres `max_connections` | 200 | 100 | 30 client sockets measured before |
+
+### Checking a box
+
+```bash
+pyfsr appliance tune show
+pyfsr appliance tune bench --rate 100 --minutes 60 --ui-audit 3
+```
+
+`bench` creates tagged alerts (it needs `--yes` unless you pass `--no-load`). It reports
+these figures, and the box passes when they meet the criteria:
+
+- every alert is processed (none left unprocessed);
+- the playbook backlog drains back to its starting level;
+- no php-fpm `max_children` hits during the run (the report shows the hits since the bench started);
+- the UI page medians are in the range above.
+
+`bench` does not print a pass/fail verdict; compare the figures against these criteria.
+
 ## Destructive commands
 
 Every state-changing verb requires `--yes`. SQL writes additionally require
