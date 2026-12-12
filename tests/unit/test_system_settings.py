@@ -126,3 +126,30 @@ def test_set_development_mode_creates_record_when_missing():
     assert post_body["name"] == "Advanced Development Settings"
     assert post_body["parent"] == "/api/3/system_settings/root-uuid"
     assert client.put_calls[0][1]["privateValues"]["values"][0]["allowCustomConnector"] is True
+
+
+def test_update_unset_removes_a_publicvalues_path_after_the_merge():
+    class _Root(FakeClient):
+        def get(self, endpoint, params=None, **kw):
+            return {
+                "hydra:member": [
+                    {
+                        "uuid": "root-uuid",
+                        "name": None,
+                        "parent": None,
+                        "publicValues": {"workflow_ttl_config": {"ttl": 15, "scheduleId": "x"}, "keep": 1},
+                    }
+                ]
+            }
+
+    c = _Root()
+    api = SystemSettingsAPI(c)
+    api.update({"workflow_ttl_config": {"ttl": 30}}, unset=["workflow_ttl_config.scheduleId", "missing.key"])
+    ((_, data, _),) = c.put_calls
+    assert data["publicValues"] == {"workflow_ttl_config": {"ttl": 30}, "keep": 1}
+
+
+def test_update_needs_a_patch_or_unset():
+    api, _ = _api()
+    with pytest.raises(ValueError):
+        api.update(unset=())

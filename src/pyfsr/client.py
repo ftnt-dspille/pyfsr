@@ -33,6 +33,7 @@ from .api.export_templates import ExportTemplatesAPI
 from .api.feeds import IngestFeedsAPI
 from .api.import_config import ImportConfigAPI
 from .api.incidents import IncidentsAPI
+from .api.indicator_extraction import IndicatorExtractionAPI
 from .api.log_forwarding import LogForwardingAPI
 from .api.manual_input import ManualInputAPI
 from .api.modules import ModulesAPI
@@ -43,6 +44,7 @@ from .api.notifications import NotificationsAPI
 from .api.picklists import PicklistsAPI
 from .api.playbooks import PlaybooksAPI
 from .api.reporting import ReportingAPI
+from .api.retention import RetentionAPI
 from .api.roles import RolesAPI
 from .api.routers import RoutersAPI
 from .api.rules import RulesAPI
@@ -430,6 +432,8 @@ class FortiSOAR:
         # Threat-intel / bulk ingest, TAXII sharing, audit log
         self.feeds: IngestFeedsAPI = IngestFeedsAPI(self)
         self.taxii: TaxiiAPI = TaxiiAPI(self)
+        self.retention: RetentionAPI = RetentionAPI(self)
+        self.indicator_extraction: IndicatorExtractionAPI = IndicatorExtractionAPI(self)
         self.audit: AuditAPI = AuditAPI(self)
 
         # API-key user lifecycle, appliance introspection/licensing, global search
