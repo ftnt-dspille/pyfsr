@@ -371,6 +371,41 @@ Teardown deletes each People record, then removes the `bench-` auth logins with 
 `userDelete` script over SSH, and reads back the count. Leftover `bench-` logins from an
 interrupted run are removed before the next run starts.
 
+### Sizing a box for a workload
+
+`tune size` turns a workload into a box size and a value for every setting `tune profile` manages:
+
+```bash
+pyfsr appliance tune size --alerts-per-hour 100 --playbooks-per-alert 4 --users 10
+pyfsr appliance tune size --alerts-per-hour 300 --users 25 --elasticsearch --json
+pyfsr appliance tune size --users 10 --instance lab --apply   # back up, set, restart, verify
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `--alerts-per-hour` | 100 | sustained alert rate |
+| `--playbooks-per-alert` | 4 | playbook runs each alert starts |
+| `--users` | 5 | concurrent signed-in UI users |
+| `--playbook-seconds` | 30 | average playbook run time |
+| `--alert-days`, `--log-days`, `--audit-days` | 90, 15, 90 | retention of alerts, executed playbook logs and audit logs |
+| `--mb-per-alert` | 1.0 | stored size per alert, attachments included |
+| `--elasticsearch` | off | keep Elasticsearch (global search) on |
+
+The output has four parts:
+
+- **Box:** vCPU, RAM and disk, alongside the tier the FortiSOAR sizing guide gives for the same number of playbook runs per day.
+- **Settings:** values that `--apply` sets on the box.
+- **Documented settings:** values that `tune profile` does not manage yet, to set by hand. These are `THREAD_POOL_WORKER`, playbook priority, log retention, pg_squeeze, autovacuum, the slow-query log and the playbook log level.
+- **Warnings:** shown when the workload is outside what was measured, or the RAM is below the sizing guide.
+
+Each value is labelled with its basis:
+
+- `measured`: taken from the small-profile bench runs;
+- `extrapolated`: a straight-line extension past the measured range;
+- `fortinet`: from the FortiSOAR sizing guide or administration guides.
+
+Outside the measured range (about 100 alerts/hour with 4 playbooks each, and 10 users), treat the result as a starting point and confirm it with `tune bench`.
+
 ### Checking a box
 
 ```bash

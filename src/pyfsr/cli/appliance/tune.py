@@ -249,13 +249,19 @@ def _replace_group1(text: str, pattern: str, value: str) -> str:
     return text[:start] + value + text[end:]
 
 
-def build_plan(state: BoxState, profile: str, *, no_es: bool = False) -> Plan:
-    """What ``profile`` would change on this box. Pure: takes a :class:`BoxState`."""
-    if profile not in PROFILES:
+def build_plan(
+    state: BoxState, profile: str, *, no_es: bool = False, table: dict[str, tuple[str, str]] | None = None
+) -> Plan:
+    """What ``profile`` (or an explicit ``table``, e.g. from ``tune size``) would change on this box.
+
+    Pure: takes a :class:`BoxState`.
+    """
+    if table is None and profile not in PROFILES:
         raise ValueError(f"unknown profile {profile!r}; choose one of {', '.join(PROFILES)}")
     if no_es and profile != "small":
         raise ValueError("--no-es is only for the small profile")
-    table = PROFILES[profile]
+    if table is None:
+        table = PROFILES[profile]
     errors: list[str] = []
     changes: list[Change] = []
     unchanged: list[str] = []

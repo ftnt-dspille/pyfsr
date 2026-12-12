@@ -570,6 +570,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_tune_profile.set_defaults(func=cmd_tune_profile)
 
+    p_tune_size = tunesub.add_parser(
+        "size", help="recommend vCPU, RAM, disk and settings for a workload; --apply sets them on a box"
+    )
+    _add_connection_args(p_tune_size)
+    p_tune_size.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
+    p_tune_size.add_argument(
+        "--alerts-per-hour", type=float, default=100, help="sustained alerts per hour (default 100)"
+    )
+    p_tune_size.add_argument("--playbooks-per-alert", type=float, default=4, help="playbook runs per alert (default 4)")
+    p_tune_size.add_argument("--users", type=int, default=5, help="concurrent signed-in UI users (default 5)")
+    p_tune_size.add_argument(
+        "--playbook-seconds", type=float, default=30, help="average playbook run time in seconds (default 30)"
+    )
+    p_tune_size.add_argument("--alert-days", type=int, default=90, help="days alerts are kept (default 90)")
+    p_tune_size.add_argument("--log-days", type=int, default=15, help="executed playbook log retention (default 15)")
+    p_tune_size.add_argument("--audit-days", type=int, default=90, help="audit log retention (default 90)")
+    p_tune_size.add_argument(
+        "--mb-per-alert", type=float, default=1.0, help="stored MB per alert incl. attachments (default 1.0)"
+    )
+    p_tune_size.add_argument("--elasticsearch", action="store_true", help="Elasticsearch stays on (global search)")
+    p_tune_size.add_argument("--json", action="store_true", help="print JSON")
+    p_tune_size.add_argument(
+        "--apply", action="store_true", help="set the sized values on the box (back up, edit, restart, verify)"
+    )
+    p_tune_size.add_argument("--diagnose-script", help="local copy of fsr_diagnose.sh for verification")
+    p_tune_size.set_defaults(func=cmd_tune_size)
+
     p_tune_rb = tunesub.add_parser("rollback", help="restore a backup under /root/pyfsr-tune and restart (gated)")
     _add_connection_args(p_tune_rb)
     p_tune_rb.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
@@ -1357,6 +1384,39 @@ def cmd_tune_profile(args: argparse.Namespace) -> int:
     if not args.apply:
         print(tune_cmds.render_plan(plan, dry_run=True))
         return 1 if plan.errors else 0
+    if plan.errors:
+        print(tune_cmds.render_plan(plan, dry_run=False), file=sys.stderr)
+        return 1
+    result = tune_cmds.apply_plan(
+        transport, plan, diagnose_script=args.diagnose_script or _profile_diagnose_script(args)
+    )
+    print(tune_cmds.render_result(result, verb="apply"))
+    return 0
+
+
+def cmd_tune_size(args: argparse.Namespace) -> int:
+    from .appliance import tune_size
+
+    sizing = tune_size.size(
+        tune_size.Workload(
+            alerts_per_hour=args.alerts_per_hour,
+            playbooks_per_alert=args.playbooks_per_alert,
+            users=args.users,
+            playbook_seconds=args.playbook_seconds,
+            alert_days=args.alert_days,
+            log_days=args.log_days,
+            audit_days=args.audit_days,
+            mb_per_alert=args.mb_per_alert,
+            elasticsearch=args.elasticsearch,
+        )
+    )
+    print(json.dumps(sizing.as_dict(), indent=2) if args.json else tune_size.render(sizing))
+    if not args.apply:
+        return 0
+    from .appliance import tune as tune_cmds
+
+    transport = _tune_transport(args)
+    plan = tune_cmds.build_plan(tune_cmds.read_state(transport), "sized", table=sizing.profile_table())
     if plan.errors:
         print(tune_cmds.render_plan(plan, dry_run=False), file=sys.stderr)
         return 1
