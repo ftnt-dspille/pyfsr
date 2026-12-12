@@ -166,16 +166,14 @@ def size(w: Workload) -> Sizing:
     if w.elasticsearch is False:
         warnings.append("Elasticsearch off: global search and the FortiAI org-context knowledge base do not work.")
 
-    if ram_gb <= 12:
-        shared_buffers, xmx, gc = "512MB", "1024M", "SerialGC"
-    elif ram_gb <= 16:
-        shared_buffers, xmx, gc = "1GB", "1024M", "SerialGC"
+    if ram_gb <= 16:
+        shared_buffers, xmx, gc = "1024MB", "1024M", "SerialGC"
     elif ram_gb <= 32:
         shared_buffers, xmx, gc = "2GB", "2048M", "ParallelGC"
     else:
         shared_buffers, xmx, gc = "4GB", "4096M", "ParallelGC"
     conns = celery_max + integrations + sealab + php_max + 20
-    max_connections = min(300, max(100, math.ceil(conns / 100) * 100))
+    max_connections = min(300, max(200, math.ceil(conns / 100) * 100))
     workflow_workers = 2 if vcpu <= 6 else 4 if vcpu <= 8 else 8
 
     b_pool = "measured" if celery_max <= 10 else "extrapolated"
@@ -206,7 +204,7 @@ def size(w: Workload) -> Sizing:
         "tomcat.xmx": Item(xmx, f"{ram_gb} GB RAM", "measured" if ram_gb <= 16 else "fortinet"),
         "tomcat.gc": Item(gc, f"{ram_gb} GB RAM", "measured" if ram_gb <= 16 else "fortinet"),
         "tomcat.ssl_max_threads": Item(str(min(150, max(50, w.users * 4))), "4 per user, 50 to 150", "extrapolated"),
-        "pg.shared_buffers": Item(shared_buffers, f"{ram_gb} GB RAM", "measured" if ram_gb <= 12 else "fortinet"),
+        "pg.shared_buffers": Item(shared_buffers, f"{ram_gb} GB RAM", "measured" if ram_gb <= 16 else "fortinet"),
         "pg.max_connections": Item(str(max_connections), f"{conns} pooled clients + 20", "measured"),
     }
 

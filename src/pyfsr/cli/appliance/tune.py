@@ -127,9 +127,20 @@ def _file_script(paths: list[str]) -> str:
 def _logical_paths() -> list[str]:
     seen: list[str] = []
     for s in SETTINGS:
-        if s.path not in seen:
-            seen.append(s.path)
+        for path in (s.path, s.override[0] if s.override else None):
+            if path and path not in seen:
+                seen.append(path)
     return seen
+
+
+def effective_location(setting: Setting, files: dict[str, str | None], resolved: dict[str, str]) -> tuple[str, str]:
+    """The (resolved path, pattern) that holds the live value: the override file when it sets the key."""
+    if setting.override:
+        opath, opattern = setting.override
+        content = files.get(resolved.get(opath, opath))
+        if content is not None and re.search(opattern, content):
+            return resolved.get(opath, opath), opattern
+    return resolved.get(setting.path, setting.path), setting.pattern
 
 
 def _parse_files(out: str) -> dict[str, str]:
@@ -177,7 +188,8 @@ def read_state(transport: Transport) -> BoxState:
         files[resolved.get(lp, lp)] = content
     settings: dict[str, str | None] = {}
     for s in SETTINGS:
-        settings[s.key] = _current_value(s, files.get(resolved.get(s.path, s.path)))
+        path, pattern = effective_location(s, files, resolved)
+        settings[s.key] = _current_value(pattern, files.get(path))
 
     svc_out = transport.run(["bash", "-s"], input_text=_SERVICE_STATE_SCRIPT, sudo=True, timeout=120).stdout
     services: dict[str, ServiceState] = {}
@@ -203,10 +215,10 @@ def read_state(transport: Transport) -> BoxState:
     return st
 
 
-def _current_value(setting: Setting, content: str | None) -> str | None:
+def _current_value(pattern: str, content: str | None) -> str | None:
     if content is None:
         return None
-    m = re.search(setting.pattern, content)
+    m = re.search(pattern, content)
     return m.group(1) if m else None
 
 
@@ -268,19 +280,19 @@ def build_plan(
     working: dict[str, str] = {}
     for key, (value, reason) in table.items():
         s = SETTINGS_BY_KEY[key]
-        path = state.resolved.get(s.path, s.path)
+        path, pattern = effective_location(s, state.files, state.resolved)
         content = working.get(path, state.files.get(path))
         if content is None:
             errors.append(f"{key}: {path} not readable")
             continue
-        current = _current_value(s, content)
+        current = _current_value(pattern, content)
         if current is None:
             errors.append(f"{key}: pattern not found in {path}")
             continue
         if current == value:
             unchanged.append(key)
             continue
-        working[path] = _replace_group1(content, s.pattern, value)
+        working[path] = _replace_group1(content, pattern, value)
         changes.append(Change(key=key, path=path, old=current, new=value, unit=s.unit, reason=reason))
     new_files = {p: (state.files[p] or "", new) for p, new in working.items()}
     units = _ordered_units({c.unit for c in changes})

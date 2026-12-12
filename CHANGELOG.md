@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Docs: new "Appliance tuning and sizing" guide with every FortiSOAR tunable: managed by `tune`, documented by Fortinet and set by hand, or found on the box only.
 - `pyfsr appliance tune size`: sizing calculator. It takes alerts/hour, playbooks per alert, concurrent users and retention, and gives vCPU, RAM, disk and every managed setting, each labelled with its basis (measured, extrapolated or Fortinet sizing guide). `--apply` sets the values on a box.
 - `pyfsr appliance tune` tunes a FortiSOAR box's backend: `show` (settings, per-service memory, risk flags), `profile small|full` (dry run by default; `--apply` backs up, edits, restarts only the affected units, verifies), `rollback --yes`, `bench` (API, playbook-probe and load checks with an alert-state proof, optional UI cache audit via `pyfsr[tune]`; writes results JSON) and `report` (HTML from results). The profiles are data, with the reason for each value.
 - `tune bench` records the guest every 30 s (memory, CPU, iowait, queued messages, php-fpm, celery and integration process counts, per-service memory) and the report charts them over time with per-run peaks. `--browser-channel` picks the UI audit browser (Google Chrome when installed, else the bundled Chromium); `--burst` defaults to 10 and `--rate` to 100 alerts/hour.
@@ -31,6 +32,7 @@ All notable changes to this project will be documented in this file.
 - `schedules.cron_matches(cron, when)`: the cron expansion behind `next_fire` as a predicate, shared with the run-origin tick check.
 
 ### Fixed
+- `tune profile` / `tune show`: PostgreSQL `shared_buffers` and `max_connections` are read from and written to `postgresql.auto.conf` when it sets them (it overrides `postgresql.conf`). Before, the edit landed in `postgresql.conf` and never took effect. The small profile now keeps the installer values (1024MB, 200), which are what every bench ran with.
 - `playbooks.run_and_wait(answers=...)` never answered a prompt raised by the run itself when its Manual Input step links a record (`record:`, the Teams approval card pattern), so the wait timed out. The run-scoped pending lookup filters the GET by run and does not list record-linked prompts. `pending_for_run` / `pending_for_pk` now also find them through the inbox and `retrieve`, which reports the run. A row that cannot be opened is skipped.
 
 ## [0.38.10] - 2026-12-09

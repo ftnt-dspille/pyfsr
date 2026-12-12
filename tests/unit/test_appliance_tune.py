@@ -65,7 +65,8 @@ def test_swap_zero_with_plenty_of_memory_is_not_flagged():
 def test_small_plan_from_stock_changes_every_setting_and_restarts_in_order():
     plan = tune.build_plan(tune.read_state(FakeBox()), "small")
     assert not plan.errors
-    assert len(plan.changes) == len(PROFILES["small"])
+    same = {k for k in PROFILES["small"] if PROFILES["small"][k][0] == PROFILES["full"][k][0]}
+    assert len(plan.changes) == len(PROFILES["small"]) - len(same)
     assert plan.units == [
         "postgresql-16",
         "php-fpm",
@@ -94,7 +95,8 @@ def test_full_profile_restores_stock_values():
     box = FakeBox()
     tune.apply_plan(box, tune.build_plan(tune.read_state(box), "small"), sleep=_no_sleep, ts="20260101-000000")
     back = tune.build_plan(tune.read_state(box), "full")
-    assert not back.errors and len(back.changes) == len(PROFILES["full"])
+    same = {k for k in PROFILES["small"] if PROFILES["small"][k][0] == PROFILES["full"][k][0]}
+    assert not back.errors and len(back.changes) == len(PROFILES["full"]) - len(same)
 
 
 def test_no_es_is_small_only():
@@ -375,3 +377,25 @@ def test_profile_diagnose_script_comes_from_the_environment_when_no_profile(monk
     assert cli._profile_diagnose_script(argparse.Namespace(instance=None)) == "/opt/copies/fsr_diagnose.sh"
     monkeypatch.delenv("PYFSR_APPLIANCE_DIAGNOSE_SCRIPT")
     assert cli._profile_diagnose_script(argparse.Namespace(instance=None)) is None
+
+
+def test_postgres_auto_conf_wins_and_is_the_file_edited():
+    auto = "/var/lib/pgsql/16/data/postgresql.auto.conf"
+    files = dict(STOCK_FILES)
+    files["/var/lib/pgsql/16/data/postgresql.conf"] = "shared_buffers = 512MB\nmax_connections = 100\n"
+    files[auto] = "max_connections = '300'\nshared_buffers = '2GB'\nwork_mem = '8MB'\n"
+    state = tune.read_state(FakeBox(files))
+    assert state.settings["pg.shared_buffers"] == "2GB"
+    assert state.settings["pg.max_connections"] == "300"
+    plan = tune.build_plan(state, "small")
+    pg = {c.key: c for c in plan.changes if c.key.startswith("pg.")}
+    assert pg["pg.shared_buffers"].path == auto and pg["pg.shared_buffers"].old == "2GB"
+    assert "shared_buffers = '1024MB'" in plan.new_files[auto][1]
+    assert "/var/lib/pgsql/16/data/postgresql.conf" not in plan.new_files
+
+
+def test_postgres_without_auto_conf_uses_postgresql_conf():
+    state = tune.read_state(FakeBox())
+    assert state.settings["pg.shared_buffers"] == "1GB"
+    plan = tune.build_plan(state, "small")
+    assert any(c.path.endswith("postgresql.conf") for c in plan.changes if c.key == "pg.shared_buffers")

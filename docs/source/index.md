@@ -122,6 +122,13 @@ and a hosted server for a team.
 Administer the appliance over SSH: services, DB, queues, logs, HA, certs.
 :::
 
+:::{grid-item-card} Appliance tuning and sizing
+:link: guides/appliance-tuning
+:link-type: doc
+
+Size a box for a workload, apply small or full profiles, benchmark load and concurrent users.
+:::
+
 :::{grid-item-card} Content Repository CLI
 :link: guides/repo-cli
 :link-type: doc
@@ -164,6 +171,7 @@ guides/agent-workflows
 guides/ai-agents
 guides/mcp
 guides/appliance-cli
+guides/appliance-tuning
 guides/repo-cli
 guides/content-hub-mirror
 ```

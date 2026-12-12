@@ -21,7 +21,13 @@ class Setting:
     pattern: str  # regex; group 1 is the value
     unit: str  # systemd unit to restart after a change
     label: str
+    #: A file that wins over ``path`` when it sets the same key (``path``, ``pattern``). PostgreSQL
+    #: reads ``postgresql.auto.conf`` (written by ALTER SYSTEM, which the installer uses) after
+    #: ``postgresql.conf``, so a value there is the live one and is the one to edit.
+    override: tuple[str, str] | None = None
 
+
+PG_AUTO_CONF = "/var/lib/pgsql/16/data/postgresql.auto.conf"
 
 SETTINGS: tuple[Setting, ...] = (
     Setting(
@@ -127,6 +133,7 @@ SETTINGS: tuple[Setting, ...] = (
         r"(?m)^shared_buffers\s*=\s*(\S+)",
         "postgresql-16",
         "postgres shared_buffers",
+        override=(PG_AUTO_CONF, r"(?m)^shared_buffers\s*=\s*'([^']*)'"),
     ),
     Setting(
         "pg.max_connections",
@@ -135,6 +142,7 @@ SETTINGS: tuple[Setting, ...] = (
         r"(?m)^max_connections\s*=\s*(\d+)",
         "postgresql-16",
         "postgres max_connections",
+        override=(PG_AUTO_CONF, r"(?m)^max_connections\s*=\s*'([^']*)'"),
     ),
 )
 
@@ -191,8 +199,14 @@ PROFILES: dict[str, dict[str, tuple[str, str]]] = {
             "50",
             "SSL maxThreads 150 -> 50 (stage e); the Executor block is commented out, so this is the live limit",
         ),
-        "pg.shared_buffers": ("512MB", "shared_buffers 1GB -> 512MB (stage h)"),
-        "pg.max_connections": ("100", "max_connections 200 -> 100; 30 client sockets measured before (stage h)"),
+        "pg.shared_buffers": (
+            "1024MB",
+            "kept at the installer value: every bench ran at 1024MB (set in postgresql.auto.conf); 512MB is untested",
+        ),
+        "pg.max_connections": (
+            "200",
+            "kept at the installer value: every bench ran at 200 (postgresql.auto.conf); 30 client sockets seen",
+        ),
     },
     "full": {
         "celery.autoscale": ("18,14", "stock 8.0.1"),
