@@ -65,7 +65,7 @@ def _api(config=None, regex=True):
 
 def test_config_is_typed_and_tolerates_entries_without_patterns():
     api, _ = _api()
-    cfg = api.config()
+    cfg = {t.name: t for t in api.config()}
     assert cfg["Domain"].excluded_iocs == ["google.com"]
     assert cfg["Domain"].pattern == ["dom-regex"] and cfg["Domain"].apply_ioc_extraction_filter is True
     assert cfg["Indicator Type Mapping"].pattern == [] and cfg["Indicator Type Mapping"].excluded_iocs == []

@@ -88,23 +88,37 @@ class IndicatorExtractionAPI:
         value = record.get("jSONValue")
         return value if isinstance(value, dict) else {}
 
-    def config(self) -> dict[str, IndicatorType]:
-        """Every indicator type in the extraction configuration, typed."""
-        return {
-            name: _as_type(name, entry)
-            for name, entry in self._config(self._record()).items()
-            if isinstance(entry, dict)
-        }
+    def config(self) -> list[IndicatorType]:
+        """Every indicator type in the extraction configuration, typed, in stored order.
+
+        Example::
+
+            for t in client.indicator_extraction.config():
+                print(t.name, len(t.excluded_iocs))
+        """
+        return [
+            _as_type(name, entry) for name, entry in self._config(self._record()).items() if isinstance(entry, dict)
+        ]
 
     def get(self, indicator_type: str) -> IndicatorType:
-        """One indicator type. Raises ``LookupError`` for an unknown type."""
+        """One indicator type. Raises ``LookupError`` for an unknown type.
+
+        Example::
+
+            client.indicator_extraction.get("Domain").pattern
+        """
         entry = self._config(self._record()).get(indicator_type)
         if not isinstance(entry, dict):
             raise LookupError(f"no indicator type {indicator_type!r} in {EXTRACTION_KEY!r}")
         return _as_type(indicator_type, entry)
 
     def regex_mapping(self) -> list[RegexMapping]:
-        """The ``sfsp-indicator-regex-mapping`` rows (read-only)."""
+        """The ``sfsp-indicator-regex-mapping`` rows (read-only).
+
+        Example::
+
+            client.indicator_extraction.regex_mapping()[0].pattern_regx
+        """
         query = {"logic": "AND", "filters": [{"field": "key", "operator": "eq", "value": REGEX_MAPPING_KEY}]}
         page = self.client.records("keys").query(query, raw=True)
         members = page.get("hydra:member", []) if isinstance(page, dict) else list(page)
@@ -145,17 +159,37 @@ class IndicatorExtractionAPI:
         return got
 
     def add_excluded_ioc(self, indicator_type: str, value: str) -> IndicatorType:
-        """Exclude ``value`` from extraction for ``indicator_type``. Returns the type read back."""
+        """Exclude ``value`` from extraction for ``indicator_type``. Returns the type read back.
+
+        Example::
+
+            client.indicator_extraction.add_excluded_ioc("Domain", "corp.example")
+        """
         return self._edit_list(indicator_type, "excludedIOCs", value, add=True)
 
     def remove_excluded_ioc(self, indicator_type: str, value: str) -> IndicatorType:
-        """Stop excluding ``value`` for ``indicator_type``. Returns the type read back."""
+        """Stop excluding ``value`` for ``indicator_type``. Returns the type read back.
+
+        Example::
+
+            client.indicator_extraction.remove_excluded_ioc("Domain", "corp.example")
+        """
         return self._edit_list(indicator_type, "excludedIOCs", value, add=False)
 
     def add_pattern(self, indicator_type: str, pattern: str) -> IndicatorType:
-        """Add a regex ``pattern`` to the extraction patterns of ``indicator_type``."""
+        """Add a regex ``pattern`` to the extraction patterns of ``indicator_type``.
+
+        Example::
+
+            client.indicator_extraction.add_pattern("URL", "https?://.*")
+        """
         return self._edit_list(indicator_type, "pattern", pattern, add=True)
 
     def remove_pattern(self, indicator_type: str, pattern: str) -> IndicatorType:
-        """Remove a regex ``pattern`` from the extraction patterns of ``indicator_type``."""
+        """Remove a regex ``pattern`` from the extraction patterns of ``indicator_type``.
+
+        Example::
+
+            client.indicator_extraction.remove_pattern("URL", "https?://.*")
+        """
         return self._edit_list(indicator_type, "pattern", pattern, add=False)
