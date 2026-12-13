@@ -121,8 +121,8 @@ class FakeClient:
 def _default_rows():
     return [
         {"name": "FGT_Hub", "config_id": HUB_CFG, "default": True, "connector": 30, "agent": None},
-        {"name": "FGT_DunderMifflin", "config_id": AGENT_CFG, "default": True, "connector": 613, "agent": A1},
-        {"name": "FGT_Lab", "config_id": OTHER_AGENT_CFG, "default": False, "connector": 626, "agent": A2},
+        {"name": "FGT_Example", "config_id": AGENT_CFG, "default": True, "connector": 613, "agent": A1},
+        {"name": "FGT_Second", "config_id": OTHER_AGENT_CFG, "default": False, "connector": 626, "agent": A2},
     ]
 
 
@@ -183,7 +183,7 @@ def test_agent_name_without_config_picks_the_default_configuration_on_that_agent
 
 def test_agent_name_with_config_name_selects_that_agents_configuration():
     api, client = _api()
-    res = api.execute("fortigate-firewall", "get_blocked_ip", agent="edge-1", config="FGT_DunderMifflin", params={})
+    res = api.execute("fortigate-firewall", "get_blocked_ip", agent="edge-1", config="FGT_Example", params={})
     assert res.agent == "edge-1"
     assert yaml.safe_load(client.s.imported[0])["playbooks"][0]["steps"][1]["config"] == AGENT_CFG
 
@@ -205,19 +205,19 @@ def test_hub_default_without_agent_or_config_keeps_the_direct_call():
 
 def test_agent_config_not_on_that_agent_is_refused_before_anything_is_created():
     api, client = _api()
-    with pytest.raises(ValueError, match="no configuration on agent 'edge-2' named 'FGT_DunderMifflin'"):
-        api.execute("fortigate-firewall", "get_blocked_ip", agent="edge-2", config="FGT_DunderMifflin", params={})
+    with pytest.raises(ValueError, match="no configuration on agent 'edge-2' named 'FGT_Example'"):
+        api.execute("fortigate-firewall", "get_blocked_ip", agent="edge-2", config="FGT_Example", params={})
     assert client.s.imported == []
     assert client.post_calls == []
 
 
 def test_name_shared_by_two_agent_configurations_asks_for_the_uuid():
     rows = _default_rows() + [
-        {"name": "FGT_DunderMifflin", "config_id": OTHER_AGENT_CFG, "default": False, "connector": 626, "agent": A2}
+        {"name": "FGT_Example", "config_id": OTHER_AGENT_CFG, "default": False, "connector": 626, "agent": A2}
     ]
     api, client = _api(rows=rows)
     with pytest.raises(ValueError, match="pass agent= or the configuration's UUID"):
-        api.execute("fortigate-firewall", "get_blocked_ip", config="FGT_DunderMifflin", params={})
+        api.execute("fortigate-firewall", "get_blocked_ip", config="FGT_Example", params={})
     assert client.s.imported == []
 
 
