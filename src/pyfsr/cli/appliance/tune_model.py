@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import asdict, dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from . import tune_size
@@ -76,16 +77,25 @@ def _ram_step(gb: float) -> int:
     return tune_size._ram_step(gb)
 
 
+def _pct(x: float) -> str:
+    """Whole percent, half up on the exact value (matches the page's toFixed rounding)."""
+    return f"{Decimal(x * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)}%"
+
+
+def _signed_pct(x: float) -> str:
+    return ("+" if x >= 0 else "") + _pct(x)
+
+
 def _far_share(ha: str) -> float:
     return {"single": 0.0, "ha2": 0.5, "ha3": D.FAR_NODE_SHARE_THREE_NODES}[ha]
 
 
 def _workflow_cpu_and_busy(a: Advanced) -> tuple[float, float, float, float]:
     runs_s = a.runs_per_day() / 86400
-    near_run_s = D.RUN_BASE_SECONDS + a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
+    near_run_s = a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
     busy = runs_s * near_run_s  # Little's law: average busy workers (sizes the celery pool)
     # CPU per run, measured on alert-triggered runs: base per run plus per persisted step.
-    run_cpu = runs_s * (D.VCPU_SECONDS_PER_RUN_BASE + a.steps_per_playbook * D.VCPU_SECONDS_PER_UPDATE_STEP)
+    run_cpu = runs_s * a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP
     ai_cpu = a.ai_per_day / 86400 * D.VCPU_SECONDS_PER_AI_INVESTIGATION
     poll_cpu = a.connectors * a.polls_per_hour / 3600 * D.VCPU_SECONDS_PER_POLL
     return busy, run_cpu, ai_cpu, poll_cpu
@@ -104,10 +114,10 @@ def advanced(a: Advanced) -> Result:
     demand = D.VCPU_BASE + run_cpu + a.users * D.VCPU_PER_USER + ai_cpu + poll_cpu
     cpu_util = demand / a.vcpu
     cpu = Item(
-        f"{demand:.1f} of {a.vcpu} vCPU ({cpu_util:.0%})",
+        f"{demand:.1f} of {a.vcpu} vCPU ({_pct(cpu_util)})",
         "measured",
-        f"base {D.VCPU_BASE} + runs {run_cpu:.2f} ({D.VCPU_SECONDS_PER_RUN_BASE} + {D.VCPU_SECONDS_PER_UPDATE_STEP} "
-        f"per step, bench) + {a.users} users x {D.VCPU_PER_USER} (bench) "
+        f"base {D.VCPU_BASE} + runs {run_cpu:.2f} ({D.VCPU_SECONDS_PER_STEP} vCPU-s per step, bench) "
+        f"+ {a.users} users x {D.VCPU_PER_USER} (bench) "
         f"+ AI {ai_cpu:.2f} (model) + polls {poll_cpu:.2f} (model)",
     )
 
@@ -125,7 +135,7 @@ def advanced(a: Advanced) -> Result:
     ram_fit = max(12, _ram_step(ram_need))
     ram_util = used_mb / (a.ram_gb * 1024)
     ram = Item(
-        f"{used_mb / 1024:.1f} GB used of {a.ram_gb} GB ({ram_util:.0%}); needs {ram_fit} GB",
+        f"{used_mb / 1024:.1f} GB used of {a.ram_gb} GB ({_pct(ram_util)}); needs {ram_fit} GB",
         "measured",
         f"{D.USED_MB_AT_SMALL} MB at the small profile (bench) + pools and users; x{D.MEMORY_HEADROOM} head-room",
     )
@@ -199,7 +209,7 @@ def advanced(a: Advanced) -> Result:
         ui_basis,
         f"p50 x {D.UI_P95_OVER_P50} (median p95/p50 of the vCPU-scaling level means, range 1.6 to 4.8)",
     )
-    near_run_s = D.RUN_BASE_SECONDS + a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
+    near_run_s = a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
     far_extra_s = a.steps_per_playbook * D.ROUND_TRIPS_PER_STEP * a.rtt_ms / 1000
     share = _far_share(a.ha)
     if share and a.rtt_ms:
@@ -212,7 +222,7 @@ def advanced(a: Advanced) -> Result:
         )
         p95_run_s = far_run_s
     else:
-        p50_run = Item(f"{near_run_s:.1f} s", "measured", "0.16 s + 0.15 s per step (bench, near node)")
+        p50_run = Item(f"{near_run_s:.1f} s", "measured", f"{D.NEAR_SECONDS_PER_STEP} s per step (bench, near node)")
         p95_run_s = near_run_s
     p95_run = Item(f"{p95_run_s:.1f} s", "docs", "far node value when a far share exists; else near")
 
@@ -229,7 +239,7 @@ def advanced(a: Advanced) -> Result:
     binding = max(utils, key=lambda k: utils[k])
     headroom = {
         "CPU": Item(
-            f"{1 - cpu_util / D.CPU_TARGET_UTILISATION:+.0%} to the {D.CPU_TARGET_UTILISATION:.0%} target",
+            f"{_signed_pct(1 - cpu_util / D.CPU_TARGET_UTILISATION)} to the {_pct(D.CPU_TARGET_UTILISATION)} target",
             "model",
             "CPU limit",
         ),
@@ -286,7 +296,7 @@ def advanced(a: Advanced) -> Result:
         p95_run=p95_run,
         headroom=headroom,
         settings=base.settings,
-        binding=f"{binding} ({utils[binding]:.0%} of its target limit)",
+        binding=f"{binding} ({_pct(utils[binding])} of its target limit)",
         warnings=warnings + [w for w in base.warnings if not _duplicate_of_advanced(w)],
     )
 

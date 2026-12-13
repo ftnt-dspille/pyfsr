@@ -48,14 +48,12 @@ VCPU_BASE = 1.5
 #: CPU per signed-in active UI user: mean of guest busy vCPU over users across the 12 vCPU-scaling
 #: level means (bench:vcpu-scaling-*): 0.23 vCPU per user (median 0.18, spread 0.09 to 0.54).
 VCPU_PER_USER = 0.23
-#: Playbook CPU, measured on 6 vCPU with a sustained alert-triggered run (bench:pb200, pb600, pb1200,
-#: pb600s9: 3-step and 9-step runs at 200 to 1,200 alerts/hour, one run per alert, baseline tunables).
-#: CPU above idle per alert = VCPU_SECONDS_PER_RUN_BASE + VCPU_SECONDS_PER_UPDATE_STEP x update steps.
-#: Fit: 3-step runs gave 2.7 to 3.3 vCPU-s per alert (slope through the origin, 2.7); the 9-step run gave
-#: 14.5. Two step counts solve for 0.7 base and 2.0 per update_record step. Two step counts only: the
-#: base and the per-step cost are not separable beyond that.
-VCPU_SECONDS_PER_RUN_BASE = 0.7
-VCPU_SECONDS_PER_UPDATE_STEP = 2.0
+#: Playbook CPU, measured on 6 vCPU at a sustained alert-triggered rate (bench:pb200, pb600, pb1200 at
+#: 3 steps; bench:pb600s9 at 9 steps; one run per alert, baseline tunables). CPU above idle per run.
+#: Through-origin fit to the 9-step run (14.5 vCPU-s per run = 1.6 per step, the closest to the 10-step
+#: presets). The 3-step runs measured 2.7 to 3.3 vCPU-s per run; this constant gives 4.8, so small
+#: playbooks are over-predicted (conservative). Two step counts cannot separate a base from the step cost.
+VCPU_SECONDS_PER_STEP = 1.6
 #: Busy workers still size the celery pool (Little's law), not the CPU.
 VCPU_PER_BUSY_WORKER = 0.25  # simple path only (tune_size.size); the advanced model uses the measured per-run cost
 #: vCPU-seconds per AI investigation (model; pending a measured AI run).
@@ -71,11 +69,10 @@ CPU_TARGET_UTILISATION = 0.8
 RAM_TARGET_UTILISATION = 0.85
 
 # --- Playbook run time (docs:HA setup reference, measured on the 8.0.1 cluster) -----------------
-#: Near-node run time per persisted step, seconds: measured on the bench box (bench:pb600s9 9-step run
-#: 1.23 s mean, bench:pb200 3-step run 0.31 s: slope 0.15 s per step, intercept 0.16 s).
+#: Near-node run time per persisted step, seconds (bench:pb600s9: 1.23 s mean over 9 steps = 0.14 per
+#: step, through the origin; bench:pb200: 0.31 s for 3 steps, so small playbooks are over-predicted).
 #: The docs figure (0.23 s per step, HA cluster, set_variable steps) is kept for comparison.
-NEAR_SECONDS_PER_STEP = 0.15
-RUN_BASE_SECONDS = 0.16
+NEAR_SECONDS_PER_STEP = 0.14
 NEAR_SECONDS_PER_STEP_DOCS = 0.23
 #: Sequential database round trips per find_record step, fitted from the RTT sweep (bench:rtt0,
 #: bench:rtt30, bench:rtt60: 10 steps, 3 runs each, linear fit 2.45 s + 0.552 s per RTT-ms per run).

@@ -182,9 +182,9 @@
 
     // Workflow load (Little's law) and CPU. Per-run CPU is measured (base per run plus per persisted step).
     var runsS = runs / 86400;
-    var nearRunS = D.RUN_BASE_SECONDS + a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP;
+    var nearRunS = a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP;
     var busy = runsS * nearRunS;
-    var runCpu = runsS * (D.VCPU_SECONDS_PER_RUN_BASE + a.steps_per_playbook * D.VCPU_SECONDS_PER_UPDATE_STEP);
+    var runCpu = runsS * a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP;
     var aiCpu = (a.ai_per_day / 86400) * D.VCPU_SECONDS_PER_AI_INVESTIGATION;
     var pollCpu = ((a.connectors * a.polls_per_hour) / 3600) * D.VCPU_SECONDS_PER_POLL;
     var demand = D.VCPU_BASE + runCpu + a.users * D.VCPU_PER_USER + aiCpu + pollCpu;
@@ -193,8 +193,8 @@
       fmt(demand, 1) + " of " + a.vcpu + " vCPU (" + pct(cpuUtil, 0) + ")",
       "measured",
       "base " + pv(C, "data", "VCPU_BASE") + " + runs " + fmt(runCpu, 2) + " (" +
-        pv(C, "data", "VCPU_SECONDS_PER_RUN_BASE") + " + " + pv(C, "data", "VCPU_SECONDS_PER_UPDATE_STEP") +
-        " per step, bench) + " + a.users + " users x " + pv(C, "data", "VCPU_PER_USER") + " (bench) " +
+        pv(C, "data", "VCPU_SECONDS_PER_STEP") + " vCPU-s per step, bench) + " + a.users + " users x " +
+        pv(C, "data", "VCPU_PER_USER") + " (bench) " +
         "+ AI " + fmt(aiCpu, 2) + " (model) + polls " + fmt(pollCpu, 2) + " (model)"
     );
 
@@ -308,7 +308,7 @@
       );
       p95RunS = farRunS;
     } else {
-      p50Run = item(fmt(nearRunS, 1) + " s", "measured", "0.16 s + 0.15 s per step (bench, near node)");
+      p50Run = item(fmt(nearRunS, 1) + " s", "measured", D.NEAR_SECONDS_PER_STEP + " s per step (bench, near node)");
       p95RunS = nearRunS;
     }
     var p95Run = item(
