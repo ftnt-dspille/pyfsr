@@ -270,3 +270,70 @@ def test_lab_facts_come_from_the_bench_and_the_constants():
     assert [lv["p50_s"] for lv in lab["run_4vcpu"]] == [4.0, 6.1, 7.3]
     assert lab["min_free_mb"] == D.LAB_MIN_FREE_MB
     assert lab["tunables"]
+
+
+def _node_run(script, payload):
+    proc = subprocess.run(
+        ["node", "-e", script, str(CALC)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(proc.stdout)
+
+
+@node
+def test_lab_disk_is_measured_use_plus_growth_floored_at_the_lab_size():
+    import math
+
+    def expected(a):
+        runs = a.runs_per_day()
+        mb = a.alerts_per_day * D.MB_PER_ALERT * a.alert_days + runs * D.RUN_LOG_KB * a.log_days / 1024
+        return max(D.LAB_DISK_GB, math.ceil(D.LAB_CURRENT_USE_GB + mb / 1024))
+
+    small = M.PRESETS["lab"][1]
+    big = M.Advanced(alerts_per_day=20000, users=3, connectors=2, alert_days=365, log_days=30)
+    coeffs = H.calc_defaults(H._coefficients())
+    script = (
+        "const c=require(process.argv[1]);"
+        "const x=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+        "console.log(JSON.stringify(x.cases.map(a=>c.chooseBox(a,x.coeffs,x.floor).disk_gb)));"
+    )
+    got = _node_run(
+        script,
+        {"cases": [asdict(small), asdict(big)], "coeffs": coeffs, "floor": LAB_FLOOR},
+    )
+    assert got == [expected(small), expected(big)]
+    assert got[0] == D.LAB_DISK_GB  # the Lab preset's workload stays at the 80 GB floor
+    assert got[1] > D.LAB_DISK_GB  # a year of alerts grows the lab disk
+
+
+@node
+def test_lab_card_analyst_count_is_the_80_percent_cpu_limit_not_the_stress_run():
+    coeffs = H.calc_defaults(H._coefficients())
+    script = (
+        "const c=require(process.argv[1]);"
+        "const x=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+        "console.log(JSON.stringify(x.users.map(u=>{"
+        "const r=c.calc(Object.assign({},x.inputs,{vcpu:x.vcpu,ram_gb:x.ram,disk_floor_gb:x.disk,users:u}),x.coeffs);"
+        "return r.utils.CPU;})));"
+    )
+    base = asdict(M.PRESETS["lab"][1])
+    users = list(range(0, 21))
+    cpu = _node_run(
+        script,
+        {
+            "inputs": base,
+            "coeffs": coeffs,
+            "vcpu": D.LAB_VCPU,
+            "ram": D.LAB_RAM_GB,
+            "disk": D.LAB_DISK_GB,
+            "users": users,
+        },
+    )
+    allowed = [u for u, c in zip(users, cpu) if c <= 1]
+    assert allowed and allowed == users[: len(allowed)]  # monotonic: the first failure ends the count
+    count = len(allowed) - 1
+    assert 1 <= count < 15  # the 15-analyst stress run is not the supported count
+    assert cpu[15] > 1  # 15 analysts are over the 80% target at 4 vCPU

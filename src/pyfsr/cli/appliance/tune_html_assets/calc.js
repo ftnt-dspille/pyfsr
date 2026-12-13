@@ -452,17 +452,31 @@
     return null;
   }
 
+  // Lab disk: the measured use of a lab box plus growth over retention (alerts and playbook logs), with no
+  // guide partitions and no headroom. Floored by the caller at the Lab size's disk.
+  function labDiskGb(a, C) {
+    var runs = a.playbooks_per_day !== null && a.playbooks_per_day !== undefined
+      ? a.playbooks_per_day
+      : a.alerts_per_day * 4;
+    var mb = a.alerts_per_day * C.data.MB_PER_ALERT * a.alert_days +
+      (a.incidents_per_day || 0) * 2 * C.data.MB_PER_ALERT * a.alert_days +
+      runs * C.data.RUN_LOG_KB * a.log_days / 1024;
+    return C.data.LAB_CURRENT_USE_GB + mb / 1024;
+  }
+
   // The box the answer recommends: the smallest that keeps every limit within target (recommend), never
   // below floor = {vcpu, ram_gb, disk_gb, disk_model}. Production passes the guide minimum with disk_model
-  // true (disk is at least what the model needs). Lab or demo passes the lab size with disk_model false:
-  // the lab disk is used as it is, and need_gb says what the model would ask for.
+  // true: disk is at least what the guide model needs. Lab or demo passes disk_model false: disk is
+  // max(lab disk from measured use and growth, the Lab size's disk). need_gb is the guide model's figure.
   function chooseBox(a, C, floor) {
     var rec = recommend(a, C);
     if (!rec) return null;
     var need = calc(Object.assign({}, a, { disk_floor_gb: 0 }), C).numbers.diskTotal;
     var vcpu = Math.max(rec.vcpu, floor.vcpu);
     var ram = Math.max(rec.ram_gb, floor.ram_gb);
-    var disk = floor.disk_model ? Math.max(need, floor.disk_gb) : floor.disk_gb;
+    var disk = floor.disk_model
+      ? Math.max(need, floor.disk_gb)
+      : Math.max(Math.ceil(labDiskGb(a, C)), floor.disk_gb);
     return {
       vcpu: vcpu,
       ram_gb: ram,

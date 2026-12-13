@@ -431,7 +431,7 @@
 
     var needGb = TuneCalc.calc(Object.assign({}, out.inputs, { disk_floor_gb: 0 }), buildC(state.coeff)).numbers.diskTotal;
     var warns = [];
-    if (needGb > out.inputs.disk_floor_gb) {
+    if (state.use !== "lab" && needGb > out.inputs.disk_floor_gb) {
       warns.push("The sizing model asks for " + num(needGb) + " GB of disk for this workload; this box has " +
         num(out.inputs.disk_floor_gb) + " GB. The model's disk figures are for a standard install.");
     }
@@ -463,6 +463,20 @@
     });
   }
 
+  // Analysts the model allows at the Lab size under the 80% CPU target (CPU and RAM within target), with the
+  // workload in the questions. The same CPU rule as every other size: no separate lab rule.
+  function labAnalystCount() {
+    var best = 0;
+    for (var u = 0; u <= 100; u++) {
+      var out = calcWith(Object.assign({}, state.inputs, {
+        vcpu: P.lab.vcpu, ram_gb: P.lab.ram_gb, disk_floor_gb: P.lab.disk_gb, users: u
+      }));
+      if (out.err || out.r.utils.CPU > 1 || out.r.utils.RAM > 1) break;
+      best = u;
+    }
+    return best;
+  }
+
   // Lab facts: every figure is measured on the bench, or untested, and says which.
   function labFacts() {
     var L = P.lab;
@@ -475,12 +489,17 @@
     var items = [
       "<b>Minimum to run FortiSOAR in a lab:</b> " + L.vcpu + " vCPU / " + L.ram_gb + " GB / " + L.disk_gb +
         " GB. Below Fortinet's minimum; labs and demos only.",
-      "<b>Measured</b> at " + L.vcpu + " vCPU: " + runLine(L.run_4vcpu) + ". CPU at 100% under load.",
+      "<b>Measured</b> at " + L.vcpu + " vCPU, stress runs: " + runLine(L.run_4vcpu) + ".",
+      "<b>Measured stress test</b>: held 15 analysts with no errors at 100% CPU; pages " +
+        L.run_4vcpu.filter(function (lv) { return lv.users === 15; }).map(function (lv) { return lv.p50_s.toFixed(1) + " s"; })[0] +
+        " (p50). Recommended analyst count below uses the 80% CPU target, not this run.",
       "<b>Measured</b>: at least " + (L.min_free_mb / 1024).toFixed(1) + " GB of RAM free under load.",
       "<b>Measured</b> at " + L.tested_vcpu + " vCPU (the tested lab profile, faster pages): " + runLine(L.run_6vcpu) + ".",
       "<b>Measured</b> at " + L.tested_vcpu + " vCPU: sustained 1,200 alerts an hour at 3 steps.",
       "<b>Untested</b>: RAM below " + L.ram_gb + " GB; playbook throughput at " + L.vcpu + " vCPU.",
-      "<b>Small-profile figure, not proven by a fresh build</b>: disk " + L.disk_gb + " GB.",
+      "<b>Disk</b>: about " + L.current_gb + " GB in use after the benches (measured), plus growth over retention " +
+        "(model, " + L.mb_per_alert + " MB per alert and playbook logs), never below " + L.disk_gb +
+        " GB (small-profile figure, not proven by a fresh build).",
       "<b>Off at this size</b>: Elasticsearch, so global search and the FortiAI knowledge base are off."
     ];
     var tun = Object.keys(L.tunables).map(function (k) { return k + " " + L.tunables[k]; }).join("; ");
@@ -505,7 +524,7 @@
         "data-size": key
       });
       var good = key === "lab"
-        ? "Good for 10 to 15 analysts at once, with pages at 4 to 6 s (measured at " + P.lab.vcpu + " vCPU)."
+        ? "Recommended for about " + labAnalystCount() + " analysts at " + P.lab.vcpu + " vCPU under the 80% CPU target."
         : "Good for " + p.users + " analysts at once and " + num(p.alerts_per_day) + " alerts a day.";
       card.innerHTML =
         (recKey === key ? '<span class="tag">Recommended</span>' : "") +

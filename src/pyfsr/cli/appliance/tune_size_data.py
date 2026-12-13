@@ -116,6 +116,9 @@ GUIDE_PGSQL_PARTITION_GB = 1000
 #: Small-profile figure from the bench; NOT proven by a fresh build. Lab disk is the small profile's use
 #: (about 12 GB) plus headroom.
 LAB_DISK_GB = 80
+#: Lab disk in use: measured on a lab box after the benches (df total, 2026-12-13). The lab disk is this
+#: plus growth over retention (MB_PER_ALERT and the playbook log size), and never below LAB_DISK_GB.
+LAB_CURRENT_USE_GB = 21
 #: Lab size vCPU and RAM. 4 vCPU is the bench:vcpu4f box (10, 15 and 20 users held, CPU at 100%).
 #: 12 GB is the smallest tested box (small profile, Elasticsearch off). Below 12 GB is untested.
 LAB_VCPU = 4
