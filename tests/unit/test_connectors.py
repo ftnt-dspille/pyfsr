@@ -300,8 +300,13 @@ def test_execute_explicit_version_and_config_no_resolution():
     api.execute("acme", "op", version="9.9", config="cfg-1")
     _, body = client.post_calls[0]
     assert (body["version"], body["config"]) == ("9.9", "cfg-1")
-    # no list_configured fetch needed when both are explicit
-    assert client.get_calls == []
+    # no version resolution when both are explicit; the only reads are the agent-binding
+    # lookup (is this configuration on an agent?), not the connector's configured-version listing
+    assert [ep for ep, _ in client.get_calls] == [
+        "/api/integration/connectors/",
+        "/api/integration/configuration/",
+    ]
+    assert client.get_calls[0][1] == {"name": "acme", "format": "json"}
 
 
 def test_execute_defaults_empty_params_and_config():

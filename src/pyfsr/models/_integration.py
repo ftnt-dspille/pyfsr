@@ -687,12 +687,22 @@ class ExecuteResult(ApiResult):
 
     ``data`` is the connector's own output -- its shape varies by connector and
     operation.
+
+    The last five fields are set only when the operation ran on an agent
+    (``execute(agent=...)`` or an agent-bound configuration): the agent's name
+    and agentId, the temporary playbook it ran through, that playbook's run pk,
+    and whether the playbook and its collection were deleted afterwards.
     """
 
     operation: str | None = None
     status: str | None = None
     message: str | None = None
     data: Any = None
+    agent: str | None = None
+    agent_id: str | None = None
+    via_playbook: str | None = None
+    run_pk: str | None = None
+    playbook_removed: bool | None = None
 
     @property
     def ok(self) -> bool:
