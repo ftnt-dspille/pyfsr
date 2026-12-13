@@ -13,14 +13,24 @@ Pure data, no I/O. Every value names where it came from:
 
 from __future__ import annotations
 
-# --- UI latency at 6 vCPU, signed-in users (bench:thr1, bench:b15-rep, bench:exp-*) ---------------
-#: Linear fit of the p50 page time against signed-in users, 10 to 25 users (bench:thr1). Residuals
-#: are about +-300 ms. p95 is not fitted: it moved between runs by up to 3x at the same level.
-UI_P50_BASE_MS = 1412
-UI_P50_PER_USER_MS = 163.1
+# --- UI latency and vCPU scaling (bench:vcpu-scaling-4, -6, -8, -12; 10/15/20 users, 2-minute holds) -
+#: Joint fit of the p50 page time over the four vCPU sizes and 10, 15, 20 users (12 level means):
+#: p50 = (UI_P50_BASE_MS + UI_P50_PER_USER_MS * users) * (UI_VCPU_REF / vcpu) ** UI_VCPU_EXPONENT.
+#: RMSE 0.68 s on p50 values of 2 to 7 s: run-to-run spread at one level was about 1 s, so treat the
+#: vCPU exponent as a fitted trend, not a tight law. Earlier 6 vCPU fit (bench:thr1, 10-25 users):
+#: 1412 + 163 per user; the joint fit replaces it.
+UI_P50_BASE_MS = 1650
+UI_P50_PER_USER_MS = 185
+UI_VCPU_REF = 6
+UI_VCPU_EXPONENT = 0.55
+UI_P50_RMSE_MS = 680
+#: p95 over p50 for the same 12 level means: median 2.9, range 1.6 to 4.8 (bench:vcpu-scaling-*).
+UI_P95_OVER_P50 = 2.9
 #: The 5% error-rate rule (bench:thr1, bench:b15-rep, bench:exp-php12). 15 users held, 20 failed.
+#: The vCPU scaling runs never exceeded 3.6% error at 20 users, and pyfsr's p95 rule stopped only the
+#: 8 vCPU run (at 20 users). The user limit is therefore flat across 4 to 12 vCPU in the measured range.
 UI_ERROR_LIMIT = 0.05
-UI_SUPPORTED_USERS_6VCPU = 15  # bench:thr1 (15 users at 4.4% error), 20 users at 8.1% failed.
+UI_SUPPORTED_USERS_6VCPU = 15  # planning limit; bench:thr1 (15 users at 4.4% error), 20 failed at 8.1%.
 #: Measured at 15 users on the baseline (bench:b15-rep): p50, p95, error rate, failed sign-ins.
 UI_15_BASELINE = {"p50_ms": 4049, "p95_ms": 13611, "error_rate": 0.0119, "failed_sign_ins": 1}
 
@@ -30,17 +40,24 @@ USED_MB_AT_SMALL = 9600
 #: Resident memory per extra celery worker and per integrations uwsgi process (bench:thr1 svc_mb).
 CELERY_WORKER_MB = 250
 INTEGRATIONS_PROC_MB = 240
-#: Resident memory per signed-in UI user (model: the 10-to-25 user ramp moved used memory by
-#: about 65 MB per user; bench:thr1).
-USER_MB = 65
+#: Resident memory per signed-in UI user: slope of guest used memory on users over the 12 vCPU-scaling
+#: level means (bench:vcpu-scaling-*): 46 MB per user. Replaces the 65 MB of bench:thr1.
+USER_MB = 46
 #: Background CPU of the small profile with no playbooks and no users (bench:thr1, 1-2 vCPU).
 VCPU_BASE = 1.5
-#: CPU per signed-in active UI user. pending: the vCPU 4 and 8 runs were not completed (the VM was
-#: stopped during the attempt); they would replace this value.
-#: Until then the 15-user peak (97 to 100% of 6 vCPU) bounds it at about 0.3.
-VCPU_PER_USER = 0.3
-#: CPU per busy playbook worker (model; the playbook probe ran on 6 vCPU without saturating).
-VCPU_PER_BUSY_WORKER = 0.25
+#: CPU per signed-in active UI user: mean of guest busy vCPU over users across the 12 vCPU-scaling
+#: level means (bench:vcpu-scaling-*): 0.23 vCPU per user (median 0.18, spread 0.09 to 0.54).
+VCPU_PER_USER = 0.23
+#: Playbook CPU, measured on 6 vCPU with a sustained alert-triggered run (bench:pb200, pb600, pb1200,
+#: pb600s9: 3-step and 9-step runs at 200 to 1,200 alerts/hour, one run per alert, baseline tunables).
+#: CPU above idle per alert = VCPU_SECONDS_PER_RUN_BASE + VCPU_SECONDS_PER_UPDATE_STEP x update steps.
+#: Fit: 3-step runs gave 2.7 to 3.3 vCPU-s per alert (slope through the origin, 2.7); the 9-step run gave
+#: 14.5. Two step counts solve for 0.7 base and 2.0 per update_record step. Two step counts only: the
+#: base and the per-step cost are not separable beyond that.
+VCPU_SECONDS_PER_RUN_BASE = 0.7
+VCPU_SECONDS_PER_UPDATE_STEP = 2.0
+#: Busy workers still size the celery pool (Little's law), not the CPU.
+VCPU_PER_BUSY_WORKER = 0.25  # simple path only (tune_size.size); the advanced model uses the measured per-run cost
 #: vCPU-seconds per AI investigation (model; pending a measured AI run).
 VCPU_SECONDS_PER_AI_INVESTIGATION = 60.0
 #: vCPU-seconds per connector poll that returns records (model).
@@ -54,8 +71,12 @@ CPU_TARGET_UTILISATION = 0.8
 RAM_TARGET_UTILISATION = 0.85
 
 # --- Playbook run time (docs:HA setup reference, measured on the 8.0.1 cluster) -----------------
-#: Near-node cost per persisted step, seconds (docs: 20 set_variable steps took 4.5 to 4.9 s).
-NEAR_SECONDS_PER_STEP = 0.23
+#: Near-node run time per persisted step, seconds: measured on the bench box (bench:pb600s9 9-step run
+#: 1.23 s mean, bench:pb200 3-step run 0.31 s: slope 0.15 s per step, intercept 0.16 s).
+#: The docs figure (0.23 s per step, HA cluster, set_variable steps) is kept for comparison.
+NEAR_SECONDS_PER_STEP = 0.15
+RUN_BASE_SECONDS = 0.16
+NEAR_SECONDS_PER_STEP_DOCS = 0.23
 #: Sequential database round trips per find_record step, fitted from the RTT sweep (bench:rtt0,
 #: bench:rtt30, bench:rtt60: 10 steps, 3 runs each, linear fit 2.45 s + 0.552 s per RTT-ms per run).
 ROUND_TRIPS_PER_STEP = 55
@@ -67,19 +88,56 @@ ROUND_TRIPS_CONNECTOR_LIST = 117
 #: Fraction of runs that land on a far HA node (docs: about a third with three nodes).
 FAR_NODE_SHARE_THREE_NODES = 1 / 3
 
+# --- FortiSOAR 8.0.1 deployment guide (docs:deployment-guide, "Recommended Resource Requirements",
+# "Following is a table that contains the recommended disk sizes", and the Procedure step 2) -------
+#: Minimum for a standard install: 8 vCPU, 32 GB RAM, 500 GB disk. Below it the guide lists
+#: masked Elasticsearch data, restricted audit logs and failing services.
+GUIDE_MIN_VCPU = 8
+GUIDE_MIN_RAM_GB = 32
+GUIDE_MIN_DISK_GB = 500
+#: Recommended: 12 vCPU, 48 GB RAM, 1 TB disk, SSD preferred.
+GUIDE_REC_VCPU = 12
+GUIDE_REC_RAM_GB = 48
+GUIDE_REC_DISK_GB = 1024
+#: The guide's partition table (GB). Fixed partitions are everything except pgsql and Elasticsearch.
+GUIDE_FIXED_PARTITIONS_GB = {
+    "/": 30,
+    "/boot": 1.5,
+    "/tmp": 5,
+    "/opt": 20,
+    "/var": 10,
+    "/var/lib/rabbitmq": 11.5,
+    "/var/log": 10,
+    "/var/log/audit": 1,
+    "/var/log/cyops/coredump": 49,
+    "/home": 10,
+}
+#: /var/lib/elasticsearch and /var/lib/pgsql rows of the guide table.
+GUIDE_ES_PARTITION_GB = 150
+GUIDE_PGSQL_PARTITION_GB = 1000
+#: Lab preset only (below the guide minimum, lab and small-profile use): the bench box's own disk as
+#: built, about 200 GB (bench label: small-profile capacity runs). Not a guide size.
+LAB_DISK_GB = 200
+
 # --- Disk (docs:OVA disk layout reference; the sizing guide) ----------------------------------
-#: Root (OS, /var, logs) partition, GB (docs: 100 GiB OVA disk).
+#: Root (OS, /var, logs) partition, GB (docs: 100 GiB OVA disk). Kept for the OVA comparison.
 ROOT_GB = 100
-#: Elasticsearch partition is about 1/6 of the PostgreSQL partition (docs: OVA layout ratio).
-ES_TO_PGSQL_RATIO = 6
+#: Elasticsearch disk use relative to the primary database (docs: 8.0.1 deployment guide, "ElasticSearch
+#: disk usage would be the same as the primary database sizes"). The OVA layout gave 1/6; the guide wins.
+#: pending: the bench index size at 2,000 alerts (run label: disk-per-alert) replaces this.
+ES_TO_PGSQL_RATIO = 1.0
 #: /opt (connector venvs and binaries), GB (docs: 29.8 GiB OVA; 150 GiB in the 4 TB scaling table).
 OPT_GB_SMALL = 30
 OPT_GB_LARGE = 150
-#: Stored MB per alert (measured: a production SOC tenant's FortiSIEM alerts average about 25 KB as API
-#: records, sampled over 23k alerts; x4 for indexes, history, audit and search copies). Raise it
-#: with --mb-per-alert when alerts carry attachments.
-MB_PER_ALERT = 0.1
+#: Stored MB per alert, measured (bench:disk2000): 2,000 alerts of 25 KB each (FortiSIEM-shaped XML)
+#: grew primary data (indexes included) by 35 MB, audit by 53 MB and workflow logs by 72 MB:
+#: 0.080 MB per alert in total (primary 0.017, audit 0.027, workflow logs 0.036). The 0.1 MB assumption
+#: was close. Elasticsearch index size is not measured (ES is masked on the bench box). Raise this with
+#: --mb-per-alert when alerts carry attachments.
+MB_PER_ALERT = 0.08
 #: Executed playbook log per run, KB (docs: sizing guide).
+#: Elasticsearch process and default 4 GB heap, MB (model: the heap plus the process).
+ES_MB_PROCESS = 5000
 RUN_LOG_KB = 5
 #: Audit log per week at 5040 alerts/day, GB (docs: sizing guide).
 AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY = 7.0

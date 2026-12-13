@@ -15,8 +15,8 @@ def _seconds(text: str) -> float:
 def test_every_preset_reports_all_figures():
     for name in M.PRESETS:
         r = M.preset(name)
-        assert set(r.partitions) == {"root", "/var/lib/pgsql", "Elasticsearch", "/opt"}
-        assert r.binding.split(" (")[0] in {"CPU", "RAM", "UI users (5% error rule)", "run latency (p95 vs SLA)"}
+        assert set(r.partitions) == {"fixed (guide table)", "/var/lib/pgsql", "/var/lib/elasticsearch"}
+        assert r.binding.split(" (")[0] in {"CPU", "RAM", "UI users", "run latency"}
         assert r.growth.value.endswith("at steady state)")
 
 
@@ -29,19 +29,46 @@ def test_lab_preset_is_the_measured_box():
     r = M.preset("lab")
     assert (r.inputs.vcpu, r.inputs.ram_gb, r.inputs.users) == (6, 12, 3)
     assert r.p50_ui.basis == "model"  # 3 users is below the fitted 10-25 range
-    assert r.partitions["Elasticsearch"].value.startswith("0")
+    assert r.partitions["/var/lib/elasticsearch"].value.startswith("0")
+    assert r.inputs.disk_floor_gb == D.LAB_DISK_GB  # below the guide minimum, labelled
 
 
-def test_ui_fit_reproduces_the_bench_p50():
+def test_ui_fit_reproduces_the_6_vcpu_bench_p50():
     r = M.advanced(M.Advanced(users=10, vcpu=6))
-    assert _seconds(r.p50_ui.value) == pytest.approx(
-        D.UI_P50_BASE_MS / 1000 + D.UI_P50_PER_USER_MS * 10 / 1000, abs=0.05
-    )
+    assert _seconds(r.p50_ui.value) == pytest.approx((D.UI_P50_BASE_MS + D.UI_P50_PER_USER_MS * 10) / 1000, abs=0.05)
     assert r.p50_ui.basis == "measured"
-    # The fit tracks the four bench p50 points within about 0.3 s.
-    for users, bench_ms in ((10, 3282), (15, 3575), (20, 4526), (25, 5684)):
-        fitted = D.UI_P50_BASE_MS + D.UI_P50_PER_USER_MS * users
-        assert abs(fitted - bench_ms) < 320
+
+
+# p50 (s) per vCPU and users, the 12 level means of the vCPU-scaling runs (bench:vcpu-scaling-*).
+VCPU_SCALING_P50 = {
+    (4, 10): 3.98,
+    (4, 15): 6.15,
+    (4, 20): 7.25,
+    (6, 10): 2.85,
+    (6, 15): 4.34,
+    (6, 20): 4.07,
+    (8, 10): 4.28,
+    (8, 15): 3.09,
+    (8, 20): 4.54,
+    (12, 10): 2.31,
+    (12, 15): 3.09,
+    (12, 20): 4.35,
+}
+
+
+def test_vcpu_fit_tracks_the_scaling_runs_within_the_stated_rmse():
+    errs = []
+    for (vcpu, users), bench_s in VCPU_SCALING_P50.items():
+        fitted = _seconds(M.advanced(M.Advanced(users=users, vcpu=vcpu)).p50_ui.value)
+        errs.append((fitted - bench_s) ** 2)
+    rmse = (sum(errs) / len(errs)) ** 0.5
+    assert rmse < D.UI_P50_RMSE_MS / 1000 + 0.05
+
+
+def test_more_vcpu_gives_lower_page_latency():
+    slow = _seconds(M.advanced(M.Advanced(users=15, vcpu=4)).p50_ui.value)
+    fast = _seconds(M.advanced(M.Advanced(users=15, vcpu=12)).p50_ui.value)
+    assert fast < slow
 
 
 def test_ha_round_trip_cost_is_linear_in_rtt():
@@ -68,8 +95,9 @@ def test_more_load_needs_more_cpu_and_more_retention_more_disk():
         return float(re.search(r"([\d.]+) of", r.cpu.value).group(1))
 
     assert demand(heavy) > demand(light)
-    short = M.advanced(M.Advanced(alert_days=30))
-    long = M.advanced(M.Advanced(alert_days=180))
+    # The guide floor (500 GB) masks small retention changes, so use a workload that needs the disk.
+    short = M.advanced(M.Advanced(alert_days=30, alerts_per_day=24000))
+    long = M.advanced(M.Advanced(alert_days=180, alerts_per_day=24000))
     assert int(long.disk.value.split()[0]) > int(short.disk.value.split()[0])
 
 
@@ -86,6 +114,52 @@ def test_binding_constraint_names_the_tightest_limit():
 
 
 def test_render_has_every_section():
-    text = M.render(M.preset("enterprise"))
+    text = M.render(M.preset("recommended"))
     for part in ("CPU demand", "p95 playbook run", "Partitions:", "Headroom:", "Binding constraint:", "Settings"):
         assert part in text
+
+
+def test_standard_preset_is_the_guide_minimum():
+    r = M.preset("standard")
+    assert (r.inputs.vcpu, r.inputs.ram_gb, r.inputs.disk_floor_gb) == (8, 32, 500)
+    assert int(r.disk.value.split()[0]) >= 500
+    assert not any("guide minimum" in w for w in r.warnings)  # meets the minimum: no warning
+    assert not any(w.startswith("RAM 12 GB") for w in r.warnings)
+
+
+def test_recommended_preset_is_the_guide_recommendation():
+    r = M.preset("recommended")
+    assert (r.inputs.vcpu, r.inputs.ram_gb, r.inputs.disk_floor_gb) == (12, 48, 1024)
+    assert int(r.disk.value.split()[0]) >= 1024
+
+
+def test_disk_never_below_the_guide_minimum_for_a_standard_install():
+    r = M.advanced(M.Advanced(vcpu=8, ram_gb=32, elasticsearch=True, alerts_per_day=10))
+    assert int(r.disk.value.split()[0]) >= D.GUIDE_MIN_DISK_GB
+
+
+def test_guide_partition_layout_holds_at_the_floor():
+    r = M.advanced(M.Advanced(vcpu=8, ram_gb=32, elasticsearch=True, alerts_per_day=10))
+    total = int(r.disk.value.split()[0])
+    pg = int(r.partitions["/var/lib/pgsql"].value.split()[0])
+    es = int(r.partitions["/var/lib/elasticsearch"].value.split()[0])
+    fixed = sum(D.GUIDE_FIXED_PARTITIONS_GB.values())
+    assert es == D.GUIDE_ES_PARTITION_GB
+    assert total == pytest.approx(fixed + es + pg, abs=1)
+
+
+def test_partitions_grow_when_the_workload_needs_more():
+    small = M.advanced(M.Advanced(alert_days=30))
+    big = M.advanced(M.Advanced(alert_days=720, alerts_per_day=50000))
+    assert int(big.disk.value.split()[0]) > int(small.disk.value.split()[0])
+    assert "grown" in big.disk.reason
+
+
+def test_guide_minimum_warning_only_below_the_minimum():
+    assert any("guide minimum" in w for w in M.advanced(M.Advanced(vcpu=6, ram_gb=12)).warnings)
+    assert not any("guide minimum" in w for w in M.advanced(M.Advanced(vcpu=8, ram_gb=32)).warnings)
+
+
+def test_warnings_are_not_repeated():
+    r = M.advanced(M.Advanced(elasticsearch=False, vcpu=8, ram_gb=32))
+    assert sum(w.startswith("Elasticsearch off") for w in r.warnings) == 1

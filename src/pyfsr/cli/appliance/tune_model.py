@@ -38,6 +38,7 @@ class Advanced:
     vcpu: int = 6
     ram_gb: int = 12
     sla_run_p95_s: float = 60.0  # model: the playbook p95 a team expects
+    disk_floor_gb: int = D.GUIDE_MIN_DISK_GB  # guide minimum for a standard install; lab uses LAB_DISK_GB
 
     def runs_per_day(self) -> float:
         return self.playbooks_per_day if self.playbooks_per_day is not None else self.alerts_per_day * 4
@@ -79,13 +80,15 @@ def _far_share(ha: str) -> float:
     return {"single": 0.0, "ha2": 0.5, "ha3": D.FAR_NODE_SHARE_THREE_NODES}[ha]
 
 
-def _workflow_cpu_and_busy(a: Advanced) -> tuple[float, float, float]:
+def _workflow_cpu_and_busy(a: Advanced) -> tuple[float, float, float, float]:
     runs_s = a.runs_per_day() / 86400
-    near_run_s = 1 + a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
-    busy = runs_s * near_run_s  # Little's law: average busy workers
+    near_run_s = D.RUN_BASE_SECONDS + a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
+    busy = runs_s * near_run_s  # Little's law: average busy workers (sizes the celery pool)
+    # CPU per run, measured on alert-triggered runs: base per run plus per persisted step.
+    run_cpu = runs_s * (D.VCPU_SECONDS_PER_RUN_BASE + a.steps_per_playbook * D.VCPU_SECONDS_PER_UPDATE_STEP)
     ai_cpu = a.ai_per_day / 86400 * D.VCPU_SECONDS_PER_AI_INVESTIGATION
     poll_cpu = a.connectors * a.polls_per_hour / 3600 * D.VCPU_SECONDS_PER_POLL
-    return busy, ai_cpu, poll_cpu
+    return busy, run_cpu, ai_cpu, poll_cpu
 
 
 def advanced(a: Advanced) -> Result:
@@ -95,16 +98,17 @@ def advanced(a: Advanced) -> Result:
         raise ValueError("ha must be single, ha2 or ha3")
     warnings: list[str] = []
     runs = a.runs_per_day()
-    busy, ai_cpu, poll_cpu = _workflow_cpu_and_busy(a)
+    busy, run_cpu, ai_cpu, poll_cpu = _workflow_cpu_and_busy(a)
 
     # CPU demand in vCPU, summed.
-    demand = D.VCPU_BASE + busy * D.VCPU_PER_BUSY_WORKER + a.users * D.VCPU_PER_USER + ai_cpu + poll_cpu
+    demand = D.VCPU_BASE + run_cpu + a.users * D.VCPU_PER_USER + ai_cpu + poll_cpu
     cpu_util = demand / a.vcpu
     cpu = Item(
         f"{demand:.1f} of {a.vcpu} vCPU ({cpu_util:.0%})",
-        "model",
-        f"base {D.VCPU_BASE} + {busy:.2f} busy workers x {D.VCPU_PER_BUSY_WORKER} + {a.users} users x "
-        f"{D.VCPU_PER_USER} (pending the vCPU runs) + AI {ai_cpu:.2f} + polls {poll_cpu:.2f}",
+        "measured",
+        f"base {D.VCPU_BASE} + runs {run_cpu:.2f} ({D.VCPU_SECONDS_PER_RUN_BASE} + {D.VCPU_SECONDS_PER_UPDATE_STEP} "
+        f"per step, bench) + {a.users} users x {D.VCPU_PER_USER} (bench) "
+        f"+ AI {ai_cpu:.2f} (model) + polls {poll_cpu:.2f} (model)",
     )
 
     # RAM: measured base, plus users and the celery and integrations pools (both model-sized).
@@ -115,7 +119,7 @@ def advanced(a: Advanced) -> Result:
         + (celery_max - 10) * D.CELERY_WORKER_MB
         + (integrations - 10) * D.INTEGRATIONS_PROC_MB
         + a.users * D.USER_MB
-        + (tune_size.ES_MB if a.elasticsearch else 0)
+        + (D.ES_MB_PROCESS if a.elasticsearch else 0)
     )
     ram_need = used_mb * D.MEMORY_HEADROOM / 1024
     ram_fit = max(12, _ram_step(ram_need))
@@ -126,34 +130,45 @@ def advanced(a: Advanced) -> Result:
         f"{D.USED_MB_AT_SMALL} MB at the small profile (bench) + pools and users; x{D.MEMORY_HEADROOM} head-room",
     )
 
-    # Disk: retention of alerts, incidents (two alert-sizes each, model), run logs and audit.
+    # Disk: retention of alerts, incidents (two alert-sizes each, model), run logs and audit. The
+    # guide's partition layout sets the floor: the fixed partitions and Elasticsearch are the guide's,
+    # pgsql takes the rest of the disk (the guide: the database needs the most volume).
     alerts_gb = a.alerts_per_day * a.alert_days * a.mb_per_alert / 1024
     incidents_gb = a.incidents_per_day * a.alert_days * a.mb_per_alert * 2 / 1024
     logs_gb = runs * a.log_days * D.RUN_LOG_KB / 1024 / 1024
     audit_gb = D.AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY * a.alerts_per_day / 5040 * a.audit_days / 7
-    db_gb = math.ceil((alerts_gb + incidents_gb + logs_gb + audit_gb) * D.DISK_HEADROOM)
-    es_gb = math.ceil(db_gb / D.ES_TO_PGSQL_RATIO) if a.elasticsearch else 0
-    opt_gb = D.OPT_GB_SMALL if a.connectors <= 5 else D.OPT_GB_LARGE
-    disk_total = D.ROOT_GB + db_gb + es_gb + opt_gb
+    db_need_gb = math.ceil((alerts_gb + incidents_gb + logs_gb + audit_gb) * D.DISK_HEADROOM)
+    fixed_gb = sum(D.GUIDE_FIXED_PARTITIONS_GB.values())
+    es_need_gb = math.ceil(db_need_gb * D.ES_TO_PGSQL_RATIO)
+    es_gb = max(D.GUIDE_ES_PARTITION_GB, es_need_gb) if a.elasticsearch else 0
+    pg_gb = math.ceil(max(db_need_gb, a.disk_floor_gb - fixed_gb - es_gb))
+    disk_total = math.ceil(fixed_gb + es_gb + pg_gb)
+    if disk_total <= a.disk_floor_gb and db_need_gb <= a.disk_floor_gb - fixed_gb - es_gb:
+        disk_why = f"guide floor {a.disk_floor_gb} GB; pgsql takes the rest"
+    else:
+        disk_why = f"workload needs more than the {a.disk_floor_gb} GB floor; partitions grown"
     disk = Item(
         f"{disk_total} GB",
-        "model",
-        f"root {D.ROOT_GB} + pgsql {db_gb} + ES {es_gb} + /opt {opt_gb}",
+        "docs",
+        f"fixed partitions {fixed_gb:g} + ES {es_gb} + pgsql {pg_gb} ({disk_why})",
     )
     partitions = {
-        "root": Item(f"{D.ROOT_GB} GB", "docs", "OVA layout: 100 GiB OS disk"),
+        "fixed (guide table)": Item(
+            f"{fixed_gb:g} GB", "docs", "/, /boot, /tmp, /opt, /var, rabbitmq, /var/log, audit, coredump, /home"
+        ),
         "/var/lib/pgsql": Item(
-            f"{db_gb} GB",
+            f"{pg_gb} GB",
             "model",
             f"alerts {alerts_gb:.0f} + incidents {incidents_gb:.0f} + logs {logs_gb:.1f} + audit "
-            f"{audit_gb:.0f} GB x{D.DISK_HEADROOM} (docs: the database disk needs the most volume)",
+            f"{audit_gb:.0f} GB x{D.DISK_HEADROOM}; guide table lists 1000 GB",
         ),
-        "Elasticsearch": Item(
+        "/var/lib/elasticsearch": Item(
             f"{es_gb} GB" if a.elasticsearch else "0 (off)",
             "docs",
-            f"pgsql/{D.ES_TO_PGSQL_RATIO} (OVA ratio)" if a.elasticsearch else "masked; global search off",
+            f"guide table 150 GB, or the index size ({es_need_gb} GB, ratio {D.ES_TO_PGSQL_RATIO:g} to pgsql)"
+            if a.elasticsearch
+            else "global search off",
         ),
-        "/opt": Item(f"{opt_gb} GB", "docs", "connector venvs; 30 GiB OVA, 150 GiB in the 4 TB table"),
     }
 
     # Growth per month while the retention fills, and the steady state.
@@ -168,22 +183,23 @@ def advanced(a: Advanced) -> Result:
         "model",
         "alerts, incidents, run logs and audit rows per day x 30; steady state = retention window",
     )
-    months_to_fill = (db_gb / growth_gb_month) if growth_gb_month else float("inf")
+    months_to_fill = (pg_gb / growth_gb_month) if growth_gb_month else float("inf")
 
-    # Latency. The UI fit is for 6 vCPU; other sizes are not measured yet.
-    p50_ui_ms = D.UI_P50_BASE_MS + D.UI_P50_PER_USER_MS * a.users
-    ui_basis = "measured" if (a.vcpu == 6 and 10 <= a.users <= 25) else "model"
+    # Latency: joint fit over 4, 6, 8 and 12 vCPU at 10, 15 and 20 users (bench:vcpu-scaling-*).
+    p50_ui_ms = (D.UI_P50_BASE_MS + D.UI_P50_PER_USER_MS * a.users) * (D.UI_VCPU_REF / a.vcpu) ** D.UI_VCPU_EXPONENT
+    ui_basis = "measured" if (4 <= a.vcpu <= 12 and 10 <= a.users <= 20) else "model"
     p50_ui = Item(
         f"{p50_ui_ms / 1000:.1f} s",
         ui_basis,
-        "bench fit at 6 vCPU, 10 to 25 users (p50); extrapolated outside that range or off 6 vCPU",
+        f"fit: ({D.UI_P50_BASE_MS} + {D.UI_P50_PER_USER_MS} x users) x (6 / vCPU)^{D.UI_VCPU_EXPONENT}; "
+        f"RMSE {D.UI_P50_RMSE_MS / 1000:.2f} s; measured at 4 to 12 vCPU, 10 to 20 users",
     )
     p95_ui = Item(
-        f"{p50_ui_ms * 4.2 / 1000:.1f} s",
+        f"{p50_ui_ms * D.UI_P95_OVER_P50 / 1000:.1f} s",
         ui_basis,
-        "p50 x 4.2, the median of the ramp's p95/p50 ratios (3.2 to 6.9, noisy)",
+        f"p50 x {D.UI_P95_OVER_P50} (median p95/p50 of the vCPU-scaling level means, range 1.6 to 4.8)",
     )
-    near_run_s = 1 + a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
+    near_run_s = D.RUN_BASE_SECONDS + a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
     far_extra_s = a.steps_per_playbook * D.ROUND_TRIPS_PER_STEP * a.rtt_ms / 1000
     share = _far_share(a.ha)
     if share and a.rtt_ms:
@@ -191,16 +207,18 @@ def advanced(a: Advanced) -> Result:
         p50_run = Item(
             f"{near_run_s:.1f} s near; {far_run_s:.1f} s far",
             "docs",
-            f"near 0.23 s/step; far + steps x {D.ROUND_TRIPS_PER_STEP} round trips x RTT (linear, measured)",
+            f"near {D.NEAR_SECONDS_PER_STEP} s/step (bench); far + steps x {D.ROUND_TRIPS_PER_STEP} "
+            "round trips x RTT (linear, measured)",
         )
         p95_run_s = far_run_s
     else:
-        p50_run = Item(f"{near_run_s:.1f} s", "docs", "1 s trigger + 0.23 s per step (docs, near node)")
+        p50_run = Item(f"{near_run_s:.1f} s", "measured", "0.16 s + 0.15 s per step (bench, near node)")
         p95_run_s = near_run_s
     p95_run = Item(f"{p95_run_s:.1f} s", "docs", "far node value when a far share exists; else near")
 
     # Headroom, and the binding constraint: the highest utilisation of the limits.
-    ui_limit = D.UI_SUPPORTED_USERS_6VCPU * a.vcpu / 6
+    # The user limit does not scale with vCPU in the measured range (4 to 12 vCPU; see tune_size_data).
+    ui_limit = D.UI_SUPPORTED_USERS_6VCPU
     ui_util = a.users / ui_limit if ui_limit else float("inf")
     utils = {
         "CPU": cpu_util / D.CPU_TARGET_UTILISATION,
@@ -218,8 +236,8 @@ def advanced(a: Advanced) -> Result:
         "RAM": Item(f"{a.ram_gb - used_mb / 1024:.1f} GB free", "measured", "RAM at the bench figure"),
         "UI users": Item(
             f"{ui_limit:.0f} users supported ({a.users} now)",
-            "measured" if a.vcpu == 6 else "model",
-            "15 OK, 20 fails at 6 vCPU",
+            "measured" if 4 <= a.vcpu <= 12 else "model",
+            "15 planning limit (flat across 4 to 12 vCPU); 20 users reached the p95 rule only at 8 vCPU",
         ),
         "DB partition fill": Item(
             f"{months_to_fill:.0f} months to fill at this growth", "model", "pgsql partition over monthly growth"
@@ -231,10 +249,16 @@ def advanced(a: Advanced) -> Result:
         warnings.append("Above 15 users at 6 vCPU the bench failed the 5% error rule.")
     if a.rtt_ms and share == 0:
         warnings.append("RTT is set but the box is single-node: it has no far node, so RTT does not apply.")
-    if a.elasticsearch is False:
+    if not a.elasticsearch:
         warnings.append("Elasticsearch off: global search and the FortiAI knowledge base are off.")
     if ram_fit > a.ram_gb:
         warnings.append(f"RAM {a.ram_gb} GB is below the {ram_fit} GB this workload needs.")
+    if a.vcpu < D.GUIDE_MIN_VCPU or a.ram_gb < D.GUIDE_MIN_RAM_GB or a.disk_floor_gb < D.GUIDE_MIN_DISK_GB:
+        warnings.append(
+            f"Below the FortiSOAR 8.0.1 guide minimum ({D.GUIDE_MIN_VCPU} vCPU, {D.GUIDE_MIN_RAM_GB} GB RAM, "
+            f"{D.GUIDE_MIN_DISK_GB} GB disk): the guide lists masked Elasticsearch data, restricted audit logs "
+            "and failing services. Lab and small-profile use only."
+        )
 
     base = tune_size.size(
         tune_size.Workload(
@@ -263,34 +287,57 @@ def advanced(a: Advanced) -> Result:
         headroom=headroom,
         settings=base.settings,
         binding=f"{binding} ({utils[binding]:.0%} of its target limit)",
-        warnings=warnings + base.warnings,
+        warnings=warnings + [w for w in base.warnings if not _duplicate_of_advanced(w)],
     )
 
 
+#: Box sizes follow the FortiSOAR 8.0.1 deployment guide (Planning, "Recommended Resource Requirements").
 PRESETS: dict[str, tuple[str, Advanced]] = {
     "lab": (
-        "Lab and small business: 3 users, the bench box (6 vCPU, 12 GB, measured).",
-        Advanced(alerts_per_day=2400, users=3, connectors=2, vcpu=6, ram_gb=12, alert_days=90, log_days=15),
-    ),
-    "medium": (
-        "Medium team: 10 users, 200 alerts/hour, 8 vCPU, 16 GB.",
-        Advanced(alerts_per_day=4800, users=10, connectors=6, vcpu=8, ram_gb=16, alert_days=90, log_days=15),
-    ),
-    "enterprise": (
-        "Enterprise: 25 users, 1,000 alerts/hour, Elasticsearch on, 16 vCPU, 64 GB.",
+        "Lab and small-profile only, BELOW the guide minimum (6 vCPU, 12 GB, about 200 GB disk): 3 users, "
+        "100 alerts/hour, the bench box. Not a supported size.",
         Advanced(
-            alerts_per_day=24000,
-            users=25,
-            connectors=12,
-            vcpu=16,
-            ram_gb=64,
+            alerts_per_day=2400,
+            users=3,
+            connectors=2,
+            vcpu=6,
+            ram_gb=12,
+            alert_days=90,
+            log_days=15,
+            disk_floor_gb=D.LAB_DISK_GB,
+        ),
+    ),
+    "standard": (
+        "Standard install, the guide minimum (8 vCPU, 32 GB, 500 GB): 5 users, 100 alerts/hour, Elasticsearch on.",
+        Advanced(
+            alerts_per_day=2400,
+            users=5,
+            connectors=2,
+            vcpu=D.GUIDE_MIN_VCPU,
+            ram_gb=D.GUIDE_MIN_RAM_GB,
             elasticsearch=True,
-            alert_days=180,
-            log_days=30,
+            alert_days=90,
+            log_days=15,
+            disk_floor_gb=D.GUIDE_MIN_DISK_GB,
+        ),
+    ),
+    "recommended": (
+        "Guide recommendation (12 vCPU, 48 GB, 1 TB, SSD): 10 users, 200 alerts/hour, 6 connectors, Elasticsearch on.",
+        Advanced(
+            alerts_per_day=4800,
+            users=10,
+            connectors=6,
+            vcpu=D.GUIDE_REC_VCPU,
+            ram_gb=D.GUIDE_REC_RAM_GB,
+            elasticsearch=True,
+            alert_days=90,
+            log_days=15,
+            disk_floor_gb=D.GUIDE_REC_DISK_GB,
         ),
     ),
     "large-ha": (
-        "Large HA pair: active-active, two nodes, 16 vCPU, 64 GB each, 40 ms RTT between them.",
+        "Large HA pair: active-active, two nodes, 16 vCPU, 64 GB each, 1 TB floor, 40 ms RTT between them. "
+        "Sized by the model above the guide recommendation.",
         Advanced(
             alerts_per_day=24000,
             users=20,
@@ -302,9 +349,15 @@ PRESETS: dict[str, tuple[str, Advanced]] = {
             log_days=30,
             ha="ha2",
             rtt_ms=40,
+            disk_floor_gb=D.GUIDE_REC_DISK_GB,
         ),
     ),
 }
+
+
+def _duplicate_of_advanced(w: str) -> bool:
+    """Warnings the advanced model already states: the size() base repeats them with its own inputs."""
+    return w.startswith("Elasticsearch off") or w.startswith("RAM ") or "Fortinet" in w
 
 
 def preset(name: str) -> Result:

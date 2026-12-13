@@ -592,7 +592,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_tune_size.add_argument("--elasticsearch", action="store_true", help="Elasticsearch stays on (global search)")
     p_tune_size.add_argument(
         "--preset",
-        choices=["lab", "medium", "enterprise", "large-ha"],
+        choices=["lab", "standard", "recommended", "large-ha"],
         help="show a recommended size (CPU, RAM, disk by partition, load envelope, settings)",
     )
     p_tune_size.add_argument(

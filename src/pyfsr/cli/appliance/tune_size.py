@@ -21,36 +21,25 @@ import math
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-# --- measured constants (small-profile bench runs) ------------------------------------------------
-#: Guest memory in use at the small profile under 100 alerts/hour (celery 10, integrations 10).
-USED_MB_AT_SMALL = 9600
-#: Extra resident memory per celery worker and per integrations uwsgi process.
-CELERY_WORKER_MB = 250
-INTEGRATIONS_PROC_MB = 240
-#: Extra guest memory per signed-in UI user (10 -> 25 users ramp).
-USER_MB = 65
-#: Guest CPU per signed-in, active UI user, after the background share (10 users peaked at 92%
-#: of 6 vCPU with about 1.5 vCPU of background).
-VCPU_PER_USER = 0.4
-VCPU_BASE = 2.0
-#: Busy playbook workers are mostly waiting on connectors; CPU per busy worker.
-VCPU_PER_BUSY_WORKER = 0.25
-#: Celery pool head-room over the average number of busy workers (4 workers fell behind at
-#: 100 alerts/hour with ~30 s enrichment runs; 10 kept up).
-CELERY_HEADROOM = 3.0
-MEMORY_HEADROOM = 1.2
+from . import tune_size_data as D
 
-# --- Fortinet sizing guide constants -------------------------------------------------------------
-ES_MB = 5000  # 4 GB default heap plus the process
-FORTINET_TIERS = (  # playbook runs per day -> (cores, RAM GB)
-    (10_000, 4, 16),
-    (50_000, 8, 32),
-    (150_000, 16, 64),
-)
-RUN_LOG_KB = 5
-AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY = 7.0
-OS_AND_APPS_GB = 40
-DISK_HEADROOM = 2.0  # upgrades from before 7.6.1 need 2x the workflow logs; vacuum needs space
+# Coefficients live in tune_size_data (each with its run label or source).
+USED_MB_AT_SMALL = D.USED_MB_AT_SMALL
+CELERY_WORKER_MB = D.CELERY_WORKER_MB
+INTEGRATIONS_PROC_MB = D.INTEGRATIONS_PROC_MB
+USER_MB = D.USER_MB
+VCPU_BASE = D.VCPU_BASE
+VCPU_PER_USER = D.VCPU_PER_USER
+VCPU_PER_BUSY_WORKER = D.VCPU_PER_BUSY_WORKER  # celery sizing note only; CPU demand uses the measured per-run cost
+CELERY_HEADROOM = D.CELERY_HEADROOM
+MEMORY_HEADROOM = D.MEMORY_HEADROOM
+ES_MB = D.ES_MB_PROCESS
+GUIDE_MIN_VCPU = D.GUIDE_MIN_VCPU
+GUIDE_MIN_RAM_GB = D.GUIDE_MIN_RAM_GB
+RUN_LOG_KB = D.RUN_LOG_KB
+AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY = D.AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY
+OS_AND_APPS_GB = D.OS_AND_APPS_GB
+DISK_HEADROOM = D.DISK_HEADROOM
 
 
 @dataclass(frozen=True)
@@ -121,7 +110,9 @@ def size(w: Workload) -> Sizing:
 
     # CPU.
     vcpu_raw = VCPU_BASE + busy * VCPU_PER_BUSY_WORKER + w.users * VCPU_PER_USER
-    vcpu = _even_up(vcpu_raw, 4)
+    vcpu_need = _even_up(vcpu_raw, 4)
+    # A standard install is never below the 8.0.1 guide minimum; the computed need is kept in the reason.
+    vcpu = max(D.GUIDE_MIN_VCPU, vcpu_need)
 
     # Memory.
     used = (
@@ -131,40 +122,38 @@ def size(w: Workload) -> Sizing:
         + w.users * USER_MB
         + (ES_MB if w.elasticsearch else 0)
     )
-    ram_gb = max(12, _ram_step(used * MEMORY_HEADROOM / 1024))
+    ram_need = max(12, _ram_step(used * MEMORY_HEADROOM / 1024))
+    ram_gb = max(D.GUIDE_MIN_RAM_GB, ram_need)
 
     # Disk.
     alerts_day = w.alerts_per_hour * 24
     alerts_gb = alerts_day * w.alert_days * w.mb_per_alert / 1024
     logs_gb = runs_per_day * w.log_days * RUN_LOG_KB / 1024 / 1024
     audit_gb = AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY * alerts_day / 5040 * w.audit_days / 7
-    disk_gb = math.ceil(OS_AND_APPS_GB + (alerts_gb + logs_gb + audit_gb) * DISK_HEADROOM)
+    # The 8.0.1 guide's minimum disk for a standard install is the floor; the guide's fixed partitions are
+    # on top of the workload need (pgsql, Elasticsearch) and the total never drops below the floor.
+    disk_gb = max(D.GUIDE_MIN_DISK_GB, math.ceil(OS_AND_APPS_GB + (alerts_gb + logs_gb + audit_gb) * DISK_HEADROOM))
 
-    # Fortinet's tier for the same playbook volume.
-    tier = next((t for t in FORTINET_TIERS if runs_per_day <= t[0]), None)
-    if tier is None:
-        tier_item = Item("active/active HA", f"{runs_per_day:,.0f} runs/day is above 150,000", "fortinet")
-        warnings.append("Fortinet sizes this volume as an HA cluster; one node is outside what was measured.")
-    else:
-        tier_item = Item(
-            f"{tier[1]} cores, {tier[2]} GB",
-            f"up to {tier[0]:,} playbook runs/day (this workload: {runs_per_day:,.0f})",
-            "fortinet",
+    # The 8.0.1 guide's sizes for a standard install (minimum, then recommended), not the old tier table.
+    tier_item = Item(
+        f"{D.GUIDE_MIN_VCPU} vCPU, {D.GUIDE_MIN_RAM_GB} GB, {D.GUIDE_MIN_DISK_GB} GB minimum",
+        f"8.0.1 guide; recommended {D.GUIDE_REC_VCPU} vCPU, {D.GUIDE_REC_RAM_GB} GB, {D.GUIDE_REC_DISK_GB // 1024} TB "
+        f"(this workload: {runs_per_day:,.0f} runs/day)",
+        "docs",
+    )
+    if runs_per_day > 150_000:
+        warnings.append(
+            "Above 150,000 playbook runs/day the guide sizes an HA cluster; one node is outside what was measured."
         )
-        if ram_gb < tier[2]:
-            warnings.append(
-                f"RAM {ram_gb} GB is below Fortinet's {tier[2]} GB for this volume; it held in the bench, "
-                "but the sizing guide is the supported figure."
-            )
 
+    if not w.elasticsearch:
+        warnings.append("Elasticsearch off: global search and the FortiAI org-context knowledge base do not work.")
     measured_range = w.alerts_per_hour <= 100 and w.users <= 10 and w.playbooks_per_alert <= 4
     basis_cpu = "measured" if measured_range else "extrapolated"
     if not measured_range:
         warnings.append("Workload is outside the measured range (100 alerts/hour, 4 playbooks each, 10 users).")
     if w.users > 10:
         warnings.append("Above 10 users the bench saw p95 page times over 30 s at 6 vCPU; confirm with tune bench.")
-    if w.elasticsearch is False:
-        warnings.append("Elasticsearch off: global search and the FortiAI org-context knowledge base do not work.")
 
     if ram_gb <= 16:
         shared_buffers, xmx, gc = "1024MB", "1024M", "SerialGC"
@@ -233,10 +222,15 @@ def size(w: Workload) -> Sizing:
         workload=w,
         vcpu=Item(
             str(vcpu),
-            f"{vcpu_raw:.1f} needed: base {VCPU_BASE:g} + playbooks + {w.users} users x {VCPU_PER_USER}",
+            f"{vcpu_raw:.1f} needed (base {VCPU_BASE:g} + busy workers + {w.users} users x {VCPU_PER_USER}); "
+            f"guide minimum {D.GUIDE_MIN_VCPU}",
             basis_cpu,
         ),
-        ram_gb=Item(str(ram_gb), f"{used / 1024:.1f} GB in use x{MEMORY_HEADROOM:g}", basis_cpu),
+        ram_gb=Item(
+            str(ram_gb),
+            f"{used / 1024:.1f} GB in use x{MEMORY_HEADROOM:g}; guide minimum {D.GUIDE_MIN_RAM_GB}",
+            basis_cpu,
+        ),
         disk_gb=Item(
             str(disk_gb),
             f"alerts {alerts_gb:.0f} GB + playbook logs {logs_gb:.1f} GB + audit {audit_gb:.0f} GB, "
@@ -263,7 +257,7 @@ def render(s: Sizing) -> str:
         ("vCPU", s.vcpu),
         ("RAM (GB)", s.ram_gb),
         ("Disk (GB)", s.disk_gb),
-        ("Fortinet sizing guide", s.fortinet_tier),
+        ("FortiSOAR 8.0.1 guide", s.fortinet_tier),
     ):
         lines.append(f"{name:<34}{item.value:<22}{item.basis:<14}{item.reason}")
     lines += ["", f"{'Setting (tune size --apply)':<34}{'value':<22}{'basis':<14}why"]
