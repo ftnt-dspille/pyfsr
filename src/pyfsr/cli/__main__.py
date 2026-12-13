@@ -614,6 +614,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_tune_size.add_argument("--ram-gb", type=int, default=12, help="advanced: RAM of the box being sized (default 12)")
     p_tune_size.add_argument("--json", action="store_true", help="print JSON")
     p_tune_size.add_argument(
+        "--html", metavar="OUT", help="write the interactive sizing calculator as one self-contained HTML file"
+    )
+    p_tune_size.add_argument(
         "--apply", action="store_true", help="set the sized values on the box (back up, edit, restart, verify)"
     )
     p_tune_size.add_argument("--diagnose-script", help="local copy of fsr_diagnose.sh for verification")
@@ -1418,6 +1421,14 @@ def cmd_tune_profile(args: argparse.Namespace) -> int:
 
 def cmd_tune_size(args: argparse.Namespace) -> int:
     from .appliance import tune_size
+
+    if args.html:
+        from .appliance import tune_html
+
+        with open(args.html, "w", encoding="utf-8") as f:
+            f.write(tune_html.render_html())
+        print(f"wrote {args.html}")
+        return 0
 
     if args.preset or args.advanced:
         from .appliance import tune_model

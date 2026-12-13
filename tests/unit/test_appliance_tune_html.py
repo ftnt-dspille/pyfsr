@@ -1,0 +1,198 @@
+"""The HTML calculator (``tune size --html``): payload, rendering, and parity with the Python model.
+
+The parity test runs the page's calc.js under node (skipped when node is not installed) on 11 input
+sets, the four presets and seven custom ones, at the coefficient defaults, and compares every figure
+with ``tune_model.advanced``: value, basis and reason strings, the binding constraint and the warnings.
+"""
+
+import json
+import re
+import shutil
+import subprocess
+from dataclasses import asdict
+from pathlib import Path
+
+import pytest
+
+from pyfsr.cli.appliance import tune_html as H
+from pyfsr.cli.appliance import tune_model as M
+from pyfsr.cli.appliance import tune_size as S
+from pyfsr.cli.appliance import tune_size_data as D
+
+CALC = Path(H.__file__).with_name("tune_html_assets") / "calc.js"
+
+CUSTOM = [
+    M.Advanced(
+        alerts_per_day=7200,
+        users=10,
+        steps_per_playbook=20,
+        ai_per_day=200,
+        ha="ha3",
+        rtt_ms=30,
+        vcpu=8,
+        ram_gb=16,
+        connectors=5,
+    ),
+    M.Advanced(alerts_per_day=2400, users=3, vcpu=6, ram_gb=12),
+    M.Advanced(alerts_per_day=0, users=0),
+    M.Advanced(alerts_per_day=5000, users=30, vcpu=4, ram_gb=8, incidents_per_day=50, ha="ha2", rtt_ms=0),
+    M.Advanced(
+        alerts_per_day=2400,
+        playbooks_per_day=20000,
+        steps_per_playbook=3,
+        rtt_ms=100,
+        ha="ha2",
+        vcpu=16,
+        ram_gb=64,
+        elasticsearch=True,
+        connectors=20,
+        polls_per_hour=60,
+    ),
+    M.Advanced(
+        alerts_per_day=10000,
+        users=12,
+        vcpu=12,
+        ram_gb=48,
+        mb_per_alert=0.5,
+        alert_days=365,
+        log_days=30,
+        audit_days=180,
+        rtt_ms=50,
+    ),
+    M.Advanced(alerts_per_day=1000, users=8, sla_run_p95_s=10, steps_per_playbook=12, ha="ha3", rtt_ms=30),
+]
+CASES = [M.PRESETS[k][1] for k in M.PRESETS] + CUSTOM
+
+node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+
+
+def _js_results(inputs_list):
+    """calc() under node at the coefficient defaults; one result per input set."""
+    coeffs = H.calc_defaults(H._coefficients())
+    cases = [{"inputs": asdict(i), "coeffs": coeffs} for i in inputs_list]
+    script = (
+        "const c=require(process.argv[1]);"
+        "const cases=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+        "console.log(JSON.stringify(cases.map(x=>c.calc(x.inputs,x.coeffs))));"
+    )
+    proc = subprocess.run(
+        ["node", "-e", script, str(CALC)],
+        input=json.dumps(cases),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(proc.stdout)
+
+
+def _item(py, js, where):
+    mine = (py.value, py.basis, py.reason)
+    theirs = (js["value"], js["basis"], js["reason"])
+    assert mine == theirs, f"{where}: python {mine!r} != js {theirs!r}"
+
+
+@node
+def test_js_port_matches_python_model_on_defaults():
+    js_all = _js_results(CASES)
+    for n, (adv, js) in enumerate(zip(CASES, js_all)):
+        r = M.advanced(adv)
+        where = f"case {n}"
+        for field, key in (
+            ("cpu", "cpu"),
+            ("ram", "ram"),
+            ("disk", "disk"),
+            ("growth", "growth"),
+            ("p50_ui", "p50Ui"),
+            ("p95_ui", "p95Ui"),
+            ("p50_run", "p50Run"),
+            ("p95_run", "p95Run"),
+        ):
+            _item(getattr(r, field), js[key], f"{where} {field}")
+        assert set(r.partitions) == set(js["partitions"]), where
+        for k, item in r.partitions.items():
+            _item(item, js["partitions"][k], f"{where} partition {k}")
+        assert set(r.headroom) == set(js["headroom"]), where
+        for k, item in r.headroom.items():
+            _item(item, js["headroom"][k], f"{where} headroom {k}")
+        assert set(r.settings) == set(js["settings"]), where
+        for k, item in r.settings.items():
+            _item(item, js["settings"][k], f"{where} setting {k}")
+        assert r.binding == js["binding"], where
+        assert r.warnings == js["warnings"], where
+
+
+@node
+def test_js_recommend_returns_a_box_the_python_model_accepts():
+    coeffs = H.calc_defaults(H._coefficients())
+    script = (
+        "const c=require(process.argv[1]);"
+        "const x=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+        "console.log(JSON.stringify(c.recommend(x.inputs,x.coeffs)));"
+    )
+    adv = M.Advanced(alerts_per_day=7200, users=10, steps_per_playbook=20, ha="ha3", rtt_ms=30)
+    proc = subprocess.run(
+        ["node", "-e", script, str(CALC)],
+        input=json.dumps({"inputs": asdict(adv), "coeffs": coeffs}),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    box = json.loads(proc.stdout)
+    assert box is not None
+    r = M.advanced(M.Advanced(**{**asdict(adv), "vcpu": box["vcpu"], "ram_gb": box["ram_gb"]}))
+    # The binding constraint of the recommended box is within its target limit.
+    assert int(re.search(r"\((\d+)% of its target", r.binding).group(1)) <= 100
+
+
+def test_every_tune_size_data_constant_is_in_the_page():
+    names = {c["name"] for c in H._coefficients() if c["ns"] == "data"}
+    expected = {n for n in vars(D) if n.isupper()}
+    assert names == expected
+
+
+def test_settings_constants_match_the_size_module():
+    for c in H._coefficients():
+        if c["ns"] == "size":
+            assert c["name"] in vars(S), c["name"]
+
+
+def test_basis_comes_from_the_comments():
+    by = {c["key"]: c for c in H._coefficients()}
+    assert by["data.UI_P50_BASE_MS"]["basis"] == "measured"
+    assert by["data.ROOT_GB"]["basis"] == "docs"
+    assert by["data.VCPU_PER_USER"]["basis"] == "measured"
+    assert by["data.GUIDE_MIN_VCPU"]["basis"] == "docs"
+    assert by["data.ROUND_TRIPS_PER_STEP"]["basis"] == "measured"
+
+
+def test_every_group_is_named():
+    groups = {c["group"] for c in H._coefficients()}
+    assert "Other" not in groups
+
+
+def test_page_is_self_contained():
+    html = H.render_html()
+    assert "<!DOCTYPE html>" in html
+    assert not re.search(r"(src|href)=[\"']https?://", html)
+    assert "/*__" not in html
+
+
+def test_page_carries_no_host_or_account_details():
+    html = H.render_html()
+    assert not re.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", html)
+    assert not re.search(r"\b(?:svc-01|admin@|dspille)", html, re.IGNORECASE)
+
+
+def test_bench_file_is_sanitised():
+    text = H.BENCH_FILE.read_text(encoding="utf-8")
+    assert not re.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text)
+    assert not re.search(r"\b(?:svc|mac|admin)\b", text, re.IGNORECASE)
+    bench = json.loads(text)
+    assert any(r["label"] == "thr1" for r in bench["ramp"])
+    assert {n["rtt_ms"] for n in bench["netem"]} >= {0, 30, 60}
+
+
+def test_presets_come_from_the_model():
+    p = H.payload()
+    assert [x["key"] for x in p["presets"]] == list(M.PRESETS)
+    assert p["inputs"]["vcpu"] == M.Advanced().vcpu

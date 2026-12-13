@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="pyfsr appliance tune size --html">
+<title>FortiSOAR sizing calculator</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="titles">
+    <h1>FortiSOAR sizing calculator</h1>
+    <p class="lede">Size a FortiSOAR box from the workload. Every figure shows its basis: <span class="badge b-measured">measured</span> from the bench runs below, <span class="badge b-docs">docs</span> from the FortiSOAR documentation, or <span class="badge b-model">model</span> from an assumption you can change under Assumptions.</p>
+  </div>
+  <div class="actions">
+    <button type="button" id="btn-copy">Copy link</button>
+    <button type="button" id="btn-export">Export JSON</button>
+    <button type="button" id="btn-import">Import JSON</button>
+    <input type="file" id="file-import" accept="application/json,.json" hidden>
+    <button type="button" id="btn-reset">Reset all</button>
+  </div>
+  <p class="notice" id="notice" role="status" aria-live="polite"></p>
+</header>
+
+<section class="panel presets" aria-labelledby="h-presets">
+  <h2 id="h-presets">Presets</h2>
+  <p class="muted">Click a card to load its workload and box into the calculator. The figures on each card use the current assumptions.</p>
+  <div id="preset-cards" class="cards"></div>
+</section>
+
+<main class="cols">
+  <section class="col inputs" aria-labelledby="h-inputs">
+    <h2 id="h-inputs">Workload and box</h2>
+    <div id="input-groups"></div>
+    <div class="sizeme">
+      <button type="button" id="btn-sizeme">Size it for me</button>
+      <p class="muted">Finds the smallest vCPU and RAM that keep every limit within target for this workload, and the disk it needs.</p>
+      <div id="sizeme-result"></div>
+    </div>
+    <details class="assumptions" id="assumptions">
+      <summary>Assumptions <span class="muted">every coefficient, with its default, basis and source</span></summary>
+      <div class="assump-tools">
+        <span id="assump-count" class="muted"></span>
+        <button type="button" id="btn-reset-assump">Reset all assumptions</button>
+      </div>
+      <div id="assump-groups"></div>
+    </details>
+  </section>
+
+  <section class="col results" aria-labelledby="h-results">
+    <h2 id="h-results">Results</h2>
+    <div id="results"></div>
+  </section>
+</main>
+
+<section class="panel" aria-labelledby="h-compare">
+  <h2 id="h-compare">Compare</h2>
+  <p class="muted">Pin up to three scenarios (for example Standard, Recommended and a custom box) and read their outputs side by side. The first column is the scenario you are editing.</p>
+  <div class="actions-row">
+    <button type="button" id="btn-pin">Pin current scenario</button>
+    <span class="muted" id="pin-count"></span>
+  </div>
+  <div class="table-wrap" id="compare"></div>
+</section>
+
+<section class="panel" aria-labelledby="h-bench">
+  <h2 id="h-bench">Benchmarks</h2>
+  <div id="bench"></div>
+</section>
+
+<section class="panel" aria-labelledby="h-sources">
+  <h2 id="h-sources">Sources</h2>
+  <div id="sources"></div>
+</section>
+
+<script>const DATA = /*__DATA__*/;</script>
+<script>
+/*__CALC__*/
+</script>
+<script>
+/*__APP__*/
+</script>
+</body>
+</html>
