@@ -452,5 +452,25 @@
     return null;
   }
 
-  return { calc: calc, recommend: recommend, sizeSettings: sizeSettings, pyStr: pv };
+  // The box the answer recommends: the smallest that keeps every limit within target (recommend), never
+  // below floor = {vcpu, ram_gb, disk_gb, disk_model}. Production passes the guide minimum with disk_model
+  // true (disk is at least what the model needs). Lab or demo passes the lab size with disk_model false:
+  // the lab disk is used as it is, and need_gb says what the model would ask for.
+  function chooseBox(a, C, floor) {
+    var rec = recommend(a, C);
+    if (!rec) return null;
+    var need = calc(Object.assign({}, a, { disk_floor_gb: 0 }), C).numbers.diskTotal;
+    var vcpu = Math.max(rec.vcpu, floor.vcpu);
+    var ram = Math.max(rec.ram_gb, floor.ram_gb);
+    var disk = floor.disk_model ? Math.max(need, floor.disk_gb) : floor.disk_gb;
+    return {
+      vcpu: vcpu,
+      ram_gb: ram,
+      disk_gb: disk,
+      need_gb: need,
+      floored: vcpu !== rec.vcpu || ram !== rec.ram_gb
+    };
+  }
+
+  return { calc: calc, recommend: recommend, chooseBox: chooseBox, sizeSettings: sizeSettings, pyStr: pv };
 });

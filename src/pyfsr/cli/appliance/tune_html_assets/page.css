@@ -119,7 +119,19 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: 13.5px; }
 .check input { width: 18px; height: 18px; accent-color: var(--accent); }
 
+/* Mode toggle: Production or Lab or demo */
+.mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
+.mode-row .lbl { font-weight: 600; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; }
+.seg-btn { border: 0; border-radius: 999px; padding: 5px 14px; background: transparent; color: var(--ink); }
+.seg-btn[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+
 /* Answer card */
+.lab-note { border-left: 3px solid var(--tight); padding: 6px 10px; margin: 0 0 12px; }
+.lab-facts { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.lab-facts ul { margin: 0 0 6px; padding-left: 16px; }
+.lab-facts li { margin-bottom: 4px; }
+.lab-facts b { color: var(--ink); font-weight: 600; }
 .answer-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .eyebrow { margin: 0; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
 .box-name { font-size: 28px; font-weight: 700; margin: 6px 0 2px; line-height: 1.15; }

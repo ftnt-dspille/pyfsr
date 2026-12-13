@@ -304,14 +304,14 @@ def advanced(a: Advanced) -> Result:
 #: Box sizes follow the FortiSOAR 8.0.1 deployment guide (Planning, "Recommended Resource Requirements").
 PRESETS: dict[str, tuple[str, Advanced]] = {
     "lab": (
-        "Lab and small-profile only, BELOW the guide minimum (6 vCPU, 12 GB, about 200 GB disk): 3 users, "
-        "100 alerts/hour, the bench box. Not a supported size.",
+        "Lab size, BELOW the guide minimum (4 vCPU, 12 GB, 80 GB disk, small profile, Elasticsearch off): 3 users, "
+        "100 alerts/hour. Labs and demos only, not production.",
         Advanced(
             alerts_per_day=2400,
             users=3,
             connectors=2,
-            vcpu=6,
-            ram_gb=12,
+            vcpu=D.LAB_VCPU,
+            ram_gb=D.LAB_RAM_GB,
             alert_days=90,
             log_days=15,
             disk_floor_gb=D.LAB_DISK_GB,

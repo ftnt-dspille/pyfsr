@@ -215,3 +215,58 @@ def test_first_view_is_simple_and_details_are_collapsed():
         "Sources",
     ]
     assert not re.search(r"<details[^>]*\sopen", html)
+
+
+def _choose(adv, floor):
+    """chooseBox under node: the box the page recommends for this workload and floor."""
+    script = (
+        "const c=require(process.argv[1]);"
+        "const x=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+        "console.log(JSON.stringify(c.chooseBox(x.inputs,x.coeffs,x.floor)));"
+    )
+    proc = subprocess.run(
+        ["node", "-e", script, str(CALC)],
+        input=json.dumps({"inputs": asdict(adv), "coeffs": H.calc_defaults(H._coefficients()), "floor": floor}),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(proc.stdout)
+
+
+LAB_FLOOR = {"vcpu": D.LAB_VCPU, "ram_gb": D.LAB_RAM_GB, "disk_gb": D.LAB_DISK_GB, "disk_model": False}
+PRODUCTION_FLOOR = {
+    "vcpu": D.GUIDE_MIN_VCPU,
+    "ram_gb": D.GUIDE_MIN_RAM_GB,
+    "disk_gb": D.GUIDE_MIN_DISK_GB,
+    "disk_model": True,
+}
+
+
+@node
+def test_lab_mode_gives_a_lab_box_and_production_gives_standard_for_the_same_load():
+    load = M.PRESETS["lab"][1]  # 3 analysts, 100 alerts an hour
+    lab = _choose(load, LAB_FLOOR)
+    prod = _choose(load, PRODUCTION_FLOOR)
+    # Lab mode: the smallest of 4 and 6 vCPU that fits, at the Lab size's 12 GB and its 80 GB disk.
+    assert lab["vcpu"] in (D.LAB_VCPU, D.LAB_TESTED_VCPU)
+    assert lab["ram_gb"] == D.LAB_RAM_GB
+    assert lab["disk_gb"] == D.LAB_DISK_GB
+    assert lab["need_gb"] > lab["disk_gb"]  # the model's disk need is reported, not hidden
+    # Production: the same load, never below the guide minimum, so it is the Standard box.
+    assert (prod["vcpu"], prod["ram_gb"], prod["disk_gb"]) == (
+        D.GUIDE_MIN_VCPU,
+        D.GUIDE_MIN_RAM_GB,
+        D.GUIDE_MIN_DISK_GB,
+    )
+    assert prod["floored"] is True
+
+
+def test_lab_facts_come_from_the_bench_and_the_constants():
+    lab = H.payload()["lab"]
+    assert (lab["vcpu"], lab["ram_gb"], lab["disk_gb"]) == (D.LAB_VCPU, D.LAB_RAM_GB, D.LAB_DISK_GB)
+    assert lab["elasticsearch"] is False
+    assert [lv["users"] for lv in lab["run_4vcpu"]] == [10, 15, 20]
+    assert [lv["p50_s"] for lv in lab["run_4vcpu"]] == [4.0, 6.1, 7.3]
+    assert lab["min_free_mb"] == D.LAB_MIN_FREE_MB
+    assert lab["tunables"]

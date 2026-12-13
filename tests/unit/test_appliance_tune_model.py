@@ -27,7 +27,7 @@ def test_unknown_preset_rejected():
 
 def test_lab_preset_is_the_measured_box():
     r = M.preset("lab")
-    assert (r.inputs.vcpu, r.inputs.ram_gb, r.inputs.users) == (6, 12, 3)
+    assert (r.inputs.vcpu, r.inputs.ram_gb, r.inputs.users) == (D.LAB_VCPU, D.LAB_RAM_GB, 3)
     assert r.p50_ui.basis == "model"  # 3 users is below the fitted 10-25 range
     assert r.partitions["/var/lib/elasticsearch"].value.startswith("0")
     assert r.inputs.disk_floor_gb == D.LAB_DISK_GB  # below the guide minimum, labelled

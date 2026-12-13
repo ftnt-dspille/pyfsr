@@ -112,9 +112,18 @@ GUIDE_FIXED_PARTITIONS_GB = {
 #: /var/lib/elasticsearch and /var/lib/pgsql rows of the guide table.
 GUIDE_ES_PARTITION_GB = 150
 GUIDE_PGSQL_PARTITION_GB = 1000
-#: Lab preset only (below the guide minimum, lab and small-profile use): the bench box's own disk as
-#: built, about 200 GB (bench label: small-profile capacity runs). Not a guide size.
-LAB_DISK_GB = 200
+#: Lab size (below the guide minimum, labs and demos only): the bare minimum that runs FortiSOAR in a lab.
+#: Small-profile figure from the bench; NOT proven by a fresh build. Lab disk is the small profile's use
+#: (about 12 GB) plus headroom.
+LAB_DISK_GB = 80
+#: Lab size vCPU and RAM. 4 vCPU is the bench:vcpu4f box (10, 15 and 20 users held, CPU at 100%).
+#: 12 GB is the smallest tested box (small profile, Elasticsearch off). Below 12 GB is untested.
+LAB_VCPU = 4
+LAB_RAM_GB = 12
+#: The lab profile the bench tested in full (6 vCPU). Boxes up to it are named Lab.
+LAB_TESTED_VCPU = 6
+#: Lowest guest memory available over the bench:vcpu4f run (merged file, 20-user level): measured.
+LAB_MIN_FREE_MB = 2723
 
 # --- Disk (docs:OVA disk layout reference; the sizing guide) ----------------------------------
 #: Root (OS, /var, logs) partition, GB (docs: 100 GiB OVA disk). Kept for the OVA comparison.

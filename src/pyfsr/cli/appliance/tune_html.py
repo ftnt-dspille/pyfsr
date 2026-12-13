@@ -21,6 +21,7 @@ import json
 import re
 import sys
 from dataclasses import asdict
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +96,8 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
                 "CELERY_WORKER_MB",
                 "INTEGRATIONS_PROC_MB",
                 "USER_MB",
+                "LAB_RAM_GB",
+                "LAB_MIN_FREE_MB",
                 "MEMORY_HEADROOM",
                 "ES_MB",
                 "ES_MB_PROCESS",
@@ -109,7 +112,7 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
         ),
     ),
     ("HA", lambda n: n.startswith(("ROUND_TRIPS_", "FAR_NODE_"))),
-    ("CPU", lambda n: n.startswith("VCPU_") or n == "CELERY_HEADROOM"),
+    ("CPU", lambda n: n.startswith("VCPU_") or n in {"CELERY_HEADROOM", "LAB_VCPU", "LAB_TESTED_VCPU"}),
 )
 
 
@@ -208,15 +211,54 @@ def _load_bench() -> dict[str, Any]:
     return {"ramp": [], "netem": []}
 
 
+def _half_up(x: float) -> float:
+    """One decimal, rounding halves up (7.25 gives 7.3, as the bench figures are quoted)."""
+    return float(Decimal(str(x)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def _lab_facts(bench: dict[str, Any]) -> dict[str, Any]:
+    """The Lab size's measured facts: the 4 vCPU run and the 6 vCPU run, both from the bench data."""
+
+    def run(label: str) -> list[dict[str, Any]]:
+        for r in bench.get("ramp", []):
+            if r["label"] == label:
+                return [
+                    {
+                        "users": lv["users"],
+                        "p50_s": _half_up(lv["p50_ms"] / 1000),
+                        "error_pct": _half_up(lv["error_rate"] * 100),
+                        "cpu_peak": lv.get("cpu_peak"),
+                        "failed_sign_ins": lv.get("failed_sign_ins"),
+                    }
+                    for lv in r["levels"]
+                ]
+        return []
+
+    small: dict[str, Any] = next((r for r in bench.get("ramp", []) if r["label"] == "vcpu4f"), {})
+    return {
+        "vcpu": D.LAB_VCPU,
+        "tested_vcpu": D.LAB_TESTED_VCPU,
+        "ram_gb": D.LAB_RAM_GB,
+        "disk_gb": D.LAB_DISK_GB,
+        "min_free_mb": D.LAB_MIN_FREE_MB,
+        "elasticsearch": False,
+        "run_4vcpu": run("vcpu4f"),
+        "run_6vcpu": run("vcpu6-ramp"),
+        "tunables": small.get("settings", {}),
+    }
+
+
 def payload(bench: dict[str, Any] | None = None) -> dict[str, Any]:
     coeffs = _coefficients()
     base = M.Advanced()
+    bench = bench if bench is not None else _load_bench()
     return {
+        "lab": _lab_facts(bench),
         "coefficients": coeffs,
         "inputs": asdict(base),
         "box": {"vcpu": base.vcpu, "ram_gb": base.ram_gb, "disk_gb": D.LAB_DISK_GB},
         "presets": [{"key": key, "description": desc, "inputs": asdict(adv)} for key, (desc, adv) in M.PRESETS.items()],
-        "bench": bench if bench is not None else _load_bench(),
+        "bench": bench,
         "guide_url": GUIDE_URL,
     }
 

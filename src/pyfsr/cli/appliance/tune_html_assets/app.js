@@ -29,7 +29,7 @@
   var PRESET = {};
   P.presets.forEach(function (p) { PRESET[p.key] = p; });
 
-  var state = { inputs: clone(DEFAULTS), coeff: {}, pins: [], view: { mode: "auto" } };
+  var state = { inputs: clone(DEFAULTS), coeff: {}, pins: [], view: { mode: "auto" }, use: "prod" };
   var controls = {};
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -292,19 +292,25 @@
   // --- what the answer is for -----------------------------------------------------------------
   // Three views: "auto" (the recommended box for the workload), "size" (one of the four named sizes)
   // and "own" (the box typed under Use my own box). Each gives the box to evaluate.
+  // Production: never below the guide minimum. Lab or demo: the Lab size is the floor (no guide floor).
+  function floorFor(use) {
+    if (use === "lab") return { vcpu: P.lab.vcpu, ram_gb: P.lab.ram_gb, disk_gb: P.lab.disk_gb, disk_model: false };
+    return {
+      vcpu: BY["data.GUIDE_MIN_VCPU"].default,
+      ram_gb: BY["data.GUIDE_MIN_RAM_GB"].default,
+      disk_gb: BY["data.GUIDE_MIN_DISK_GB"].default,
+      disk_model: true
+    };
+  }
+
   function recommendation() {
-    var C = buildC(state.coeff);
-    var rec = TuneCalc.recommend(state.inputs, C);
+    var rec = TuneCalc.chooseBox(state.inputs, buildC(state.coeff), floorFor(state.use));
     if (!rec) return { mode: "auto", none: true };
-    var need = TuneCalc.calc(Object.assign({}, state.inputs, { disk_floor_gb: 0 }), C).numbers.diskTotal;
-    // Never recommend below the guide minimum: the lab-only sizes are not a supported install.
-    var vcpu = Math.max(rec.vcpu, BY["data.GUIDE_MIN_VCPU"].default);
-    var ram = Math.max(rec.ram_gb, BY["data.GUIDE_MIN_RAM_GB"].default);
-    var disk = Math.max(need, BY["data.GUIDE_MIN_DISK_GB"].default);
     return {
       mode: "auto",
-      box: { vcpu: vcpu, ram_gb: ram, disk_gb: disk },
-      floored: vcpu !== rec.vcpu || ram !== rec.ram_gb
+      box: { vcpu: rec.vcpu, ram_gb: rec.ram_gb, disk_gb: rec.disk_gb },
+      floored: rec.floored,
+      lab: state.use === "lab"
     };
   }
 
@@ -322,6 +328,7 @@
 
   // The named size that is the smallest one at least as big as the box (null when none is).
   function namedSize(box) {
+    if (box.vcpu <= P.lab.tested_vcpu && box.ram_gb <= P.lab.ram_gb && box.disk_gb <= P.lab.disk_gb) return "lab";
     for (var i = 0; i < SIZE_ORDER.length; i++) {
       var p = PRESET[SIZE_ORDER[i]].inputs;
       if (p.vcpu >= box.vcpu && p.ram_gb >= box.ram_gb && p.disk_floor_gb >= box.disk_gb) return SIZE_ORDER[i];
@@ -382,9 +389,9 @@
     if (ev.mode === "auto") {
       var key = namedSize(ev.box);
       heading = key ? SIZE_NAME[key] : "Larger than Large";
-      eyebrow.textContent = "Recommended for your SOC";
+      eyebrow.textContent = ev.lab ? "Recommended for a lab or demo" : "Recommended for your SOC";
       whyText = "The smallest box that keeps CPU, memory, concurrent users and playbook time within target for this workload." +
-        (ev.floored ? " Never sized below the guide minimum." : "");
+        (ev.lab ? " Lab size, not sized to the guide." : ev.floored ? " Never sized below the guide minimum." : "");
     } else {
       var vd = verdict(r, ev.box);
       heading = ev.mode === "size" ? ev.name : "Your box";
@@ -422,8 +429,17 @@
       '<div class="m-head">Room to grow: about ' + num(analysts) + " more analysts, " + monthText + "</div>" +
       '<div class="m-sub">Planning limit ' + num(n.uiLimit) + " analysts on this box. " + statusWord(growSt) + ".</div></div></div>";
 
-    var warns = r.warnings.map(shortWarning);
-    var warnHtml = "";
+    var needGb = TuneCalc.calc(Object.assign({}, out.inputs, { disk_floor_gb: 0 }), buildC(state.coeff)).numbers.diskTotal;
+    var warns = [];
+    if (needGb > out.inputs.disk_floor_gb) {
+      warns.push("The sizing model asks for " + num(needGb) + " GB of disk for this workload; this box has " +
+        num(out.inputs.disk_floor_gb) + " GB. The model's disk figures are for a standard install.");
+    }
+    warns = warns.concat(r.warnings.filter(function (w) { return w.indexOf("Below the FortiSOAR") !== 0; }).map(shortWarning));
+    var belowMin = out.inputs.vcpu < BY["data.GUIDE_MIN_VCPU"].default || out.inputs.ram_gb < BY["data.GUIDE_MIN_RAM_GB"].default ||
+      out.inputs.disk_floor_gb < BY["data.GUIDE_MIN_DISK_GB"].default;
+    var noteHtml = belowMin ? '<p class="lab-note">Lab size: below Fortinet\'s minimum; for labs and demos, not production.</p>' : "";
+    var warnHtml = noteHtml;
     if (warns.length) {
       warnHtml = '<ul class="warn-list">' + warns.slice(0, 2).map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>";
       if (warns.length > 2) warnHtml += '<p class="warn-more">+' + (warns.length - 2) + ' more in <a href="#d-full">Full breakdown</a>.</p>';
@@ -447,6 +463,31 @@
     });
   }
 
+  // Lab facts: every figure is measured on the bench, or untested, and says which.
+  function labFacts() {
+    var L = P.lab;
+    function runLine(run) {
+      return run.map(function (lv) {
+        return lv.users + " analysts: p50 " + lv.p50_s.toFixed(1) + " s, " + lv.error_pct.toFixed(1) + "% errors" +
+          (lv.failed_sign_ins ? " (" + lv.failed_sign_ins + " sign-in timed out)" : "");
+      }).join("; ");
+    }
+    var items = [
+      "<b>Minimum to run FortiSOAR in a lab:</b> " + L.vcpu + " vCPU / " + L.ram_gb + " GB / " + L.disk_gb +
+        " GB. Below Fortinet's minimum; labs and demos only.",
+      "<b>Measured</b> at " + L.vcpu + " vCPU: " + runLine(L.run_4vcpu) + ". CPU at 100% under load.",
+      "<b>Measured</b>: at least " + (L.min_free_mb / 1024).toFixed(1) + " GB of RAM free under load.",
+      "<b>Measured</b> at " + L.tested_vcpu + " vCPU (the tested lab profile, faster pages): " + runLine(L.run_6vcpu) + ".",
+      "<b>Measured</b> at " + L.tested_vcpu + " vCPU: sustained 1,200 alerts an hour at 3 steps.",
+      "<b>Untested</b>: RAM below " + L.ram_gb + " GB; playbook throughput at " + L.vcpu + " vCPU.",
+      "<b>Small-profile figure, not proven by a fresh build</b>: disk " + L.disk_gb + " GB.",
+      "<b>Off at this size</b>: Elasticsearch, so global search and the FortiAI knowledge base are off."
+    ];
+    var tun = Object.keys(L.tunables).map(function (k) { return k + " " + L.tunables[k]; }).join("; ");
+    return '<div class="lab-facts"><ul>' + items.map(function (t) { return "<li>" + t + "</li>"; }).join("") +
+      "</ul><details><summary>Small-profile tunables (FSR_PROFILE=small)</summary><p>" + esc(tun) + "</p></details></div>";
+  }
+
   function renderSizeCards() {
     var host = $("#size-cards");
     var sel = evaluation();
@@ -463,18 +504,35 @@
         "aria-pressed": pressed ? "true" : "false",
         "data-size": key
       });
+      var good = key === "lab"
+        ? "Good for 10 to 15 analysts at once, with pages at 4 to 6 s (measured at " + P.lab.vcpu + " vCPU)."
+        : "Good for " + p.users + " analysts at once and " + num(p.alerts_per_day) + " alerts a day.";
       card.innerHTML =
         (recKey === key ? '<span class="tag">Recommended</span>' : "") +
         '<span class="name">' + esc(SIZE_NAME[key]) + "</span>" +
         '<span class="spec">' + p.vcpu + " vCPU · " + p.ram_gb + " GB · " + diskText(p.disk_floor_gb) + "</span>" +
-        '<span class="good">Good for ' + p.users + " analysts and " + num(p.alerts_per_day) + " alerts a day" +
-        (p.ha !== "single" ? ", HA pair" : "") + ".</span>" +
-        '<span class="good">' + esc(SIZE_NOTE[key]) + "</span>";
+        '<span class="good">' + esc(good) + "</span>" +
+        (key === "lab"
+          ? '<span class="good">Minimum to run FortiSOAR in a lab. Below Fortinet\'s minimum; labs and demos only.</span>' + labFacts()
+          : '<span class="good">' + esc(SIZE_NOTE[key]) + "</span>");
       card.addEventListener("click", function () {
         state.view = { mode: "size", key: key };
         changed();
       });
       host.appendChild(card);
+    });
+  }
+
+  function renderModeToggle() {
+    var host = $("#mode-toggle");
+    host.innerHTML = "";
+    [["prod", "Production"], ["lab", "Lab or demo"]].forEach(function (o) {
+      var b = el("button", { type: "button", class: "seg-btn", "aria-pressed": state.use === o[0] ? "true" : "false" }, esc(o[1]));
+      b.addEventListener("click", function () {
+        state.use = o[0];
+        changed();
+      });
+      host.appendChild(b);
     });
   }
 
@@ -698,7 +756,8 @@
       v: 1,
       s: scenarioNow(),
       p: state.pins.map(function (p) { return { name: p.name, inputs: p.inputs, coeff: p.coeff }; }),
-      view: state.view
+      view: state.view,
+      use: state.use
     };
     var bytes = new TextEncoder().encode(JSON.stringify(payload));
     var bin = "";
@@ -727,6 +786,7 @@
       state.inputs = mergeInputs(obj.s.inputs);
       state.coeff = filterCoeff(obj.s.coeff);
       state.view = validView(obj.view);
+      state.use = obj.use === "lab" ? "lab" : "prod";
       state.pins = (Array.isArray(obj.p) ? obj.p : []).slice(0, MAX_PINS).map(function (p, n) {
         return { name: typeof p.name === "string" ? p.name : "Scenario " + (n + 2), inputs: mergeInputs(p.inputs), coeff: filterCoeff(p.coeff) };
       });
@@ -736,6 +796,7 @@
   }
 
   function changed() {
+    renderModeToggle();
     syncControls();
     renderAnswer();
     renderSizeCards();
@@ -960,7 +1021,8 @@
       version: 1,
       inputs: state.inputs,
       coefficients: state.coeff,
-      view: state.view
+      view: state.view,
+      use: state.use
     };
     var blob = new Blob([JSON.stringify(doc, null, 2) + "\n"], { type: "application/json" });
     var a = el("a", { href: URL.createObjectURL(blob), download: "fortisoar-sizing-scenario.json" });
@@ -979,6 +1041,7 @@
         state.inputs = mergeInputs(doc.inputs);
         state.coeff = filterCoeff(doc.coefficients);
         state.view = validView(doc.view);
+        state.use = doc.use === "lab" ? "lab" : "prod";
         notice("Scenario imported.");
         changed();
       } catch (e) {
