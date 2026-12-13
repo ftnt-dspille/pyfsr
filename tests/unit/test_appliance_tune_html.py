@@ -196,3 +196,22 @@ def test_presets_come_from_the_model():
     p = H.payload()
     assert [x["key"] for x in p["presets"]] == list(M.PRESETS)
     assert p["inputs"]["vcpu"] == M.Advanced().vcpu
+
+
+def test_first_view_is_simple_and_details_are_collapsed():
+    html = (H.ASSETS / "page.html").read_text(encoding="utf-8")
+    first_view = html[: html.index('<section class="stack"')]
+    assert "How big is your SOC?" in first_view
+    for jargon in ("p95", "binding", "celery", "basis", "p50"):
+        assert jargon not in first_view.lower(), jargon
+    titles = re.findall(r"<details class=\"section\"[^>]*>\s*<summary>([^<]+)<small>", html)
+    assert titles == [
+        "Use my own box",
+        "More workload detail",
+        "Full breakdown",
+        "Compare sizes",
+        "Assumptions",
+        "How we measured",
+        "Sources",
+    ]
+    assert not re.search(r"<details[^>]*\sopen", html)

@@ -1,5 +1,6 @@
-/* The page: inputs, assumptions, results, presets, compare, URL state and the benchmark charts.
- * All figures come from TuneCalc (calc.js); this file does no sizing arithmetic of its own. */
+/* The page: one simple first view (the SOC questions, the answer card, four size cards) and collapsed
+ * sections for everything else. All figures come from TuneCalc (calc.js); this file does no sizing
+ * arithmetic of its own. */
 (function () {
   "use strict";
 
@@ -10,8 +11,25 @@
   var DEFAULTS = JSON.parse(JSON.stringify(P.inputs));
   var GROUP_ORDER = ["CPU", "RAM", "Disk", "Latency", "HA", "Targets", "Settings", "Other"];
   var MAX_PINS = 3;
+  var BOX_KEYS = ["vcpu", "ram_gb", "disk_floor_gb"];
+  var SIZE_ORDER = ["lab", "standard", "recommended", "large-ha"];
+  var SIZE_NAME = { "lab": "Lab", "standard": "Standard", "recommended": "Recommended", "large-ha": "Large" };
+  var SIZE_NOTE = {
+    "lab": "Below the guide minimum: lab use only",
+    "standard": "The guide minimum",
+    "recommended": "The guide recommendation",
+    "large-ha": "Above the guide: an HA pair"
+  };
+  var PLAIN = {
+    "CPU": "CPU",
+    "RAM": "memory",
+    "UI users (5% error rule)": "concurrent users",
+    "run latency (p95 vs SLA)": "playbook run time"
+  };
+  var PRESET = {};
+  P.presets.forEach(function (p) { PRESET[p.key] = p; });
 
-  var state = { inputs: clone(DEFAULTS), coeff: {}, pins: [] };
+  var state = { inputs: clone(DEFAULTS), coeff: {}, pins: [], view: { mode: "auto" } };
   var controls = {};
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -33,6 +51,8 @@
     n.className = "notice" + (isErr ? " err" : "");
     if (msg) setTimeout(function () { if (n.textContent === msg) n.textContent = ""; }, 4000);
   }
+  function num(n) { return Math.round(n).toLocaleString("en-US"); }
+  function diskText(gb) { return gb >= 1000 ? (gb / 1000).toFixed(gb % 1000 ? 1 : 0) + " TB" : gb + " GB"; }
 
   // --- coefficients ---------------------------------------------------------------------------
   function coeffValue(key) {
@@ -46,16 +66,15 @@
     });
     return C;
   }
-  function run(inputs, coeff) {
+  function calcWith(inputs) {
     try {
-      return { r: TuneCalc.calc(inputs, buildC(coeff)) };
+      return { inputs: inputs, r: TuneCalc.calc(inputs, buildC(state.coeff)) };
     } catch (e) {
-      return { err: e.message };
+      return { inputs: inputs, err: e.message };
     }
   }
-  function currentRun() { return run(state.inputs, state.coeff); }
 
-  // --- basis badges and tooltips --------------------------------------------------------------
+  // --- basis badges and tooltips (Full breakdown and Assumptions only) ------------------------
   function badge(basis) {
     var shown = { measured: "measured", docs: "docs", fortinet: "docs", model: "model", extrapolated: "model" }[basis] || "model";
     var title = basis === shown ? "" : ' title="model basis: ' + esc(basis) + '"';
@@ -70,58 +89,67 @@
     return "over";
   }
 
-  // --- input controls -------------------------------------------------------------------------
-  var INPUT_SPECS = [
-    { group: "Box being sized", items: [
-      { k: "vcpu", label: "vCPU", min: 2, max: 64, step: 1, help: "Virtual CPUs of the box. The guide minimum is 8." },
-      { k: "ram_gb", label: "RAM (GB)", min: 8, max: 256, step: 1, help: "Memory of the box. The guide minimum is 32 GB." },
-      { k: "disk_floor_gb", label: "Disk (GB)", min: 100, max: 4000, step: 10, help: "Disk of the box. pgsql takes the rest; the guide minimum is 500 GB." }
-    ] },
-    { group: "Workload", items: [
-      { k: "users", label: "Concurrent signed-in users", min: 0, max: 100, step: 1, help: "Active UI sessions at the peak. The bench held 15 users on 6 vCPU." },
-      { k: "alerts_per_day", label: "Alerts per day", min: 0, max: 60000, step: 10, help: "Ingested alerts. Playbook runs default to 4 per alert." },
-      { k: "incidents_per_day", label: "Incidents per day", min: 0, max: 5000, step: 1, help: "Each incident keeps two alert-sizes of storage (model)." },
-      { k: "playbooks_per_day", label: "Playbook runs per day", optional: true, min: 0, max: 300000, step: 10, help: "Off means 4 runs per alert." },
-      { k: "steps_per_playbook", label: "Steps per playbook", min: 1, max: 60, step: 1, help: "Average persisted steps per run. A near node costs about 0.23 s per step (docs)." },
-      { k: "ai_per_day", label: "AI investigations per day", min: 0, max: 5000, step: 1, help: "Each costs about 60 vCPU-seconds (model, pending a measured run)." }
-    ] },
-    { group: "Connectors", items: [
-      { k: "connectors", label: "Polling connectors", min: 0, max: 50, step: 1, help: "Connectors that poll for records." },
-      { k: "polls_per_hour", label: "Polls per connector per hour", min: 0, max: 240, step: 1, help: "Each poll that returns records costs about 0.5 vCPU-seconds (model)." }
-    ] },
-    { group: "Retention", items: [
-      { k: "alert_days", label: "Alert retention (days)", min: 1, max: 730, step: 1, help: "Disk grows until this window is full." },
-      { k: "log_days", label: "Playbook log retention (days)", min: 1, max: 365, step: 1, help: "Executed playbook logs, about 5 KB per run (docs)." },
-      { k: "audit_days", label: "Audit log retention (days)", min: 1, max: 730, step: 1, help: "Audit rows kept (docs: sizing guide)." },
-      { k: "mb_per_alert", label: "MB stored per alert", min: 0, max: 5, step: 0.01, help: "Measured default 0.1 MB: about 25 KB per FortiSIEM alert as API records, times 4 for indexes and copies. Raise it when alerts carry attachments." }
-    ] },
-    { group: "Deployment", items: [
-      { k: "elasticsearch", type: "bool", label: "Elasticsearch on", help: "Global search and the FortiAI knowledge base. Adds an Elasticsearch partition." },
-      { k: "ha", type: "select", label: "Deployment", options: [["single", "Single node"], ["ha2", "HA pair (2 nodes)"], ["ha3", "HA three nodes"]], help: "A far node runs each persisted step as round trips over the link." },
-      { k: "rtt_ms", label: "Round-trip time between nodes (ms)", min: 0, max: 300, step: 1, help: "Applies only to an HA deployment. Run time grows linearly with RTT (measured sweep)." },
-      { k: "sla_run_p95_s", label: "Run p95 target (s)", min: 5, max: 600, step: 5, help: "The playbook p95 your team expects. Sets the run-latency limit." }
-    ] }
+  // --- the SOC questions, the box and the detail fields ---------------------------------------
+  var SOC_SPECS = [
+    { k: "users", label: "Analysts signed in at once", min: 0, max: 100, step: 1,
+      help: "The most people using the console at the same moment." },
+    { k: "alerts_per_day", label: "Alerts per day", min: 0, max: 60000, step: 10,
+      help: "New alerts your SOC receives in a day." },
+    { k: "playbooks_per_day", label: "Playbook runs per day", optional: true, min: 0, max: 300000, step: 10,
+      help: "Left automatic, this assumes 4 runs per alert." },
+    { k: "ai_per_day", label: "AI investigations per day", min: 0, max: 5000, step: 1,
+      help: "Automated investigations started each day. Zero if you do not use them." },
+    { k: "ha", type: "select", label: "High availability",
+      options: [["single", "None: one box"], ["ha2", "2 nodes"], ["ha3", "3 nodes"]],
+      help: "Two or three boxes that share the work." },
+    { k: "rtt_ms", label: "Latency between the nodes (ms)", min: 0, max: 300, step: 1,
+      help: "Round-trip time between the nodes. Playbooks take longer the further apart they are. Shown with HA only." },
+    { k: "elasticsearch", type: "bool", label: "Global search (Elasticsearch)",
+      help: "Search across all records. Adds a disk partition." }
+  ];
+  var BOX_SPECS = [
+    { k: "vcpu", label: "vCPU", min: 2, max: 64, step: 1, help: "Virtual CPUs of the box. The guide minimum is 8." },
+    { k: "ram_gb", label: "RAM (GB)", min: 8, max: 256, step: 1, help: "Memory of the box. The guide minimum is 32 GB." },
+    { k: "disk_floor_gb", label: "Disk (GB)", min: 100, max: 4000, step: 10,
+      help: "Disk of the box. The database takes the rest; the guide minimum is 500 GB." }
+  ];
+  var DETAIL_SPECS = [
+    { k: "incidents_per_day", label: "Incidents per day", min: 0, max: 5000, step: 1,
+      help: "Each incident keeps two alert-sizes of storage (model)." },
+    { k: "steps_per_playbook", label: "Steps per playbook run", min: 1, max: 60, step: 1,
+      help: "Average persisted steps per run. Each step costs about 0.23 s on a near node (docs)." },
+    { k: "connectors", label: "Polling connectors", min: 0, max: 50, step: 1, help: "Connectors that poll for records." },
+    { k: "polls_per_hour", label: "Polls per connector per hour", min: 0, max: 240, step: 1,
+      help: "Each poll that returns records costs about 0.5 vCPU-seconds (model)." },
+    { k: "alert_days", label: "Alert retention (days)", min: 1, max: 730, step: 1,
+      help: "Disk grows until this window is full." },
+    { k: "log_days", label: "Playbook log retention (days)", min: 1, max: 365, step: 1,
+      help: "Executed playbook logs, about 5 KB per run (docs)." },
+    { k: "audit_days", label: "Audit log retention (days)", min: 1, max: 730, step: 1,
+      help: "Audit rows kept (docs: sizing guide)." },
+    { k: "mb_per_alert", label: "MB stored per alert", min: 0, max: 5, step: 0.01,
+      help: "Measured default 0.1 MB: about 25 KB per FortiSIEM alert as API records, times 4 for indexes and copies. Raise it when alerts carry attachments." },
+    { k: "sla_run_p95_s", label: "Playbook time your team expects (s)", min: 5, max: 600, step: 5,
+      help: "How long a playbook run may take before it counts as too slow." }
   ];
 
   function clampTo(spec, v) { return Math.min(spec.max, Math.max(spec.min, v)); }
 
-  function buildInputs() {
-    var host = $("#input-groups");
+  function fillFields(host, specs) {
     host.innerHTML = "";
-    INPUT_SPECS.forEach(function (g) {
-      var wrap = el("div", { class: "group" }, "<h3>" + esc(g.group) + "</h3>");
-      g.items.forEach(function (spec) { wrap.appendChild(makeInput(spec)); });
-      host.appendChild(wrap);
-    });
+    specs.forEach(function (spec) { host.appendChild(makeInput(spec)); });
   }
 
+  // A numeric control (range and number box), a select, or a checkbox. The playbook-runs field
+  // (spec.optional) is a number that is off until its own switch is set.
   function makeInput(spec) {
-    var row = el("div", { class: "field" });
+    var row = el("div", { class: "field" + (spec.wide ? " wide" : ""), "data-key": spec.k });
     if (spec.type === "bool") {
+      var lab = el("label", { class: "check", for: "in-" + spec.k }, "");
       var cb = el("input", { type: "checkbox", id: "in-" + spec.k });
-      row.appendChild(el("div", { class: "check" }, ""));
-      row.firstChild.appendChild(cb);
-      row.firstChild.appendChild(el("label", { for: "in-" + spec.k, class: "lbl" }, esc(spec.label)));
+      lab.appendChild(cb);
+      lab.appendChild(document.createTextNode(spec.label));
+      row.appendChild(lab);
       cb.addEventListener("change", function () { setInput(spec.k, cb.checked); });
       controls[spec.k] = { input: cb, spec: spec };
     } else if (spec.type === "select") {
@@ -135,36 +163,38 @@
       row.appendChild(el("label", { class: "lbl", for: "in-" + spec.k }, esc(spec.label)));
       var ctl = el("div", { class: "ctl" });
       var range = el("input", { type: "range", min: spec.min, max: spec.max, step: spec.step, "aria-label": spec.label });
-      var num = el("input", { type: "number", id: "in-" + spec.k, min: spec.min, max: spec.max, step: spec.step });
+      var numIn = el("input", { type: "number", id: "in-" + spec.k, min: spec.min, max: spec.max, step: spec.step });
       ctl.appendChild(range);
-      ctl.appendChild(num);
+      ctl.appendChild(numIn);
+      var entry = { range: range, number: numIn, spec: spec };
       if (spec.optional) {
-        var off = el("label", { class: "check muted" }, "");
+        var off = el("label", { class: "check" }, "");
         var on = el("input", { type: "checkbox" });
         off.appendChild(on);
-        off.appendChild(document.createTextNode(" set"));
-        ctl.appendChild(off);
+        off.appendChild(document.createTextNode("Set my own number"));
+        row.appendChild(off);
         on.addEventListener("change", function () {
           setInput(spec.k, on.checked ? Math.round(state.inputs.alerts_per_day * 4) : null);
         });
-        controls[spec.k] = { range: range, number: num, spec: spec, toggle: on };
-      } else {
-        controls[spec.k] = { range: range, number: num, spec: spec };
+        entry.toggle = on;
       }
+      controls[spec.k] = entry;
       range.addEventListener("input", function () { setInput(spec.k, Number(range.value)); });
-      num.addEventListener("input", function () {
-        if (num.value === "" && spec.optional) return setInput(spec.k, null);
-        var v = Number(num.value);
-        if (num.value !== "" && isFinite(v)) setInput(spec.k, v);
+      numIn.addEventListener("input", function () {
+        if (numIn.value === "" && spec.optional) return setInput(spec.k, null);
+        var v = Number(numIn.value);
+        if (numIn.value !== "" && isFinite(v)) setInput(spec.k, v);
       });
       row.appendChild(ctl);
     }
     if (spec.help) row.appendChild(el("p", { class: "help" }, esc(spec.help)));
+    controls[spec.k].row = row;
     return row;
   }
 
   function setInput(k, v) {
     state.inputs[k] = v;
+    if (BOX_KEYS.indexOf(k) >= 0) state.view = { mode: "own" };
     changed();
   }
 
@@ -207,19 +237,19 @@
       var spec = coefRange(c.default);
       var ctl = el("div", { class: "ctl" });
       var range = el("input", { type: "range", min: spec.min, max: spec.max, step: spec.step, "aria-label": c.name });
-      var num = el("input", { type: "number", step: "any", "aria-label": c.name + " value" });
+      var numIn = el("input", { type: "number", step: "any", "aria-label": c.name + " value" });
       var reset = el("button", { type: "button", class: "small", title: "Reset to the default" }, "reset");
       ctl.appendChild(range);
-      ctl.appendChild(num);
+      ctl.appendChild(numIn);
       ctl.appendChild(reset);
       row.appendChild(ctl);
       range.addEventListener("input", function () { setCoeff(c.key, Number(range.value)); });
-      num.addEventListener("input", function () {
-        var v = Number(num.value);
-        if (num.value !== "" && isFinite(v)) setCoeff(c.key, v);
+      numIn.addEventListener("input", function () {
+        var v = Number(numIn.value);
+        if (numIn.value !== "" && isFinite(v)) setCoeff(c.key, v);
       });
       reset.addEventListener("click", function () { delete state.coeff[c.key]; changed(); });
-      controls["c:" + c.key] = { range: range, number: num, spec: spec, row: row, coeff: true };
+      controls["c:" + c.key] = { range: range, number: numIn, spec: spec, row: row, coeff: true };
     } else {
       row.appendChild(el("div", { class: "readonly" }, esc(JSON.stringify(c.default))));
     }
@@ -253,55 +283,213 @@
       else if (document.activeElement !== ctl.number) ctl.number.value = String(val);
       if (val !== null && val !== undefined) ctl.range.value = String(clampTo(spec, val));
     });
+    // Round-trip time only means something with HA on.
+    if (controls.rtt_ms) controls.rtt_ms.row.hidden = state.inputs.ha === "single";
     var edited = Object.keys(state.coeff).length;
     $("#assump-count").textContent = edited ? edited + " edited of " + COEF.filter(function (c) { return c.editable; }).length : "all at defaults";
   }
 
-  // --- presets --------------------------------------------------------------------------------
-  function presetTitle(key) {
-    var t = key.replace(/-/g, " ");
-    t = t.charAt(0).toUpperCase() + t.slice(1);
-    return t.replace(/\bha\b/, "HA");
+  // --- what the answer is for -----------------------------------------------------------------
+  // Three views: "auto" (the recommended box for the workload), "size" (one of the four named sizes)
+  // and "own" (the box typed under Use my own box). Each gives the box to evaluate.
+  function recommendation() {
+    var C = buildC(state.coeff);
+    var rec = TuneCalc.recommend(state.inputs, C);
+    if (!rec) return { mode: "auto", none: true };
+    var need = TuneCalc.calc(Object.assign({}, state.inputs, { disk_floor_gb: 0 }), C).numbers.diskTotal;
+    // Never recommend below the guide minimum: the lab-only sizes are not a supported install.
+    var vcpu = Math.max(rec.vcpu, BY["data.GUIDE_MIN_VCPU"].default);
+    var ram = Math.max(rec.ram_gb, BY["data.GUIDE_MIN_RAM_GB"].default);
+    var disk = Math.max(need, BY["data.GUIDE_MIN_DISK_GB"].default);
+    return {
+      mode: "auto",
+      box: { vcpu: vcpu, ram_gb: ram, disk_gb: disk },
+      floored: vcpu !== rec.vcpu || ram !== rec.ram_gb
+    };
   }
 
-  function renderPresets() {
-    var host = $("#preset-cards");
+  function evaluation() {
+    var v = state.view || { mode: "auto" };
+    if (v.mode === "size" && PRESET[v.key]) {
+      var pi = PRESET[v.key].inputs;
+      return { mode: "size", key: v.key, name: SIZE_NAME[v.key], box: { vcpu: pi.vcpu, ram_gb: pi.ram_gb, disk_gb: pi.disk_floor_gb } };
+    }
+    if (v.mode === "own") {
+      return { mode: "own", box: { vcpu: state.inputs.vcpu, ram_gb: state.inputs.ram_gb, disk_gb: state.inputs.disk_floor_gb } };
+    }
+    return recommendation();
+  }
+
+  // The named size that is the smallest one at least as big as the box (null when none is).
+  function namedSize(box) {
+    for (var i = 0; i < SIZE_ORDER.length; i++) {
+      var p = PRESET[SIZE_ORDER[i]].inputs;
+      if (p.vcpu >= box.vcpu && p.ram_gb >= box.ram_gb && p.disk_floor_gb >= box.disk_gb) return SIZE_ORDER[i];
+    }
+    return null;
+  }
+
+  // The figures for an evaluation: the workload from the questions, on that evaluation's box.
+  function evaluate(ev) {
+    if (ev.none) return null;
+    var inputs = Object.assign({}, state.inputs, { vcpu: ev.box.vcpu, ram_gb: ev.box.ram_gb, disk_floor_gb: ev.box.disk_gb });
+    return calcWith(inputs);
+  }
+
+  function currentInputs() {
+    var out = evaluate(evaluation());
+    return out && out.r ? out.inputs : state.inputs;
+  }
+
+  function verdict(r, box) {
+    var over = Object.keys(r.utils).filter(function (k) { return r.utils[k] > 1; });
+    if (!over.length) {
+      return { ok: true, text: "Fits your SOC. The tightest limit is " + PLAIN[r.bindingKey] + " at " +
+        Math.round(r.utils[r.bindingKey] * 100) + "% of its target." };
+    }
+    var worst = r.bindingKey;
+    return { ok: false, text: "Too small for your SOC: " + PLAIN[worst] + " would run at " +
+      Math.round(r.utils[worst] * 100) + "% of its target." };
+  }
+
+  function shortWarning(w) {
+    if (w.indexOf("Below the FortiSOAR") === 0) return "Below the guide minimum: lab and small-profile use only.";
+    return w;
+  }
+
+  // Traffic lights for the three answer metrics.
+  function statusWord(st) { return st === "ok" ? "within target" : st === "tight" ? "close to target" : "over target"; }
+
+  function renderAnswer() {
+    var ev = evaluation();
+    var eyebrow = $("#answer-eyebrow");
+    var body = $("#answer-body");
+    var back = $("#btn-back");
+    back.hidden = ev.mode === "auto";
+    if (ev.none) {
+      eyebrow.textContent = "Recommended for your SOC";
+      body.innerHTML = '<p class="notice err">No box up to 64 vCPU and 128 GB keeps every limit within target for this workload. Try fewer alerts or runs.</p>';
+      return;
+    }
+    var out = evaluate(ev);
+    if (out.err) {
+      body.innerHTML = '<p class="notice err">' + esc(out.err) + "</p>";
+      return;
+    }
+    var r = out.r;
+    var n = r.numbers;
+    var heading, whyText, whyClass = "";
+    if (ev.mode === "auto") {
+      var key = namedSize(ev.box);
+      heading = key ? SIZE_NAME[key] : "Larger than Large";
+      eyebrow.textContent = "Recommended for your SOC";
+      whyText = "The smallest box that keeps CPU, memory, concurrent users and playbook time within target for this workload." +
+        (ev.floored ? " Never sized below the guide minimum." : "");
+    } else {
+      var vd = verdict(r, ev.box);
+      heading = ev.mode === "size" ? ev.name : "Your box";
+      eyebrow.textContent = ev.mode === "size"
+        ? "How " + ev.name + " would cope with your SOC"
+        : "How your own box would cope with your SOC";
+      whyText = vd.text;
+      whyClass = vd.ok ? "verdict-ok" : "verdict-over";
+    }
+
+    // Metric 1: pages. Colour follows the concurrent-user limit.
+    var pageSt = statusOf(r.utils["UI users (5% error rule)"]);
+    var pages = '<div class="metric st-' + pageSt + '"><span class="dot"></span><div>' +
+      '<div class="m-head">Pages load in about ' + (n.p50UiMs / 1000).toFixed(1) + " s</div>" +
+      '<div class="m-sub">With ' + num(state.inputs.users) + " analysts signed in. " + statusWord(pageSt) + ".</div></div></div>";
+
+    // Metric 2: playbooks. Colour follows the run-time target; far-node figure when HA is on.
+    var runSt = statusOf(r.utils["run latency (p95 vs SLA)"]);
+    var far = state.inputs.ha !== "single" && state.inputs.rtt_ms > 0 && n.p95RunS > n.nearRunS + 0.05;
+    var runSub = far
+      ? "On the far node about " + n.p95RunS.toFixed(1) + " s, " + state.inputs.rtt_ms + " ms apart. " + statusWord(runSt) + "."
+      : "On a single node. " + statusWord(runSt) + ".";
+    var runs = '<div class="metric st-' + runSt + '"><span class="dot"></span><div>' +
+      '<div class="m-head">Playbooks finish in about ' + n.nearRunS.toFixed(1) + " s</div>" +
+      '<div class="m-sub">' + runSub + "</div></div></div>";
+
+    // Metric 3: room to grow. Worst of the analyst room and the disk months.
+    var analysts = Math.max(0, Math.floor(n.uiLimit - state.inputs.users));
+    var months = n.monthsToFill;
+    var roomSt = statusOf(r.utils["UI users (5% error rule)"]);
+    var diskSt = !isFinite(months) ? "ok" : months < 12 ? "over" : months < 24 ? "tight" : "ok";
+    var growSt = roomSt === "over" || diskSt === "over" ? "over" : roomSt === "tight" || diskSt === "tight" ? "tight" : "ok";
+    var monthText = !isFinite(months) ? "no growth to fill the disk" : months >= 36 ? "over 3 years of disk" : Math.round(months) + " months of disk";
+    var room = '<div class="metric st-' + growSt + '"><span class="dot"></span><div>' +
+      '<div class="m-head">Room to grow: about ' + num(analysts) + " more analysts, " + monthText + "</div>" +
+      '<div class="m-sub">Planning limit ' + num(n.uiLimit) + " analysts on this box. " + statusWord(growSt) + ".</div></div></div>";
+
+    var warns = r.warnings.map(shortWarning);
+    var warnHtml = "";
+    if (warns.length) {
+      warnHtml = '<ul class="warn-list">' + warns.slice(0, 2).map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>";
+      if (warns.length > 2) warnHtml += '<p class="warn-more">+' + (warns.length - 2) + ' more in <a href="#d-full">Full breakdown</a>.</p>';
+    }
+
+    var specLine = out.inputs.vcpu + " vCPU · " + out.inputs.ram_gb + " GB RAM · " + diskText(out.inputs.disk_floor_gb) + " disk";
+    body.innerHTML =
+      '<h2 class="box-name" id="answer-name">' + esc(heading) + "</h2>" +
+      '<p class="box-spec">' + esc(specLine) + "</p>" +
+      '<p class="box-why ' + whyClass + '">' + esc(whyText) + "</p>" +
+      '<div class="metrics">' + pages + runs + room + "</div>" +
+      warnHtml +
+      '<div class="answer-foot"><button type="button" class="small" id="btn-use-box">Use this box as my own box</button></div>';
+    $("#btn-use-box").addEventListener("click", function () {
+      state.inputs.vcpu = out.inputs.vcpu;
+      state.inputs.ram_gb = out.inputs.ram_gb;
+      state.inputs.disk_floor_gb = out.inputs.disk_floor_gb;
+      state.view = { mode: "own" };
+      notice("This box is now your own box.");
+      changed();
+    });
+  }
+
+  function renderSizeCards() {
+    var host = $("#size-cards");
+    var sel = evaluation();
+    var recKey = null;
+    var rec = recommendation();
+    if (!rec.none) recKey = namedSize(rec.box);
     host.innerHTML = "";
-    P.presets.forEach(function (p) {
-      var out = run(p.inputs, state.coeff);
-      var same = JSON.stringify(p.inputs) === JSON.stringify(state.inputs);
-      var card = el("div", { class: "card" + (same ? " active" : "") });
-      var body = '<h3>' + esc(presetTitle(p.key)) + "</h3>" + '<p class="desc">' + esc(p.description) + "</p>";
-      if (out.err) {
-        body += '<p class="notice err">' + esc(out.err) + "</p>";
-      } else {
-        var r = out.r;
-        var parts = Object.keys(r.partitions).map(function (k) {
-          return "<dt>" + esc(k) + "</dt><dd>" + esc(r.partitions[k].value) + "</dd>";
-        }).join("");
-        body += "<dl>" +
-          "<dt>vCPU / RAM</dt><dd>" + p.inputs.vcpu + " / " + p.inputs.ram_gb + " GB</dd>" +
-          "<dt>Disk</dt><dd>" + esc(r.disk.value) + "</dd>" + parts +
-          "<dt>Users</dt><dd>" + p.inputs.users + "</dd>" +
-          "<dt>Alerts/day</dt><dd>" + p.inputs.alerts_per_day + "</dd>" +
-          "<dt>Binding</dt><dd>" + esc(r.binding) + "</dd>" +
-          "<dt>Warnings</dt><dd>" + r.warnings.length + "</dd></dl>";
-      }
-      card.innerHTML = body;
-      var btn = el("button", { type: "button", class: "small" }, same ? "Loaded" : "Load this preset");
-      btn.addEventListener("click", function () { loadPreset(p); });
-      card.appendChild(btn);
+    SIZE_ORDER.forEach(function (key) {
+      var p = PRESET[key].inputs;
+      var pressed = sel.mode === "size" && sel.key === key;
+      var card = el("button", {
+        type: "button",
+        class: "size-card" + (recKey === key ? " rec" : ""),
+        "aria-pressed": pressed ? "true" : "false",
+        "data-size": key
+      });
+      card.innerHTML =
+        (recKey === key ? '<span class="tag">Recommended</span>' : "") +
+        '<span class="name">' + esc(SIZE_NAME[key]) + "</span>" +
+        '<span class="spec">' + p.vcpu + " vCPU · " + p.ram_gb + " GB · " + diskText(p.disk_floor_gb) + "</span>" +
+        '<span class="good">Good for ' + p.users + " analysts and " + num(p.alerts_per_day) + " alerts a day" +
+        (p.ha !== "single" ? ", HA pair" : "") + ".</span>" +
+        '<span class="good">' + esc(SIZE_NOTE[key]) + "</span>";
+      card.addEventListener("click", function () {
+        state.view = { mode: "size", key: key };
+        changed();
+      });
       host.appendChild(card);
     });
   }
 
-  function loadPreset(p) {
-    state.inputs = mergeInputs(p.inputs);
-    notice("Loaded " + presetTitle(p.key) + ".");
-    changed();
+  // --- Use my own box, More workload detail ----------------------------------------------------
+  function buildSections() {
+    fillFields($("#soc-fields"), SOC_SPECS);
+    fillFields($("#own-fields"), BOX_SPECS);
+    fillFields($("#detail-fields"), DETAIL_SPECS);
+    $("#btn-evaluate-own").addEventListener("click", function () {
+      state.view = { mode: "own" };
+      changed();
+    });
   }
 
-  // --- results --------------------------------------------------------------------------------
+  // --- Full breakdown (the old results, with badges and reasons) -------------------------------
   function barRow(label, util, target, ratio, item) {
     var scale = 1.25;
     var st = statusOf(ratio);
@@ -317,15 +505,20 @@
       why(item.reason) + "</td></tr>";
   }
 
-  function renderResults() {
-    var host = $("#results");
-    var out = currentRun();
+  function renderFull() {
+    var host = $("#full");
+    var ev = evaluation();
+    var out = ev.none ? null : evaluate(ev);
+    if (!out) {
+      host.innerHTML = '<p class="notice err">No box to break down for this workload.</p>';
+      return;
+    }
     if (out.err) {
       host.innerHTML = '<p class="notice err">' + esc(out.err) + "</p>";
       return;
     }
     var r = out.r;
-    var i = state.inputs;
+    var i = out.inputs;
     var cpuT = BY["data.CPU_TARGET_UTILISATION"].default;
     var ramT = BY["data.RAM_TARGET_UTILISATION"].default;
     var s = '<div class="summary">' +
@@ -365,37 +558,35 @@
     host.innerHTML = s;
   }
 
-  // --- size it for me -----------------------------------------------------------------------
-  function sizeMe() {
-    var host = $("#sizeme-result");
-    var rec = TuneCalc.recommend(state.inputs, buildC(state.coeff));
-    if (!rec) {
-      host.innerHTML = '<p class="notice err">No box in the search range (up to 64 vCPU and 128 GB) keeps every limit within target for this workload.</p>';
-      return;
-    }
-    var need = run(Object.assign({}, state.inputs, { disk_floor_gb: 0 }), state.coeff).r.numbers.diskTotal;
-    var disk = Math.max(need, BY["data.GUIDE_MIN_DISK_GB"].default);
-    host.innerHTML = '<div class="result-box"><strong>Smallest box that fits: ' + rec.vcpu + " vCPU, " + rec.ram_gb +
-      " GB RAM, " + disk + " GB disk</strong><p class=\"muted\">Binding constraint on that box: " + esc(rec.result.binding) +
-      ". Disk: " + need + " GB needed by the workload, at least the guide minimum.</p>" +
-      '<button type="button" class="small" id="btn-use-box">Use this box</button></div>';
-    $("#btn-use-box").addEventListener("click", function () {
-      state.inputs.vcpu = rec.vcpu;
-      state.inputs.ram_gb = rec.ram_gb;
-      state.inputs.disk_floor_gb = disk;
-      changed();
+  // --- presets (workload buttons) and compare -------------------------------------------------
+  function presetTitle(key) { return SIZE_NAME[key] || key; }
+
+  function renderPresetButtons() {
+    var host = $("#preset-buttons");
+    host.innerHTML = "";
+    SIZE_ORDER.forEach(function (key) {
+      var b = el("button", { type: "button", class: "small" }, "Load the " + presetTitle(key) + " workload");
+      b.addEventListener("click", function () { loadPreset(PRESET[key]); });
+      host.appendChild(b);
     });
   }
 
-  // --- compare --------------------------------------------------------------------------------
+  function loadPreset(p) {
+    state.inputs = mergeInputs(p.inputs);
+    state.view = { mode: "auto" };
+    notice("Loaded the " + presetTitle(p.key) + " workload.");
+    changed();
+  }
+
   function renderCompare() {
-    var cols = [{ name: "Current", inputs: state.inputs, coeff: state.coeff, current: true }].concat(
+    var cur = currentInputs();
+    var cols = [{ name: "Current", inputs: cur, coeff: state.coeff, current: true }].concat(
       state.pins.map(function (p, idx) { return { name: p.name, inputs: p.inputs, coeff: p.coeff, idx: idx }; })
     );
     $("#pin-count").textContent = state.pins.length + " of " + MAX_PINS + " pinned";
     $("#btn-pin").disabled = state.pins.length >= MAX_PINS;
-    var runs = cols.map(function (c) { return run(c.inputs, c.coeff); });
-    var head = "<tr><th>Scenario</th>" + cols.map(function (c, n) {
+    var runs = cols.map(function (c) { return runFor(c.inputs, c.coeff); });
+    var head = "<tr><th>Scenario</th>" + cols.map(function (c) {
       if (c.current) return '<th class="num">Current (editing)</th>';
       return '<th><input type="text" value="' + esc(c.name) + '" data-pin="' + c.idx + '" aria-label="Scenario name"><div class="actions-row" style="margin-top:4px"><button type="button" class="small" data-load="' + c.idx + '">Load</button><button type="button" class="small" data-remove="' + c.idx + '">Remove</button></div></th>';
     }).join("") + "</tr>";
@@ -431,6 +622,7 @@
         var p = state.pins[Number(b.getAttribute("data-load"))];
         state.inputs = mergeInputs(p.inputs);
         state.coeff = filterCoeff(p.coeff);
+        state.view = { mode: "own" };
         changed();
       });
     });
@@ -442,16 +634,23 @@
     });
   }
 
+  function runFor(inputs, coeff) {
+    try {
+      return { r: TuneCalc.calc(inputs, buildC(coeff)) };
+    } catch (e) {
+      return { err: e.message };
+    }
+  }
+
   function pct(x) { return (x * 100).toFixed(0) + "%"; }
   function statusCell(text, ratio) { return '<span class="txt-' + statusOf(ratio) + '">' + esc(text) + "</span>"; }
 
-  // --- pins and scenario state ----------------------------------------------------------------
   function pinCurrent() {
     if (state.pins.length >= MAX_PINS) {
       notice("Three scenarios are pinned; remove one first.", true);
       return;
     }
-    state.pins.push({ name: "Scenario " + (state.pins.length + 2), inputs: clone(state.inputs), coeff: clone(state.coeff) });
+    state.pins.push({ name: "Scenario " + (state.pins.length + 2), inputs: clone(currentInputs()), coeff: clone(state.coeff) });
     changed();
   }
 
@@ -481,13 +680,26 @@
     return out;
   }
 
+  function validView(v) {
+    if (!v || typeof v !== "object") return { mode: "auto" };
+    if (v.mode === "own") return { mode: "own" };
+    if (v.mode === "size" && PRESET[v.key]) return { mode: "size", key: v.key };
+    return { mode: "auto" };
+  }
+
   function scenarioNow() {
     return { inputs: clone(state.inputs), coeff: clone(state.coeff) };
   }
 
+  // --- URL state (the same #s= format, plus the view) ------------------------------------------
   var lastHash = "";
   function encodeState() {
-    var payload = { v: 1, s: scenarioNow(), p: state.pins.map(function (p) { return { name: p.name, inputs: p.inputs, coeff: p.coeff }; }) };
+    var payload = {
+      v: 1,
+      s: scenarioNow(),
+      p: state.pins.map(function (p) { return { name: p.name, inputs: p.inputs, coeff: p.coeff }; }),
+      view: state.view
+    };
     var bytes = new TextEncoder().encode(JSON.stringify(payload));
     var bin = "";
     bytes.forEach(function (b) { bin += String.fromCharCode(b); });
@@ -514,6 +726,7 @@
       if (!obj || obj.v !== 1 || !obj.s) throw new Error("unknown format");
       state.inputs = mergeInputs(obj.s.inputs);
       state.coeff = filterCoeff(obj.s.coeff);
+      state.view = validView(obj.view);
       state.pins = (Array.isArray(obj.p) ? obj.p : []).slice(0, MAX_PINS).map(function (p, n) {
         return { name: typeof p.name === "string" ? p.name : "Scenario " + (n + 2), inputs: mergeInputs(p.inputs), coeff: filterCoeff(p.coeff) };
       });
@@ -524,63 +737,11 @@
 
   function changed() {
     syncControls();
-    renderResults();
-    renderPresets();
+    renderAnswer();
+    renderSizeCards();
+    renderFull();
     renderCompare();
     saveHash();
-  }
-
-  // --- export, import, copy -------------------------------------------------------------------
-  function exportJson() {
-    var doc = {
-      format: "pyfsr-tune-scenario",
-      version: 1,
-      inputs: state.inputs,
-      coefficients: state.coeff
-    };
-    var blob = new Blob([JSON.stringify(doc, null, 2) + "\n"], { type: "application/json" });
-    var a = el("a", { href: URL.createObjectURL(blob), download: "fortisoar-sizing-scenario.json" });
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    notice("Scenario exported.");
-  }
-
-  function importJson(file) {
-    var reader = new FileReader();
-    reader.onload = function () {
-      try {
-        var doc = JSON.parse(String(reader.result));
-        if (doc.format !== "pyfsr-tune-scenario" || doc.version !== 1) throw new Error("not a sizing scenario (version 1)");
-        state.inputs = mergeInputs(doc.inputs);
-        state.coeff = filterCoeff(doc.coefficients);
-        notice("Scenario imported.");
-        changed();
-      } catch (e) {
-        notice("Import failed: " + e.message, true);
-      }
-    };
-    reader.readAsText(file);
-  }
-
-  function copyLink() {
-    var url = location.href;
-    var done = function () { notice("Link copied."); };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(done, function () { fallbackCopy(url, done); });
-    } else {
-      fallbackCopy(url, done);
-    }
-  }
-  function fallbackCopy(text, done) {
-    var t = el("textarea", { readonly: "readonly" });
-    t.value = text;
-    t.style.position = "fixed";
-    t.style.opacity = "0";
-    document.body.appendChild(t);
-    t.select();
-    try { document.execCommand("copy"); done(); } catch (e) { notice("Copy failed: select the address bar instead.", true); }
-    t.remove();
   }
 
   // --- benchmarks ------------------------------------------------------------------------------
@@ -792,11 +953,67 @@
     if (slot) slot.parentNode.replaceChild(link, slot);
   }
 
+  // --- export, import, copy -------------------------------------------------------------------
+  function exportJson() {
+    var doc = {
+      format: "pyfsr-tune-scenario",
+      version: 1,
+      inputs: state.inputs,
+      coefficients: state.coeff,
+      view: state.view
+    };
+    var blob = new Blob([JSON.stringify(doc, null, 2) + "\n"], { type: "application/json" });
+    var a = el("a", { href: URL.createObjectURL(blob), download: "fortisoar-sizing-scenario.json" });
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    notice("Scenario exported.");
+  }
+
+  function importJson(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var doc = JSON.parse(String(reader.result));
+        if (doc.format !== "pyfsr-tune-scenario" || doc.version !== 1) throw new Error("not a sizing scenario (version 1)");
+        state.inputs = mergeInputs(doc.inputs);
+        state.coeff = filterCoeff(doc.coefficients);
+        state.view = validView(doc.view);
+        notice("Scenario imported.");
+        changed();
+      } catch (e) {
+        notice("Import failed: " + e.message, true);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function copyLink() {
+    var url = location.href;
+    var done = function () { notice("Link copied."); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done, function () { fallbackCopy(url, done); });
+    } else {
+      fallbackCopy(url, done);
+    }
+  }
+  function fallbackCopy(text, done) {
+    var t = el("textarea", { readonly: "readonly" });
+    t.value = text;
+    t.style.position = "fixed";
+    t.style.opacity = "0";
+    document.body.appendChild(t);
+    t.select();
+    try { document.execCommand("copy"); done(); } catch (e) { notice("Copy failed: select the address bar instead.", true); }
+    t.remove();
+  }
+
   // --- boot -------------------------------------------------------------------------------------
   function init() {
     loadHash();
-    buildInputs();
+    buildSections();
     buildAssumptions();
+    renderPresetButtons();
     renderSources();
     renderBench();
     $("#btn-copy").addEventListener("click", copyLink);
@@ -810,6 +1027,7 @@
     $("#btn-reset").addEventListener("click", function () {
       state.inputs = clone(DEFAULTS);
       state.coeff = {};
+      state.view = { mode: "auto" };
       notice("Inputs and assumptions reset to the defaults.");
       changed();
     });
@@ -818,7 +1036,10 @@
       notice("Assumptions reset to the defaults.");
       changed();
     });
-    $("#btn-sizeme").addEventListener("click", sizeMe);
+    $("#btn-back").addEventListener("click", function () {
+      state.view = { mode: "auto" };
+      changed();
+    });
     $("#btn-pin").addEventListener("click", pinCurrent);
     window.addEventListener("hashchange", function () {
       if (location.hash === lastHash) return;

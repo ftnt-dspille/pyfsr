@@ -10,71 +10,108 @@
 </style>
 </head>
 <body>
+<div class="page">
+
 <header class="top">
-  <div class="titles">
-    <h1>FortiSOAR sizing calculator</h1>
-    <p class="lede">Size a FortiSOAR box from the workload. Every figure shows its basis: <span class="badge b-measured">measured</span> from the bench runs below, <span class="badge b-docs">docs</span> from the FortiSOAR documentation, or <span class="badge b-model">model</span> from an assumption you can change under Assumptions.</p>
-  </div>
-  <div class="actions">
-    <button type="button" id="btn-copy">Copy link</button>
-    <button type="button" id="btn-export">Export JSON</button>
-    <button type="button" id="btn-import">Import JSON</button>
+  <h1>FortiSOAR sizing calculator</h1>
+  <div class="toolbar" role="toolbar" aria-label="Share and manage this sizing">
+    <button type="button" class="icon" id="btn-copy" title="Copy a link to this sizing" aria-label="Copy a link to this sizing">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07"/></svg>
+    </button>
+    <button type="button" class="icon" id="btn-export" title="Export this scenario as JSON" aria-label="Export this scenario as JSON">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>
+    </button>
+    <button type="button" class="icon" id="btn-import" title="Import a scenario JSON" aria-label="Import a scenario JSON">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M4 17v3h16v-3"/></svg>
+    </button>
     <input type="file" id="file-import" accept="application/json,.json" hidden>
-    <button type="button" id="btn-reset">Reset all</button>
+    <button type="button" class="icon" id="btn-reset" title="Reset everything to the defaults" aria-label="Reset everything to the defaults">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+    </button>
   </div>
   <p class="notice" id="notice" role="status" aria-live="polite"></p>
 </header>
 
-<section class="panel presets" aria-labelledby="h-presets">
-  <h2 id="h-presets">Presets</h2>
-  <p class="muted">Click a card to load its workload and box into the calculator. The figures on each card use the current assumptions.</p>
-  <div id="preset-cards" class="cards"></div>
+<p class="lede">Answer a few questions about your SOC and this page recommends a FortiSOAR box. Everything else is under the sections at the bottom.</p>
+
+<section class="card" id="soc" aria-labelledby="h-soc">
+  <h2 id="h-soc">How big is your SOC?</h2>
+  <div id="soc-fields" class="fields"></div>
 </section>
 
-<main class="cols">
-  <section class="col inputs" aria-labelledby="h-inputs">
-    <h2 id="h-inputs">Workload and box</h2>
-    <div id="input-groups"></div>
-    <div class="sizeme">
-      <button type="button" id="btn-sizeme">Size it for me</button>
-      <p class="muted">Finds the smallest vCPU and RAM that keep every limit within target for this workload, and the disk it needs.</p>
-      <div id="sizeme-result"></div>
+<section class="card answer" id="answer" aria-labelledby="answer-name">
+  <div class="answer-top">
+    <p class="eyebrow" id="answer-eyebrow"></p>
+    <button type="button" class="small" id="btn-back" hidden>Back to the recommended box</button>
+  </div>
+  <div id="answer-body"></div>
+</section>
+
+<section aria-labelledby="h-sizes">
+  <h2 class="section-title" id="h-sizes">Four sizes</h2>
+  <p class="muted">Click a size to see how it would cope with your SOC. The highlighted size is the one recommended above.</p>
+  <div id="size-cards" class="size-cards"></div>
+</section>
+
+<section class="stack" aria-label="More detail">
+  <details class="section" id="d-own">
+    <summary>Use my own box<small>Enter the vCPU, RAM and disk of a box you already have</small></summary>
+    <div class="section-body">
+      <div id="own-fields" class="fields"></div>
+      <div class="actions-row">
+        <button type="button" class="small" id="btn-evaluate-own">Evaluate this box</button>
+      </div>
     </div>
-    <details class="assumptions" id="assumptions">
-      <summary>Assumptions <span class="muted">every coefficient, with its default, basis and source</span></summary>
+  </details>
+
+  <details class="section" id="d-more">
+    <summary>More workload detail<small>Incidents, playbook steps, connectors, how long data is kept</small></summary>
+    <div class="section-body">
+      <div id="detail-fields" class="fields"></div>
+    </div>
+  </details>
+
+  <details class="section" id="d-full">
+    <summary>Full breakdown<small>CPU and RAM bars, disk partitions, growth, latency, headroom, settings to apply</small></summary>
+    <div class="section-body" id="full"></div>
+  </details>
+
+  <details class="section" id="d-compare">
+    <summary>Compare sizes<small>Pin up to three scenarios and read them side by side</small></summary>
+    <div class="section-body">
+      <p class="muted">Load the workload of a size, or pin the current scenario. The first column is the box you are looking at now.</p>
+      <div class="actions-row" id="preset-buttons"></div>
+      <div class="actions-row" style="margin-top:10px">
+        <button type="button" class="small" id="btn-pin">Pin current scenario</button>
+        <span class="muted" id="pin-count"></span>
+      </div>
+      <div class="table-wrap" id="compare"></div>
+    </div>
+  </details>
+
+  <details class="section" id="d-assump">
+    <summary>Assumptions<small>Every coefficient the model uses, with its default, basis and source</small></summary>
+    <div class="section-body">
       <div class="assump-tools">
         <span id="assump-count" class="muted"></span>
-        <button type="button" id="btn-reset-assump">Reset all assumptions</button>
+        <button type="button" class="small" id="btn-reset-assump">Reset all assumptions</button>
       </div>
       <div id="assump-groups"></div>
-    </details>
-  </section>
+    </div>
+  </details>
 
-  <section class="col results" aria-labelledby="h-results">
-    <h2 id="h-results">Results</h2>
-    <div id="results"></div>
-  </section>
-</main>
+  <details class="section" id="d-bench">
+    <summary>How we measured<small>Benchmark charts, tables and the method</small></summary>
+    <div class="section-body" id="bench"></div>
+  </details>
 
-<section class="panel" aria-labelledby="h-compare">
-  <h2 id="h-compare">Compare</h2>
-  <p class="muted">Pin up to three scenarios (for example Standard, Recommended and a custom box) and read their outputs side by side. The first column is the scenario you are editing.</p>
-  <div class="actions-row">
-    <button type="button" id="btn-pin">Pin current scenario</button>
-    <span class="muted" id="pin-count"></span>
-  </div>
-  <div class="table-wrap" id="compare"></div>
+  <details class="section" id="d-sources">
+    <summary>Sources<small>The documents and runs behind the figures</small></summary>
+    <div class="section-body" id="sources"></div>
+  </details>
 </section>
 
-<section class="panel" aria-labelledby="h-bench">
-  <h2 id="h-bench">Benchmarks</h2>
-  <div id="bench"></div>
-</section>
-
-<section class="panel" aria-labelledby="h-sources">
-  <h2 id="h-sources">Sources</h2>
-  <div id="sources"></div>
-</section>
+</div>
 
 <script>const DATA = /*__DATA__*/;</script>
 <script>
