@@ -416,7 +416,7 @@
       return "<tr><td>" + esc(row[0]) + "</td>" + cols.map(function (c, n) {
         var o = runs[n];
         if (o.err) return '<td class="num txt-over">' + esc(o.err) + "</td>";
-        return '<td class="num">' + row[1](c, o.r) + "</td>";
+        return '<td class="num">' + row[1].call(null, c, o.r) + "</td>";
       }).join("") + "</tr>";
     }).join("");
     $("#compare").innerHTML = '<table class="cmp"><thead>' + head + "</thead><tbody>" + body + "</tbody></table>";
