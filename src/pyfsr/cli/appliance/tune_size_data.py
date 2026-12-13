@@ -35,8 +35,9 @@ INTEGRATIONS_PROC_MB = 240
 USER_MB = 65
 #: Background CPU of the small profile with no playbooks and no users (bench:thr1, 1-2 vCPU).
 VCPU_BASE = 1.5
-#: CPU per signed-in active UI user. pending: the vCPU runs (bench:exp-vcpu4, bench:exp-vcpu8)
-#: replace this value. Until then the 15-user peak (99 to 100% of 6 vCPU) bounds it at about 0.3.
+#: CPU per signed-in active UI user. pending: the vCPU 4 and 8 runs were not completed (the VM was
+#: stopped during the attempt); they would replace this value.
+#: Until then the 15-user peak (97 to 100% of 6 vCPU) bounds it at about 0.3.
 VCPU_PER_USER = 0.3
 #: CPU per busy playbook worker (model; the playbook probe ran on 6 vCPU without saturating).
 VCPU_PER_BUSY_WORKER = 0.25
@@ -55,14 +56,16 @@ RAM_TARGET_UTILISATION = 0.85
 # --- Playbook run time (docs:HA setup reference, measured on the 8.0.1 cluster) -----------------
 #: Near-node cost per persisted step, seconds (docs: 20 set_variable steps took 4.5 to 4.9 s).
 NEAR_SECONDS_PER_STEP = 0.23
-#: Sequential database round trips per persisted step (docs: 7.3 s per step at about 300 ms RTT).
-ROUND_TRIPS_PER_STEP = 24
+#: Sequential database round trips per find_record step, fitted from the RTT sweep (bench:rtt0,
+#: bench:rtt30, bench:rtt60: 10 steps, 3 runs each, linear fit 2.45 s + 0.552 s per RTT-ms per run).
+ROUND_TRIPS_PER_STEP = 55
+#: Sequential round trips per persisted set_variable step (docs: 7.3 s per step at about 300 ms RTT,
+#: 20 steps; about 24 round trips). Kept for comparison with the bench figure.
+ROUND_TRIPS_PER_SET_VARIABLE_STEP_DOCS = 24
 #: Connector list round trips, sequential (docs: about 35 s at 300 ms RTT, over a hundred queries).
 ROUND_TRIPS_CONNECTOR_LIST = 117
 #: Fraction of runs that land on a far HA node (docs: about a third with three nodes).
 FAR_NODE_SHARE_THREE_NODES = 1 / 3
-#: pending: the RTT probe (bench:rtt-0, bench:rtt-30, bench:rtt-60) replaces ROUND_TRIPS_PER_STEP
-#: for a small-profile box. Until then the docs value is used.
 
 # --- Disk (docs:OVA disk layout reference; the sizing guide) ----------------------------------
 #: Root (OS, /var, logs) partition, GB (docs: 100 GiB OVA disk).

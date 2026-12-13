@@ -136,6 +136,128 @@ Each value is labelled with its basis:
 
 Outside the measured range (about 100 alerts/hour with 4 playbooks each, and 15 users on 6 vCPU: 15 OK, 20 fails, runs `thr1` and `b15-rep`), treat the result as a starting point and confirm it with `tune bench`.
 
+## Sizing presets and calculator
+
+`tune size --preset lab|medium|enterprise|large-ha` prints a recommended size. `tune size --advanced`
+models a detailed workload. Every figure carries its basis: **measured** (a bench run on the 6 vCPU
+small-profile box, run labels below), **docs** (a FortiSOAR document), or **model** (an assumption
+of the calculator). Coefficients and their sources are in `tune_size_data.py`.
+
+### Presets
+
+| Preset | Users | Load | vCPU / RAM | Disk split (root / pgsql / ES / opt) | Load envelope | Tunables (key values) |
+|---|---|---|---|---|---|---|
+| lab | 3 | 100 alerts/h | 6 / 12 GB (measured) | 100 / 509 / off / 30 GB | 15 users, 100 alerts/h measured on this box | celery 4,2; php 12; uwsgi 4/4; pg 1024MB; tomcat 1024M SerialGC |
+| medium | 10 | 200 alerts/h | 8 / 16 GB (model) | 100 / 1018 / off / 150 GB | 10 users on 8 vCPU: not measured | celery 4,2; php 14; uwsgi 4/4; pg 1024MB |
+| enterprise | 25 | 1,000 alerts/h, ES on | 16 / 64 GB (docs tier for 50k+ runs/day) | 100 / 9323 / 1554 / 150 GB | not measured; 25 users at 6 vCPU already fails | celery 8,3; php 29; uwsgi 8/4; pg 2GB; tomcat 2048M ParallelGC |
+| large-ha | 20 | 1,000 alerts/h, ES on, 2 active-active nodes, 40 ms RTT | 16 / 64 GB each | 100 / 9323 / 1554 / 150 GB | far node p95 15.6 s per run at 40 ms (model over measured RTT sweep) | celery 8,3; php 24; uwsgi 8/4; pg 2GB |
+
+The disk split comes from the OVA layout (docs): root 100 GB, the Elasticsearch partition about
+one sixth of pgsql, /opt 30 GB rising to 150 GB for large connector sets. The pgsql size is a
+model output, driven by the assumed 1 MB per alert; check it against your real records.
+
+### What drives each resource
+
+- **Disk:** retention. Alerts, incidents, executed playbook logs and audit rows all grow every day
+  until the retention window is full. Growth per month is the daily rate x 30 (model); the steady
+  state is the rate x retention days. Halving retention halves the steady state. The playbook log
+  per run (about 5 KB, docs) matters only at high run counts.
+- **CPU:** users and playbooks. A playbook run costs about 0.23 s per step on a near node (docs)
+  and holds a celery worker; busy workers come from runs per second x run seconds (Little's law).
+  Each active UI user adds CPU (about 0.3 vCPU, bounded by the 15-user bench peak; pending a
+  vCPU run).
+- **RAM:** workers and Elasticsearch. The small profile uses about 9.6 GB (measured, 6 vCPU, ES
+  off). Each celery worker adds about 250 MB, each integrations process about 240 MB, each UI user
+  about 65 MB (model), and ES about 5 GB when on.
+- **HA:** the round-trip time between nodes. A far node runs every persisted step as a set of
+  database round trips over the link, so run time grows linearly with RTT (see the HA section).
+
+### Advanced mode
+
+```bash
+pyfsr appliance tune size --advanced --users 10 --alerts-per-hour 300 --steps 20 \
+    --ai-per-day 200 --ha ha3 --rtt-ms 30 --vcpu 8 --ram-gb 16
+```
+
+Inputs: alerts per hour (`--alerts-per-hour`), incidents per day, playbook runs per day
+(default 4 per alert), steps per playbook, concurrent users, AI investigations per day, connectors
+and their poll rate, retention (`--alert-days`, `--log-days`, `--audit-days`), MB per alert,
+Elasticsearch, HA mode, RTT, and the vCPU and RAM of the box being sized.
+
+Outputs: CPU demand, RAM, disk by partition, growth per month, p50 and p95 for a UI page and for a
+playbook run, headroom for each limit, the settings to apply, and the binding constraint (the
+limit with the highest utilisation). The binding constraint is one of CPU, RAM, UI users, or
+run latency against its SLA.
+
+Worked examples (model output, with the basis of each figure):
+
+- **3-user lab** (`--users 3 --alerts-per-hour 100`, 6 vCPU, 12 GB): CPU 2.5 of 6 vCPU (41%, model),
+  RAM 8.1 of 12 GB (68%, measured), p50 UI 1.9 s (model: below the fitted 10 to 25 users range),
+  p50 run 2.4 s (docs). **Binding: RAM** (79% of its limit). Disk 639 GB (model).
+- **20-user HA pair at 40 ms** (`preset large-ha`, 16 vCPU, 64 GB, Elasticsearch on): CPU 8.2 of 16
+  vCPU (51%, model), RAM 15 of 64 GB (23%), p50 run 2.4 s near and **15.6 s far** (docs for the
+  near cost, measured round trips at 40 ms interpolated by the sweep fit), p50 UI 4.7 s (model, not
+  6 vCPU). **Binding: CPU** (64% of its limit).
+- **Advanced case** (`--users 10 --alerts-per-hour 300 --steps 20 --ai-per-day 200 --ha ha3 --rtt-ms 30`,
+  8 vCPU, 16 GB): one far node in three gets 20 steps x 55 round trips x 30 ms, about 33 s extra per run
+  (model over the measured sweep). Run this to get the exact binding constraint for your case.
+
+### Measured limits (6 vCPU, 2 client hosts, 3-minute hold)
+
+Concurrent signed-in users. The 5% error-rate rule decides the limit; p95 is noisy.
+
+| Level | Runs | Error rate | Failed sign-ins | p50 | p95 |
+|---|---|---|---|---|---|
+| 10 | thr1 | 3.8% | 0 | 3.3 s | 17.1 s |
+| 15 | thr1, b15-rep, exp-php45, exp-php12, exp-sealab10, exp-celery4, rerun-pg256 | 4.4%, 1.2%, 2.3%, 1.7%, 1.7%, 1.9%, 2.2% | 0 to 1 | 3.6 to 5.7 s | 11.6 to 17.2 s |
+| 20 | thr1 (fail), rerun-b20 (pass) | 8.1%, 4.2% | 4, 0 | 4.5 to 5.6 s | 14.4 to 33.5 s |
+| 25 | thr1 | 4.3% | 2 | 5.7 s | 39.4 s |
+
+**15 users is the limit on 6 vCPU.** 20 users is borderline: one run failed the 5% rule at 8.1% and
+the repeat passed at 4.2%. The 25-user level breaks the p95 rule (twice the first level's p95).
+
+### Tunables, one at a time (15 users, 3-minute hold)
+
+Control: `b15-rep` (p50 4.0 s, p95 13.6 s, 1.2% errors, 1 failed sign-in, CPU peak 99%). Each change
+was restored to baseline after its run. Run-to-run noise is large (the p50 at baseline ranged 3.3
+to 4.0 s across runs), so only the large differences are meaningful.
+
+| Tunable | Baseline | Change | p50 | p95 | Errors | Effect |
+|---|---|---|---|---|---|---|
+| php-fpm `max_children` | 29 | 12 | 4.6 s | 17.2 s | 1.7% (1 max-children hit) | slower, within noise |
+| php-fpm `max_children` | 29 | 45 | 4.0 s | 12.3 s | 2.3% | no change: the pool was not the limit |
+| uwsgi `sealab` processes | 5 | 10 | 5.2 s | 16.1 s | 1.7% | no change: the UI path does not use connectors |
+| celery autoscale | 10,4 | 4,2 | 3.8 s | 12.7 s | 1.9% | no change at UI load; matters for playbook runs |
+| postgres `shared_buffers` (via postgresql.auto.conf) | 1024MB | 256MB | 5.7 s | 15.6 s | 2.2%, 1 failed sign-in | slower p50 (about 40%), CPU peak fell to 59%: the database becomes the path |
+| vCPU | 6 | 4 and 8 | not measured | not measured | not measured | not completed in this run (the VM was stopped during the attempt) |
+
+Notes: `pg shared_buffers` is set in `postgresql.auto.conf`, which overrides `postgresql.conf`;
+the 256MB value was confirmed there and by the postgresql-16 restart. The uwsgi and celery changes
+affect playbook runs, not UI pages, so the UI ramp cannot show their benefit.
+
+### HA: round trips and latency
+
+The HA setup reference (docs) measured: about 300 ms RTT made the connectors list take about 35 s
+against about 3 s near the primary (over a hundred sequential queries); `select 1` took 103 ms at
+about 103 ms RTT against 0.76 ms near the primary; a 20-step set_variable run took about 7.3 s per
+step on a far node at about 300 ms RTT (about 24 round trips per persisted step).
+
+Bench sweep, 10-step find_record playbook, 3 runs per RTT, the box's loopback shaped on TCP 5432
+only (one-way delay = RTT/2, so RTT is the label):
+
+| RTT | Median run | Runs |
+|---|---|---|
+| 0 ms | 2.63 s | 2.63, 2.65, 2.60 |
+| 30 ms | 18.65 s | 18.86, 18.65, 18.56 |
+| 60 ms | 35.73 s | 35.86, 35.73, 33.24 |
+
+Linear fit: run time = 2.45 s + 0.552 s per RTT-ms, so **about 552 sequential round trips per run,
+55 per find_record step** (measured). The docs figure for set_variable is about 24 per step; the
+two figures are not the same step type and are not compared further. Three points cannot resolve a knee: **the corpus has no
+25 to 30 ms threshold**, and the sweep is linear across 0 to 60 ms, so the model is linear
+(extra time = round trips x RTT). Replication is asynchronous and every node's `pg_host` is the
+primary, so each query on a far node pays the link.
+
 ## Checking a box
 
 ```bash
