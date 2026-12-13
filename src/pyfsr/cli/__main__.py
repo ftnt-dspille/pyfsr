@@ -590,6 +590,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--mb-per-alert", type=float, default=1.0, help="stored MB per alert incl. attachments (default 1.0)"
     )
     p_tune_size.add_argument("--elasticsearch", action="store_true", help="Elasticsearch stays on (global search)")
+    p_tune_size.add_argument(
+        "--preset",
+        choices=["lab", "medium", "enterprise", "large-ha"],
+        help="show a recommended size (CPU, RAM, disk by partition, load envelope, settings)",
+    )
+    p_tune_size.add_argument(
+        "--advanced",
+        action="store_true",
+        help="model a detailed workload: incidents, playbook steps, AI, connector polling, HA and RTT",
+    )
+    p_tune_size.add_argument("--incidents-per-day", type=float, default=0, help="advanced: incidents per day")
+    p_tune_size.add_argument(
+        "--playbooks-per-day", type=float, help="advanced: playbook runs per day (default 4 per alert)"
+    )
+    p_tune_size.add_argument("--steps", type=float, default=6, help="advanced: average steps per playbook (default 6)")
+    p_tune_size.add_argument("--ai-per-day", type=float, default=0, help="advanced: AI investigations per day")
+    p_tune_size.add_argument("--connectors", type=int, default=2, help="advanced: polling connectors (default 2)")
+    p_tune_size.add_argument("--polls-per-hour", type=float, default=12, help="advanced: polls per connector per hour")
+    p_tune_size.add_argument("--ha", choices=["single", "ha2", "ha3"], default="single", help="advanced: HA mode")
+    p_tune_size.add_argument("--rtt-ms", type=float, default=0, help="advanced: round-trip time between HA nodes, ms")
+    p_tune_size.add_argument("--vcpu", type=int, default=6, help="advanced: vCPU of the box being sized (default 6)")
+    p_tune_size.add_argument("--ram-gb", type=int, default=12, help="advanced: RAM of the box being sized (default 12)")
     p_tune_size.add_argument("--json", action="store_true", help="print JSON")
     p_tune_size.add_argument(
         "--apply", action="store_true", help="set the sized values on the box (back up, edit, restart, verify)"
@@ -1396,6 +1418,36 @@ def cmd_tune_profile(args: argparse.Namespace) -> int:
 
 def cmd_tune_size(args: argparse.Namespace) -> int:
     from .appliance import tune_size
+
+    if args.preset or args.advanced:
+        from .appliance import tune_model
+
+        if args.preset:
+            r = tune_model.preset(args.preset)
+        else:
+            r = tune_model.advanced(
+                tune_model.Advanced(
+                    alerts_per_day=args.alerts_per_hour * 24,
+                    incidents_per_day=args.incidents_per_day,
+                    playbooks_per_day=args.playbooks_per_day,
+                    steps_per_playbook=args.steps,
+                    users=args.users,
+                    ai_per_day=args.ai_per_day,
+                    connectors=args.connectors,
+                    polls_per_hour=args.polls_per_hour,
+                    alert_days=args.alert_days,
+                    log_days=args.log_days,
+                    audit_days=args.audit_days,
+                    mb_per_alert=args.mb_per_alert,
+                    elasticsearch=args.elasticsearch,
+                    ha=args.ha,
+                    rtt_ms=args.rtt_ms,
+                    vcpu=args.vcpu,
+                    ram_gb=args.ram_gb,
+                )
+            )
+        print(json.dumps(r.as_dict(), indent=2, default=str) if args.json else tune_model.render(r))
+        return 0
 
     sizing = tune_size.size(
         tune_size.Workload(

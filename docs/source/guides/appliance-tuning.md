@@ -52,8 +52,10 @@ or bench started. An instance profile can also hold `diagnose_script`, a local c
 | UI, cold login | 6.3 s small vs 4.8 s full |
 | 6 concurrent playbooks | 16.4 s small vs 16.0 s full |
 
-Concurrent UI users (`bench --ui-users`, browsers on a host next to the box): 10 users held
-(p95 about 12.6 s, no failed sign-ins); at 25 the p95 passed 30 s with the box CPU at 100%.
+Concurrent UI users (`bench --ui-users`, browsers on two client hosts next to the box): 15 OK, 20 fails
+on 6 vCPU. Run `thr1`: 15 users at 4.4% errors (p50 3.6 s, p95 11.6 s), 20 users at 8.1% errors and 4
+failed sign-ins. Repeat run `b15-rep`: 15 users at 1.2% errors (p50 4.0 s, p95 13.6 s). The box CPU peaked at
+92 to 100% from 15 users up.
 
 Not covered yet:
 
@@ -132,7 +134,7 @@ Each value is labelled with its basis:
 - `extrapolated`: a straight-line extension past the measured range;
 - `fortinet`: from the FortiSOAR sizing guide or administration guides.
 
-Outside the measured range (about 100 alerts/hour with 4 playbooks each, and 10 users), treat the result as a starting point and confirm it with `tune bench`.
+Outside the measured range (about 100 alerts/hour with 4 playbooks each, and 15 users on 6 vCPU: 15 OK, 20 fails, runs `thr1` and `b15-rep`), treat the result as a starting point and confirm it with `tune bench`.
 
 ## Checking a box
 
