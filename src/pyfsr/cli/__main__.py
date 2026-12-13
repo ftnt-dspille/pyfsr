@@ -587,7 +587,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_tune_size.add_argument("--log-days", type=int, default=15, help="executed playbook log retention (default 15)")
     p_tune_size.add_argument("--audit-days", type=int, default=90, help="audit log retention (default 90)")
     p_tune_size.add_argument(
-        "--mb-per-alert", type=float, default=1.0, help="stored MB per alert incl. attachments (default 1.0)"
+        "--mb-per-alert", type=float, default=0.1, help="stored MB per alert incl. attachments (default 0.1, measured)"
     )
     p_tune_size.add_argument("--elasticsearch", action="store_true", help="Elasticsearch stays on (global search)")
     p_tune_size.add_argument(

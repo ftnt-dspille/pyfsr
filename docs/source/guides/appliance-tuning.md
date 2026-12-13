@@ -154,7 +154,7 @@ of the calculator). Coefficients and their sources are in `tune_size_data.py`.
 
 The disk split comes from the OVA layout (docs): root 100 GB, the Elasticsearch partition about
 one sixth of pgsql, /opt 30 GB rising to 150 GB for large connector sets. The pgsql size is a
-model output, driven by the assumed 1 MB per alert; check it against your real records.
+model output, driven by 0.1 MB per alert (a production SOC tenant's alerts average about 25 KB as records, x4 for indexes, history and search); raise `--mb-per-alert` when alerts carry attachments.
 
 ### What drives each resource
 

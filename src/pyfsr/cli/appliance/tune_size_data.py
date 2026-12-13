@@ -75,8 +75,10 @@ ES_TO_PGSQL_RATIO = 6
 #: /opt (connector venvs and binaries), GB (docs: 29.8 GiB OVA; 150 GiB in the 4 TB scaling table).
 OPT_GB_SMALL = 30
 OPT_GB_LARGE = 150
-#: Stored MB per alert including attachments (model; the calculator default).
-MB_PER_ALERT = 1.0
+#: Stored MB per alert (measured: a production SOC tenant's FortiSIEM alerts average about 25 KB as API
+#: records, sampled over 23k alerts; x4 for indexes, history, audit and search copies). Raise it
+#: with --mb-per-alert when alerts carry attachments.
+MB_PER_ALERT = 0.1
 #: Executed playbook log per run, KB (docs: sizing guide).
 RUN_LOG_KB = 5
 #: Audit log per week at 5040 alerts/day, GB (docs: sizing guide).

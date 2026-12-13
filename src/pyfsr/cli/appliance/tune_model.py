@@ -31,7 +31,7 @@ class Advanced:
     alert_days: int = 90
     log_days: int = 15
     audit_days: int = 90
-    mb_per_alert: float = 1.0
+    mb_per_alert: float = D.MB_PER_ALERT
     elasticsearch: bool = False
     ha: str = "single"  # single | ha2 | ha3
     rtt_ms: float = 0.0
@@ -191,7 +191,7 @@ def advanced(a: Advanced) -> Result:
         p50_run = Item(
             f"{near_run_s:.1f} s near; {far_run_s:.1f} s far",
             "docs",
-            "near 0.23 s/step; far + steps x 24 round trips x RTT (linear)",
+            f"near 0.23 s/step; far + steps x {D.ROUND_TRIPS_PER_STEP} round trips x RTT (linear, measured)",
         )
         p95_run_s = far_run_s
     else:
@@ -262,7 +262,7 @@ def advanced(a: Advanced) -> Result:
         p95_run=p95_run,
         headroom=headroom,
         settings=base.settings,
-        binding=f"{binding} ({utils[binding]:.0%} of its limit)",
+        binding=f"{binding} ({utils[binding]:.0%} of its target limit)",
         warnings=warnings + base.warnings,
     )
 

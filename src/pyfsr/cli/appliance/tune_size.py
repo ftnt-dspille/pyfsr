@@ -62,7 +62,7 @@ class Workload:
     alert_days: int = 90
     log_days: int = 15
     audit_days: int = 90
-    mb_per_alert: float = 1.0
+    mb_per_alert: float = 0.1
     elasticsearch: bool = False
 
 
