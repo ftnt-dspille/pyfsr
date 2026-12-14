@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Verbose and HTTP-trace logging masks non-JSON response bodies (HTML error pages, plain text, truncated output) the same way JSON bodies are masked: bearer and API-key tokens, `secret=`/`token=`/`password=` style pairs, JWTs and long token-like runs are replaced by `***` before the body is capped at 1000 characters (500 in the HTTP trace).
+
 ## [0.38.12] - 2026-12-13
 
 ### Added

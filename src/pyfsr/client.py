@@ -147,6 +147,39 @@ def _mask_payload(value):
     return value
 
 
+#: Longest non-JSON response body (characters) written to the log.
+_LOG_TEXT_LIMIT = 1000
+# "Bearer <token>" / "API-KEY <token>" in a header or an echoed error message.
+_SCHEME_TOKEN_RE = re.compile(r"(?i)\b(Bearer|API-KEY)\s+[A-Za-z0-9._~+/=-]+")
+# key=value, key: value and "key": "value" where the key names a secret (any case, any prefix).
+_SECRET_PAIR_RE = re.compile(
+    r"""(?i)(["']?[\w-]*(?:password|passwd|secret|token|apikey|api_key|api-key|private_key|credential)[\w-]*["']?"""
+    r"""\s*[:=]\s*["']?)([^\s"'&<,;}]+)"""
+)
+# A JWT: three base64url segments, the first a JSON header ("eyJ...").
+_JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}")
+# A long opaque run (base64/hex-looking token) with no spaces or path separators.
+_OPAQUE_RUN_RE = re.compile(r"[A-Za-z0-9_+-]{40,}")
+
+
+def _mask_text(text: str, limit: int | None = _LOG_TEXT_LIMIT) -> str:
+    """Return a non-JSON body (HTML, plain text, truncated garbage) masked for logging.
+
+    Applies the same intent as ``_mask_payload`` to free text: bearer and API-key
+    tokens, secret-named key/value pairs, JWTs and long opaque
+    token-looking runs are replaced by ``***``. Masking runs before the length
+    cap so a secret is never shown in part. Text longer than ``limit`` is cut and
+    marked with ``...``.
+    """
+    masked = _SCHEME_TOKEN_RE.sub(lambda m: f"{m.group(1)} ***", text)
+    masked = _SECRET_PAIR_RE.sub(lambda m: f"{m.group(1)}***", masked)
+    masked = _JWT_RE.sub("***", masked)
+    masked = _OPAQUE_RUN_RE.sub("***", masked)
+    if limit is not None and len(masked) > limit:
+        return masked[:limit] + "..."
+    return masked
+
+
 #: Bulk routes whose per-row sub-requests reject API keys ("Invalid credentials.").
 _BULK_ROUTES = ("/api/3/bulkupsert/", "/api/3/insert/", "/api/3/update/", "/api/3/delete/")
 # A create or update of an Actor: the collection or one record, not a sub-route.
@@ -529,10 +562,10 @@ class FortiSOAR:
                 logger.info(f"  {_mask_payload(response.json())}")
             except ValueError:
                 logger.info("Response Text:")
-                logger.info(f"  {response.text[:1000]}...")
+                logger.info(f"  {_mask_text(response.text)}")
         elif len(response.content) < 1000:
             logger.info("Response Text:")
-            logger.info(f"  {response.text}")
+            logger.info(f"  {_mask_text(response.text)}")
         else:
             logger.info(f"Response Content Length: {len(response.content)} bytes")
 
@@ -812,7 +845,7 @@ class FortiSOAR:
                     try:
                         print(f"  response body: {_mask_payload(response.json())}", file=sys.stderr)
                     except (TypeError, ValueError):
-                        print(f"  response body: {response.text[:500]}", file=sys.stderr)
+                        print(f"  response body: {_mask_text(response.text, 500)}", file=sys.stderr)
 
             self._log_response(response, elapsed)
 

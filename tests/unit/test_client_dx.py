@@ -137,3 +137,52 @@ def test_mask_headers_bare_secret():
     assert masked["X-Api-Key"] == "***"  # no scheme prefix -> fully masked
     assert masked["Cookie"] == "***"
     assert "abc" not in masked["Cookie"]
+
+
+# -- verbose logging of non-JSON response bodies ----------------------------
+def _text_response(mock_response, body: bytes, content_type: str = "text/html"):
+    response = mock_response(status_code=500)
+    response._content = body
+    response.encoding = "utf-8"
+    response.headers["Content-Type"] = content_type
+    return response
+
+
+def test_verbose_masks_token_in_non_json_response_body(mock_client, mock_response, caplog):
+    """An HTML error page that echoes a token must not reach the log in clear text."""
+    body = (
+        b"<html><body><h1>Internal Server Error</h1>"
+        b"<p>request failed: api_key=ZmFrZS10b2tlbi0wMTIzNDU2Nzg5</p></body></html>"
+    )
+    mock_client.verbose = True
+    with caplog.at_level("INFO", logger="pyfsr"):
+        mock_client._log_response(_text_response(mock_response, body), 0.5)
+    assert "ZmFrZS10b2tlbi0wMTIzNDU2Nzg5" not in caplog.text
+    assert "Internal Server Error" in caplog.text  # still diagnosable
+
+
+def test_verbose_masks_bearer_and_jwt_in_plain_text_body(mock_client, mock_response, caplog):
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJlc2lnbmF0dXJl"
+    body = f"upstream said: Bearer {jwt}".encode()
+    mock_client.verbose = True
+    with caplog.at_level("INFO", logger="pyfsr"):
+        mock_client._log_response(_text_response(mock_response, body, "text/plain"), 0.1)
+    assert jwt not in caplog.text
+    assert "Bearer ***" in caplog.text
+
+
+def test_verbose_caps_long_non_json_body(mock_client, mock_response, caplog):
+    # Declared JSON that does not parse (truncated/garbage): the text fallback path.
+    body = ("word " * 1000).encode()  # spaces, so it is not an opaque token run
+    mock_client.verbose = True
+    with caplog.at_level("INFO", logger="pyfsr"):
+        mock_client._log_response(_text_response(mock_response, body, "application/json"), 0.1)
+    assert "word " * 201 not in caplog.text
+    assert "word ..." in caplog.text
+
+
+def test_mask_text_keeps_ordinary_text_and_uuids():
+    from pyfsr.client import _mask_text
+
+    text = "record 0d2c1f3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f not found"
+    assert _mask_text(text) == text
