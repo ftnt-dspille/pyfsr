@@ -112,8 +112,10 @@ def test_thresholds_are_range_checked_and_typed():
         api.update(memory_threshold=101)
     with pytest.raises(ValueError, match="wal_threshold_gb must be 10-1000"):
         api.update(wal_threshold_gb=5)
-    with pytest.raises(ValueError, match="monitoring_interval_minutes must be >= 1"):
-        api.update(monitoring_interval_minutes=0)
+    with pytest.raises(ValueError, match="monitoring_interval_minutes must be 5-120"):
+        api.update(monitoring_interval_minutes=4)
+    with pytest.raises(ValueError, match="monitoring_interval_minutes must be 5-120"):
+        api.update(monitoring_interval_minutes=121)
     with pytest.raises(TypeError, match="must be an int"):
         api.update(cpu_threshold=True)
     with pytest.raises(TypeError, match="notifications_enabled must be a bool"):
