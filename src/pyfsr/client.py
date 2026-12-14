@@ -25,6 +25,7 @@ from .api.app_settings import AppSettingsAPI
 from .api.attachments import AttachmentsAPI
 from .api.audit import AuditAPI
 from .api.auth_config import AuthConfigAPI
+from .api.branding import BrandingAPI
 from .api.comments import CommentsAPI
 from .api.connectors import ConnectorsAPI
 from .api.content_hub import ContentHubSearch
@@ -38,11 +39,13 @@ from .api.incidents import IncidentsAPI
 from .api.indicator_extraction import IndicatorExtractionAPI
 from .api.log_forwarding import LogForwardingAPI
 from .api.manual_input import ManualInputAPI
+from .api.mitre import MitreAPI
 from .api.modules import ModulesAPI
 from .api.modules_admin import ModulesAdminAPI
 from .api.multitenancy import MultitenancyAPI
 from .api.native_mcp import NativeMCPApi
 from .api.notifications import NotificationsAPI
+from .api.password_policy import PasswordPolicyAPI
 from .api.picklists import PicklistsAPI
 from .api.playbooks import PlaybooksAPI
 from .api.reporting import ReportingAPI
@@ -61,6 +64,7 @@ from .api.tags import TagsAPI
 from .api.tasks import TasksAPI
 from .api.taxii import TaxiiAPI
 from .api.teams import TeamsAPI
+from .api.threat_intel import ThreatIntelAPI
 from .api.user_settings import UserSettingsAPI
 from .api.users import UsersAPI
 from .api.view_templates import ViewTemplatesAPI
@@ -438,6 +442,10 @@ class FortiSOAR:
         self.app_settings: AppSettingsAPI = AppSettingsAPI(self)
         self.health_monitoring: HealthMonitoringAPI = HealthMonitoringAPI(self)
         self.indicator_extraction: IndicatorExtractionAPI = IndicatorExtractionAPI(self)
+        self.threat_intel: ThreatIntelAPI = ThreatIntelAPI(self)
+        self.mitre: MitreAPI = MitreAPI(self)
+        self.password_policy: PasswordPolicyAPI = PasswordPolicyAPI(self)
+        self.branding: BrandingAPI = BrandingAPI(self)
         self.audit: AuditAPI = AuditAPI(self)
 
         # API-key user lifecycle, appliance introspection/licensing, global search
