@@ -9,12 +9,14 @@ the DAS auth config (``client.auth_config``, ``/api/auth/config``), not
 
 * ``notifications_enabled`` -> ``enabled`` (bool). "Enable Notification".
 * ``email`` -> ``email`` (string, required while enabled). "Email".
-* ``service`` -> ``service``. "SMTP / Exchange" channel (read only here).
+* ``service`` -> ``service`` (``"smtp"`` or ``"exchange"``). "Service" select, shown as SMTP / Exchange.
+  The page says Exchange needs an Exchange connector configured and available.
 * ``monitoring_interval_minutes`` -> ``heartbeat_interval`` (>= 1). "Monitoring Interval (Minutes)".
 * ``memory_threshold`` -> ``memory_threshold`` (10-100). "Memory Utilization (%)".
 * ``cpu_threshold`` -> ``cpu_threshold`` (10-100). "CPU Utilization (%)".
 * ``disk_threshold`` -> ``disk_threshold`` (10-100). "Disk Utilization (%)".
-* ``workflow_threshold`` -> ``workflow_threshold`` (10-10000). "Workflow Queue" (no unit on the page).
+* ``workflow_threshold`` -> ``workflow_threshold`` (10-10000, default 100). "Workflow Queue". The page shows
+  no unit. The range and the System Monitoring widget's "Queued Workflows" suggest a count of queued workflows.
 * ``wal_threshold_gb`` -> ``wal_threshold`` (10-1000). "WAL Files Size (GB)".
 
 The page saves the whole ``HA`` value on every change, including three keys it
@@ -22,7 +24,11 @@ does not show (``missed_heartbeat_count``, ``swap_memory_threshold``,
 ``pg_replication_lag_threshold``). :meth:`HealthMonitoringAPI.update` keeps them
 as read. The General page's Save also PUTs the root ``system_settings`` record
 (with the page's own fields); this API does not, so it changes only the ``HA``
-section.
+section. That PUT can add ``publicValues`` keys the record did not hold before
+(seen on a live box: ``dateFormat``, ``datetimeFormat`` and ``user.view.language``,
+the values the page shows). Remove them with
+``client.system_settings.update(unset=["dateFormat", "datetimeFormat", "user.view.language"])``
+if the record must stay as it was.
 
 The page does not let notifications be enabled without an email address; so
 does :meth:`HealthMonitoringAPI.update`.
@@ -46,6 +52,7 @@ if TYPE_CHECKING:
     from ..client import FortiSOAR
 
 SECTION = "HA"
+SERVICES = ("smtp", "exchange")  # the "Service" select: SMTP or Exchange
 
 # keyword -> (HA key, minimum, maximum or None)
 _THRESHOLDS: dict[str, tuple[str, int, int | None]] = {
@@ -121,6 +128,7 @@ class HealthMonitoringAPI:
         *,
         notifications_enabled: bool | None = None,
         email: str | None = None,
+        service: str | None = None,
         monitoring_interval_minutes: int | None = None,
         memory_threshold: int | None = None,
         cpu_threshold: int | None = None,
@@ -130,7 +138,8 @@ class HealthMonitoringAPI:
     ) -> HealthMonitoring:
         """Set the given settings (``None`` leaves one as it is), read them back and return them.
 
-        ``email=""`` clears the address (stored as null, as the page does). Writes
+        ``email=""`` clears the address (stored as null, as the page does). ``service``
+        is ``"smtp"`` or ``"exchange"``, the two the page offers. Writes
         the whole ``HA`` section once, only when a value changes; a value already
         stored is not written again. Raises ``ValueError`` when nothing is given,
         a threshold is out of range, or notifications would be enabled with no
@@ -141,6 +150,7 @@ class HealthMonitoringAPI:
 
             client.health_monitoring.update(notifications_enabled=True, email="ops@example.com")
             client.health_monitoring.update(memory_threshold=85, cpu_threshold=90)
+            client.health_monitoring.update(service="exchange")
         """
         given: dict[str, Any] = {}
         if notifications_enabled is not None:
@@ -151,6 +161,12 @@ class HealthMonitoringAPI:
             if not isinstance(email, str):
                 raise TypeError(f"email must be a str, not {type(email).__name__}")
             given["email"] = email.strip() or None
+        if service is not None:
+            if not isinstance(service, str):
+                raise TypeError(f"service must be a str, not {type(service).__name__}")
+            if service not in SERVICES:
+                raise ValueError(f"service must be one of {', '.join(SERVICES)}, got {service!r}")
+            given["service"] = service
         thresholds = {
             "monitoring_interval_minutes": monitoring_interval_minutes,
             "memory_threshold": memory_threshold,

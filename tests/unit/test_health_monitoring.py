@@ -132,3 +132,46 @@ def test_read_back_mismatch_raises():
     client.auth_config = _Stuck(_HA)
     with pytest.raises(RuntimeError, match="did not stick"):
         HealthMonitoringAPI(client).update(memory_threshold=90)
+
+
+def test_service_is_read_from_the_section():
+    api, _ = _api({**_HA, "service": "exchange"})
+    assert api.get().service == "exchange"
+
+
+def test_service_switch_to_exchange_writes_the_section_and_reads_back():
+    api, auth = _api()
+    hm = api.update(service="exchange")
+    assert len(auth.writes) == 1
+    value = auth.writes[0][1]
+    assert value["service"] == "exchange"
+    # the other keys, including the three the page does not show, are sent as read
+    assert value["enabled"] is False and value["email"] is None and value["missed_heartbeat_count"] == 3
+    assert hm.service == "exchange"
+
+
+def test_service_back_to_smtp_is_a_write_and_a_no_op_when_already_set():
+    api, auth = _api({**_HA, "service": "exchange"})
+    api.update(service="smtp")
+    assert auth.writes[0][1]["service"] == "smtp"
+    api.update(service="smtp")  # now stored as smtp already
+    assert len(auth.writes) == 1
+
+
+def test_service_with_notifications_goes_in_one_write():
+    api, auth = _api()
+    hm = api.update(notifications_enabled=True, email="ops@example.com", service="exchange")
+    assert len(auth.writes) == 1
+    assert auth.writes[0][1]["service"] == "exchange" and auth.writes[0][1]["enabled"] is True
+    assert hm.service == "exchange" and hm.notifications_enabled is True
+
+
+def test_service_must_be_smtp_or_exchange_and_a_string():
+    api, auth = _api()
+    with pytest.raises(ValueError, match="service must be one of smtp, exchange, got 'sms'"):
+        api.update(service="sms")
+    with pytest.raises(ValueError, match="got 'SMTP'"):
+        api.update(service="SMTP")  # the stored values are lower case
+    with pytest.raises(TypeError, match="service must be a str"):
+        api.update(service=1)
+    assert auth.writes == []
