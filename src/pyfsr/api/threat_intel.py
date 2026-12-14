@@ -63,12 +63,23 @@ class ThreatIntelAPI:
 
     def setup_status(self) -> str | None:
         """The TIM configuration key's value: ``"Configured"``, ``"Not Configured"``,
-        or ``None`` when the key does not exist (TIM content not installed)."""
+        or ``None`` when the key does not exist (TIM content not installed).
+
+        Example::
+
+            client.threat_intel.setup_status()  # "Configured" or "Not Configured"
+        """
         rec = self._config_record()
         return rec.get("value") if rec else None
 
     def is_configured(self) -> bool:
-        """True when the Feed Configurations page no longer offers the setup wizard."""
+        """True when the Feed Configurations page no longer offers the setup wizard.
+
+        Example::
+
+            if not client.threat_intel.is_configured():
+                client.threat_intel.setup()
+        """
         return self.setup_status() == CONFIGURED
 
     def mark_configured(self, configured: bool = True) -> str:
@@ -78,6 +89,10 @@ class ThreatIntelAPI:
         Raises:
             LookupError: the key record does not exist on this box.
             RuntimeError: the read-back does not hold the requested value.
+
+        Example::
+
+            client.threat_intel.mark_configured()
         """
         rec = self._config_record()
         if rec is None:
@@ -113,6 +128,11 @@ class ThreatIntelAPI:
         A connector that is not installed, has no configuration, or whose
         configuration is not healthy is skipped with its reason, and the flag is
         then not set (``result.ok`` is False). ``dry_run`` writes nothing.
+
+        Example::
+
+            result = client.threat_intel.setup(cron="0 */6 * * *")
+            print(result.ok, result.status, result.skipped)
         """
         result = ThreatIntelSetupResult(dry_run=dry_run)
         for name in connectors:

@@ -113,6 +113,10 @@ class SystemSettingsAPI(BaseAPI):
         Details"``) and PUT the changed values. :meth:`update` writes only the root
         record; settings that live in their own named records go through here.
         Raises ``ValueError`` when no patch is given or no record has that name.
+
+        Example::
+
+            client.system_settings.update_named("TAXII Server Details", {"status": {"enabled": True}})
         """
         if not public_values_patch and not private_values_patch:
             raise ValueError("update_named() needs at least one patch")
