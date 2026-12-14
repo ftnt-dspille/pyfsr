@@ -33,17 +33,16 @@ Example:
     that ties them together.
 
 .. warning::
-    Execution is **synchronous only for connectors that run on the FortiSOAR
-    appliance itself**. For connectors bound to a remote *agent*, the
-    ``/api/integration/execute/`` call is fire-and-forget: it returns
-    immediately with an in-progress status and an empty ``data``, and the real
-    result is pushed over a websocket (not pollable here). ``execute()`` does
-    not -- and cannot -- wait for those; don't treat an empty ``data`` from an
-    agent-bound connector as failure. On 8.0.1 agents it can also fail outright:
-    the call sends an empty ``secret_key``, and the agent rejects it with
-    "missing integrations verification key" even when the agent is healthy.
-    Playbook runs carry the key, so prove an agent-bound operation with a
-    playbook run, not with ``execute()``.
+    The direct ``/api/integration/execute/`` call is **synchronous only for
+    connectors that run on the FortiSOAR appliance itself**. For a configuration
+    bound to a remote *agent* that call is fire-and-forget: it returns at once
+    with an in-progress status and an empty ``data``, and on 8.0.1 agents it can
+    fail with "missing integrations verification key" (it sends an empty
+    ``secret_key``). :meth:`ConnectorsAPI.execute` therefore runs an
+    agent-bound operation through a temporary one-step playbook -- playbook runs
+    carry the key -- waits for the run, returns the step's result, and deletes
+    the playbook and its collection. Pass ``agent=`` (a name or agentId), or a
+    configuration that lives on an agent; hub configurations keep the direct call.
 """
 
 from __future__ import annotations
@@ -57,6 +56,7 @@ import shutil
 import tarfile
 import tempfile
 import time
+import uuid
 import warnings
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -108,6 +108,45 @@ from ..models._system import Workflow
 from ..pagination import extract_members
 from ._solutionpacks import upload_solutionpack
 from .base import BaseAPI
+
+
+def _agent_exec_yaml(
+    name: str,
+    step: str,
+    connector: str,
+    operation: str,
+    config_uuid: str,
+    params: dict[str, Any],
+) -> str:
+    """YAML for the temporary playbook :meth:`ConnectorsAPI._execute_on_agent` imports.
+
+    ``collection:`` in wrap mode gives the playbook a collection of its own, so
+    the import never touches the shared studio bucket. JSON scalars are valid
+    YAML, so every value is quoted with :func:`json.dumps` (no YAML escaping to
+    get wrong). A playbook without a trigger step gets a manual Start.
+    """
+
+    def q(value: Any) -> str:
+        return json.dumps(value)
+
+    return (
+        f"collection: {q(name)}\n"
+        "playbooks:\n"
+        f"  - name: {q(name)}\n"
+        "    steps:\n"
+        "      - name: Start\n"
+        "        type: start\n"
+        f"        next: {q(step)}\n"
+        f"      - name: {q(step)}\n"
+        "        type: connector\n"
+        f"        connector: {q(connector)}\n"
+        f"        operation: {q(operation)}\n"
+        f"        config: {q(config_uuid)}\n"
+        f"        params: {q(params)}\n"
+        "        next: End\n"
+        "      - name: End\n"
+        "        type: end\n"
+    )
 
 
 def _resolve_config_kwarg(
@@ -3604,14 +3643,25 @@ class ConnectorsAPI(BaseAPI):
         params: dict[str, Any] | None = None,
         config_id: str | None = None,
         config_name: str | None = None,
+        agent: str | None = None,
+        timeout: float = 120,
     ) -> ExecuteResult:
-        """Run a single connector operation with its input params via ``POST /api/integration/execute/``.
+        """Run a single connector operation with its input params.
 
         ``config`` selects which connector configuration to run against. It
         accepts either a configuration **UUID** or a display **name** -- the
         FortiSOAR server resolves both in the wire ``config`` field
         (live-verified on 8.0.0). Omit it to use the connector's *default*
-        configuration (resolved client-side from the cached connector listing).
+        hub configuration (resolved client-side from the cached connector listing).
+
+        ``agent`` runs the operation on a remote automation agent: give the
+        agent's name or agentId and the configuration is picked from the ones
+        on that agent (``config`` narrows it). A configuration that lives on an
+        agent is detected the same way, so ``config=`` alone is enough for it.
+        Hub configurations are sent to ``POST /api/integration/execute/``
+        directly. Agent-bound operations run through a temporary one-step
+        playbook (see ``_execute_on_agent``); ``timeout`` bounds that run.
+        The result then carries ``agent``, ``via_playbook`` and ``playbook_removed``.
 
         .. deprecated::
            ``config_id=`` and ``config_name=`` are deprecated aliases for
@@ -3645,6 +3695,9 @@ class ConnectorsAPI(BaseAPI):
             'CVE-2026-45659'
         """
         config = _resolve_config_kwarg(config, config_id, config_name)
+        target = self._agent_bound_target(connector, config, agent)
+        if target is not None:
+            return self._execute_on_agent(connector, operation, target, params or {}, timeout=timeout)
         version = version or self.resolve_version(connector)
         if config is None and self._configured is not None:
             config = self.resolve_config(connector)
@@ -3657,6 +3710,125 @@ class ConnectorsAPI(BaseAPI):
         }
         resp = self.client.post("/api/integration/execute/", data=body)
         return ExecuteResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
+
+    def _agent_bound_target(
+        self, connector: str, config: str | None, agent: str | None
+    ) -> ConfigurationLocation | None:
+        """The agent-bound configuration an ``execute`` call must run on, or ``None`` for the direct call.
+
+        ``None`` when no ``agent`` is given and ``config`` is absent (the hub
+        default) or names a hub configuration. Otherwise the configuration comes
+        from :meth:`configurations_by_location`. A UUID is exact; a name must
+        match one agent configuration, else the call is refused rather than
+        guessing which agent to act on.
+        """
+        if config is None and not agent:
+            return None
+        rows = self.configurations_by_location(connector)
+        if agent:
+            from .agents import resolve_agent_id
+
+            agent_id = resolve_agent_id(self.client, agent)
+            here = [r for r in rows if r.agent == agent_id]
+            if config is not None:
+                here = [r for r in here if r.config_id == config] or [r for r in here if r.name == config]
+            if not here:
+                scope = f"on agent {agent!r}" + (f" named {config!r}" if config is not None else "")
+                names = sorted({str(r.name) for r in rows}) or ["none"]
+                raise ValueError(f"{connector} has no configuration {scope}; configurations: {', '.join(names)}")
+            if config is None:
+                defaults = [r for r in here if r.default]
+                if len(here) > 1 and not defaults:
+                    raise ValueError(
+                        f"{connector} has {len(here)} configurations on agent {agent!r}; pass config= (name or UUID)"
+                    )
+                return defaults[0] if defaults else here[0]
+            if len({r.config_id for r in here}) > 1:
+                raise ValueError(f"several configurations named {config!r} on agent {agent!r}; pass its UUID")
+            return here[0]
+        # config only: agent-bound only when every match lives on an agent; a hub match keeps the direct call
+        matches = [r for r in rows if r.config_id == config] or [r for r in rows if r.name == config]
+        if not matches or any(not r.agent for r in matches):
+            return None
+        if len({r.config_id for r in matches}) > 1:
+            raise ValueError(
+                f"{len(matches)} agent configurations are named {config!r}; pass agent= or the configuration's UUID"
+            )
+        return matches[0]
+
+    def _agent_name(self, agent_id: str) -> str:
+        """The display name of the agent with ``agent_id`` (the id itself when the agent is not listed)."""
+        for agent in self.client.agents.list():
+            if agent.agentId == agent_id:
+                return agent.name or agent_id
+        return agent_id
+
+    def _execute_on_agent(
+        self,
+        connector: str,
+        operation: str,
+        target: ConfigurationLocation,
+        params: dict[str, Any],
+        *,
+        timeout: float,
+    ) -> ExecuteResult:
+        """Run one operation on an agent-bound configuration through a temporary one-step playbook.
+
+        The direct execute call is fire-and-forget for agents, and 8.0.1 agents
+        reject it for the missing verification key. A playbook run carries the
+        key and returns the step's result, so the operation runs as a manual
+        playbook: ``Start`` -> connector step bound to the configuration's UUID
+        -> ``End``. The playbook sits in a collection of its own, under a unique
+        name, so removing it cannot touch anything else. Both are deleted
+        afterwards, also when the run fails or times out; ``playbook_removed``
+        reports the outcome.
+        """
+        name = f"pyfsr-agent-exec-{uuid.uuid4().hex[:12]}"
+        step = "Run On Agent"
+        agent_name = self._agent_name(target.agent)
+        run_pk: str | None = None
+        try:
+            self.client.workflow_collections.import_from_yaml(
+                _agent_exec_yaml(name, step, connector, operation, target.config_id, params)
+            )
+            res = self.client.playbooks.run_and_wait(name, env={"force_debug": True}, timeout=timeout)
+            run_pk = res.pk
+            env = self.client.playbooks.run_env(run_pk) if run_pk else None
+            found = env.steps.get(step) if env is not None else None
+            if found is None or found.result is None:
+                failure = res.failure.error_message if res.failure is not None else None
+                detail = f"; {failure}" if failure else ""
+                raise RuntimeError(
+                    f"{connector}.{operation} on agent {agent_name!r} gave no step result "
+                    f"(run {run_pk}, status {res.status}{detail})"
+                )
+            raw = found.result if isinstance(found.result, dict) else {"data": found.result}
+        finally:
+            removed = self._remove_temp_playbook(name)
+        return ExecuteResult.model_validate(
+            {
+                **raw,
+                "agent": agent_name,
+                "agent_id": target.agent,
+                "via_playbook": name,
+                "run_pk": run_pk,
+                "playbook_removed": removed,
+            }
+        )
+
+    def _remove_temp_playbook(self, name: str) -> bool:
+        """Delete the temporary playbook and collection called ``name``; ``True`` when none is left."""
+        playbooks = self.client.playbooks
+        collections = self.client.workflow_collections
+        for pb in playbooks.find(name=name) or []:
+            if pb.name == name:
+                playbooks.delete(pb.uuid)
+        for coll in collections.list() or []:
+            if coll.name == name:
+                collections.delete(coll.uuid)
+        left_pb = [pb for pb in playbooks.find(name=name) or [] if pb.name == name]
+        left_coll = [c for c in collections.list() or [] if c.name == name]
+        return not left_pb and not left_coll
 
     # ------------------------------------------------------- dependencies
     def dependencies_status(self, connector: str, *, version: str | None = None) -> DependencyStatus:
