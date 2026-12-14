@@ -11,7 +11,7 @@ the DAS auth config (``client.auth_config``, ``/api/auth/config``), not
 * ``email`` -> ``email`` (string, required while enabled). "Email".
 * ``service`` -> ``service`` (``"smtp"`` or ``"exchange"``). "Service" select, shown as SMTP / Exchange.
   The page says Exchange needs an Exchange connector configured and available.
-* ``monitoring_interval_minutes`` -> ``heartbeat_interval`` (>= 1). "Monitoring Interval (Minutes)".
+* ``monitoring_interval_minutes`` -> ``heartbeat_interval`` (5-120). "Monitoring Interval (Minutes)".
 * ``memory_threshold`` -> ``memory_threshold`` (10-100). "Memory Utilization (%)".
 * ``cpu_threshold`` -> ``cpu_threshold`` (10-100). "CPU Utilization (%)".
 * ``disk_threshold`` -> ``disk_threshold`` (10-100). "Disk Utilization (%)".
@@ -56,7 +56,7 @@ SERVICES = ("smtp", "exchange")  # the "Service" select: SMTP or Exchange
 
 # keyword -> (HA key, minimum, maximum or None)
 _THRESHOLDS: dict[str, tuple[str, int, int | None]] = {
-    "monitoring_interval_minutes": ("heartbeat_interval", 1, None),
+    "monitoring_interval_minutes": ("heartbeat_interval", 5, 120),
     "memory_threshold": ("memory_threshold", 10, 100),
     "cpu_threshold": ("cpu_threshold", 10, 100),
     "disk_threshold": ("disk_threshold", 10, 100),
