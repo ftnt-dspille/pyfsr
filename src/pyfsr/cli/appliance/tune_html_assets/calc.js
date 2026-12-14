@@ -278,6 +278,27 @@
       "model",
       "alerts, incidents, run logs and audit rows per day x 30; steady state = retention window"
     );
+    // Lab disk mode: measured use plus growth over retention, floored at the Lab size's disk. No guide
+    // partitions and no headroom. Same rule as tune_model.advanced (disk_mode "lab").
+    if (a.disk_mode === "lab") {
+      var labGb = Math.max(Math.ceil(labDiskGb(a, C)), D.LAB_DISK_GB);
+      fixedGb = 0;
+      esGb = 0;
+      pgGb = labGb;
+      diskTotal = labGb;
+      disk = item(
+        labGb + " GB",
+        "model",
+        "lab: measured use " + D.LAB_CURRENT_USE_GB + " GB + growth over retention, floor " + D.LAB_DISK_GB + " GB"
+      );
+      partitions = {
+        "lab disk (measured use + growth)": item(
+          labGb + " GB",
+          "model",
+          "measured use " + D.LAB_CURRENT_USE_GB + " GB; growth = alerts, incidents and logs over retention"
+        )
+      };
+    }
     var monthsToFill = growthGbMonth ? pgGb / growthGbMonth : Infinity;
 
     // Latency: joint fit over 4, 6, 8 and 12 vCPU at 10, 15 and 20 users (bench:vcpu-scaling-*).
@@ -464,14 +485,33 @@
     return C.data.LAB_CURRENT_USE_GB + mb / 1024;
   }
 
+  // Reasons one box cannot serve this workload, from the measured envelope E = {analysts, alerts_per_hour}.
+  // Empty when the workload is inside what the bench measured on one box.
+  function envelopeReasons(a, E) {
+    var out = [];
+    if (a.users > E.analysts) {
+      out.push(a.users + " analysts is more than the " + E.analysts + " measured on one box");
+    }
+    var perHour = a.alerts_per_day / 24;
+    if (perHour > E.alerts_per_hour) {
+      out.push(Math.round(perHour) + " alerts an hour is above the " + E.alerts_per_hour +
+        " an hour measured on one box (3 steps)");
+    }
+    return out;
+  }
+
   // The box the answer recommends: the smallest that keeps every limit within target (recommend), never
-  // below floor = {vcpu, ram_gb, disk_gb, disk_model}. Production passes the guide minimum with disk_model
+  // below floor = {vcpu, ram_gb, disk_gb, disk_model}. When no box fits, the fallback box (the largest
+  // size) is returned with beyond = true. Production passes the guide minimum with disk_model
   // true: disk is at least what the guide model needs. Lab or demo passes disk_model false: disk is
   // max(lab disk from measured use and growth, the Lab size's disk). need_gb is the guide model's figure.
-  function chooseBox(a, C, floor) {
+  function chooseBox(a, C, floor, fallback) {
     var rec = recommend(a, C);
-    if (!rec) return null;
     var need = calc(Object.assign({}, a, { disk_floor_gb: 0 }), C).numbers.diskTotal;
+    if (!rec) {
+      return { vcpu: fallback.vcpu, ram_gb: fallback.ram_gb, disk_gb: fallback.disk_gb, need_gb: need,
+        floored: false, beyond: true };
+    }
     var vcpu = Math.max(rec.vcpu, floor.vcpu);
     var ram = Math.max(rec.ram_gb, floor.ram_gb);
     var disk = floor.disk_model
@@ -482,9 +522,17 @@
       ram_gb: ram,
       disk_gb: disk,
       need_gb: need,
-      floored: vcpu !== rec.vcpu || ram !== rec.ram_gb
+      floored: vcpu !== rec.vcpu || ram !== rec.ram_gb,
+      beyond: false
     };
   }
 
-  return { calc: calc, recommend: recommend, chooseBox: chooseBox, sizeSettings: sizeSettings, pyStr: pv };
+  return {
+    calc: calc,
+    recommend: recommend,
+    chooseBox: chooseBox,
+    envelopeReasons: envelopeReasons,
+    sizeSettings: sizeSettings,
+    pyStr: pv
+  };
 });

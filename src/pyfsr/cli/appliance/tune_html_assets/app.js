@@ -9,7 +9,7 @@
   var BY = {};
   COEF.forEach(function (c) { BY[c.key] = c; });
   var DEFAULTS = JSON.parse(JSON.stringify(P.inputs));
-  var GROUP_ORDER = ["CPU", "RAM", "Disk", "Latency", "HA", "Targets", "Settings", "Other"];
+  var GROUP_ORDER = ["CPU", "RAM", "Disk", "Latency", "HA", "Targets", "Workload", "Settings", "Other"];
   var MAX_PINS = 3;
   var BOX_KEYS = ["vcpu", "ram_gb", "disk_floor_gb"];
   var SIZE_ORDER = ["lab", "standard", "recommended", "large-ha"];
@@ -29,7 +29,10 @@
   var PRESET = {};
   P.presets.forEach(function (p) { PRESET[p.key] = p; });
 
-  var state = { inputs: clone(DEFAULTS), coeff: {}, pins: [], view: { mode: "auto" }, use: "prod" };
+  var state = {
+    inputs: clone(DEFAULTS), coeff: {}, pins: [], view: { mode: "auto" }, use: "prod",
+    tier: "custom", prodSnap: null, tierBeforeLab: "custom"
+  };
   var controls = {};
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -194,6 +197,7 @@
 
   function setInput(k, v) {
     state.inputs[k] = v;
+    if (isWorkloadKey(k)) state.tier = "custom";
     if (BOX_KEYS.indexOf(k) >= 0) state.view = { mode: "own" };
     changed();
   }
@@ -292,6 +296,47 @@
   // --- what the answer is for -----------------------------------------------------------------
   // Three views: "auto" (the recommended box for the workload), "size" (one of the four named sizes)
   // and "own" (the box typed under Use my own box). Each gives the box to evaluate.
+  // --- workload fills: typical tiers (Production) and the Lab or demo values -----------------
+  function pickWorkload(inputs) {
+    var out = {};
+    P.workload_keys.forEach(function (k) { out[k] = inputs[k]; });
+    return out;
+  }
+  function mergeWorkload(inputs, fill) {
+    var out = clone(inputs);
+    P.workload_keys.forEach(function (k) { if (fill[k] !== undefined) out[k] = clone(fill[k]); });
+    return out;
+  }
+  function isWorkloadKey(k) { return P.workload_keys.indexOf(k) >= 0; }
+  function validTier(t) { return t === "custom" || Object.prototype.hasOwnProperty.call(P.fills.tiers, t) ? t : "custom"; }
+
+  function fillTier(key) {
+    state.inputs = mergeWorkload(state.inputs, P.fills.tiers[key].inputs);
+    state.tier = key;
+    notice(P.fills.tiers[key].label + " values filled in. Editing any field makes it Custom.");
+    changed();
+  }
+
+  // Switching to Lab or demo fills the lab values and keeps the production workload; switching back
+  // restores it.
+  function setMode(use) {
+    if (use === state.use) return;
+    if (use === "lab") {
+      state.prodSnap = pickWorkload(state.inputs);
+      state.tierBeforeLab = state.tier;
+      state.inputs = mergeWorkload(state.inputs, P.fills.lab.inputs);
+      state.use = "lab";
+      notice("Lab or demo values filled in. Editing any field makes it Custom.");
+    } else {
+      if (state.prodSnap) state.inputs = mergeWorkload(state.inputs, state.prodSnap);
+      state.tier = state.tierBeforeLab || "custom";
+      state.use = "prod";
+    }
+    changed();
+  }
+
+  function diskMode() { return state.use === "lab" ? "lab" : "guide"; }
+
   // Production: never below the guide minimum. Lab or demo: the Lab size is the floor (no guide floor).
   function floorFor(use) {
     if (use === "lab") return { vcpu: P.lab.vcpu, ram_gb: P.lab.ram_gb, disk_gb: P.lab.disk_gb, disk_model: false };
@@ -303,14 +348,18 @@
     };
   }
 
+  // The largest size: the box shown, flagged beyond, when no box keeps every limit within target.
   function recommendation() {
-    var rec = TuneCalc.chooseBox(state.inputs, buildC(state.coeff), floorFor(state.use));
+    var large = PRESET["large-ha"].inputs;
+    var rec = TuneCalc.chooseBox(Object.assign({}, state.inputs, { disk_mode: diskMode() }), buildC(state.coeff),
+      floorFor(state.use), { vcpu: large.vcpu, ram_gb: large.ram_gb, disk_gb: large.disk_floor_gb });
     if (!rec) return { mode: "auto", none: true };
     return {
       mode: "auto",
       box: { vcpu: rec.vcpu, ram_gb: rec.ram_gb, disk_gb: rec.disk_gb },
       floored: rec.floored,
-      lab: state.use === "lab"
+      lab: state.use === "lab",
+      beyond: rec.beyond
     };
   }
 
@@ -339,7 +388,9 @@
   // The figures for an evaluation: the workload from the questions, on that evaluation's box.
   function evaluate(ev) {
     if (ev.none) return null;
-    var inputs = Object.assign({}, state.inputs, { vcpu: ev.box.vcpu, ram_gb: ev.box.ram_gb, disk_floor_gb: ev.box.disk_gb });
+    var inputs = Object.assign({}, state.inputs, {
+      vcpu: ev.box.vcpu, ram_gb: ev.box.ram_gb, disk_floor_gb: ev.box.disk_gb, disk_mode: diskMode()
+    });
     return calcWith(inputs);
   }
 
@@ -386,7 +437,12 @@
     var r = out.r;
     var n = r.numbers;
     var heading, whyText, whyClass = "";
-    if (ev.mode === "auto") {
+    var reasons = TuneCalc.envelopeReasons(out.inputs, P.envelope);
+    if (ev.mode === "auto" && ev.beyond) {
+      heading = "Large";
+      eyebrow.textContent = "Beyond one appliance";
+      whyText = "No size keeps every limit within target for this workload. The largest size is shown for reference.";
+    } else if (ev.mode === "auto") {
       var key = namedSize(ev.box);
       heading = key ? SIZE_NAME[key] : "Larger than Large";
       eyebrow.textContent = ev.lab ? "Recommended for a lab or demo" : "Recommended for your SOC";
@@ -439,7 +495,12 @@
     var belowMin = out.inputs.vcpu < BY["data.GUIDE_MIN_VCPU"].default || out.inputs.ram_gb < BY["data.GUIDE_MIN_RAM_GB"].default ||
       out.inputs.disk_floor_gb < BY["data.GUIDE_MIN_DISK_GB"].default;
     var noteHtml = belowMin ? '<p class="lab-note">Lab size: below Fortinet\'s minimum; for labs and demos, not production.</p>' : "";
-    var warnHtml = noteHtml;
+    var beyondHtml = reasons.length || (ev.mode === "auto" && ev.beyond)
+      ? '<div class="beyond"><p><b>Beyond one appliance:</b> consider multiple nodes, external DB and dedicated workers; talk to Fortinet sizing.</p>' +
+        (reasons.length ? "<ul>" + reasons.map(function (r0) { return "<li>" + esc(r0) + "</li>"; }).join("") + "</ul>" : "") +
+        "</div>"
+      : "";
+    var warnHtml = beyondHtml + noteHtml;
     if (warns.length) {
       warnHtml = '<ul class="warn-list">' + warns.slice(0, 2).map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>";
       if (warns.length > 2) warnHtml += '<p class="warn-more">+' + (warns.length - 2) + ' more in <a href="#d-full">Full breakdown</a>.</p>';
@@ -542,14 +603,31 @@
     });
   }
 
+  function renderTierRow() {
+    var lab = state.use === "lab";
+    var host = $("#tier-toggle");
+    host.innerHTML = "";
+    if (lab) {
+      $("#tier-note").textContent = P.fills.lab.rationale + " Edit any field.";
+      return;
+    }
+    P.fills.tier_order.forEach(function (key) {
+      var b = el("button", { type: "button", class: "seg-btn", "aria-pressed": state.tier === key ? "true" : "false" }, esc(P.fills.tiers[key].label));
+      b.addEventListener("click", function () { fillTier(key); });
+      host.appendChild(b);
+    });
+    $("#tier-note").textContent = state.tier === "custom"
+      ? "Custom. Pick a typical size to fill every field; editing any field makes it Custom."
+      : P.fills.tiers[state.tier].rationale + " Editing any field makes it Custom.";
+  }
+
   function renderModeToggle() {
     var host = $("#mode-toggle");
     host.innerHTML = "";
     [["prod", "Production"], ["lab", "Lab or demo"]].forEach(function (o) {
       var b = el("button", { type: "button", class: "seg-btn", "aria-pressed": state.use === o[0] ? "true" : "false" }, esc(o[1]));
       b.addEventListener("click", function () {
-        state.use = o[0];
-        changed();
+        setMode(o[0]);
       });
       host.appendChild(b);
     });
@@ -776,7 +854,10 @@
       s: scenarioNow(),
       p: state.pins.map(function (p) { return { name: p.name, inputs: p.inputs, coeff: p.coeff }; }),
       view: state.view,
-      use: state.use
+      use: state.use,
+      tier: state.tier,
+      snap: state.prodSnap,
+      tbl: state.tierBeforeLab
     };
     var bytes = new TextEncoder().encode(JSON.stringify(payload));
     var bin = "";
@@ -806,6 +887,9 @@
       state.coeff = filterCoeff(obj.s.coeff);
       state.view = validView(obj.view);
       state.use = obj.use === "lab" ? "lab" : "prod";
+      state.tier = validTier(obj.tier);
+      state.prodSnap = obj.snap ? pickWorkload(mergeInputs(obj.snap)) : null;
+      state.tierBeforeLab = validTier(obj.tbl);
       state.pins = (Array.isArray(obj.p) ? obj.p : []).slice(0, MAX_PINS).map(function (p, n) {
         return { name: typeof p.name === "string" ? p.name : "Scenario " + (n + 2), inputs: mergeInputs(p.inputs), coeff: filterCoeff(p.coeff) };
       });
@@ -816,6 +900,7 @@
 
   function changed() {
     renderModeToggle();
+    renderTierRow();
     syncControls();
     renderAnswer();
     renderSizeCards();
@@ -1041,7 +1126,10 @@
       inputs: state.inputs,
       coefficients: state.coeff,
       view: state.view,
-      use: state.use
+      use: state.use,
+      tier: state.tier,
+      snap: state.prodSnap,
+      tbl: state.tierBeforeLab
     };
     var blob = new Blob([JSON.stringify(doc, null, 2) + "\n"], { type: "application/json" });
     var a = el("a", { href: URL.createObjectURL(blob), download: "fortisoar-sizing-scenario.json" });
@@ -1061,6 +1149,9 @@
         state.coeff = filterCoeff(doc.coefficients);
         state.view = validView(doc.view);
         state.use = doc.use === "lab" ? "lab" : "prod";
+        state.tier = validTier(doc.tier);
+        state.prodSnap = doc.snap ? pickWorkload(mergeInputs(doc.snap)) : null;
+        state.tierBeforeLab = validTier(doc.tbl);
         notice("Scenario imported.");
         changed();
       } catch (e) {
@@ -1110,6 +1201,9 @@
       state.inputs = clone(DEFAULTS);
       state.coeff = {};
       state.view = { mode: "auto" };
+      state.tier = "custom";
+      state.prodSnap = null;
+      state.use = "prod";
       notice("Inputs and assumptions reset to the defaults.");
       changed();
     });

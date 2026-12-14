@@ -13,6 +13,8 @@ Pure data, no I/O. Every value names where it came from:
 
 from __future__ import annotations
 
+from typing import Any
+
 # --- UI latency and vCPU scaling (bench:vcpu-scaling-4, -6, -8, -12; 10/15/20 users, 2-minute holds) -
 #: Joint fit of the p50 page time over the four vCPU sizes and 10, 15, 20 users (12 level means):
 #: p50 = (UI_P50_BASE_MS + UI_P50_PER_USER_MS * users) * (UI_VCPU_REF / vcpu) ** UI_VCPU_EXPONENT.
@@ -152,3 +154,84 @@ RUN_LOG_KB = 5
 AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY = 7.0
 OS_AND_APPS_GB = 40
 DISK_HEADROOM = 2.0
+
+# --- Workload fills (model: typical values, not measured) ---------------------------------------
+#: Model: typical SOC workloads for the Production tiers. Picking a tier fills every workload field with
+#: these values; editing any field afterwards marks the tier Custom. runs_per_alert is playbook runs per
+#: alert; nodes is 1, 2 or 3; rtt_ms applies only with more than one node.
+WORKLOAD_TIERS: dict[str, Any] = {
+    "smb": {
+        "label": "SMB",
+        "rationale": "A small team on one box: a few analysts, a few thousand alerts a day, 90-day retention.",
+        "users": 5,
+        "alerts_per_day": 2000,
+        "incidents_per_day": 20,
+        "runs_per_alert": 4,
+        "steps_per_playbook": 6,
+        "ai_per_day": 20,
+        "connectors": 2,
+        "nodes": 1,
+        "rtt_ms": 0,
+        "elasticsearch": True,
+        "alert_days": 90,
+        "log_days": 15,
+        "audit_days": 90,
+    },
+    "enterprise": {
+        "label": "Enterprise",
+        "rationale": "A large SOC with a two-node HA pair close together and 180-day retention.",
+        "users": 25,
+        "alerts_per_day": 20000,
+        "incidents_per_day": 200,
+        "runs_per_alert": 4,
+        "steps_per_playbook": 10,
+        "ai_per_day": 200,
+        "connectors": 10,
+        "nodes": 2,
+        "rtt_ms": 2,
+        "elasticsearch": True,
+        "alert_days": 180,
+        "log_days": 30,
+        "audit_days": 180,
+    },
+    "hyperscale": {
+        "label": "Hyperscale",
+        "rationale": "A very large SOC: three nodes at 5 ms and a year of alerts. Past any single box measured.",
+        "users": 100,
+        "alerts_per_day": 200000,
+        "incidents_per_day": 1000,
+        "runs_per_alert": 3,
+        "steps_per_playbook": 12,
+        "ai_per_day": 1000,
+        "connectors": 30,
+        "nodes": 3,
+        "rtt_ms": 5,
+        "elasticsearch": True,
+        "alert_days": 365,
+        "log_days": 30,
+        "audit_days": 365,
+    },
+}
+#: Model: the Lab or demo fill, set when Lab or demo is picked (below the guide minimum, labs and demos).
+WORKLOAD_LAB: dict[str, Any] = {
+    "label": "Lab or demo",
+    "rationale": "A lab or demo: a few analysts and a light load, search off, 30-day retention.",
+    "users": 3,
+    "alerts_per_day": 2400,
+    "incidents_per_day": 5,
+    "runs_per_alert": 4,
+    "steps_per_playbook": 6,
+    "ai_per_day": 5,
+    "connectors": 2,
+    "nodes": 1,
+    "rtt_ms": 0,
+    "elasticsearch": False,
+    "alert_days": 30,
+    "log_days": 7,
+    "audit_days": 30,
+}
+#: One box's measured envelope: the planning limit for signed-in analysts (see UI_SUPPORTED_USERS_6VCPU) and
+#: the sustained alert rate measured on one box at 3 steps (bench:pb1200, 6 vCPU). Beyond these, one box is
+#: not the answer.
+ENVELOPE_ANALYSTS = UI_SUPPORTED_USERS_6VCPU
+ENVELOPE_ALERTS_PER_HOUR = 1200

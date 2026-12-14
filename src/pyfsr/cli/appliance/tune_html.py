@@ -66,6 +66,7 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
             n.endswith("_TARGET_UTILISATION")
             or n in {"UI_ERROR_LIMIT", "UI_SUPPORTED_USERS_6VCPU"}
             or n.startswith(("GUIDE_MIN_", "GUIDE_REC_"))
+            or n in {"ENVELOPE_ANALYSTS", "ENVELOPE_ALERTS_PER_HOUR"}
         ),
     ),
     (
@@ -112,6 +113,7 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
             or n in {"NEAR_SECONDS_PER_STEP", "NEAR_SECONDS_PER_STEP_DOCS", "UI_15_BASELINE"}
         ),
     ),
+    ("Workload", lambda n: n in {"WORKLOAD_TIERS", "WORKLOAD_LAB"}),
     ("HA", lambda n: n.startswith(("ROUND_TRIPS_", "FAR_NODE_"))),
     ("CPU", lambda n: n.startswith("VCPU_") or n in {"CELERY_HEADROOM", "LAB_VCPU", "LAB_TESTED_VCPU"}),
 )
@@ -126,7 +128,7 @@ def _constants(mod: Any) -> dict[str, Any]:
 
 
 def _source_comment(src_lines: list[str], name: str) -> str:
-    idx = next(i for i, line in enumerate(src_lines) if re.match(rf"{name}\s*=", line))
+    idx = next(i for i, line in enumerate(src_lines) if re.match(rf"{name}(\s*:[^=]*)?\s*=", line))
     out: list[str] = []
     for line in reversed(src_lines[:idx]):
         s = line.strip()
@@ -217,6 +219,62 @@ def _half_up(x: float) -> float:
     return float(Decimal(str(x)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
+#: The workload fields a fill sets (the box fields, vcpu / RAM / disk, are not part of a fill).
+WORKLOAD_KEYS = (
+    "users",
+    "alerts_per_day",
+    "incidents_per_day",
+    "playbooks_per_day",
+    "steps_per_playbook",
+    "ai_per_day",
+    "connectors",
+    "polls_per_hour",
+    "alert_days",
+    "log_days",
+    "audit_days",
+    "mb_per_alert",
+    "elasticsearch",
+    "ha",
+    "rtt_ms",
+    "sla_run_p95_s",
+)
+_NODES = {1: "single", 2: "ha2", 3: "ha3"}
+
+
+def _fill(spec: dict[str, Any]) -> dict[str, Any]:
+    """A workload fill from a WORKLOAD_TIERS or WORKLOAD_LAB entry: the Advanced fields the page shows."""
+    base = asdict(M.Advanced())
+    nodes = int(spec["nodes"])
+    out = {k: base[k] for k in WORKLOAD_KEYS}
+    out.update(
+        {
+            "users": spec["users"],
+            "alerts_per_day": spec["alerts_per_day"],
+            "incidents_per_day": spec["incidents_per_day"],
+            "playbooks_per_day": spec["runs_per_alert"] * spec["alerts_per_day"],
+            "steps_per_playbook": spec["steps_per_playbook"],
+            "ai_per_day": spec["ai_per_day"],
+            "connectors": spec["connectors"],
+            "elasticsearch": spec["elasticsearch"],
+            "ha": _NODES[nodes],
+            "rtt_ms": float(spec["rtt_ms"]) if nodes > 1 else 0.0,
+            "alert_days": spec["alert_days"],
+            "log_days": spec["log_days"],
+            "audit_days": spec["audit_days"],
+        }
+    )
+    return out
+
+
+def _fills() -> dict[str, Any]:
+    tiers = {
+        key: {"label": spec["label"], "rationale": spec["rationale"], "inputs": _fill(spec)}
+        for key, spec in D.WORKLOAD_TIERS.items()
+    }
+    lab = {"label": D.WORKLOAD_LAB["label"], "rationale": D.WORKLOAD_LAB["rationale"], "inputs": _fill(D.WORKLOAD_LAB)}
+    return {"tiers": tiers, "tier_order": list(D.WORKLOAD_TIERS), "lab": lab}
+
+
 def _lab_facts(bench: dict[str, Any]) -> dict[str, Any]:
     """The Lab size's measured facts: the 4 vCPU run and the 6 vCPU run, both from the bench data."""
 
@@ -257,6 +315,9 @@ def payload(bench: dict[str, Any] | None = None) -> dict[str, Any]:
     bench = bench if bench is not None else _load_bench()
     return {
         "lab": _lab_facts(bench),
+        "fills": _fills(),
+        "workload_keys": list(WORKLOAD_KEYS),
+        "envelope": {"analysts": D.ENVELOPE_ANALYSTS, "alerts_per_hour": D.ENVELOPE_ALERTS_PER_HOUR},
         "coefficients": coeffs,
         "inputs": asdict(base),
         "box": {"vcpu": base.vcpu, "ram_gb": base.ram_gb, "disk_gb": D.LAB_DISK_GB},

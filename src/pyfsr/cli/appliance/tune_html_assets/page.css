@@ -126,7 +126,11 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 .seg-btn { border: 0; border-radius: 999px; padding: 5px 14px; background: transparent; color: var(--ink); }
 .seg-btn[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
 
+.tier-note { width: 100%; margin: 0; }
 /* Answer card */
+.beyond { border: 1px solid var(--over); border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; color: var(--ink); }
+.beyond p { margin: 0 0 4px; }
+.beyond ul { margin: 0; padding-left: 18px; color: var(--over); font-size: 13.5px; }
 .lab-note { border-left: 3px solid var(--tight); padding: 6px 10px; margin: 0 0 12px; }
 .lab-facts { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 .lab-facts ul { margin: 0 0 6px; padding-left: 16px; }

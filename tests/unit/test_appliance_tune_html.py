@@ -61,6 +61,11 @@ CUSTOM = [
     ),
     M.Advanced(alerts_per_day=1000, users=8, sla_run_p95_s=10, steps_per_playbook=12, ha="ha3", rtt_ms=30),
 ]
+CUSTOM += [
+    # Lab disk mode: measured use plus growth, floored at the Lab size's disk (parity covers it too).
+    M.Advanced(disk_mode="lab", alerts_per_day=2400, users=3, connectors=2, alert_days=30, log_days=7, audit_days=30),
+    M.Advanced(disk_mode="lab", alerts_per_day=20000, users=3, incidents_per_day=50, alert_days=365, log_days=30),
+]
 CASES = [M.PRESETS[k][1] for k in M.PRESETS] + CUSTOM
 
 node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
@@ -337,3 +342,104 @@ def test_lab_card_analyst_count_is_the_80_percent_cpu_limit_not_the_stress_run()
     count = len(allowed) - 1
     assert 1 <= count < 15  # the 15-analyst stress run is not the supported count
     assert cpu[15] > 1  # 15 analysts are over the 80% target at 4 vCPU
+
+
+def test_each_tier_fills_every_workload_field():
+    fills = H.payload()["fills"]
+    assert fills["tier_order"] == ["smb", "enterprise", "hyperscale"]
+    for key, spec in D.WORKLOAD_TIERS.items():
+        inputs = fills["tiers"][key]["inputs"]
+        assert set(inputs) == set(H.WORKLOAD_KEYS), key
+        assert inputs["users"] == spec["users"]
+        assert inputs["alerts_per_day"] == spec["alerts_per_day"]
+        assert inputs["incidents_per_day"] == spec["incidents_per_day"]
+        assert inputs["playbooks_per_day"] == spec["runs_per_alert"] * spec["alerts_per_day"]
+        assert inputs["steps_per_playbook"] == spec["steps_per_playbook"]
+        assert inputs["ai_per_day"] == spec["ai_per_day"]
+        assert inputs["connectors"] == spec["connectors"]
+        assert inputs["ha"] == {1: "single", 2: "ha2", 3: "ha3"}[spec["nodes"]]
+        assert inputs["rtt_ms"] == (spec["rtt_ms"] if spec["nodes"] > 1 else 0)
+        assert inputs["elasticsearch"] is spec["elasticsearch"]
+        assert (inputs["alert_days"], inputs["log_days"], inputs["audit_days"]) == (
+            spec["alert_days"],
+            spec["log_days"],
+            spec["audit_days"],
+        )
+        assert fills["tiers"][key]["rationale"]
+
+
+def test_lab_fill_is_the_lab_workload():
+    lab = H.payload()["fills"]["lab"]["inputs"]
+    assert (lab["users"], lab["alerts_per_day"], lab["incidents_per_day"]) == (3, 2400, 5)
+    assert lab["playbooks_per_day"] == 4 * 2400  # 4 runs per alert
+    assert (lab["steps_per_playbook"], lab["ai_per_day"], lab["connectors"]) == (6, 5, 2)
+    assert (lab["ha"], lab["elasticsearch"]) == ("single", False)
+    assert (lab["alert_days"], lab["log_days"], lab["audit_days"]) == (30, 7, 30)
+
+
+def _tier_choice(adv):
+    """chooseBox for Production (guide floor) with the Large box as the fallback, and the envelope reasons."""
+    prod = {"vcpu": D.GUIDE_MIN_VCPU, "ram_gb": D.GUIDE_MIN_RAM_GB, "disk_gb": D.GUIDE_MIN_DISK_GB, "disk_model": True}
+    large = {"vcpu": 16, "ram_gb": 64, "disk_gb": D.GUIDE_REC_DISK_GB}
+    script = (
+        "const c=require(process.argv[1]);"
+        "const x=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+        "console.log(JSON.stringify({box:c.chooseBox(x.inputs,x.coeffs,x.floor,x.large),"
+        "env:c.envelopeReasons(x.inputs,x.env)}));"
+    )
+    return _node_run(
+        script,
+        {
+            "inputs": asdict(adv),
+            "coeffs": H.calc_defaults(H._coefficients()),
+            "floor": prod,
+            "large": large,
+            "env": {"analysts": D.ENVELOPE_ANALYSTS, "alerts_per_hour": D.ENVELOPE_ALERTS_PER_HOUR},
+        },
+    )
+
+
+def _tier_advanced(key):
+    inputs = H.payload()["fills"]["tiers"][key]["inputs"]
+    return M.Advanced(**inputs)
+
+
+@node
+def test_smb_gives_standard_with_no_warning():
+    got = _tier_choice(_tier_advanced("smb"))
+    assert (got["box"]["vcpu"], got["box"]["ram_gb"], got["box"]["disk_gb"]) == (
+        D.GUIDE_MIN_VCPU,
+        D.GUIDE_MIN_RAM_GB,
+        D.GUIDE_MIN_DISK_GB,
+    )
+    assert got["box"]["beyond"] is False
+    assert got["env"] == []
+
+
+@node
+def test_enterprise_gives_large_and_says_it_is_beyond_one_box():
+    got = _tier_choice(_tier_advanced("enterprise"))
+    assert (got["box"]["vcpu"], got["box"]["ram_gb"]) == (16, 64)  # the Large size, the largest shown
+    assert got["box"]["beyond"] is True
+    assert any("analysts" in r for r in got["env"])  # 25 analysts is past the 15 measured on one box
+
+
+@node
+def test_hyperscale_gives_large_with_the_beyond_envelope_warning():
+    got = _tier_choice(_tier_advanced("hyperscale"))
+    assert (got["box"]["vcpu"], got["box"]["ram_gb"]) == (16, 64)
+    assert got["box"]["beyond"] is True
+    assert any("analysts" in r for r in got["env"])
+    assert any("alerts an hour" in r for r in got["env"])
+
+
+def test_lab_disk_mode_gives_one_lab_partition_in_the_full_breakdown():
+    import math
+
+    lab = M.advanced(M.Advanced(disk_mode="lab", alerts_per_day=2400, users=3, alert_days=30, log_days=7))
+    assert set(lab.partitions) == {"lab disk (measured use + growth)"}
+    small = M.Advanced(alerts_per_day=2400, users=3, alert_days=30, log_days=7)
+    assert lab.disk.value == f"{max(D.LAB_DISK_GB, math.ceil(M.lab_disk_need_gb(small)))} GB"
+    assert lab.disk.value == f"{D.LAB_DISK_GB} GB"  # the preset-sized workload stays at the 80 GB floor
+    guide = M.advanced(M.Advanced(alerts_per_day=2400, users=3, alert_days=30, log_days=7))
+    assert "/var/lib/pgsql" in guide.partitions  # production keeps the guide partitions

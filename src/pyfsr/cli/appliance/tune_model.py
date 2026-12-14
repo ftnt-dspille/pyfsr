@@ -40,6 +40,7 @@ class Advanced:
     ram_gb: int = 12
     sla_run_p95_s: float = 60.0  # model: the playbook p95 a team expects
     disk_floor_gb: int = D.GUIDE_MIN_DISK_GB  # guide minimum for a standard install; lab uses LAB_DISK_GB
+    disk_mode: str = "guide"  # guide: the guide partition layout | lab: measured use plus growth (lab_disk_need_gb)
 
     def runs_per_day(self) -> float:
         return self.playbooks_per_day if self.playbooks_per_day is not None else self.alerts_per_day * 4
@@ -99,6 +100,16 @@ def _workflow_cpu_and_busy(a: Advanced) -> tuple[float, float, float, float]:
     ai_cpu = a.ai_per_day / 86400 * D.VCPU_SECONDS_PER_AI_INVESTIGATION
     poll_cpu = a.connectors * a.polls_per_hour / 3600 * D.VCPU_SECONDS_PER_POLL
     return busy, run_cpu, ai_cpu, poll_cpu
+
+
+def lab_disk_need_gb(a: Advanced) -> float:
+    """Lab disk: the measured use of a lab box plus growth over retention (alerts, incidents, playbook logs)."""
+    mb = (
+        a.alerts_per_day * D.MB_PER_ALERT * a.alert_days
+        + a.incidents_per_day * 2 * D.MB_PER_ALERT * a.alert_days
+        + a.runs_per_day() * D.RUN_LOG_KB * a.log_days / 1024
+    )
+    return D.LAB_CURRENT_USE_GB + mb / 1024
 
 
 def advanced(a: Advanced) -> Result:
@@ -193,6 +204,21 @@ def advanced(a: Advanced) -> Result:
         "model",
         "alerts, incidents, run logs and audit rows per day x 30; steady state = retention window",
     )
+    if a.disk_mode == "lab":
+        lab_gb = max(math.ceil(lab_disk_need_gb(a)), D.LAB_DISK_GB)
+        fixed_gb, es_gb, pg_gb, disk_total = 0, 0, lab_gb, lab_gb
+        disk = Item(
+            f"{lab_gb} GB",
+            "model",
+            f"lab: measured use {D.LAB_CURRENT_USE_GB} GB + growth over retention, floor {D.LAB_DISK_GB} GB",
+        )
+        partitions = {
+            "lab disk (measured use + growth)": Item(
+                f"{lab_gb} GB",
+                "model",
+                f"measured use {D.LAB_CURRENT_USE_GB} GB; growth = alerts, incidents and logs over retention",
+            )
+        }
     months_to_fill = (pg_gb / growth_gb_month) if growth_gb_month else float("inf")
 
     # Latency: joint fit over 4, 6, 8 and 12 vCPU at 10, 15 and 20 users (bench:vcpu-scaling-*).
