@@ -114,7 +114,9 @@ def main() -> int:
     old_ok = _can_login(base, args.login, first_pw)
     print(f"    new password: {'works' if new_ok else 'REFUSED'}")
     print(f"    old password: {'STILL WORKS' if old_ok else 'refused'}")
-    print(f"\n{args.login} password is now: {second_pw}")
+    print(
+        f"\n{args.login} has a new random password (not printed); reset it with admin.users.reset_password to sign in."
+    )
 
     return 0 if new_ok and not old_ok else 1
 
