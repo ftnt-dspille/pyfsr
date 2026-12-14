@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `client.connectors.get_agent_action_result(run)` reads the result of an operation that ran on an agent. Pass the run pk, or the `ExecuteResult` from an agent-run `execute(agent=...)` (its agent fields are kept). It reads the run's connector step (the run outlives the temporary playbook) and returns it as an `ExecuteResult`. It raises `ValueError` for a missing run pk (hub and local executes have none) and `LookupError` when the run has no connector step or the step has no result yet.
+
 ### Fixed
 - Verbose and HTTP-trace logging masks non-JSON response bodies (HTML error pages, plain text, truncated output) the same way JSON bodies are masked: bearer and API-key tokens, `secret=`/`token=`/`password=` style pairs, JWTs and long token-like runs are replaced by `***` before the body is capped at 1000 characters (500 in the HTTP trace).
 
