@@ -100,6 +100,22 @@ class AuthConfigAPI(BaseAPI):
         """
         return AuthConfigSetResult.model_validate(self.client.put(_ENDPOINT, data={"option": option, "value": value}))
 
+    def set_section(self, section: str, value: dict[str, Any]) -> AuthConfigSetResult:
+        """Replace the whole ``section`` with ``value`` (``PUT /api/auth/config`` with ``{"section", "value"}``).
+
+        The page that owns a section (for example System Configuration > General
+        for ``HA``) PUTs the full set of keys of that section, not one option, so
+        pass every key of the section: keys left out are not kept. Answers the
+        typed :class:`~pyfsr.models.AuthConfigSetResult`. Read the section first
+        with :meth:`get_raw` and change only what you need.
+
+        Example::
+
+            rows = client.auth_config.get("HA")
+            client.auth_config.set_section("HA", {**rows, "enabled": False})
+        """
+        return AuthConfigSetResult.model_validate(self.client.put(_ENDPOINT, data={"section": section, "value": value}))
+
     # ------------------------------------------------------------- convenience
     def set_api_key_retrievable(self, enabled: bool) -> AuthConfigSetResult:
         """Toggle whether newly created API keys stay plaintext-recoverable.

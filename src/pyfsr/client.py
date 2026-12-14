@@ -21,9 +21,11 @@ from .api.alerts import AlertsAPI
 from .api.api_keys import ApiKeysAPI
 from .api.api_users import ApiKeyUsersAPI
 from .api.app_config import AppConfigAPI
+from .api.app_settings import AppSettingsAPI
 from .api.attachments import AttachmentsAPI
 from .api.audit import AuditAPI
 from .api.auth_config import AuthConfigAPI
+from .api.branding import BrandingAPI
 from .api.comments import CommentsAPI
 from .api.connectors import ConnectorsAPI
 from .api.content_hub import ContentHubSearch
@@ -32,20 +34,25 @@ from .api.email_settings import EmailSettingsAPI
 from .api.export_config import ExportConfigAPI
 from .api.export_templates import ExportTemplatesAPI
 from .api.feeds import IngestFeedsAPI
+from .api.health_monitoring import HealthMonitoringAPI
 from .api.import_config import ImportConfigAPI
 from .api.incidents import IncidentsAPI
+from .api.indicator_extraction import IndicatorExtractionAPI
 from .api.ldap_config import LdapAPI
 from .api.log_forwarding import LogForwardingAPI
 from .api.manual_input import ManualInputAPI
+from .api.mitre import MitreAPI
 from .api.modules import ModulesAPI
 from .api.modules_admin import ModulesAdminAPI
 from .api.multitenancy import MultitenancyAPI
 from .api.native_mcp import NativeMCPApi
 from .api.notifications import NotificationsAPI
+from .api.password_policy import PasswordPolicyAPI
 from .api.picklists import PicklistsAPI
 from .api.playbooks import PlaybooksAPI
 from .api.proxy import ProxyAPI
 from .api.reporting import ReportingAPI
+from .api.retention import RetentionAPI
 from .api.roles import RolesAPI
 from .api.routers import RoutersAPI
 from .api.rules import RulesAPI
@@ -460,7 +467,14 @@ class FortiSOAR:
         # Threat-intel / bulk ingest, TAXII sharing, audit log
         self.feeds: IngestFeedsAPI = IngestFeedsAPI(self)
         self.taxii: TaxiiAPI = TaxiiAPI(self)
+        self.retention: RetentionAPI = RetentionAPI(self)
+        self.app_settings: AppSettingsAPI = AppSettingsAPI(self)
+        self.health_monitoring: HealthMonitoringAPI = HealthMonitoringAPI(self)
+        self.indicator_extraction: IndicatorExtractionAPI = IndicatorExtractionAPI(self)
         self.threat_intel: ThreatIntelAPI = ThreatIntelAPI(self)
+        self.mitre: MitreAPI = MitreAPI(self)
+        self.password_policy: PasswordPolicyAPI = PasswordPolicyAPI(self)
+        self.branding: BrandingAPI = BrandingAPI(self)
         self.audit: AuditAPI = AuditAPI(self)
 
         # API-key user lifecycle, appliance introspection/licensing, global search

@@ -48,6 +48,7 @@ _TRIGGER_NOW = f"{_ENDPOINT}trigger-now/"
 # django-celery-beat CrontabSchedule fields, in standard 5-field cron order
 # (minute hour day_of_month month_of_year day_of_week).
 _CRON_FIELDS = ("minute", "hour", "day_of_month", "month_of_year", "day_of_week")
+_CRONTAB_FIELDS = frozenset({*_CRON_FIELDS, "timezone"})
 
 
 def _parse_cron(cron: str) -> dict[str, str]:
@@ -238,6 +239,52 @@ class SchedulesAPI(BaseAPI):
             raise ValueError(f"No scheduled task named {name!r}")
         body = copy.deepcopy(task)
         body["enabled"] = enabled
+        resp = self.client.put(f"{_ENDPOINT}{task['id']}/", data=body, params={"format": "json"})
+        return ScheduledTask.model_validate(resp)
+
+    def configure(
+        self,
+        name: str,
+        *,
+        enabled: bool | None = None,
+        crontab: dict[str, str] | None = None,
+    ) -> ScheduledTask:
+        """Change the ``enabled`` flag and/or crontab fields of the task named ``name``.
+
+        ``crontab`` takes stored crontab field names (``minute``, ``hour``,
+        ``day_of_week``, ``day_of_month``, ``month_of_year``, ``timezone``); the
+        fields not given keep their value. Like :meth:`set_enabled`, the whole
+        record is PUT back (the wf API has no PATCH), which is how the
+        Application Configuration page saves its schedules. A task that already
+        holds the values is not written. Returns the stored row as a typed
+        :class:`~pyfsr.models.ScheduledTask`.
+
+        Raises ``ValueError`` for an unknown task, an unknown crontab field, or a
+        non-bool ``enabled``.
+
+        Example::
+
+            client.schedules.configure("Reclaim Disk Space (Playbook Logs)", crontab={"day_of_week": "*"})
+            client.schedules.configure("Nightly ingest", enabled=False)
+        """
+        task = self._get_raw(name)
+        if task is None:
+            raise ValueError(f"No scheduled task named {name!r}")
+        fields = set(crontab or {})
+        unknown = fields - _CRONTAB_FIELDS
+        if unknown:
+            raise ValueError(f"unknown crontab field(s) {sorted(unknown)}; expected {sorted(_CRONTAB_FIELDS)}")
+        if enabled is not None and not isinstance(enabled, bool):
+            raise ValueError(f"enabled must be a bool, not {type(enabled).__name__}")
+        cron = dict(task.get("crontab") or {})
+        changed = {k: v for k, v in (crontab or {}).items() if cron.get(k) != v}
+        want_enabled = task.get("enabled") if enabled is None else enabled
+        if not changed and want_enabled == task.get("enabled"):
+            return ScheduledTask.model_validate(task)
+        cron.update(changed)
+        body = copy.deepcopy(task)
+        body["crontab"] = cron
+        body["enabled"] = want_enabled
         resp = self.client.put(f"{_ENDPOINT}{task['id']}/", data=body, params={"format": "json"})
         return ScheduledTask.model_validate(resp)
 
