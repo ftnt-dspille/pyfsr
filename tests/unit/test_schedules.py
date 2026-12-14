@@ -28,6 +28,10 @@ class _Rec:
         self.calls.append(("DELETE", endpoint, None, params))
         return None
 
+    def put(self, endpoint, data=None, params=None, **kw):
+        self.calls.append(("PUT", endpoint, data, params))
+        return self._post
+
 
 # -- _parse_cron / _utc_offset -------------------------------------------------
 def test_parse_cron_splits_5_fields_into_crontab_map():
@@ -381,3 +385,61 @@ def test_audit_zero_counter_with_runs_is_beat_lag_not_never_fired():
     # with no runs either, it is still flagged
     c2 = _AuditClient(sched_row=_sched_row(total_run_count=0, last_run_at=None), wf={"name": "Nightly Recon"})
     assert any("never fired" in p for p in SchedulesAPI(c2).audit("nightly")["problems"])
+
+
+# -- configure (enabled + crontab fields, whole-record PUT like the page) -------
+_RECLAIM_ROW = {
+    "id": "fernet-1",
+    "name": "Reclaim Disk Space (Playbook Logs)",
+    "enabled": True,
+    "crontab": {
+        "id": 4,
+        "minute": "1",
+        "hour": "2",
+        "day_of_week": "0",
+        "day_of_month": "*",
+        "month_of_year": "*",
+        "timezone": "UTC",
+    },
+    "task": "workflow.tasks.periodic_task",
+    "args": "[]",
+    "kwargs": {"wf_iri": "/api/3/workflows/x"},
+}
+
+
+def test_configure_puts_the_whole_record_with_the_crontab_field_changed():
+    rec = _Rec(get_response={"hydra:member": [dict(_RECLAIM_ROW)]}, post_response=dict(_RECLAIM_ROW))
+    out = SchedulesAPI(rec).configure("Reclaim Disk Space (Playbook Logs)", crontab={"day_of_week": "*"})
+    put = [c for c in rec.calls if c[0] == "PUT"]
+    assert len(put) == 1
+    body = put[0][2]
+    assert put[0][1] == f"{_ENDPOINT}fernet-1/"
+    assert body["crontab"] == {**_RECLAIM_ROW["crontab"], "day_of_week": "*"}  # id and other fields kept
+    assert body["enabled"] is True and body["kwargs"] == _RECLAIM_ROW["kwargs"]
+    assert isinstance(out, ScheduledTask)
+
+
+def test_configure_enabled_only_leaves_the_crontab_alone():
+    rec = _Rec(get_response={"hydra:member": [dict(_RECLAIM_ROW)]}, post_response={**_RECLAIM_ROW, "enabled": False})
+    out = SchedulesAPI(rec).configure("Reclaim Disk Space (Playbook Logs)", enabled=False)
+    body = [c for c in rec.calls if c[0] == "PUT"][0][2]
+    assert body["enabled"] is False and body["crontab"] == _RECLAIM_ROW["crontab"]
+    assert out.enabled is False
+
+
+def test_configure_is_a_no_op_when_the_task_already_holds_the_values():
+    rec = _Rec(get_response={"hydra:member": [dict(_RECLAIM_ROW)]})
+    out = SchedulesAPI(rec).configure("Reclaim Disk Space (Playbook Logs)", enabled=True, crontab={"day_of_week": "0"})
+    assert [c for c in rec.calls if c[0] == "PUT"] == []
+    assert out.crontab.day_of_week == "0"
+
+
+def test_configure_rejects_unknown_task_unknown_field_and_non_bool():
+    rec = _Rec(get_response={"hydra:member": [dict(_RECLAIM_ROW)]})
+    with pytest.raises(ValueError, match="No scheduled task named"):
+        SchedulesAPI(_Rec(get_response={"hydra:member": []})).configure("nope", enabled=True)
+    with pytest.raises(ValueError, match="unknown crontab field"):
+        SchedulesAPI(rec).configure("Reclaim Disk Space (Playbook Logs)", crontab={"weekday": "0"})
+    with pytest.raises(ValueError, match="must be a bool"):
+        SchedulesAPI(rec).configure("Reclaim Disk Space (Playbook Logs)", enabled=1)
+    assert [c for c in rec.calls if c[0] == "PUT"] == []
