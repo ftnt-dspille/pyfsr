@@ -3837,7 +3837,7 @@ class ConnectorsAPI(BaseAPI):
         and returns the run pk as ``ExecuteResult.run_pk``. The temp playbook is
         removed afterwards, but the run stays, so its connector step still holds
         the agent's answer. This reads that run with ``step_detail`` and returns the
-        connector step's result as an :class:`ExecuteResult`, the same shape
+        connector step's result as an :class:`~pyfsr.models.ExecuteResult`, the same shape
         :meth:`execute` returns.
 
         ``run`` is a run pk (``"8881"`` or ``8881``) or the ``ExecuteResult`` from
