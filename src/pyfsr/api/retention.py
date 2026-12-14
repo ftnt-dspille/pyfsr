@@ -6,26 +6,26 @@ Every setting lives in the root ``system_settings`` ``publicValues`` (read and
 written through :class:`~pyfsr.api.system_settings.SystemSettingsAPI`). The
 Application Configuration page maps them as follows (FortiSOAR 8.0.x):
 
-==================================  ==========================================  ======
-Keyword                             publicValues key                             Unit
-==================================  ==========================================  ======
-playbook_log_purge_enabled          workflow_ttl_config.enabled                  bool
-playbook_log_purge_days             workflow_ttl_config.ttl                      days
-playbook_log_reclaim_enabled        workflow_vacuum_config.enabled               bool
-playbook_log_reclaim_frequency      workflow_vacuum_config.ttl (string)          "0"=Weekly, "1"=Daily
-completed_log_move_minutes          historical_workflow_config.completed_wf_transfer_interval   minutes
-failed_log_move_minutes             historical_workflow_config.failed_wf_transfer_interval      minutes
-audit_log_purge_enabled             auditlog_ttl_config.enabled                  bool
-audit_log_purge_days                auditlog_ttl_config.ttl                      days (0 = none)
-ai_agent_purge_enabled              ai_agent_ttl_config.enabled                  bool
-ai_agent_purge_days                 ai_agent_ttl_config.ttl                      days (inferred)
-recycle_bin_purge_enabled           bin_ttl_config.enabled                       bool
-recycle_bin_purge_days              bin_ttl_config.ttl                           days
-recycle_bin_restrict_hard_delete    bin_ttl_config.restrictHardDelete            bool
-playbook_debug_logging              workflow_log_config.debug                    bool (DEBUG vs INFO)
-debug_failed_playbooks              workflow_log_config.failed_workflow          bool
-allow_playbook_log_override         workflow_log_config.allow_pb_to_override     bool
-==================================  ==========================================  ======
+================================  =========================================================  =====================
+Keyword                           publicValues key                                           Unit
+================================  =========================================================  =====================
+playbook_log_purge_enabled        workflow_ttl_config.enabled                                bool
+playbook_log_purge_days           workflow_ttl_config.ttl                                    days
+playbook_log_reclaim_enabled      workflow_vacuum_config.enabled                             bool
+playbook_log_reclaim_frequency    workflow_vacuum_config.ttl (string)                        "0"=Weekly, "1"=Daily
+completed_log_move_minutes        historical_workflow_config.completed_wf_transfer_interval  minutes
+failed_log_move_minutes           historical_workflow_config.failed_wf_transfer_interval     minutes
+audit_log_purge_enabled           auditlog_ttl_config.enabled                                bool
+audit_log_purge_days              auditlog_ttl_config.ttl                                    days (0 = none)
+ai_agent_purge_enabled            ai_agent_ttl_config.enabled                                bool
+ai_agent_purge_days               ai_agent_ttl_config.ttl                                    days (inferred)
+recycle_bin_purge_enabled         bin_ttl_config.enabled                                     bool
+recycle_bin_purge_days            bin_ttl_config.ttl                                         days
+recycle_bin_restrict_hard_delete  bin_ttl_config.restrictHardDelete                          bool
+playbook_debug_logging            workflow_log_config.debug                                  bool (DEBUG vs INFO)
+debug_failed_playbooks            workflow_log_config.failed_workflow                        bool
+allow_playbook_log_override       workflow_log_config.allow_pb_to_override                   bool
+================================  =========================================================  =====================
 
 The two reclaim keywords also drive the schedule the Application Configuration
 page saves with them. Measured on FortiSOAR 8.0.x (every save PUTs the root record first,
