@@ -124,3 +124,14 @@ def test_clear_disables_and_blanks_both_protocols_and_keeps_bypass_list():
 def test_set_requires_a_field():
     with pytest.raises(ValueError):
         ProxyAPI(_Client()).set()
+
+
+def test_logged_bodies_mask_secret_values():
+    from pyfsr.client import _mask_payload
+
+    body = {"proxy": {"user": "u", "password": "p"}, "items": [{"apiKey": "k", "name": "n"}], "token": ""}
+    assert _mask_payload(body) == {
+        "proxy": {"user": "u", "password": "***"},
+        "items": [{"apiKey": "***", "name": "n"}],
+        "token": "",
+    }

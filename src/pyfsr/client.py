@@ -117,6 +117,29 @@ def _mask_headers(headers: dict) -> dict:
     return masked
 
 
+_SENSITIVE_KEY_PARTS = ("password", "passwd", "secret", "token", "apikey", "api_key", "private_key", "credential")
+
+
+def _mask_payload(value):
+    """Return a copy of a request/response body with secret-looking values masked for logging.
+
+    Any dict key whose lower-cased name contains a sensitive part (password,
+    secret, token, ...) has its value replaced by ``"***"``, at any depth.
+    """
+    if isinstance(value, dict):
+        return {
+            k: (
+                "***"
+                if isinstance(k, str) and any(p in k.lower() for p in _SENSITIVE_KEY_PARTS) and v
+                else _mask_payload(v)
+            )
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_mask_payload(v) for v in value]
+    return value
+
+
 #: Bulk routes whose per-row sub-requests reject API keys ("Invalid credentials.").
 _BULK_ROUTES = ("/api/3/bulkupsert/", "/api/3/insert/", "/api/3/update/", "/api/3/delete/")
 # A create or update of an Actor: the collection or one record, not a sub-route.
@@ -474,7 +497,7 @@ class FortiSOAR:
 
         if data:
             logger.info("Request Data:")
-            logger.info(f"  {data}")
+            logger.info(f"  {_mask_payload(data)}")
 
     def _log_response(self, response: requests.Response, elapsed: float) -> None:  # pragma: no cover
         """Log response details when verbose mode is enabled."""
@@ -489,7 +512,7 @@ class FortiSOAR:
         if "application/json" in content_type:
             try:
                 logger.info("Response JSON:")
-                logger.info(f"  {response.json()}")
+                logger.info(f"  {_mask_payload(response.json())}")
             except ValueError:
                 logger.info("Response Text:")
                 logger.info(f"  {response.text[:1000]}...")
@@ -767,13 +790,13 @@ class FortiSOAR:
                     print(f"  params: {params}", file=sys.stderr)
                 if data:
                     try:
-                        print(f"  request body: {_json.dumps(data)}", file=sys.stderr)
+                        print(f"  request body: {_json.dumps(_mask_payload(data))}", file=sys.stderr)
                     except (TypeError, ValueError):
-                        print(f"  request body: {data}", file=sys.stderr)
+                        print(f"  request body: {_mask_payload(data)}", file=sys.stderr)
                 print(f"  response: {response.status_code}", file=sys.stderr)
                 if response.content:
                     try:
-                        print(f"  response body: {response.json()}", file=sys.stderr)
+                        print(f"  response body: {_mask_payload(response.json())}", file=sys.stderr)
                     except (TypeError, ValueError):
                         print(f"  response body: {response.text[:500]}", file=sys.stderr)
 
@@ -874,7 +897,7 @@ class FortiSOAR:
         import json as _json
 
         if self.verbose:
-            logger.info(f"[dry-run] suppressed {method.upper()} {url} (params={params}, data={data})")
+            logger.info(f"[dry-run] suppressed {method.upper()} {url} (params={params}, data={_mask_payload(data)})")
 
         body = {
             "dryRun": True,
