@@ -53,8 +53,22 @@ _SAFE = re.compile(r"[^A-Za-z0-9._-]")
 
 
 def _safe(name: str) -> str:
-    """Sanitize a name for use in a filename (no path traversal)."""
-    return _SAFE.sub("_", name or "")
+    """Sanitize a name for use in a filename (no path traversal).
+
+    Only ``[A-Za-z0-9._-]`` survive, and leading dots are dropped so the result
+    can never be ``.``, ``..`` or a hidden file.
+    """
+    cleaned = _SAFE.sub("_", name or "").lstrip(".")
+    return cleaned or "upload"
+
+
+def _inside(base: str, filename: str) -> str:
+    """Join ``filename`` onto ``base`` and refuse any result outside ``base``."""
+    root = os.path.realpath(base)
+    path = os.path.realpath(os.path.join(root, filename))
+    if not path.startswith(root + os.sep):
+        raise ValueError(f"path escapes {base}: {filename!r}")
+    return path
 
 
 def _authed() -> bool:
@@ -77,7 +91,7 @@ def _rebuild():
 
 
 def _entry_file(entry: dict) -> str:
-    return os.path.join(LOCAL_DIR, f"{_safe(entry['type'])}__{_safe(entry['name'])}.json")
+    return _inside(LOCAL_DIR, f"{_safe(entry['type'])}__{_safe(entry['name'])}.json")
 
 
 @app.before_request
@@ -103,7 +117,7 @@ def add_content():
     if "artifact" in request.files and request.files["artifact"].filename:
         up = request.files["artifact"]
         fname = _safe(os.path.basename(up.filename))
-        art_path = os.path.join(ARTIFACTS_DIR, fname)
+        art_path = _inside(ARTIFACTS_DIR, fname)
         up.save(art_path)
         overrides = {}
         if request.form.get("type"):
@@ -122,7 +136,7 @@ def add_content():
             os.remove(art_path)
             return jsonify(error="artifact produced an invalid entry", problems=problems), 400
         # rename the staged artifact to the {name}-{version} convention the tree wants
-        want = os.path.join(ARTIFACTS_DIR, f"{entry['name']}-{entry['version']}{os.path.splitext(fname)[1]}")
+        want = _inside(ARTIFACTS_DIR, f"{entry['name']}-{entry['version']}{os.path.splitext(fname)[1]}")
         if want != art_path:
             os.replace(art_path, want)
 
@@ -160,7 +174,7 @@ def add_connector():
         return jsonify(error="missing 'tgz' file upload"), 400
     release = (request.form.get("release") or "1").strip()
     os.makedirs("/tmp/uploads", exist_ok=True)
-    tmp_tgz = os.path.join("/tmp/uploads", _safe(os.path.basename(up.filename)))
+    tmp_tgz = _inside("/tmp/uploads", _safe(os.path.basename(up.filename)))
     up.save(tmp_tgz)
     try:
         summary = publish_connector(
@@ -173,8 +187,9 @@ def add_connector():
         )
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
-    except Exception as exc:  # rpmbuild/createrepo failures surface as 500 w/ detail
-        return jsonify(error=f"connector publish failed: {exc}"), 500
+    except Exception:  # rpmbuild/createrepo failures: detail goes to the server log, not the client
+        app.logger.exception("connector publish failed")
+        return jsonify(error="connector publish failed; see the admin service log"), 500
     finally:
         if os.path.isfile(tmp_tgz):
             os.remove(tmp_tgz)
@@ -222,7 +237,7 @@ def add_connector():
 
 @app.delete("/api/content/<etype>/<name>")
 def remove_content(etype, name):
-    path = os.path.join(LOCAL_DIR, f"{_safe(etype)}__{_safe(name)}.json")
+    path = _inside(LOCAL_DIR, f"{_safe(etype)}__{_safe(name)}.json")
     if not os.path.isfile(path):
         return jsonify(error="not found"), 404
     # drop matching artifacts too
@@ -232,7 +247,10 @@ def remove_content(etype, name):
         entry = json.load(fh)
     os.remove(path)
     for ext in (".zip", ".tgz"):
-        art = os.path.join(ARTIFACTS_DIR, f"{entry.get('name')}-{entry.get('version')}{ext}")
+        try:
+            art = _inside(ARTIFACTS_DIR, f"{entry.get('name')}-{entry.get('version')}{ext}")
+        except ValueError:
+            continue
         if os.path.isfile(art):
             os.remove(art)
     cat = _rebuild()
