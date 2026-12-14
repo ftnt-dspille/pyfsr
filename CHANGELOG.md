@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.14] - 2026-12-14
+
+### Added
+- `client.connectors.get_agent_action_result(run)` reads the result of an operation that ran on an agent. Pass the run pk, or the `ExecuteResult` from an agent-run `execute(agent=...)` (its agent fields are kept). It reads the run's connector step (the run outlives the temporary playbook) and returns it as an `ExecuteResult`. It raises `ValueError` for a missing run pk (hub and local executes have none) and `LookupError` when the run has no connector step or the step has no result yet.
+
 ## [0.38.13] - 2026-12-14
 
 ### Fixed

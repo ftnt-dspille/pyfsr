@@ -3830,6 +3830,61 @@ class ConnectorsAPI(BaseAPI):
         left_coll = [c for c in collections.list() or [] if c.name == name]
         return not left_pb and not left_coll
 
+    def get_agent_action_result(self, run: str | int | ExecuteResult) -> ExecuteResult:
+        """Read the result of an operation that ran on an agent, by its run pk.
+
+        ``execute(..., agent=...)`` runs the operation through a temporary playbook
+        and returns the run pk as ``ExecuteResult.run_pk``. The temp playbook is
+        removed afterwards, but the run stays, so its connector step still holds
+        the agent's answer. This reads that run with ``step_detail`` and returns the
+        connector step's result as an :class:`ExecuteResult`, the same shape
+        :meth:`execute` returns.
+
+        ``run`` is a run pk (``"8881"`` or ``8881``) or the ``ExecuteResult`` from
+        an agent-run ``execute``; the agent fields of an ``ExecuteResult`` are kept.
+        A hub or local execute has no run pk, so it is refused. Raises
+        :class:`LookupError` when the run has no connector step, or the step has no
+        result yet (the run may still be running).
+
+        Example:
+            >>> res = client.connectors.execute("cyops_utilities", "no_op", agent="edge-agent")  # doctest: +SKIP
+            >>> client.connectors.get_agent_action_result(res).status  # doctest: +SKIP
+            'Success'
+        """
+        if isinstance(run, ExecuteResult):
+            source, run_pk = run, run.run_pk
+        else:
+            source, run_pk = None, run
+        if run_pk is None or not str(run_pk).strip():
+            raise ValueError(
+                "get_agent_action_result() needs a run pk: only an agent-run execute (execute(agent=...)) has one"
+            )
+        run_pk = str(run_pk).strip()
+        full = self.client.playbooks.get_execution(run_pk, step_detail=True)
+        connector_steps = [s for s in (full.get("steps") or []) if isinstance(s, dict) and s.get("func") == "connector"]
+        if not connector_steps:
+            raise LookupError(f"run {run_pk} has no connector step to read an action result from")
+        step = connector_steps[-1]  # the connector step that ran last, as execute() reads its step
+        result = step.get("result")
+        if result is None:
+            raise LookupError(f"run {run_pk}: the connector step has no result yet (status {step.get('status')!r})")
+        if not isinstance(result, dict):
+            result = {"data": result}
+        args = step.get("args") if isinstance(step.get("args"), dict) else {}
+        raw = dict(result)
+        if raw.get("operation") is None:
+            raw["operation"] = args.get("operation")
+        return ExecuteResult.model_validate(
+            {
+                **raw,
+                "run_pk": run_pk,
+                "agent": getattr(source, "agent", None),
+                "agent_id": getattr(source, "agent_id", None),
+                "via_playbook": getattr(source, "via_playbook", None),
+                "playbook_removed": getattr(source, "playbook_removed", None),
+            }
+        )
+
     # ------------------------------------------------------- dependencies
     def dependencies_status(self, connector: str, *, version: str | None = None) -> DependencyStatus:
         """Whether a connector's Python dependencies finished installing.
