@@ -4219,6 +4219,14 @@ class ConnectorsAPI(BaseAPI):
         if existing and reuse_existing:
             buckets = self._bucket_by_tag(existing)
             result.playbooks = existing
+            # Reused playbooks keep whatever state an earlier (perhaps failed) setup left:
+            # a half-finished UI wizard leaves them inactive, so activate them here as the
+            # clone path does.
+            if activate and not dry_run:
+                for pb in existing:
+                    if not pb.isActive:
+                        self.client.playbooks.update(str(pb.uuid), isActive=True)
+                        pb.isActive = True
         else:
             source_playbooks = self._dataingestion_playbooks(source_collection, connector)
             samples = self._bucket_by_tag(source_playbooks)
@@ -4261,16 +4269,27 @@ class ConnectorsAPI(BaseAPI):
         schedule_name = schedule_name or f"Ingestion_{connector}_{chosen.name or ''}_{config_id}"
         result.schedule_name = schedule_name
         if cron:
-            task = self.client.schedules.create(
+            # A schedule of this name may already exist (an earlier run, or a UI wizard that
+            # stopped half way -- the box refuses a second one with "periodic task with this
+            # Name already exists"). Update it in place: that also repairs a wf_iri the UI
+            # wrote doubled ("/api/3/workflows//api/3/workflows/<uuid>").
+            task, _created = self.client.schedules.get_or_create(
                 schedule_name,
                 ingest_iri,
                 cron,
                 timezone=timezone,
                 enabled=enabled,
                 exit_if_running=exit_if_running,
+                update_if_exists=True,
             )
-            result.schedule_id = str(task.get("id")) if task is not None else None
+            result.schedule_id = str(task.id) if task is not None and task.id else None
             result.scheduled = bool(enabled)
+        else:
+            # No cron: keep an existing schedule rather than recording "not scheduled" over it.
+            existing_task = self.client.schedules.get(schedule_name)
+            if existing_task is not None:
+                result.schedule_id = str(existing_task.id) if existing_task.id else None
+                result.scheduled = bool(existing_task.enabled)
 
         self.save_ingestion_metadata(
             config_id,
@@ -4278,7 +4297,7 @@ class ConnectorsAPI(BaseAPI):
             version=version,
             name=schedule_name,
             schedule_id=result.schedule_id,
-            schedule_name=schedule_name if cron else "",
+            schedule_name=schedule_name if (cron or result.schedule_id) else "",
             schedule_enabled=result.scheduled,
             created=not self.ingestion_metadata(config_id),
         )

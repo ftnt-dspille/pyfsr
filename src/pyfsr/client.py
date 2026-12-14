@@ -57,6 +57,7 @@ from .api.tags import TagsAPI
 from .api.tasks import TasksAPI
 from .api.taxii import TaxiiAPI
 from .api.teams import TeamsAPI
+from .api.threat_intel import ThreatIntelAPI
 from .api.user_settings import UserSettingsAPI
 from .api.users import UsersAPI
 from .api.view_templates import ViewTemplatesAPI
@@ -430,6 +431,7 @@ class FortiSOAR:
         # Threat-intel / bulk ingest, TAXII sharing, audit log
         self.feeds: IngestFeedsAPI = IngestFeedsAPI(self)
         self.taxii: TaxiiAPI = TaxiiAPI(self)
+        self.threat_intel: ThreatIntelAPI = ThreatIntelAPI(self)
         self.audit: AuditAPI = AuditAPI(self)
 
         # API-key user lifecycle, appliance introspection/licensing, global search
