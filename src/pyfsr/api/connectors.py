@@ -3660,7 +3660,7 @@ class ConnectorsAPI(BaseAPI):
         agent is detected the same way, so ``config=`` alone is enough for it.
         Hub configurations are sent to ``POST /api/integration/execute/``
         directly. Agent-bound operations run through a temporary one-step
-        playbook (see :meth:`_execute_on_agent`); ``timeout`` bounds that run.
+        playbook (see ``_execute_on_agent``); ``timeout`` bounds that run.
         The result then carries ``agent``, ``via_playbook`` and ``playbook_removed``.
 
         .. deprecated::
