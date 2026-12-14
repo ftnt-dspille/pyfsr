@@ -170,7 +170,13 @@ class TaxiiAPI(BaseAPI):
     _SERVER_SETTINGS = "TAXII Server Details"
 
     def server_enabled(self) -> bool:
-        """Whether the TAXII server is switched on (Intelligence > Feed Configurations > TAXII Server)."""
+        """Whether the TAXII server is switched on (Intelligence > Feed Configurations > TAXII Server).
+
+        Example::
+
+            if not client.taxii.server_enabled():
+                client.taxii.set_server_enabled(True)
+        """
         rec = self.client.system_settings.get_named(self._SERVER_SETTINGS)
         return bool(((rec.public_values or {}).get("status") or {}).get("enabled"))
 
@@ -179,6 +185,10 @@ class TaxiiAPI(BaseAPI):
 
         Raises:
             RuntimeError: the read-back does not hold the requested value.
+
+        Example::
+
+            client.taxii.set_server_enabled(True)
         """
         if self.server_enabled() != enabled:
             self.client.system_settings.update_named(self._SERVER_SETTINGS, {"status": {"enabled": enabled}})
