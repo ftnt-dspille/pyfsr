@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.12] - 2026-12-13
+
 ### Added
 - `connectors.execute(..., agent=...)` runs an operation on a remote automation agent, and an agent-bound configuration (`config=` a UUID or a name on an agent) is detected the same way. The direct `/api/integration/execute/` call is fire-and-forget for agents (and 8.0.1 agents reject it for the missing verification key), so these run through a temporary one-step playbook in its own collection: the step's result comes back in the same `ExecuteResult`, and the playbook and collection are deleted afterwards, also on failure or timeout. The result carries `agent`, `agent_id`, `via_playbook`, `run_pk` and `playbook_removed`. Hub configurations keep the direct call. Each `execute` with a `config` now reads the connector's configurations once to tell hub from agent (`configurations_by_location`).
 - `client.retention` reads and sets the purge and log-retention settings on Application Configuration (`get()`, `update(...)`): playbook execution-log purge (days), storage reclamation (on, and the frequency `"0"` Weekly / `"1"` Daily, which also sets the `Reclaim Disk Space (Playbook Logs)` schedule the way the page does), recycle-bin purge (on, days, restrict permanent delete; the on/off flag also sets `Recycle Bin Cleanup`), log movement (minutes), audit-log purge (days), AI-agent log purge, and the playbook logging level. `update()` writes only changed values, reads back and raises if a value did not stick. `client.system_settings.update(..., unset=[...])` removes dotted `publicValues` paths, which a merge cannot do.
