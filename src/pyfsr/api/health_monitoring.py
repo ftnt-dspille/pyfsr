@@ -27,6 +27,10 @@ section.
 The page does not let notifications be enabled without an email address; so
 does :meth:`HealthMonitoringAPI.update`.
 
+Who acts on these values: the HA service (``cyops-ha``), which runs on cluster
+nodes. On a standalone node that service is disabled, so the settings are saved
+but no health check runs and no notification is sent.
+
 Example:
     >>> client.health_monitoring.get().memory_threshold          # doctest: +SKIP
     80
