@@ -24,6 +24,7 @@ from .api.app_config import AppConfigAPI
 from .api.attachments import AttachmentsAPI
 from .api.audit import AuditAPI
 from .api.auth_config import AuthConfigAPI
+from .api.branding import BrandingAPI
 from .api.comments import CommentsAPI
 from .api.connectors import ConnectorsAPI
 from .api.content_hub import ContentHubSearch
@@ -35,11 +36,13 @@ from .api.import_config import ImportConfigAPI
 from .api.incidents import IncidentsAPI
 from .api.log_forwarding import LogForwardingAPI
 from .api.manual_input import ManualInputAPI
+from .api.mitre import MitreAPI
 from .api.modules import ModulesAPI
 from .api.modules_admin import ModulesAdminAPI
 from .api.multitenancy import MultitenancyAPI
 from .api.native_mcp import NativeMCPApi
 from .api.notifications import NotificationsAPI
+from .api.password_policy import PasswordPolicyAPI
 from .api.picklists import PicklistsAPI
 from .api.playbooks import PlaybooksAPI
 from .api.reporting import ReportingAPI
@@ -432,6 +435,9 @@ class FortiSOAR:
         self.feeds: IngestFeedsAPI = IngestFeedsAPI(self)
         self.taxii: TaxiiAPI = TaxiiAPI(self)
         self.threat_intel: ThreatIntelAPI = ThreatIntelAPI(self)
+        self.mitre: MitreAPI = MitreAPI(self)
+        self.password_policy: PasswordPolicyAPI = PasswordPolicyAPI(self)
+        self.branding: BrandingAPI = BrandingAPI(self)
         self.audit: AuditAPI = AuditAPI(self)
 
         # API-key user lifecycle, appliance introspection/licensing, global search
