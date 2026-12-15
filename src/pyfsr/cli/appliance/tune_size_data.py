@@ -41,9 +41,14 @@ UI_STANDARD_LEVELS: dict[int, dict[int, tuple[float, float, float, float]]] = {
     8: {20: (5.2, 8.0, 0.0, 1.00), 40: (6.4, 13.8, 0.017, 0.97), 60: (7.9, 34.4, 0.095, 0.98)},
     12: {20: (5.4, 8.3, 0.0, 0.72), 40: (6.1, 12.5, 0.006, 0.91), 60: (9.9, 35.0, 0.034, 0.91)},
     16: {40: (6.4, 14.8, 0.006, 0.71), 60: (13.4, 35.7, 0.020, 0.88), 80: (9.8, 80.4, 0.215, 0.95)},
+    24: {40: (8.1, 18.6, 0.020, 0.78), 60: (11.5, 44.8, 0.062, 0.79), 80: (7.8, 38.4, 0.196, 0.76)},
+    32: {40: (8.1, 22.0, 0.042, 0.65), 60: (11.0, 47.4, 0.079, 0.70), 80: (8.3, 51.5, 0.204, 0.67)},
 }
-#: Planning limit for the standard install: 40 analysts held under 2% error with p95 under 15 s at 8, 12 and
-#: 16 vCPU; 60 broke the 5% rule at 8 vCPU and put p95 over 30 s at 12 and 16.
+#: Planning limit for the standard install: 40 analysts held under the 5% rule at 8, 12, 16, 24 and 32 vCPU;
+#: 60 broke it at 8, 24 and 32 vCPU and put p95 over 30 s at every size. At 24 and 32 vCPU the box CPU peaked
+#: at 65 to 79%: more cores do not add analysts. Raising php-fpm max_children does not lift it either: at
+#: 16 vCPU with 48 workers 40 analysts gave 5.6% errors and with 64 workers 3.7% (24 workers: 0.6%), and 60
+#: analysts 8.0% and 7.7% (bench:e92-16v-php48-ui-*, e92-16v-php64-ui-*).
 UI_SUPPORTED_USERS_STANDARD = 40
 
 
@@ -75,11 +80,32 @@ VCPU_PER_USER = 0.23
 #: presets). The 3-step runs measured 2.7 to 3.3 vCPU-s per run; this constant gives 4.8, so small
 #: playbooks are over-predicted (conservative). Two step counts cannot separate a base from the step cost.
 VCPU_SECONDS_PER_STEP = 1.6
-#: Standard install (8 vCPU and up, the box's own tunables): alert-triggered runs at 1,600 alerts/hour on
-#: 12 vCPU, 3, 6 and 10 steps, 81 runs each (bench:e92-12v-pb-s3/s6/s10): 7.89, 10.19, 13.40 vCPU-s per
-#: run. Least-squares line: 5.5 per run + 0.79 per step (residuals under 0.1 vCPU-s).
-VCPU_SECONDS_PER_RUN_STANDARD = 5.5
-VCPU_SECONDS_PER_STEP_STANDARD = 0.79
+#: Standard install (8 vCPU and up, the box's own tunables): CPU per alert-triggered run, by step type. Each
+#: type ran as its own playbook (trigger, 5 steps of the type, end; the loop is one for-each of 20 updates)
+#: at 1,200 alerts/hour for 3 minutes, 61 runs, at 12, 16, 24 and 32 vCPU (bench:e92-{12,16,24,32}v-mix-*).
+#: Cost per step = (run - trigger-only run) / steps, averaged over the four sizes; run totals agreed within
+#: about 20% across sizes with no trend, except create_record (below). A realistic 12-step triage playbook
+#: using every type measured 23.0, 24.1 and 24.3 vCPU-s per run at 16, 24 and 32 vCPU; these figures
+#: predict 21.7 (9% under).
+VCPU_SECONDS_PER_RUN_STANDARD = 5.7  # the trigger and end alone (mean of 6.3, 4.1, 6.5, 5.8)
+VCPU_SECONDS_PER_STEP_TYPE: dict[str, float] = {
+    "set_variable": 0.24,  # Jinja-heavy: list filters, a dict built and serialised
+    "decision": 0.15,
+    "delay": 0.20,  # 1 s delay
+    "code_snippet": 0.58,  # 300-row group-by in the sandbox
+    "connector_utility": 0.68,  # cyops_utilities extract_artifacts
+    "aggregate_query": 0.72,  # make_cyops_request group-by/count on alerts
+    "child_playbook": 0.65,  # workflow_reference, synchronous, child sets a variable
+    "update_record": 0.88,
+    "loop_iteration": 0.63,  # one iteration of a for-each update_record
+    "find_record": 1.23,  # up to 50 alerts
+    "delete_record": 0.28,
+    # Creating an alert also runs the box's own alert on-create playbooks; it rose with size (2.8, 4.0,
+    # 4.3, 5.1 at 12, 16, 24, 32 vCPU), the only type with a trend.
+    "create_record": 4.04,
+}
+#: CPU per persisted step of the realistic mix: (23.8 - 5.7) / 12 steps. Used when only a step count is known.
+VCPU_SECONDS_PER_STEP_STANDARD = 1.5
 #: Below this vCPU count the small-profile figures above apply; from it up, the standard install's.
 STANDARD_MIN_VCPU = 8
 #: Busy workers still size the celery pool (Little's law), not the CPU.

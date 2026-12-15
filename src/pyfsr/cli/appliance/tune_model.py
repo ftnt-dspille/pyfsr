@@ -25,6 +25,9 @@ class Advanced:
     incidents_per_day: float = 0
     playbooks_per_day: float | None = None  # default: 4 per alert
     steps_per_playbook: float = 6
+    # Optional steps of each type per playbook (keys of D.VCPU_SECONDS_PER_STEP_TYPE); replaces the step
+    # count for CPU on the standard install. A for-each loop counts its iterations as loop_iteration.
+    step_mix: tuple[tuple[str, float], ...] | None = None
     users: int = 3
     ai_per_day: float = 0
     connectors: int = 2
@@ -94,15 +97,21 @@ def _far_share(ha: str) -> float:
 def _run_vcpu_seconds(a: Advanced) -> float:
     """Measured CPU per playbook run: the standard install's fit from 8 vCPU up, the small profile's below."""
     if a.vcpu >= D.STANDARD_MIN_VCPU:
+        if a.step_mix:
+            return D.VCPU_SECONDS_PER_RUN_STANDARD + sum(
+                D.VCPU_SECONDS_PER_STEP_TYPE[kind] * n for kind, n in a.step_mix
+            )
         return D.VCPU_SECONDS_PER_RUN_STANDARD + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
     return a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP
 
 
 def _run_cpu_basis(a: Advanced) -> str:
     if a.vcpu >= D.STANDARD_MIN_VCPU:
+        if a.step_mix:
+            return f"{D.VCPU_SECONDS_PER_RUN_STANDARD} vCPU-s per run + measured cost per step type, bench"
         return (
-            f"{D.VCPU_SECONDS_PER_RUN_STANDARD} vCPU-s per run + {D.VCPU_SECONDS_PER_STEP_STANDARD} per step, "
-            "bench, standard install"
+            f"{D.VCPU_SECONDS_PER_RUN_STANDARD} vCPU-s per run + {D.VCPU_SECONDS_PER_STEP_STANDARD} per step "
+            "(realistic step mix), bench, standard install"
         )
     return f"{D.VCPU_SECONDS_PER_STEP} vCPU-s per step, bench, small profile"
 
@@ -288,10 +297,10 @@ def advanced(a: Advanced) -> Result:
         "RAM": Item(f"{a.ram_gb - used_mb / 1024:.1f} GB free", "measured", "RAM at the bench figure"),
         "UI users": Item(
             f"{ui_limit:.0f} users supported ({a.users} now)",
-            "measured" if 4 <= a.vcpu <= 16 else "model",
+            "measured" if 4 <= a.vcpu <= 32 else "model",
             (
-                f"{D.UI_SUPPORTED_USERS_STANDARD} planning limit, standard install (flat across 8 to 16 vCPU: "
-                "php-fpm workers bind first)"
+                f"{D.UI_SUPPORTED_USERS_STANDARD} planning limit, standard install (flat across 8 to 32 vCPU: "
+                "php-fpm and PostgreSQL bind first)"
                 if a.vcpu >= D.STANDARD_MIN_VCPU
                 else "15 planning limit, small profile (flat across 4 to 12 vCPU)"
             ),
@@ -307,7 +316,7 @@ def advanced(a: Advanced) -> Result:
     if a.users > D.UI_SUPPORTED_USERS_STANDARD and a.vcpu >= D.STANDARD_MIN_VCPU:
         warnings.append(
             f"Above {D.UI_SUPPORTED_USERS_STANDARD} analysts more vCPU does not help on the standard tunables "
-            "(8, 12 and 16 vCPU measured the same): plan a second box, or raise php-fpm workers and re-measure."
+            "(8 to 32 vCPU measured the same, and 48 or 64 php-fpm workers did worse): plan a second box."
         )
     if a.rtt_ms and share == 0:
         warnings.append("RTT is set but the box is single-node: it has no far node, so RTT does not apply.")

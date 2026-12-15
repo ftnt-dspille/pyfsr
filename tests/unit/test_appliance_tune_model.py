@@ -163,3 +163,34 @@ def test_guide_minimum_warning_only_below_the_minimum():
 def test_warnings_are_not_repeated():
     r = M.advanced(M.Advanced(elasticsearch=False, vcpu=8, ram_gb=32))
     assert sum(w.startswith("Elasticsearch off") for w in r.warnings) == 1
+
+
+def test_step_mix_uses_per_type_costs_and_predicts_the_measured_mix():
+    # The realistic 12-step triage playbook: one of each type, a 10-iteration loop and a create + delete.
+    mix = (
+        ("set_variable", 1),
+        ("find_record", 1),
+        ("aggregate_query", 1),
+        ("decision", 1),
+        ("connector_utility", 1),
+        ("code_snippet", 1),
+        ("child_playbook", 1),
+        ("loop_iteration", 10),
+        ("create_record", 1),
+        ("delete_record", 1),
+        ("delay", 1),
+        ("update_record", 1),
+    )
+    a = M.Advanced(vcpu=16, ram_gb=64, step_mix=mix)
+    per_run = M._run_vcpu_seconds(a)
+    assert 0.85 * 23.8 <= per_run <= 1.15 * 23.8  # measured 23.0 to 24.3 at 16 to 32 vCPU
+    assert "step type" in M._run_cpu_basis(a)
+
+
+def test_step_mix_is_ignored_on_the_small_profile():
+    a = M.Advanced(vcpu=6, ram_gb=12, steps_per_playbook=4, step_mix=(("create_record", 4),))
+    assert M._run_vcpu_seconds(a) == 4 * D.VCPU_SECONDS_PER_STEP
+
+
+def test_every_step_type_cost_is_positive():
+    assert D.VCPU_SECONDS_PER_STEP_TYPE and all(v > 0 for v in D.VCPU_SECONDS_PER_STEP_TYPE.values())

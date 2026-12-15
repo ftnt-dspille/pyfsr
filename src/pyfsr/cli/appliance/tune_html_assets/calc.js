@@ -191,7 +191,7 @@
     var runCpu = runsS * perRun;
     var runBasis = standard
       ? pv(C, "data", "VCPU_SECONDS_PER_RUN_STANDARD") + " vCPU-s per run + " +
-        pv(C, "data", "VCPU_SECONDS_PER_STEP_STANDARD") + " per step, bench, standard install"
+        pv(C, "data", "VCPU_SECONDS_PER_STEP_STANDARD") + " per step (realistic step mix), bench, standard install"
       : pv(C, "data", "VCPU_SECONDS_PER_STEP") + " vCPU-s per step, bench, small profile";
     var aiCpu = (a.ai_per_day / 86400) * D.VCPU_SECONDS_PER_AI_INVESTIGATION;
     var pollCpu = ((a.connectors * a.polls_per_hour) / 3600) * D.VCPU_SECONDS_PER_POLL;
@@ -371,10 +371,10 @@
       RAM: item(fmt(a.ram_gb - usedMb / 1024, 1) + " GB free", "measured", "RAM at the bench figure"),
       "UI users": item(
         fmt(uiLimit, 0) + " users supported (" + a.users + " now)",
-        a.vcpu >= 4 && a.vcpu <= 16 ? "measured" : "model",
+        a.vcpu >= 4 && a.vcpu <= 32 ? "measured" : "model",
         standard
-          ? D.UI_SUPPORTED_USERS_STANDARD + " planning limit, standard install (flat across 8 to 16 vCPU: " +
-              "php-fpm workers bind first)"
+          ? D.UI_SUPPORTED_USERS_STANDARD + " planning limit, standard install (flat across 8 to 32 vCPU: " +
+              "php-fpm and PostgreSQL bind first)"
           : "15 planning limit, small profile (flat across 4 to 12 vCPU)"
       ),
       "DB partition fill": item(
@@ -393,7 +393,7 @@
     if (a.users > D.UI_SUPPORTED_USERS_STANDARD && standard) {
       warnings.push(
         "Above " + D.UI_SUPPORTED_USERS_STANDARD + " analysts more vCPU does not help on the standard tunables " +
-          "(8, 12 and 16 vCPU measured the same): plan a second box, or raise php-fpm workers and re-measure."
+          "(8 to 32 vCPU measured the same, and 48 or 64 php-fpm workers did worse): plan a second box."
       );
     }
     if (a.rtt_ms && share === 0) {
