@@ -28,6 +28,7 @@ Example:
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -191,6 +192,45 @@ class Layout:
             }
             for row in self.rows
         ]
+
+    def wireframe(self, width: int = 96) -> str:
+        """The layout as a text wireframe: one box per tile, sized by its column width.
+
+        Each box shows the tile's title (or type) and its type. A collapsible pane is marked ``<<``
+        (folds left) or ``>>`` (folds right); an empty column shows as blank.
+
+        Example::
+
+            print(client.dashboards.layout("SOC wall").wireframe())
+        """
+        lines: list[str] = []
+        for row in self.rows:
+            cols = row.get("columns") or []
+            spans = []
+            for col in cols:
+                m = re.search(r"col-lg-(\d+)", str(col.get("style") or ""))
+                spans.append(int(m.group(1)) if m else 12 // max(len(cols), 1))
+            total = sum(spans) or 12
+            widths = [max(12, width * sp // total) for sp in spans]
+            depth = max([len(c.get("widgets") or []) for c in cols] + [1])
+            fold = row.get("collapsibleIndex") if row.get("collapsible") else None
+            cells: list[list[str]] = []
+            for i, (col, w) in enumerate(zip(cols, widths, strict=False)):
+                inner = w - 2
+                head = f" {spans[i]}/12" + (" >>" if fold == i and i else " <<" if fold == i else "")
+                box = ["+" + head[:inner].ljust(inner, "-") + "+"]
+                for tile in (col.get("widgets") or [])[:depth]:
+                    cfg = tile.get("config") or {}
+                    label = str(cfg.get("title") or tile.get("type") or "")
+                    box.append("|" + (" " + label)[:inner].ljust(inner) + "|")
+                    box.append("|" + (" [" + str(tile.get("type")) + "]")[:inner].ljust(inner) + "|")
+                while len(box) < 1 + 2 * depth:
+                    box.append("|" + " " * inner + "|")
+                box.append("+" + "-" * inner + "+")
+                cells.append(box)
+            for k in range(len(cells[0]) if cells else 0):
+                lines.append("".join(c[k] for c in cells))
+        return "\n".join(lines)
 
     # ----------------------------------------------------------------- write
     def add_row(self, columns: list[dict[str, Any]], index: int | None = None) -> dict[str, Any]:

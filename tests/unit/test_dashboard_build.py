@@ -126,3 +126,13 @@ def test_config_from_copies_an_existing_tile_with_a_new_wid():
     assert cfg["module"] == "alerts" and cfg["title"] == "Risk 2" and cfg["wid"] != "old"
     with pytest.raises(ValueError, match="no configured 'openWorkCount' tile"):
         DashboardsAPI(c).build("New2", [{"widget": "openWorkCount", "config_from": True}])
+
+
+def test_wireframe_draws_columns_by_width():
+    from pyfsr.layout import Layout
+
+    rows = rows_from_layout("split-right", [{"type": "a-1.0.0", "config": {"title": "Big"}}, {"type": "b-1.0.0"}])
+    text = Layout({"rows": rows}).wireframe(width=60)
+    first = text.splitlines()[0]
+    assert first.startswith("+ 9/12") and " 3/12 >>" in first
+    assert "Big" in text and "[b-1.0.0]" in text
