@@ -149,6 +149,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 .metric .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; margin-top: 6px; background: var(--muted); }
 .metric .m-head { font-weight: 600; font-size: 16px; }
 .metric .m-sub { color: var(--muted); font-size: 13px; }
+.metric { background: var(--panel); }
+.metric.st-ok { border-left: 4px solid var(--ok); }
+.metric.st-tight { border-left: 4px solid var(--tight); }
+.metric.st-over { border-left: 4px solid var(--over); }
 .metric.st-ok .dot { background: var(--ok); }
 .metric.st-tight .dot { background: var(--tight); }
 .metric.st-over .dot { background: var(--over); }
@@ -193,9 +197,9 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 .bar { position: relative; height: 12px; background: var(--chip); border-radius: 6px; margin: 6px 0 4px; }
 .bar .fill { height: 100%; border-radius: 6px; }
 .bar .mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); opacity: .6; }
-.st-ok { background: var(--ok); }
-.st-tight { background: var(--tight); }
-.st-over { background: var(--over); }
+.fill.st-ok { background: var(--ok); }
+.fill.st-tight { background: var(--tight); }
+.fill.st-over { background: var(--over); }
 .txt-ok { color: var(--ok); } .txt-tight { color: var(--tight); } .txt-over { color: var(--over); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
