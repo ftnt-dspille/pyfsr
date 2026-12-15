@@ -153,6 +153,14 @@ class ServiceNamespace:
         """Restart one cyops service. Refuses unless ``yes=True``."""
         return service.restart(self._t, name, yes=yes)
 
+    def systemd_restart(self, unit: str, *, yes: bool = False, stop_timeout: int = 120) -> ServiceActionResult:
+        """Restart a systemd unit with a hang guard (kills and restarts one stuck stopping)."""
+        return service.systemd_restart(self._t, unit, yes=yes, stop_timeout=stop_timeout)
+
+    def restart_playbook_workers(self, *, yes: bool = False, drain_timeout: int = 300) -> list[ServiceActionResult]:
+        """Restart the playbook workers: running steps finish first, killed after ``drain_timeout``."""
+        return service.restart_playbook_workers(self._t, yes=yes, drain_timeout=drain_timeout)
+
     def start(self, name: str) -> ServiceActionResult:
         """Start one cyops service."""
         return service.start(self._t, name)

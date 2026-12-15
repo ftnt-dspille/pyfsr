@@ -103,3 +103,41 @@ def test_checks_ok_when_pool_never_saturated():
 def test_warnings_from_an_older_cap_do_not_count():
     box = FakeBox(conf=CONF.replace("= 24", "= 48"))
     assert php_fpm.status(box).saturation_events == 0
+
+
+REPORT = (
+    "==[ Fixes ]==\n"
+    "  \x1b[36mfix\x1b[0m   [pg-idle-in-tx] end postgres sessions idle in a transaction (impact: service)\n"
+    '          $ fsr_psql postgres "select 1"\n'
+    "  fix   [pg-pw-recover] recover the password (impact: manual)\n"
+    "          $ manual step\n"
+    "  fix   [pg-idle-in-tx] end postgres sessions idle in a transaction (impact: service)\n"
+    '          $ fsr_psql postgres "select 1"\n'
+)
+
+
+def test_parse_fixes_reads_ids_impact_and_command_once_each():
+    fixes = diagnose.parse_fixes(REPORT)
+    assert [(f.id, f.impact) for f in fixes] == [("pg-idle-in-tx", "service"), ("pg-pw-recover", "manual")]
+    assert fixes[0].command == 'fsr_psql postgres "select 1"'
+
+
+class ScriptBox(FakeBox):
+    def run(self, argv, *, input_text=None, env=None, timeout=60.0, sudo=False):
+        self.commands.append(" ".join(argv))
+        if argv[0] == "bash":
+            return self._res(argv, rc=2, out="report\n")
+        return self._res(argv)
+
+
+def test_apply_fixes_passes_only_approved_ids_and_keeps_report_on_nonzero_exit():
+    box = ScriptBox()
+    out = diagnose.apply_fixes(box, ["pg-idle-in-tx", "logrotate-dup"], path="/tmp/d.sh")
+    assert out == "report\n"
+    assert box.commands[-1] == "bash /tmp/d.sh --fix=pg-idle-in-tx,logrotate-dup --yes"
+
+
+def test_apply_fixes_with_nothing_approved_runs_nothing():
+    box = ScriptBox()
+    assert diagnose.apply_fixes(box, [], path="/tmp/d.sh") == ""
+    assert box.commands == []

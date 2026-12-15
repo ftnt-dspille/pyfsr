@@ -15,6 +15,8 @@ remember the path or the SSH incantation.
 
 from __future__ import annotations
 
+import re
+
 from pydantic import BaseModel
 
 from . import host, php_fpm
@@ -22,6 +24,63 @@ from .transport import Transport
 
 # Standard install path on an instrumented appliance.
 _ON_BOX_PATH = "/opt/cyops/scripts/fsr_diagnose.sh"
+
+
+def push(transport: Transport, local_path: str, dest: str = "/tmp/fsr_diagnose.sh") -> str:
+    """Copy a local ``fsr_diagnose.sh`` to the appliance (root-only, 0700); returns ``dest``.
+
+    The script is distributed privately, so pyfsr does not bundle it: point this at
+    your copy (``FSR_DIAGNOSE_SCRIPT``).
+    """
+    from pathlib import Path
+
+    text = Path(local_path).expanduser().read_text()
+    transport.run(["sh", "-c", f"umask 077; cat > {dest} && chmod 700 {dest}"], input_text=text, sudo=True).check()
+    return dest
+
+
+class Fix(BaseModel):
+    """A fix the script offered: ``[id] title (impact: none|service|manual)``."""
+
+    id: str
+    impact: str
+    title: str
+    command: str = ""
+
+
+_FIX_LINE = re.compile(r"^\s*fix\s+\[([a-z0-9-]+)\]\s+(.*)\s+\(impact:\s*([a-z]+)\)\s*$")
+
+
+def parse_fixes(report: str) -> list[Fix]:
+    """The fixes a report offers, in order, with the command shown under each."""
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", report).splitlines()
+    out: list[Fix] = []
+    for i, line in enumerate(clean):
+        m = _FIX_LINE.match(line)
+        if not m:
+            continue
+        cmd = clean[i + 1].strip() if i + 1 < len(clean) else ""
+        out.append(Fix(id=m.group(1), title=m.group(2), impact=m.group(3), command=cmd.removeprefix("$ ").strip()))
+    # one entry per id (a check can register the same fix twice)
+    seen: dict[str, Fix] = {}
+    for f in out:
+        seen.setdefault(f.id, f)
+    return list(seen.values())
+
+
+def apply_fixes(transport: Transport, ids: list[str], *, path: str, timeout: float = 600.0) -> str:
+    """Re-run the script with ``--fix=<ids> --yes`` so only the approved fixes apply.
+
+    The script re-tests each fix's precondition right before applying it and runs a
+    postcheck after, so a fix whose problem is already gone is skipped.
+    """
+    if not ids:
+        return ""
+    argv = ["bash", path, f"--fix={','.join(ids)}", "--yes"]
+    res = transport.run(argv, sudo=True, timeout=timeout)
+    if not res.stdout.strip():
+        res.check()
+    return res.stdout
 
 
 def run(transport: Transport, *, path: str = _ON_BOX_PATH, timeout: float = 120.0) -> str:

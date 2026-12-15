@@ -208,6 +208,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_svc_restart.add_argument("name", help="service to restart")
     p_svc_restart.add_argument("--yes", action="store_true", help="skip confirmation")
     p_svc_restart.set_defaults(func=cmd_service_restart)
+    p_svc_workers = svcsub.add_parser(
+        "restart-workers",
+        help="restart the playbook workers (celeryd): running steps finish first, killed after --drain-timeout",
+    )
+    _add_connection_args(p_svc_workers)
+    p_svc_workers.add_argument("--drain-timeout", type=int, default=300, help="seconds to let running steps finish")
+    p_svc_workers.add_argument("--yes", action="store_true", help="confirm the restart")
+    p_svc_workers.set_defaults(func=cmd_service_restart_workers)
 
     p_svc_listen = svcsub.add_parser("listeners", help="listening ports + owning process")
     _add_connection_args(p_svc_listen)
@@ -494,6 +502,15 @@ def build_parser() -> argparse.ArgumentParser:
         default="/opt/cyops/scripts/fsr_diagnose.sh",
         help="path to fsr_diagnose.sh on the appliance",
     )
+    p_diag.add_argument(
+        "--local-script",
+        help="copy this local fsr_diagnose.sh to the box first (default: $FSR_DIAGNOSE_SCRIPT)",
+    )
+    p_diag.add_argument(
+        "--fix", action="store_true", help="offer each fix the report found and apply the ones you approve"
+    )
+    p_diag.add_argument("--yes", action="store_true", help="with --fix: approve every non-manual fix without asking")
+    p_diag.add_argument("--timeout", type=float, default=600.0, help="seconds to allow the script (default 600)")
     p_diag.set_defaults(func=cmd_diagnose)
 
     # --- php-fpm (the API worker pool) ---
@@ -835,6 +852,15 @@ def cmd_service_restart(args: argparse.Namespace) -> int:
     r = service_cmds.restart(_make_transport(args), args.name, yes=args.yes)
     print(str(r))
     return 0 if r.ok else 1
+
+
+def cmd_service_restart_workers(args: argparse.Namespace) -> int:
+    results = service_cmds.restart_playbook_workers(
+        _make_transport(args), yes=args.yes, drain_timeout=args.drain_timeout
+    )
+    for r in results:
+        print(str(r))
+    return 0 if all(r.ok for r in results) else 1
 
 
 def cmd_service_listeners(args: argparse.Namespace) -> int:
@@ -1194,14 +1220,33 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_diagnose(args: argparse.Namespace) -> int:
+    import os
+
     t = _make_transport(args)
     findings = diagnose_cmds.checks(t)
     print("pyfsr checks:")
     print(diagnose_cmds.render(findings))
+    path = args.script
+    local = args.local_script or os.environ.get("FSR_DIAGNOSE_SCRIPT")
+    if local:
+        path = diagnose_cmds.push(t, local)
     try:
-        print(diagnose_cmds.run(t, path=args.script), end="")
+        report = diagnose_cmds.run(t, path=path, timeout=args.timeout)
     except FileNotFoundError:
-        print(f"(fsr_diagnose.sh not on the box at {args.script}; built-in checks only)")
+        print(f"(fsr_diagnose.sh not on the box at {path}; pass --local-script or set FSR_DIAGNOSE_SCRIPT)")
+        return 1 if any(f.status == "fail" for f in findings) else 0
+    print(report, end="")
+    if args.fix:
+        fixes = [f for f in diagnose_cmds.parse_fixes(report) if f.impact != "manual"]
+        if not fixes:
+            print("\nno fixes to apply")
+        approved: list[str] = []
+        for f in fixes:
+            print(f"\n[{f.id}] {f.title}\n  impact: {f.impact}\n  $ {f.command}")
+            if args.yes or input("  apply this fix? [y/N] ").strip().lower() in ("y", "yes"):
+                approved.append(f.id)
+        if approved:
+            print(diagnose_cmds.apply_fixes(t, approved, path=path), end="")
     return 1 if any(f.status == "fail" for f in findings) else 0
 
 
