@@ -53,6 +53,11 @@
     var n = Math.max(floor, Math.ceil(x));
     return n + (n % 2);
   }
+  // Mirrors tune_size_data.ui_supported_users: the measured analyst planning limit for a box.
+  function uiSupportedUsers(vcpu, D) {
+    return vcpu >= 8 ? D.UI_SUPPORTED_USERS_STANDARD : D.UI_SUPPORTED_USERS_6VCPU;
+  }
+
   function median(xs) {
     xs = xs.slice().sort(function (x, y) { return x - y; });
     var n = xs.length;
@@ -413,7 +418,7 @@
 
     // Headroom and the binding constraint.
     // The user limit is flat within each measured range (4-12 vCPU small profile, 8-16 standard install).
-    var uiLimit = a.vcpu >= 8 ? D.UI_SUPPORTED_USERS_STANDARD : D.UI_SUPPORTED_USERS_6VCPU;
+    var uiLimit = uiSupportedUsers(a.vcpu, D);
     var uiUtil = uiLimit ? a.users / uiLimit : Infinity;
     var utils = {};
     utils["CPU"] = cpuUtil / D.CPU_TARGET_UTILISATION;
@@ -609,6 +614,7 @@
 
   return {
     calc: calc,
+    uiSupportedUsers: uiSupportedUsers,
     recommend: recommend,
     chooseBox: chooseBox,
     envelopeReasons: envelopeReasons,

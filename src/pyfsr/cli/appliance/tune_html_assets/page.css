@@ -164,7 +164,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
 .verdict-ok { color: var(--ok); }
 
 /* Size cards */
-.size-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.size-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; align-items: start; }
 .size-card {
   text-align: left;
   display: flex; flex-direction: column; gap: 4px;
@@ -259,11 +259,15 @@ a { color: var(--accent); overflow-wrap: anywhere; }
   .col-out .card { margin-bottom: 0; }
 }
 
+@media (max-width: 1000px) {
+  .size-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 640px) {
   .page { padding: 22px 14px 56px; }
   .card { padding: 18px 16px; }
   .fields { grid-template-columns: 1fr; }
-  .size-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .size-cards { grid-template-columns: 1fr; }
   .ctl, .assump-row .ctl { grid-template-columns: 1fr 88px; }
   .box-name { font-size: 24px; }
   .toolbar { width: 100%; justify-content: flex-end; }

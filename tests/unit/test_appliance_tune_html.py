@@ -447,3 +447,32 @@ def test_lab_disk_mode_gives_one_lab_partition_in_the_full_breakdown():
     assert lab.disk.value == f"{D.LAB_DISK_GB} GB"  # the preset-sized workload stays at the 80 GB floor
     guide = M.advanced(M.Advanced(alerts_per_day=2400, users=3, alert_days=30, log_days=7))
     assert "/var/lib/pgsql" in guide.partitions  # production keeps the guide partitions
+
+
+def test_size_cards_use_the_model_analyst_limit():
+    script = (
+        "const c=require(process.argv[1]);const d=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+        "console.log(JSON.stringify([4,6,8,16,32].map(v=>c.uiSupportedUsers(v,d))));"
+    )
+    data = {
+        "UI_SUPPORTED_USERS_STANDARD": D.UI_SUPPORTED_USERS_STANDARD,
+        "UI_SUPPORTED_USERS_6VCPU": D.UI_SUPPORTED_USERS_6VCPU,
+    }
+    out = subprocess.run(
+        ["node", "-e", script, str(H.ASSETS / "calc.js")],
+        input=json.dumps(data),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(out.stdout) == [D.ui_supported_users(v) for v in (4, 6, 8, 16, 32)]
+    app = (H.ASSETS / "app.js").read_text(encoding="utf-8")
+    assert "TuneCalc.uiSupportedUsers(p.vcpu" in app
+    assert '"Good for " + p.users' not in app  # the preset's example user count is not a capacity
+
+
+def test_lab_card_never_shows_zero_analysts():
+    app = (H.ASSETS / "app.js").read_text(encoding="utf-8")
+    body = app[app.index("function sizeCardAnalysts") : app.index("function renderSizeCards")]
+    assert "fit > 0" in body and "Too small for your alert and playbook load" in body
+    assert "Recommended for about" not in app

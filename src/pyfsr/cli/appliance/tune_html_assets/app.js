@@ -579,6 +579,19 @@
       "</ul><details><summary>Small-profile tunables (FSR_PROFILE=small)</summary><p>" + esc(tun) + "</p></details></div>";
   }
 
+  // One line per size card: the measured analyst planning limit (the same figure the model uses), and for the
+  // Lab size whether the questions' alert and playbook load fits at all.
+  function sizeCardAnalysts(key, p) {
+    var limit = TuneCalc.uiSupportedUsers(p.vcpu, buildC(state.coeff).data);
+    if (key === "lab") {
+      var fit = labAnalystCount();
+      return fit > 0
+        ? "Up to " + Math.min(fit, limit) + " analysts at once with your alert load (measured limit " + limit + ")."
+        : "Too small for your alert and playbook load; measured limit " + limit + " analysts with no playbooks.";
+    }
+    return "Up to " + limit + " analysts at once (measured planning limit).";
+  }
+
   function renderSizeCards() {
     var host = $("#size-cards");
     var sel = evaluation();
@@ -595,9 +608,7 @@
         "aria-pressed": pressed ? "true" : "false",
         "data-size": key
       });
-      var good = key === "lab"
-        ? "Recommended for about " + labAnalystCount() + " analysts at " + P.lab.vcpu + " vCPU under the 80% CPU target."
-        : "Good for " + p.users + " analysts at once and " + num(p.alerts_per_day) + " alerts a day.";
+      var good = sizeCardAnalysts(key, p);
       card.innerHTML =
         (recKey === key ? '<span class="tag">Recommended</span>' : "") +
         '<span class="name">' + esc(SIZE_NAME[key]) + "</span>" +
