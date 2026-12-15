@@ -120,7 +120,14 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
             }
         ),
     ),
-    ("Workload", lambda n: n in {"WORKLOAD_TIERS", "WORKLOAD_LAB", "PLAYBOOK_SIZE_STEPS"}),
+    ("Workload", lambda n: n in {"WORKLOAD_TIERS", "WORKLOAD_LAB", "PLAYBOOK_SIZE_STEPS", "BOX_LADDER"}),
+    (
+        "Measured range",
+        lambda n: (
+            n
+            in {"MEASURED_ALERTS_PER_HOUR_STANDARD", "COMBINED_MEASURED_ANALYSTS", "COMBINED_MEASURED_ALERTS_PER_HOUR"}
+        ),
+    ),
     ("Settings", lambda n: n in {"STANDARD_STOCK_SETTINGS", "PG_SHARED_BUFFERS_MB_PER_GB"}),
     ("HA", lambda n: n.startswith(("ROUND_TRIPS_", "FAR_NODE_"))),
     (

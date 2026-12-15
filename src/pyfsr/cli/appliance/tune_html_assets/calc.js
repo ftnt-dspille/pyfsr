@@ -279,7 +279,8 @@
     var parts = {
       "background": D.VCPU_BASE,
       "playbooks": runCpu,
-      "analysts": a.users * D.VCPU_PER_USER,
+      // Standard install: analysts are bounded by the measured 40-analyst limit; not added again.
+      "analysts": standard ? 0 : a.users * D.VCPU_PER_USER,
       "alert ingestion": alertCpu,
       "connector polling": pollCpu,
       "AI": aiCpu
@@ -292,9 +293,11 @@
       "measured",
       "base " + pv(C, "data", "VCPU_BASE") + " + runs " + fmt(runCpu, 2) + " (" +
         runBasis + ") + alerts " + fmt(alertCpu, 2) + " (" + pv(C, "data", "VCPU_SECONDS_PER_ALERT") +
-        " vCPU-s each, bench) + " + a.users + " users x " +
-        pv(C, "data", "VCPU_PER_USER") + " (bench) " +
-        "+ AI " + fmt(aiCpu, 2) + " (model) + polls " + fmt(pollCpu, 2) + " (bench runs)"
+        " vCPU-s each, bench) " +
+        (standard ? "+ analysts 0 (inside the measured 40-analyst limit) "
+          : "+ " + a.users + " users x " + pv(C, "data", "VCPU_PER_USER") + " (bench) ") +
+        "+ AI " + fmt(aiCpu, 2) + " (model) + polls " + fmt(pollCpu, 2) + " (bench runs); average over the day, " +
+        "no peak-hour factor (none was measured)"
     );
 
     // RAM: measured base plus users and the celery and integrations pools.
@@ -496,7 +499,7 @@
     if (a.users > D.UI_SUPPORTED_USERS_STANDARD && standard) {
       warnings.push(
         "Above " + D.UI_SUPPORTED_USERS_STANDARD + " analysts more vCPU does not help on the standard tunables " +
-          "(8 to 32 vCPU measured the same, and 48 or 64 php-fpm workers did worse): plan a second box."
+          "(8 to 32 vCPU measured the same, and 48 or 64 php-fpm workers did worse): add nodes, not cores."
       );
     }
     if (a.rtt_ms && share === 0) {
@@ -531,8 +534,22 @@
     );
     // The advanced model already states these; the size() base repeats them with its own inputs.
     var dup = function (w) {
+      if (standard && (w.indexOf("Workload is outside") === 0 || w.indexOf("Above 10 users") === 0)) return true;
       return w.indexOf("Elasticsearch off") === 0 || w.indexOf("RAM ") === 0 || w.indexOf("Fortinet") >= 0;
     };
+    if (standard) {
+      var perHour = a.alerts_per_day / 24;
+      if (perHour > D.MEASURED_ALERTS_PER_HOUR_STANDARD) {
+        warnings.push(num0(perHour) + " alerts an hour is above the " + num0(D.MEASURED_ALERTS_PER_HOUR_STANDARD) +
+          " an hour measured; the CPU figure is extrapolated.");
+      }
+      var runsHour = perHour * a.playbooks_per_alert;
+      if (a.users > D.COMBINED_MEASURED_ANALYSTS && runsHour >= D.COMBINED_MEASURED_ALERTS_PER_HOUR) {
+        warnings.push(a.users + " analysts with " + num0(runsHour) + " playbook runs an hour is beyond the measured combination (" +
+          D.COMBINED_MEASURED_ANALYSTS + " analysts with " + num0(D.COMBINED_MEASURED_ALERTS_PER_HOUR) +
+          " runs an hour on 8 vCPU reached 5% errors); confirm with tune bench.");
+      }
+    }
     warnings = warnings.concat(base.warnings.filter(function (w) { return !dup(w); }));
 
     var numbers = {
@@ -569,28 +586,43 @@
       numbers: numbers,
     };
   }
+  function num0(x) { return Math.round(x).toLocaleString("en-US"); }
 
   // Smallest box (vCPU first, then RAM) that keeps every limit within target and fits the RAM need.
   // Disk is not a model input: the disk needed is returned for the box disk to be set to.
+  function fits(r, v, g) {
+    var keys = ["CPU", "RAM", "run latency (p95 vs SLA)"];
+    // More cores do not add analysts on the standard install: the analyst limit decides the box only below it.
+    if (v < r.stdMin) keys.push("UI users (5% error rule)");
+    for (var i = 0; i < keys.length; i++) if (r.utils[keys[i]] > 1) return false;
+    return r.numbers.ramFit <= g;
+  }
   function recommend(a, C) {
-    var vcpus = [4, 6, 8, 12, 16, 24, 32, 48, 64];
-    var rams = [8, 12, 16, 24, 32, 48, 64, 96, 128];
-    for (var i = 0; i < vcpus.length; i++) {
-      for (var j = 0; j < rams.length; j++) {
-        var trial = Object.assign({}, a, { vcpu: vcpus[i], ram_gb: rams[j] });
-        var r = calc(trial, C);
-        var ok =
-          r.utils["CPU"] <= 1 &&
-          r.utils["RAM"] <= 1 &&
-          r.utils["UI users (5% error rule)"] <= 1 &&
-          r.utils["run latency (p95 vs SLA)"] <= 1 &&
-          r.numbers.ramFit <= rams[j];
-        if (ok) {
-          return { vcpu: vcpus[i], ram_gb: rams[j], disk_gb: r.numbers.diskTotal, result: r };
-        }
-      }
+    var L = C.data.BOX_LADDER;
+    for (var i = 0; i < L.length; i++) {
+      var r = calc(Object.assign({}, a, { vcpu: L[i][0], ram_gb: L[i][1] }), C);
+      r.stdMin = C.data.STANDARD_MIN_VCPU;
+      if (fits(r, L[i][0], L[i][1])) return { vcpu: L[i][0], ram_gb: L[i][1], disk_gb: r.numbers.diskTotal, result: r };
     }
     return null;
+  }
+  // Mirrors tune_model.why_above: what a box at floor cannot hold, each with its number.
+  function whyAbove(a, C, floor) {
+    var D = C.data;
+    var r = calc(Object.assign({}, a, { vcpu: floor.vcpu, ram_gb: floor.ram_gb }), C);
+    var n = r.numbers, u = r.utils, out = [];
+    if (u["CPU"] > 1) {
+      out.push("CPU: the workload needs " + n.demand.toFixed(1) + " vCPU on average; " + floor.vcpu + " vCPU at the " +
+        Math.round(D.CPU_TARGET_UTILISATION * 100) + "% target gives " + (floor.vcpu * D.CPU_TARGET_UTILISATION).toFixed(1));
+    }
+    if (u["RAM"] > 1 || n.ramFit > floor.ram_gb) out.push("RAM: needs " + n.ramFit + " GB; the box has " + floor.ram_gb + " GB");
+    if (u["run latency (p95 vs SLA)"] > 1) {
+      out.push("playbook p95 " + n.p95RunS.toFixed(0) + " s is over the " + a.sla_run_p95_s.toFixed(0) + " s target");
+    }
+    if (floor.vcpu < D.STANDARD_MIN_VCPU && u["UI users (5% error rule)"] > 1) {
+      out.push("analysts: " + a.users + " is over the " + uiSupportedUsers(floor.vcpu, D) + " measured on this box");
+    }
+    return out;
   }
 
   // Lab disk: the measured use of a lab box plus growth over retention (alerts and playbook logs), with no
@@ -626,9 +658,10 @@
   function chooseBox(a, C, floor, fallback) {
     var rec = recommend(a, C);
     var need = calc(Object.assign({}, a, { disk_floor_gb: 0 }), C).numbers.diskTotal;
+    var why = whyAbove(a, C, floor);
     if (!rec) {
       return { vcpu: fallback.vcpu, ram_gb: fallback.ram_gb, disk_gb: fallback.disk_gb, need_gb: need,
-        floored: false, beyond: true };
+        floored: false, beyond: true, why: why };
     }
     var vcpu = Math.max(rec.vcpu, floor.vcpu);
     var ram = Math.max(rec.ram_gb, floor.ram_gb);
@@ -641,7 +674,8 @@
       disk_gb: disk,
       need_gb: need,
       floored: vcpu !== rec.vcpu || ram !== rec.ram_gb,
-      beyond: false
+      beyond: false,
+      why: vcpu !== floor.vcpu || ram !== floor.ram_gb ? why : []
     };
   }
 

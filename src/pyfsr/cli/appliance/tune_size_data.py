@@ -363,3 +363,16 @@ STANDARD_STOCK_SETTINGS: dict[str, str] = {
 }
 #: Stock pg shared_buffers scales with RAM: 7680MB on the 32 GB bench box (bench:e92 settings_start).
 PG_SHARED_BUFFERS_MB_PER_GB = 240
+
+#: Boxes the calculator recommends, smallest first: the four sizes on the page (Lab 4/12, Standard 8/32,
+#: Medium 12/48, Large 16/64, from the 8.0.1 deployment guide), then custom boxes at the same 4 GB per vCPU.
+#: Only these are offered, so a recommendation is always a named size or a clearly custom box.
+BOX_LADDER = ((4, 12), (8, 32), (12, 48), (16, 64), (24, 96), (32, 128), (48, 192), (64, 256))
+#: The measured range of the standard install: 8 to 32 vCPU, up to 80 analysts, alerts created through the
+#: API at up to 3,600 an hour (bench:e92-*v-think-ui-*, e92-8v-ingest-3600, e92-12v-ingest-3600).
+MEASURED_ALERTS_PER_HOUR_STANDARD = 3600
+#: Analysts and playbooks together, 8 vCPU: 20 analysts with the 12-step triage playbook at 1,200
+#: alerts/hour averaged 46% CPU with 5.0% errors, at the 5% limit (bench:e92-8v-combo-ui20-mix). Above
+#: either figure together the combination is unmeasured.
+COMBINED_MEASURED_ANALYSTS = 20
+COMBINED_MEASURED_ALERTS_PER_HOUR = 1200

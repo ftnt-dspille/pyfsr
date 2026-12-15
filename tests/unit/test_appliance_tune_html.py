@@ -9,7 +9,7 @@ import json
 import re
 import shutil
 import subprocess
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -424,8 +424,7 @@ def test_enterprise_needs_more_than_the_largest_measured_box():
     # playbooks alone; with 25 analysts at the 80% target that is past 16 vCPU, the largest size measured.
     got = _tier_choice(_tier_advanced("enterprise"))
     assert got["box"]["vcpu"] > 16
-    adv = replace(_tier_advanced("enterprise"), vcpu=got["box"]["vcpu"], ram_gb=got["box"]["ram_gb"])
-    assert M.advanced(adv).headroom["UI users"].basis == "model"  # past the measured 8-16 vCPU range
+    assert got["box"]["why"] and got["box"]["why"][0].startswith("CPU:")
 
 
 @node
@@ -491,3 +490,19 @@ def test_measured_section_leads_with_the_standard_install():
     body = app[app.index("function renderBench") :]
     assert body.index("standardSection()") < body.index("Small lab profile (6 vCPU) experiments")
     assert 'r.label + " p50"' not in app  # legends name the box size, not a run
+
+
+@node
+def test_scenario_table_js_matches_python():
+    for d, u, p, st in [(2400, 26, 4, 12), (2400, 41, 4, 12), (20000, 26, 4, 12), (40000, 30, 4, 12), (100, 5, 1, 5)]:
+        adv = M.Advanced(alerts_per_day=d, users=u, playbooks_per_alert=p, steps_per_playbook=st, connectors=2)
+        js = _tier_choice(adv)["box"]
+        floor = {
+            "vcpu": D.GUIDE_MIN_VCPU,
+            "ram_gb": D.GUIDE_MIN_RAM_GB,
+            "disk_gb": D.GUIDE_MIN_DISK_GB,
+            "disk_model": True,
+        }
+        py = M.choose_box(adv, floor, {"vcpu": 16, "ram_gb": 64, "disk_gb": D.GUIDE_REC_DISK_GB})
+        assert (js["vcpu"], js["ram_gb"], js["beyond"]) == (py["vcpu"], py["ram_gb"], py["beyond"]), (d, u)
+        assert js["why"] == py["why"], (d, u)

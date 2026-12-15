@@ -369,6 +369,7 @@
       mode: "auto",
       box: { vcpu: rec.vcpu, ram_gb: rec.ram_gb, disk_gb: rec.disk_gb },
       floored: rec.floored,
+      why: rec.why || [],
       lab: state.use === "lab",
       beyond: rec.beyond
     };
@@ -387,11 +388,11 @@
   }
 
   // The named size that is the smallest one at least as big as the box (null when none is).
+  // A box is a named size only when its vCPU and RAM are that size's; anything else is a custom box.
   function namedSize(box) {
-    if (box.vcpu <= P.lab.tested_vcpu && box.ram_gb <= P.lab.ram_gb && box.disk_gb <= P.lab.disk_gb) return "lab";
     for (var i = 0; i < SIZE_ORDER.length; i++) {
       var p = PRESET[SIZE_ORDER[i]].inputs;
-      if (p.vcpu >= box.vcpu && p.ram_gb >= box.ram_gb && p.disk_floor_gb >= box.disk_gb) return SIZE_ORDER[i];
+      if (p.vcpu === box.vcpu && p.ram_gb === box.ram_gb) return SIZE_ORDER[i];
     }
     return null;
   }
@@ -455,10 +456,12 @@
       whyText = "No size keeps every limit within target for this workload. The largest size is shown for reference.";
     } else if (ev.mode === "auto") {
       var key = namedSize(ev.box);
-      heading = key ? SIZE_NAME[key] : "Larger than Large";
+      heading = key ? SIZE_NAME[key] : "Custom box";
       eyebrow.textContent = ev.lab ? "Recommended for a lab or demo" : "Recommended for your SOC";
-      whyText = "The smallest box that keeps CPU, memory, concurrent users and playbook time within target for this workload." +
-        (ev.lab ? " Lab size, not sized to the guide." : ev.floored ? " Never sized below the guide minimum." : "");
+      whyText = ev.why && ev.why.length
+        ? "Above " + (ev.lab ? "the Lab size" : "Standard") + " because " + ev.why.join("; ") + "."
+        : ev.lab ? "The Lab size holds this workload. Labs and demos only."
+          : "Standard (the guide minimum) holds this workload: no measured limit is exceeded.";
     } else {
       var vd = verdict(r, ev.box);
       heading = ev.mode === "size" ? ev.name : "Your box";

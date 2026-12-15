@@ -229,7 +229,9 @@ def advanced(a: Advanced) -> Result:
     parts = {
         "background": D.VCPU_BASE,
         "playbooks": run_cpu,
-        "analysts": a.users * D.VCPU_PER_USER,
+        # Standard install: analysts are bounded by the measured 40-analyst limit, measured on the whole box;
+        # their CPU is not added again. Small profile: the per-user figure of its own runs.
+        "analysts": 0.0 if a.vcpu >= D.STANDARD_MIN_VCPU else a.users * D.VCPU_PER_USER,
         "alert ingestion": alert_cpu,
         "connector polling": poll_cpu,
         "AI": ai_cpu,
@@ -242,8 +244,13 @@ def advanced(a: Advanced) -> Result:
         "measured",
         f"base {D.VCPU_BASE} + runs {run_cpu:.2f} ({_run_cpu_basis(a)}) "
         f"+ alerts {alert_cpu:.2f} ({D.VCPU_SECONDS_PER_ALERT} vCPU-s each, bench) "
-        f"+ {a.users} users x {D.VCPU_PER_USER} (bench) "
-        f"+ AI {ai_cpu:.2f} (model) + polls {poll_cpu:.2f} (bench runs)",
+        + (
+            "+ analysts 0 (inside the measured 40-analyst limit) "
+            if a.vcpu >= D.STANDARD_MIN_VCPU
+            else f"+ {a.users} users x {D.VCPU_PER_USER} (bench) "
+        )
+        + f"+ AI {ai_cpu:.2f} (model) + polls {poll_cpu:.2f} (bench runs); average over the day, "
+        "no peak-hour factor (none was measured)",
     )
 
     # RAM: measured base, plus users and the celery and integrations pools (both model-sized).
@@ -414,7 +421,7 @@ def advanced(a: Advanced) -> Result:
     if a.users > D.UI_SUPPORTED_USERS_STANDARD and a.vcpu >= D.STANDARD_MIN_VCPU:
         warnings.append(
             f"Above {D.UI_SUPPORTED_USERS_STANDARD} analysts more vCPU does not help on the standard tunables "
-            "(8 to 32 vCPU measured the same, and 48 or 64 php-fpm workers did worse): plan a second box."
+            "(8 to 32 vCPU measured the same, and 48 or 64 php-fpm workers did worse): add nodes, not cores."
         )
     if a.rtt_ms and share == 0:
         warnings.append("RTT is set but the box is single-node: it has no far node, so RTT does not apply.")
@@ -442,6 +449,24 @@ def advanced(a: Advanced) -> Result:
             elasticsearch=a.elasticsearch,
         )
     )
+    if a.vcpu >= D.STANDARD_MIN_VCPU:
+        per_hour = a.alerts_per_day / 24
+        if per_hour > D.MEASURED_ALERTS_PER_HOUR_STANDARD:
+            warnings.append(
+                f"{per_hour:,.0f} alerts an hour is above the "
+                f"{D.MEASURED_ALERTS_PER_HOUR_STANDARD:,} an hour measured; "
+                "the CPU figure is extrapolated."
+            )
+        if (
+            a.users > D.COMBINED_MEASURED_ANALYSTS
+            and per_hour * a.playbooks_per_alert >= D.COMBINED_MEASURED_ALERTS_PER_HOUR
+        ):
+            warnings.append(
+                f"{a.users} analysts with {per_hour * a.playbooks_per_alert:,.0f} playbook runs an hour is beyond the "
+                f"measured combination ({D.COMBINED_MEASURED_ANALYSTS} analysts with "
+                f"{D.COMBINED_MEASURED_ALERTS_PER_HOUR:,} runs an hour on 8 vCPU reached 5% errors); "
+                "confirm with tune bench."
+            )
     return Result(
         inputs=a,
         cpu=cpu,
@@ -455,9 +480,15 @@ def advanced(a: Advanced) -> Result:
         p95_run=p95_run,
         headroom=headroom,
         settings=standard_floor(base.settings, a.ram_gb) if a.vcpu >= D.STANDARD_MIN_VCPU else base.settings,
-        numbers={"utils": utils, "ram_fit": ram_fit, "disk_total": disk_total},
+        numbers={
+            "utils": utils,
+            "ram_fit": ram_fit,
+            "disk_total": disk_total,
+            "demand": demand,
+            "p95_run_s": p95_run_s,
+        },
         binding=f"{binding} ({_pct(utils[binding])} of its target limit)",
-        warnings=warnings + [w for w in base.warnings if not _duplicate_of_advanced(w)],
+        warnings=warnings + [w for w in base.warnings if not _duplicate_of_advanced(w, a)],
     )
 
 
@@ -527,21 +558,45 @@ PRESETS: dict[str, tuple[str, Advanced]] = {
 
 
 # --- the box the page recommends (calc.js recommend and chooseBox) ----------------------------------
-BOX_VCPUS = (4, 6, 8, 12, 16, 24, 32, 48, 64)
-BOX_RAMS = (8, 12, 16, 24, 32, 48, 64, 96, 128)
+def _fits(r: Result, box_vcpu: int, box_ram: int) -> bool:
+    u = r.numbers["utils"]
+    keys = ["CPU", "RAM", "run latency (p95 vs SLA)"]
+    # More cores do not add analysts on the standard install (measured flat at 40 from 8 to 32 vCPU): the
+    # analyst limit decides the box only below it, and above 40 the answer is a warning, not a bigger box.
+    if box_vcpu < D.STANDARD_MIN_VCPU:
+        keys.append("UI users (5% error rule)")
+    return all(u[k] <= 1 for k in keys) and r.numbers["ram_fit"] <= box_ram
 
 
 def recommend(a: Advanced) -> dict[str, Any] | None:
-    """Smallest box (vCPU first, then RAM) that keeps every limit within target and fits the RAM need."""
+    """Smallest box of BOX_LADDER that keeps every measured limit within target and fits the RAM need."""
     from dataclasses import replace
 
-    for v in BOX_VCPUS:
-        for g in BOX_RAMS:
-            r = advanced(replace(a, vcpu=v, ram_gb=g))
-            u = r.numbers["utils"]
-            if all(x <= 1 for x in u.values()) and r.numbers["ram_fit"] <= g:
-                return {"vcpu": v, "ram_gb": g, "disk_gb": r.numbers["disk_total"]}
+    for v, g in D.BOX_LADDER:
+        r = advanced(replace(a, vcpu=v, ram_gb=g))
+        if _fits(r, v, g):
+            return {"vcpu": v, "ram_gb": g, "disk_gb": r.numbers["disk_total"]}
     return None
+
+
+def why_above(a: Advanced, floor: dict[str, Any]) -> list[str]:
+    """What a box at ``floor`` cannot hold, each with its number: the reason to go above it."""
+    from dataclasses import replace
+
+    r = advanced(replace(a, vcpu=floor["vcpu"], ram_gb=floor["ram_gb"]))
+    n, u, out = r.numbers, r.numbers["utils"], []
+    if u["CPU"] > 1:
+        out.append(
+            f"CPU: the workload needs {n['demand']:.1f} vCPU on average; {floor['vcpu']} vCPU at the "
+            f"{D.CPU_TARGET_UTILISATION:.0%} target gives {floor['vcpu'] * D.CPU_TARGET_UTILISATION:.1f}"
+        )
+    if u["RAM"] > 1 or n["ram_fit"] > floor["ram_gb"]:
+        out.append(f"RAM: needs {n['ram_fit']} GB; the box has {floor['ram_gb']} GB")
+    if u["run latency (p95 vs SLA)"] > 1:
+        out.append(f"playbook p95 {n['p95_run_s']:.0f} s is over the {a.sla_run_p95_s:.0f} s target")
+    if floor["vcpu"] < D.STANDARD_MIN_VCPU and u["UI users (5% error rule)"] > 1:
+        out.append(f"analysts: {a.users} is over the {D.ui_supported_users(floor['vcpu'])} measured on this box")
+    return out
 
 
 def choose_box(a: Advanced, floor: dict[str, Any], fallback: dict[str, Any]) -> dict[str, Any]:
@@ -550,8 +605,9 @@ def choose_box(a: Advanced, floor: dict[str, Any], fallback: dict[str, Any]) -> 
 
     need = advanced(replace(a, disk_floor_gb=0)).numbers["disk_total"]
     rec = recommend(a)
+    why = why_above(a, floor)
     if rec is None:
-        return {**fallback, "need_gb": need, "floored": False, "beyond": True}
+        return {**fallback, "need_gb": need, "floored": False, "beyond": True, "why": why}
     vcpu = max(rec["vcpu"], floor["vcpu"])
     ram = max(rec["ram_gb"], floor["ram_gb"])
     disk = max(need, floor["disk_gb"]) if floor["disk_model"] else max(math.ceil(lab_disk_need_gb(a)), floor["disk_gb"])
@@ -562,6 +618,7 @@ def choose_box(a: Advanced, floor: dict[str, Any], fallback: dict[str, Any]) -> 
         "need_gb": need,
         "floored": vcpu != rec["vcpu"] or ram != rec["ram_gb"],
         "beyond": False,
+        "why": why if (vcpu, ram) != (floor["vcpu"], floor["ram_gb"]) else [],
     }
 
 
@@ -572,8 +629,10 @@ def page_floor(use: str) -> dict[str, Any]:
     return {"vcpu": D.GUIDE_MIN_VCPU, "ram_gb": D.GUIDE_MIN_RAM_GB, "disk_gb": D.GUIDE_MIN_DISK_GB, "disk_model": True}
 
 
-def _duplicate_of_advanced(w: str) -> bool:
-    """Warnings the advanced model already states: the size() base repeats them with its own inputs."""
+def _duplicate_of_advanced(w: str, a: Advanced) -> bool:
+    """Warnings the advanced model already states, and the small profile's range warnings on a standard box."""
+    if a.vcpu >= D.STANDARD_MIN_VCPU and (w.startswith("Workload is outside") or w.startswith("Above 10 users")):
+        return True
     return w.startswith("Elasticsearch off") or w.startswith("RAM ") or "Fortinet" in w
 
 

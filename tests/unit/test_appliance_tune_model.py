@@ -221,8 +221,12 @@ def test_alerts_cost_cpu_on_their_own_on_the_standard_install():
 def test_cpu_names_the_load_that_dominates():
     pb = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=20000, users=5))
     assert "mostly playbooks" in pb.cpu.value
-    ui = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=10, users=40, connectors=0))
+    # Small profile: analysts carry their measured per-user CPU. Standard install: bounded by the 40-analyst
+    # limit instead, never added to the CPU sum.
+    ui = M.advanced(M.Advanced(vcpu=6, ram_gb=24, alerts_per_day=10, users=20, connectors=0))
     assert "mostly analysts" in ui.cpu.value
+    std = M.advanced(M.Advanced(vcpu=8, ram_gb=32, alerts_per_day=10, users=40, connectors=0))
+    assert "analysts" not in std.cpu.value
 
 
 def test_more_than_40_analysts_warns_that_cores_do_not_help():
@@ -237,3 +241,60 @@ def test_standard_page_time_comes_from_the_measured_levels():
     at40 = M.advanced(M.Advanced(users=40, vcpu=16))
     assert _seconds(at40.p50_ui.value) == 6.4 and _seconds(at40.p95_ui.value) == 14.8
     assert M.advanced(M.Advanced(users=40, vcpu=32)).p50_ui.value == at40.p50_ui.value  # flat across vCPU
+
+
+def _box(d, u, p=4, st=12):
+    L = M.PRESETS["large-ha"][1]
+    a = M.Advanced(alerts_per_day=d, users=u, playbooks_per_alert=p, steps_per_playbook=st, connectors=2)
+    return M.choose_box(a, M.page_floor("prod"), {"vcpu": L.vcpu, "ram_gb": L.ram_gb, "disk_gb": L.disk_floor_gb}), a
+
+
+@pytest.mark.parametrize(
+    "alerts,users,pb,want",
+    # The last row is the measured combined run: 20 analysts + 1,200 alerts/hour, one 12-step playbook, 8 vCPU.
+    [
+        (2400, 26, 4, (8, 32)),
+        (2400, 40, 4, (8, 32)),
+        (2400, 41, 4, (8, 32)),
+        (2400, 80, 4, (8, 32)),
+    ],
+)
+def test_standard_unless_a_measured_limit_binds(alerts, users, pb, want):
+    b, _ = _box(alerts, users, pb)
+    assert (b["vcpu"], b["ram_gb"]) == want and b["why"] == []
+
+
+def test_over_40_analysts_stays_standard_and_says_add_nodes():
+    b, a = _box(2400, 41)
+    r = M.advanced(M.Advanced(**{**a.__dict__, "vcpu": 8, "ram_gb": 32}))
+    assert (b["vcpu"], b["ram_gb"]) == (8, 32)
+    assert any("add nodes, not cores" in w for w in r.warnings)
+
+
+def test_heavy_alerts_go_up_with_the_binding_number():
+    b, _ = _box(20000, 26)
+    assert (b["vcpu"], b["ram_gb"]) in D_LADDER and b["vcpu"] > 8
+    assert b["why"] and b["why"][0].startswith("CPU: the workload needs") and "gives 6.4" in b["why"][0]
+
+
+def test_boxes_are_always_ladder_sizes():
+    for d in (100, 2400, 10000, 20000, 40000, 60000):
+        for u in (5, 26, 60):
+            b, _ = _box(d, u)
+            assert (b["vcpu"], b["ram_gb"]) in D_LADDER
+
+
+def test_no_small_profile_range_warning_on_standard():
+    r = M.advanced(M.Advanced(vcpu=8, ram_gb=32, alerts_per_day=2400, users=26, connectors=2))
+    assert not any("outside the measured range" in w for w in r.warnings)
+
+
+D_LADDER = set(__import__("pyfsr.cli.appliance.tune_size_data", fromlist=["x"]).BOX_LADDER)
+
+
+def test_measured_combined_run_rate_names_the_playbook_cpu():
+    # 1,200 alerts/hour with the 12-step playbook: the planning figure (23.8 vCPU-s per run) needs 9.4 vCPU,
+    # over 6.4 at the 80% target, so the answer is one size up and says so with the number.
+    b, _ = _box(28800, 20, 1)
+    assert (b["vcpu"], b["ram_gb"]) == (12, 48)
+    assert "needs 9.4 vCPU" in b["why"][0]
