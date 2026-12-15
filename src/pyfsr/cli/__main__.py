@@ -1547,7 +1547,7 @@ def _tune_apply_table(args: argparse.Namespace, table: dict[str, tuple[str, str]
     from .appliance import tune as tune_cmds
 
     transport = _tune_transport(args)
-    plan = tune_cmds.build_plan(tune_cmds.read_state(transport), "sized", table=table)
+    plan = tune_cmds.build_plan(tune_cmds.read_state(transport), "sized", table=table, raise_only=True)
     if plan.errors or not args.apply:
         print(tune_cmds.render_plan(plan, dry_run=True), file=sys.stderr if plan.errors else sys.stdout)
         return 1 if plan.errors else 0

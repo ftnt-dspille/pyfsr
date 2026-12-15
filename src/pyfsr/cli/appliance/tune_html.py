@@ -95,6 +95,7 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
             n
             in {
                 "USED_MB_AT_SMALL",
+                "WORKER_RSS_MB",
                 "CELERY_WORKER_MB",
                 "INTEGRATIONS_PROC_MB",
                 "USER_MB",

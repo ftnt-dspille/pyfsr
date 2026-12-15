@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import diagnose as diagnose_cmds
+from . import tune_above
 from .transport import Transport, TransportError
 from .tune_profiles import ES_UNIT, PROFILES, SERVICES, SETTINGS, SETTINGS_BY_KEY, UNIT_ORDER, Setting
 
@@ -243,6 +244,7 @@ class Plan:
     daemon_reload: bool
     es_disable: bool
     errors: list[str]
+    above: list[dict[str, Any]] = field(default_factory=list)  # kept: the box is above the table's value
 
     def diff_text(self) -> str:
         out = []
@@ -262,11 +264,17 @@ def _replace_group1(text: str, pattern: str, value: str) -> str:
 
 
 def build_plan(
-    state: BoxState, profile: str, *, no_es: bool = False, table: dict[str, tuple[str, str]] | None = None
+    state: BoxState,
+    profile: str,
+    *,
+    no_es: bool = False,
+    table: dict[str, tuple[str, str]] | None = None,
+    raise_only: bool = False,
 ) -> Plan:
     """What ``profile`` (or an explicit ``table``, e.g. from ``tune size``) would change on this box.
 
-    Pure: takes a :class:`BoxState`.
+    Pure: takes a :class:`BoxState`. ``raise_only`` (sizing): a value the box holds above the table's is
+    never lowered; it is kept and reported in ``Plan.above`` with its evidence.
     """
     if table is None and profile not in PROFILES:
         raise ValueError(f"unknown profile {profile!r}; choose one of {', '.join(PROFILES)}")
@@ -278,6 +286,7 @@ def build_plan(
     changes: list[Change] = []
     unchanged: list[str] = []
     working: dict[str, str] = {}
+    above: list[dict[str, Any]] = []
     for key, (value, reason) in table.items():
         s = SETTINGS_BY_KEY[key]
         path, pattern = effective_location(s, state.files, state.resolved)
@@ -292,6 +301,9 @@ def build_plan(
         if current == value:
             unchanged.append(key)
             continue
+        if raise_only and tune_above.is_above(current, value):
+            above.append(tune_above.note(key, current, value))
+            continue
         working[path] = _replace_group1(content, pattern, value)
         changes.append(Change(key=key, path=path, old=current, new=value, unit=s.unit, reason=reason))
     new_files = {p: (state.files[p] or "", new) for p, new in working.items()}
@@ -299,7 +311,7 @@ def build_plan(
     daemon_reload = any(p.startswith(("/etc/systemd", "/usr/lib/systemd", "/lib/systemd")) for p in working)
     # ES is stopped and masked, not restarted, so it is not in ``units``.
     es_disable = bool(no_es) and state.es_enabled != "masked"
-    return Plan(profile, changes, unchanged, new_files, units, daemon_reload, es_disable, errors)
+    return Plan(profile, changes, unchanged, new_files, units, daemon_reload, es_disable, errors, above)
 
 
 def _ordered_units(units: set[str]) -> list[str]:
@@ -504,6 +516,7 @@ def settings_view(state: BoxState) -> dict[str, Any]:
         "unlabeled_etc": state.unlabeled_etc,
         "elasticsearch": state.es_enabled,
         "flags": state.flags(),
+        "above_stock": above_stock(state),
     }
 
 
@@ -532,7 +545,20 @@ def render_show(state: BoxState) -> str:
     lines.append("flags: " + ("none" if not flags else ""))
     for f in flags:
         lines.append(f"  [{f['level']}] {f['what']}")
+    lines.append("")
+    lines.append(tune_above.render(above_stock(state), title="above the standard install's stock values"))
     return "\n".join(lines)
+
+
+def box_ram_gb(state: BoxState) -> int:
+    """The box's RAM to the nearest 4 GB (used + available reads a little under the size)."""
+    total_mb = (state.mem_used_mb or 0) + (state.mem_avail_mb or 0)
+    return max(4, int(round(total_mb / 1024 / 4)) * 4)
+
+
+def above_stock(state: BoxState) -> list[dict[str, Any]]:
+    """Settings this box holds above the standard install's stock values (``tune show``)."""
+    return tune_above.notes(state.settings, tune_above.stock_recommendation(box_ram_gb(state)))
 
 
 def render_plan(plan: Plan, *, dry_run: bool) -> str:
@@ -542,6 +568,8 @@ def render_plan(plan: Plan, *, dry_run: bool) -> str:
         lines.append(f"  {c.key:<30} {c.old} -> {c.new}   ({c.reason})")
     for e in plan.errors:
         lines.append(f"  ERROR {e}")
+    if plan.above:
+        lines.append(tune_above.render(plan.above, title="above the recommendation"))
     if plan.units:
         lines.append("restart: " + ", ".join(plan.units))
     if plan.daemon_reload:

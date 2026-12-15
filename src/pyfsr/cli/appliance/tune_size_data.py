@@ -361,6 +361,11 @@ STANDARD_STOCK_SETTINGS: dict[str, str] = {
     "tomcat.ssl_max_threads": "150",
     "pg.max_connections": "300",
 }
+#: Resident memory per worker process, read on the 8 vCPU bench box at rest (ps RSS, shared pages counted
+#: in each, so a ceiling): php-fpm 90 MB (12 workers), celery 202 MB (21), uwsgi 188 MB (43), integrations
+#: wsgi 296 MB (17), workflow 143 MB (10), PostgreSQL client backend 35 MB (35).
+WORKER_RSS_MB = {"php": 90, "celery": 202, "uwsgi": 188, "integrations": 296, "workflow": 143, "pg_backend": 35}
+
 #: Stock pg shared_buffers scales with RAM: 7680MB on the 32 GB bench box (bench:e92 settings_start).
 PG_SHARED_BUFFERS_MB_PER_GB = 240
 
