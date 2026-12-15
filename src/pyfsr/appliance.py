@@ -33,7 +33,8 @@ escape hatch.
 from __future__ import annotations
 
 from .cli.appliance import ai as ai_mod
-from .cli.appliance import certs, db, host, info, integrations, logs, mq, service
+from .cli.appliance import certs, db, host, info, integrations, logs, mq, php_fpm, service
+from .cli.appliance import diagnose as diagnose_mod_t
 from .cli.appliance import es as es_mod
 from .cli.appliance import ha as ha_mod
 from .cli.appliance import license as license_mod
@@ -415,6 +416,21 @@ class AiNamespace:
         return ai_mod.allow_mcp_tools(self._t, agent, mcp_uuid, tools, comment=comment, restart=restart, yes=yes)
 
 
+class PhpFpmNamespace:
+    """The API's php-fpm worker pool (``appliance.php_fpm``)."""
+
+    def __init__(self, t: Transport) -> None:
+        self._t = t
+
+    def status(self) -> php_fpm.PhpFpmStatus:
+        """Cap, live workers and how often the pool hit its cap."""
+        return php_fpm.status(self._t)
+
+    def set_max_children(self, value: int, *, yes: bool = False) -> php_fpm.PhpFpmStatus:
+        """Raise ``pm.max_children``: backup, ``php-fpm -t``, graceful reload. Needs ``yes=True``."""
+        return php_fpm.set_max_children(self._t, value, yes=yes)
+
+
 class Appliance:
     """A connection to a FortiSOAR appliance, exposing the ``pyfsr appliance`` verbs.
 
@@ -551,6 +567,7 @@ class Appliance:
         self.integrations = IntegrationsNamespace(t)
         self.ai = AiNamespace(t)
         self.users = UsersNamespace(self._facts)
+        self.php_fpm = PhpFpmNamespace(t)
 
     @property
     def facts(self) -> Facts:
@@ -565,8 +582,12 @@ class Appliance:
         """Identity card: host, FortiSOAR version, content DB, device UUID."""
         return info.identity(self._facts)
 
+    def checks(self) -> list[diagnose_mod_t.Finding]:
+        """pyfsr's built-in checks (php-fpm pool, memory, swap, load); nothing to install on the box."""
+        return diagnose_mod_t.checks(self._facts.transport)
+
     def diagnose(self, *, path: str | None = None, timeout: float = 120.0) -> str:
-        """Run ``fsr_diagnose.sh`` on the appliance; returns its output."""
+        """Run ``fsr_diagnose.sh`` on the appliance; returns its output. See :meth:`checks` for the built-in ones."""
         from .cli.appliance import diagnose as diagnose_mod
 
         if path is None:

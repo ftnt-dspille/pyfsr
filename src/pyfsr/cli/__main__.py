@@ -34,6 +34,7 @@ from .appliance import integrations as integrations_cmds
 from .appliance import license as license_cmds
 from .appliance import logs as logs_cmds
 from .appliance import mq as mq_cmds
+from .appliance import php_fpm as php_fpm_cmds
 from .appliance import service as service_cmds
 from .appliance.facts import Facts
 from .appliance.transport import Transport, TransportError, make_transport
@@ -484,7 +485,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor.set_defaults(func=cmd_doctor)
 
     # --- diagnose ---
-    p_diag = asub.add_parser("diagnose", help="run fsr_diagnose.sh on the appliance")
+    p_diag = asub.add_parser(
+        "diagnose", help="built-in checks (php-fpm pool, memory, swap, load) plus fsr_diagnose.sh when present"
+    )
     _add_connection_args(p_diag)
     p_diag.add_argument(
         "--script",
@@ -492,6 +495,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="path to fsr_diagnose.sh on the appliance",
     )
     p_diag.set_defaults(func=cmd_diagnose)
+
+    # --- php-fpm (the API worker pool) ---
+    p_fpm = asub.add_parser("php-fpm", help="the API's php-fpm worker pool: saturation and its cap")
+    fpmsub = p_fpm.add_subparsers(dest="php_fpm_cmd", required=True)
+    p_fpm_st = fpmsub.add_parser("status", help="cap, workers and how often the pool hit its cap")
+    _add_connection_args(p_fpm_st)
+    p_fpm_st.set_defaults(func=cmd_php_fpm_status)
+    p_fpm_set = fpmsub.add_parser(
+        "set-max-children", help="raise pm.max_children (backup, php-fpm -t, graceful reload)"
+    )
+    _add_connection_args(p_fpm_set)
+    p_fpm_set.add_argument("value", type=int)
+    p_fpm_set.add_argument("--yes", action="store_true", help="confirm the config change")
+    p_fpm_set.set_defaults(func=cmd_php_fpm_set_max_children)
 
     # --- playbook group (top-level; API-based, distinct from the SSH appliance group) ---
     p_pb = sub.add_parser(
@@ -1177,7 +1194,29 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_diagnose(args: argparse.Namespace) -> int:
-    print(diagnose_cmds.run(_make_transport(args), path=args.script), end="")
+    t = _make_transport(args)
+    findings = diagnose_cmds.checks(t)
+    print("pyfsr checks:")
+    print(diagnose_cmds.render(findings))
+    try:
+        print(diagnose_cmds.run(t, path=args.script), end="")
+    except FileNotFoundError:
+        print(f"(fsr_diagnose.sh not on the box at {args.script}; built-in checks only)")
+    return 1 if any(f.status == "fail" for f in findings) else 0
+
+
+def cmd_php_fpm_status(args: argparse.Namespace) -> int:
+    st = php_fpm_cmds.status(_make_transport(args))
+    print(
+        f"{st.conf}: pm.max_children={st.max_children}, workers={st.workers}, "
+        f"saturated {st.saturation_events}x" + (f" (last {st.last_saturation})" if st.last_saturation else "")
+    )
+    return 1 if st.saturated else 0
+
+
+def cmd_php_fpm_set_max_children(args: argparse.Namespace) -> int:
+    st = php_fpm_cmds.set_max_children(_make_transport(args), args.value, yes=args.yes)
+    print(f"{st.conf}: pm.max_children={st.max_children}; php-fpm reloaded gracefully")
     return 0
 
 
