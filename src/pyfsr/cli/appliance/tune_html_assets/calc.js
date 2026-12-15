@@ -272,7 +272,7 @@
     var runCpu = runsS * perRun;
     var runBasis = standard
       ? "per-step isolated-run cost x " + pv(C, "data", "STANDARD_RUN_CPU_SCALE") +
-        " (net cost with 20 analysts, 6.6 vCPU-s per run, against 19.2 isolated), bench, standard install"
+        " (net cost with 20 analysts, 8.7 vCPU-s per run over three runs, against 19.2 isolated), bench, standard install"
       : pv(C, "data", "VCPU_SECONDS_PER_STEP") + " vCPU-s per step, bench, small profile";
     var aiCpu = (a.ai_per_day / 86400) * D.VCPU_SECONDS_PER_AI_INVESTIGATION;
     var pollCpu = ((a.connectors * a.polls_per_hour) / 3600) * D.VCPU_SECONDS_PER_POLL;

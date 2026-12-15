@@ -371,17 +371,19 @@ BOX_LADDER = ((4, 12), (8, 32), (12, 48), (16, 64), (24, 96), (32, 128), (48, 19
 #: The measured range of the standard install: 8 to 32 vCPU, up to 80 analysts, alerts created through the
 #: API at up to 3,600 an hour (bench:e92-*v-think-ui-*, e92-8v-ingest-3600, e92-12v-ingest-3600).
 MEASURED_ALERTS_PER_HOUR_STANDARD = 3600
-#: Analysts and playbooks together, 8 vCPU: 20 analysts with the 12-step triage playbook at 1,200
-#: alerts/hour averaged 46% CPU with 5.0% errors, at the 5% limit (bench:e92-8v-combo-ui20-mix). Above
-#: either figure together the combination is unmeasured.
+#: The measured edge of Standard (8 vCPU): 20 analysts with the 12-step triage playbook at 1,200
+#: alerts/hour gave 5.0% and 5.7% errors in two runs (bench:e92-8v-combo-ui20-mix, e92-8v-combo2-ui20-r1200);
+#: 20 analysts alone gave 0.0% and 0.5%; at 2,400/hour asked errors were 7.0%. No heavier combination
+#: stayed under 5%, so this is the largest one Standard holds, and only just.
 COMBINED_MEASURED_ANALYSTS = 20
 COMBINED_MEASURED_ALERTS_PER_HOUR = 1200
-#: Net CPU of one playbook run under real load. Both figures are the same method (playbook/analyze_mix.py:
-#: (average busy % from first alert to last run done - average busy % of the 60 s before) x vCPU x window /
-#: runs), averages not peaks, same 12-step triage playbook, 8 vCPU:
-#: - isolated (playbook/e92-8v-mix-mix.json, 31 runs at 600/hour): (41.2% - 2.1% idle) -> 19.2 vCPU-s per run;
-#: - with 20 analysts (e92-8v-combo-ui20-mix/e92-8v-combo-ui20-mix-pb.json, 71 runs at 1,200/hour, the
-#:   analysts as the baseline): (74.1% - 47.6%) x 8 x 219.6 s / 71 -> 6.6 vCPU-s per run.
-#: The isolated figure carries the platform's fixed work over a short, sparse window; under load it is shared.
-#: The standard per-run costs are scaled by 6.6 / 19.2, so the measured combined run is the edge of Standard.
-STANDARD_RUN_CPU_SCALE = 0.34
+#: Net CPU of one playbook run under real load, same 12-step triage playbook, 8 vCPU, averages not peaks.
+#: Net cost = (average busy % from first alert to last run done - average busy % of the 60 s before, with
+#: the analysts already running) x vCPU x window / runs:
+#: - isolated, no analysts (playbook/e92-8v-mix-mix.json, 31 runs at 600/hour): (41.2 - 2.1) -> 19.2 vCPU-s;
+#: - 20 analysts + 1,200/hour (e92-8v-combo-ui20-mix, 71 runs): (74.1 - 47.6) -> 6.6 vCPU-s, 5.0% errors;
+#: - repeat (e92-8v-combo2-ui20-r1200, 71 runs): (86.7 - 44.3) -> 10.5 vCPU-s, 5.7% errors;
+#: - 20 analysts + 2,400/hour asked, 1,820/hour delivered (e92-8v-combo2-ui20-r2400, 104 runs):
+#:   (95.4 - 46.3) -> 9.1 vCPU-s, 7.0% errors, CPU at 95% average: the box was full.
+#: Mean of the three combined runs 8.7 vCPU-s against 19.2 isolated: scale 0.454.
+STANDARD_RUN_CPU_SCALE = 0.454

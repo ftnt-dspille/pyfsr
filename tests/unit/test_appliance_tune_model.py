@@ -304,4 +304,4 @@ def test_measured_combined_run_is_the_edge_of_standard():
 
 def test_net_run_cost_comes_from_the_combined_run():
     a = M.Advanced(vcpu=8, ram_gb=32, steps_per_playbook=12)
-    assert abs(M._run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE - 6.6) < 1.5
+    assert abs(M._run_vcpu_seconds(a) - 8.7) < 1.0  # mean net cost of the three combined runs

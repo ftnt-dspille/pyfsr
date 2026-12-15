@@ -137,7 +137,8 @@ def _run_cpu_basis(a: Advanced) -> str:
     if a.vcpu >= D.STANDARD_MIN_VCPU:
         return (
             ("per step type" if a.step_mix else "per-step")
-            + f" isolated-run cost x {D.STANDARD_RUN_CPU_SCALE} (net cost with 20 analysts, 6.6 vCPU-s per run, "
+            + f" isolated-run cost x {D.STANDARD_RUN_CPU_SCALE} (net cost with 20 analysts, "
+            "8.7 vCPU-s per run over three runs, "
             "against 19.2 isolated), bench, standard install"
         )
     return f"{D.VCPU_SECONDS_PER_STEP} vCPU-s per step, bench, small profile"
