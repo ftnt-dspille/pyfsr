@@ -62,6 +62,14 @@ def _looks_like_uuid(value: str) -> bool:
     return len(value) == _UUID_LEN and value.count("-") == 4
 
 
+class ConfiguredTile(BaseModel):
+    """A tile already configured on a record: which record, its tile type and its settings."""
+
+    record: str | None
+    type: str
+    config: dict[str, Any]
+
+
 class LayoutRecordsAPI(BaseAPI, Generic[R]):
     """Create, read, change and delete records that hold a layout tree.
 
@@ -244,17 +252,17 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
                     newest[rec.name] = rec.version
         return newest
 
-    def configured_tiles(self, widget: str, *, source: str | None = None) -> list[dict[str, Any]]:
+    def configured_tiles(self, widget: str, *, source: str | None = None) -> list[ConfiguredTile]:
         """Settings of every tile of ``widget`` (any version) already placed on this kind of record.
 
-        ``source`` limits the search to one record (name or uuid). Each entry is
-        ``{"record": <displayName>, "type": <tile type>, "config": {...}}``; reuse a ``config`` in
+        ``source`` limits the search to one record (name or uuid). Each entry is a
+        :class:`ConfiguredTile` (``record``, ``type``, ``config``); reuse a ``config`` in
         :meth:`build` (``{"widget": ..., "config_from": True}`` does that for you).
 
         Example::
 
             for t in client.dashboards.configured_tiles("recordDistribution"):
-                print(t["record"], t["config"].get("title"))
+                print(t.record, t.config.get("title"))
         """
         if source:
             records = [self._raw_find(source)]
@@ -262,7 +270,7 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
             records = [
                 m for m in extract_members(self.client.get(self._BASE, params={"$limit": 500})) if isinstance(m, dict)
             ]
-        found = []
+        found: list[ConfiguredTile] = []
         for rec in records:
             for tile in Layout(rec.get("config") or {}).tiles():
                 ttype = tile.type or ""
@@ -270,7 +278,9 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
                 base = head if head and tail[:1].isdigit() else ttype
                 settings = set(tile.widget.get("config") or {}) - {"wid", "title"}
                 if base == widget and settings:  # a tile that was only placed, never configured, is skipped
-                    found.append({"record": rec.get("displayName"), "type": ttype, "config": tile.widget["config"]})
+                    found.append(
+                        ConfiguredTile(record=rec.get("displayName"), type=ttype, config=tile.widget["config"])
+                    )
         return found
 
     def _tiles(self, widgets: list[Any], installed: dict[str, str]) -> list[dict[str, Any]]:
@@ -288,7 +298,7 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
                 if not found:
                     where = "" if source is True else f" on {source!r}"
                     raise ValueError(f"no configured {base!r} tile{where} to copy settings from")
-                config = copy.deepcopy(found[0]["config"])
+                config = copy.deepcopy(found[0].config)
                 config.pop("wid", None)
             config.update(spec.get("config") or {})
             if spec.get("title"):
