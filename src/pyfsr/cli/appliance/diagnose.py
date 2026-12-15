@@ -33,7 +33,11 @@ def run(transport: Transport, *, path: str = _ON_BOX_PATH, timeout: float = 120.
         raise FileNotFoundError(
             f"diagnose script not found at {path!r}; deploy fsr_diagnose.sh to the appliance or pass --script <path>"
         )
-    return transport.run(["bash", path], sudo=True, timeout=timeout).check().stdout
+    # The script exits non-zero when it finds failures; the report is still the answer.
+    res = transport.run(["bash", path], sudo=True, timeout=timeout)
+    if not res.stdout.strip():
+        res.check()
+    return res.stdout
 
 
 class Finding(BaseModel):
