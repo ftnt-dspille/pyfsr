@@ -19,6 +19,9 @@ from ..layout import Layout, new_row, new_wid, rows_from_layout
 from ..pagination import extract_members
 from .base import BaseAPI
 
+# The info.json ``pages`` name for each kind of layout record (view templates span several pages).
+_PAGE_NAMES = {"dashboard": "Dashboard", "reporting": "Reports"}
+
 # Tile types the platform ships (not widgets from the widget store); seen on 8.0 dashboards.
 BUILTIN_TILE_TYPES = (
     "chart",
@@ -68,6 +71,37 @@ class ConfiguredTile(BaseModel):
     record: str | None
     type: str
     config: dict[str, Any]
+
+
+class TileCheck(BaseModel):
+    """A placed tile whose widget form requires settings the tile does not have."""
+
+    row: int
+    column: int
+    type: str
+    title: str | None
+    missing: list[str]
+    wrong_page: list[str] | None = None
+    """Set when the widget is not built for this kind of page: the pages it does support."""
+
+
+class LayoutPlan(BaseModel):
+    """What :meth:`LayoutRecordsAPI.build` would save, without saving it (:meth:`LayoutRecordsAPI.plan`).
+
+    Attributes:
+        rows: the rows ``build`` would write.
+        wireframe: the same rows drawn as text.
+        needs_config: tiles missing settings their widget's form requires, or placed on a kind of page
+            their widget is not built for (``wrong_page``); empty means ready.
+    """
+
+    rows: list[dict[str, Any]]
+    wireframe: str
+    needs_config: list[TileCheck]
+
+    @property
+    def ready(self) -> bool:
+        return not self.needs_config
 
 
 class LayoutRecordsAPI(BaseAPI, Generic[R]):
@@ -252,10 +286,13 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
                     newest[rec.name] = rec.version
         return newest
 
-    def configured_tiles(self, widget: str, *, source: str | None = None) -> list[ConfiguredTile]:
+    def configured_tiles(
+        self, widget: str, *, source: str | None = None, exclude: str | None = None
+    ) -> list[ConfiguredTile]:
         """Settings of every tile of ``widget`` (any version) already placed on this kind of record.
 
-        ``source`` limits the search to one record (name or uuid). Each entry is a
+        ``source`` limits the search to one record (name or uuid); ``exclude`` skips one record by name.
+        Each entry is a
         :class:`ConfiguredTile` (``record``, ``type``, ``config``); reuse a ``config`` in
         :meth:`build` (``{"widget": ..., "config_from": True}`` does that for you).
 
@@ -272,6 +309,8 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
             ]
         found: list[ConfiguredTile] = []
         for rec in records:
+            if exclude and rec.get("displayName") == exclude:
+                continue
             for tile in Layout(rec.get("config") or {}).tiles():
                 ttype = tile.type or ""
                 head, _, tail = ttype.rpartition("-")
@@ -283,7 +322,7 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
                     )
         return found
 
-    def _tiles(self, widgets: list[Any], installed: dict[str, str]) -> list[dict[str, Any]]:
+    def _tiles(self, widgets: list[Any], installed: dict[str, str], exclude: str | None = None) -> list[dict[str, Any]]:
         tiles = []
         for w in widgets:
             spec = {"widget": w} if isinstance(w, str) else dict(w)
@@ -294,7 +333,7 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
             source = spec.get("config_from")
             if source:
                 base = name.rpartition("-")[0] if name.rpartition("-")[2][:1].isdigit() else name
-                found = self.configured_tiles(base, source=None if source is True else str(source))
+                found = self.configured_tiles(base, source=None if source is True else str(source), exclude=exclude)
                 if not found:
                     where = "" if source is True else f" on {source!r}"
                     raise ValueError(f"no configured {base!r} tile{where} to copy settings from")
@@ -306,6 +345,63 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
             tiles.append({"type": self._tile_type(name, spec.get("version"), installed), "config": config})
         return tiles
 
+    def plan(
+        self,
+        widgets: list[Any] | None = None,
+        *,
+        layout: str = "two-columns",
+        rows: list[dict[str, Any]] | None = None,
+        name: str | None = None,
+    ) -> LayoutPlan:
+        """Dry run of :meth:`build`: the rows, a wireframe, and tiles missing required settings.
+
+        Nothing is written. ``name`` is the record it is for: ``config_from`` never copies from it.
+        Required settings come from each widget's edit form
+        (``client.widgets.config_fields``); built-in tile types are not checked.
+
+        Example::
+
+            p = client.dashboards.plan(["speedometer", "insightCards"], layout="halves")
+            print(p.wireframe)
+            for t in p.needs_config:
+                print(t.type, "needs", t.missing)
+        """
+        if not widgets and not rows:
+            raise ValueError("give widgets, rows, or both")
+        installed = self._installed_widgets()
+        new_rows: list[dict[str, Any]] = []
+        if widgets:
+            new_rows += rows_from_layout(layout, self._tiles(widgets, installed, name))
+        for r in rows or []:
+            new_rows += rows_from_layout(
+                r.get("layout") or layout, self._tiles(r.get("widgets") or [], installed, name)
+            )
+        checks: list[TileCheck] = []
+        widgets_api = getattr(self.client, "widgets", None)
+        for ri, row in enumerate(new_rows, 1):
+            for ci, col in enumerate(row["columns"], 1):
+                for tile in col["widgets"]:
+                    head, _, tail = tile["type"].rpartition("-")
+                    if not (head and tail[:1].isdigit()) or widgets_api is None:
+                        continue  # built-in tile type
+                    spec = widgets_api.config_fields(head, version=tail)
+                    cfg = tile.get("config") or {}
+                    missing = [k for k in spec.required if cfg.get(k) in (None, "", [], {})]
+                    page = _PAGE_NAMES.get(self._TEMPLATE_TYPE)
+                    wrong = list(spec.pages) if page and spec.pages and page not in spec.pages else None
+                    if missing or wrong:
+                        checks.append(
+                            TileCheck(
+                                row=ri,
+                                column=ci,
+                                type=tile["type"],
+                                title=cfg.get("title"),
+                                missing=missing,
+                                wrong_page=wrong,
+                            )
+                        )
+        return LayoutPlan(rows=new_rows, wireframe=Layout({"rows": new_rows}).wireframe(), needs_config=checks)
+
     def build(
         self,
         name: str,
@@ -314,6 +410,7 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
         layout: str = "two-columns",
         rows: list[dict[str, Any]] | None = None,
         if_exists: str = "error",
+        strict: bool = False,
         **extra: Any,
     ) -> R:
         """Make a record from widget names and a named layout, the way the layout editor lays rows out.
@@ -334,7 +431,9 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
         ``halves``/``split``, ``thirds``, ``quarters``, ``sidebar-left``/``sidebar-right``.
 
         ``if_exists``: ``"error"`` (default) refuses an existing name; ``"replace"`` rewrites that
-        record's rows in place (same uuid, other settings kept).
+        record's rows in place (same uuid, other settings kept). ``strict=True`` refuses to save while
+        any tile lacks a setting its widget's form requires; :meth:`plan` shows the same check, plus a
+        wireframe, without saving.
 
         Example::
 
@@ -349,14 +448,15 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
         """
         if if_exists not in ("error", "replace"):
             raise ValueError("if_exists must be 'error' or 'replace'")
-        if not widgets and not rows:
-            raise ValueError("give widgets, rows, or both")
-        installed = self._installed_widgets()
-        new_rows: list[dict[str, Any]] = []
-        if widgets:
-            new_rows += rows_from_layout(layout, self._tiles(widgets, installed))
-        for r in rows or []:
-            new_rows += rows_from_layout(r.get("layout") or layout, self._tiles(r.get("widgets") or [], installed))
+        planned = self.plan(widgets, layout=layout, rows=rows, name=name)
+        if strict and planned.needs_config:
+            lines = "; ".join(
+                f"row {t.row} col {t.column} {t.type}: "
+                + (f"built for {', '.join(t.wrong_page)} only" if t.wrong_page else ", ".join(t.missing))
+                for t in planned.needs_config
+            )
+            raise ValueError(f"tiles need settings their widget requires (pass config or config_from): {lines}")
+        new_rows = planned.rows
         try:
             stored = self._raw_find(name)
         except ValueError:

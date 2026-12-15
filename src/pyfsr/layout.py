@@ -212,6 +212,8 @@ class Layout:
                 spans.append(int(m.group(1)) if m else 12 // max(len(cols), 1))
             total = sum(spans) or 12
             widths = [max(12, width * sp // total) for sp in spans]
+            if widths:
+                widths[-1] += max(0, width - sum(widths))  # rounding: every row ends at the same edge
             depth = max([len(c.get("widgets") or []) for c in cols] + [1])
             fold = row.get("collapsibleIndex") if row.get("collapsible") else None
             cells: list[list[str]] = []
