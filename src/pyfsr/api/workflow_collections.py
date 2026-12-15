@@ -96,11 +96,14 @@ def _wf_fingerprint(wf: dict[str, Any]) -> str:
 class WorkflowCollectionsAPI(BaseAPI):
     """CRUD for playbook (workflow) collections."""
 
-    def list(self, *, limit: int = 2147483647, relationships: bool = False) -> list[WorkflowCollection]:
+    def list(
+        self, *, limit: int = 2147483647, relationships: bool = False, show_deleted: bool = False
+    ) -> list[WorkflowCollection]:
         """List workflow collections (the ``hydra:member`` array).
 
         ``relationships=True`` adds ``$relationships=true`` so each collection's nested
-        ``workflows`` come back inline (heavier; off by default). Returns typed,
+        ``workflows`` come back inline (heavier; off by default). ``show_deleted=True``
+        adds ``$showDeleted=true`` so recycled (soft-deleted) collections are included. Returns typed,
         dict-compatible :class:`~pyfsr.models.WorkflowCollection` records.
 
         Example::
@@ -111,6 +114,8 @@ class WorkflowCollectionsAPI(BaseAPI):
         params: dict[str, Any] = {"$limit": limit}
         if relationships:
             params["$relationships"] = "true"
+        if show_deleted:
+            params["$showDeleted"] = "true"
         return [_as_collection(m) for m in extract_members(self.client.get(_BASE, params=params))]
 
     def list_reusable_blocks(self, *, limit: int = 2147483647) -> list[ReusableBlock]:
@@ -131,9 +136,10 @@ class WorkflowCollectionsAPI(BaseAPI):
             ReusableBlock.model_validate(m) for m in extract_members(self.client.get(_REUSABLE_BLOCKS, params=params))
         ]
 
-    def get(self, uuid: str, *, relationships: bool = True) -> WorkflowCollection:
+    def get(self, uuid: str, *, relationships: bool = True, show_deleted: bool = False) -> WorkflowCollection:
         """Fetch one collection by uuid. ``relationships=True`` (default) inlines its
         ``workflows`` -- the usual reason to fetch a single collection.
+        ``show_deleted=True`` also reads a recycled (soft-deleted) collection.
 
         Returns a typed, dict-compatible :class:`~pyfsr.models.WorkflowCollection`.
 
@@ -143,8 +149,12 @@ class WorkflowCollectionsAPI(BaseAPI):
             print(collection.name)
         """
         uuid = _require_uuid(uuid, "get")
-        params = {"$relationships": "true"} if relationships else None
-        return _as_collection(self.client.get(f"{_BASE}/{uuid}", params=params))
+        params: dict[str, Any] = {}
+        if relationships:
+            params["$relationships"] = "true"
+        if show_deleted:
+            params["$showDeleted"] = "true"
+        return _as_collection(self.client.get(f"{_BASE}/{uuid}", params=params or None))
 
     def export_to_yaml(
         self,
@@ -1089,8 +1099,9 @@ class WorkflowCollectionsAPI(BaseAPI):
         """
         return _as_collection(RecordSet(self.client, "workflow_collections").restore(uuid, raw=True))
 
-    def exists(self, uuid: str) -> bool:
-        """Return True if a collection with ``uuid`` exists on the appliance.
+    def exists(self, uuid: str, *, show_deleted: bool = False) -> bool:
+        """Return True if a collection with ``uuid`` exists on the appliance
+        (``show_deleted=True`` also counts one sitting in the recycle bin).
 
         Useful as a pre-flight check before :meth:`import_from_file` to avoid
         re-importing a collection that is already present.
@@ -1103,7 +1114,7 @@ class WorkflowCollectionsAPI(BaseAPI):
         if not isinstance(uuid, str) or not is_uuid(uuid.strip()):
             raise ValueError(f"exists() requires a valid uuid, got {uuid!r}")
         try:
-            self.get(uuid.strip(), relationships=False)
+            self.get(uuid.strip(), relationships=False, show_deleted=show_deleted)
             return True
         except Exception:
             return False
