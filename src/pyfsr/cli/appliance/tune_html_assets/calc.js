@@ -58,6 +58,39 @@
     return vcpu >= 8 ? D.UI_SUPPORTED_USERS_STANDARD : D.UI_SUPPORTED_USERS_6VCPU;
   }
 
+  // Mirrors tune_model.standard_floor: on a standard box never below the stock install; above it only
+  // with a measured basis.
+  function settingNumbers(v) {
+    var out = [];
+    var parts = String(v).split(",");
+    for (var i = 0; i < parts.length; i++) {
+      var m = /^\s*(\d+(?:\.\d+)?)\s*(GB|MB|M|G)?\s*$/i.exec(parts[i]);
+      if (!m) return null;
+      var n = parseFloat(m[1]);
+      var u = (m[2] || "").toUpperCase();
+      out.push(u === "G" || u === "GB" ? n * 1024 : n);
+    }
+    return out;
+  }
+  function atLeast(value, floor) {
+    var a = settingNumbers(value), b = settingNumbers(floor);
+    if (!a || !b || a.length !== b.length) return String(value) === String(floor);
+    for (var i = 0; i < a.length; i++) if (a[i] < b[i]) return false;
+    return true;
+  }
+  function standardFloor(settings, ramGb, D) {
+    var out = {};
+    Object.keys(settings).forEach(function (k) {
+      var it = settings[k];
+      var stock = D.STANDARD_STOCK_SETTINGS[k];
+      if (k === "pg.shared_buffers") stock = Math.trunc(ramGb * D.PG_SHARED_BUFFERS_MB_PER_GB) + "MB";
+      if (stock === undefined) out[k] = it;
+      else if (it.basis === "measured" && atLeast(it.value, stock) && String(it.value) !== stock) out[k] = it;
+      else out[k] = { value: stock, basis: "stock", reason: "stock standard-install value (read on the 8 vCPU bench box); never lowered" };
+    });
+    return out;
+  }
+
   function median(xs) {
     xs = xs.slice().sort(function (x, y) { return x - y; });
     var n = xs.length;
@@ -531,7 +564,7 @@
       binding: binding,
       bindingKey: bindingKey,
       utils: utils,
-      settings: base.settings,
+      settings: a.vcpu >= D.STANDARD_MIN_VCPU ? standardFloor(base.settings, a.ram_gb, D) : base.settings,
       warnings: warnings,
       numbers: numbers,
     };

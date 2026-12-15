@@ -79,7 +79,7 @@
 
   // --- basis badges and tooltips (Full breakdown and Assumptions only) ------------------------
   function badge(basis) {
-    var shown = { measured: "measured", docs: "docs", fortinet: "docs", model: "model", extrapolated: "model" }[basis] || "model";
+    var shown = { measured: "measured", stock: "stock", docs: "docs", fortinet: "docs", model: "model", extrapolated: "model" }[basis] || "model";
     var title = basis === shown ? "" : ' title="model basis: ' + esc(basis) + '"';
     return '<span class="badge b-' + shown + '"' + title + ">" + shown + "</span>";
   }

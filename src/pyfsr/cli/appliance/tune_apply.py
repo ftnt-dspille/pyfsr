@@ -97,20 +97,36 @@ def overrides(coeff: dict[str, Any]) -> Iterator[None]:
             setattr(mod, name, old)
 
 
-def workload(ps: PageSizing) -> M.Advanced:
+def workload(ps: PageSizing, box: dict[str, Any] | None = None) -> M.Advanced:
+    """The page's inputs on ``box`` (default: the box the page showed)."""
     names = {f.name for f in fields(M.Advanced)}
     kw = {k: v for k, v in ps.inputs.items() if k in names and k != "step_mix"}
-    if ps.box:
-        kw.update(vcpu=ps.box["vcpu"], ram_gb=ps.box["ram_gb"], disk_floor_gb=ps.box["disk_gb"])
+    box = box or ps.box
+    if box:
+        kw.update(vcpu=box["vcpu"], ram_gb=box["ram_gb"], disk_floor_gb=box["disk_gb"])
     kw["disk_mode"] = "lab" if ps.use == "lab" else "guide"
     return M.Advanced(**kw)
 
 
+def recommended_box(ps: PageSizing) -> dict[str, Any]:
+    """pyfsr's own choice of box for the page's inputs (the page's chooseBox, in Python)."""
+    large = M.PRESETS["large-ha"][1]
+    fallback = {"vcpu": large.vcpu, "ram_gb": large.ram_gb, "disk_gb": large.disk_floor_gb}
+    a = workload(ps)
+    return M.choose_box(a, M.page_floor(ps.use), fallback)
+
+
 def recompute(ps: PageSizing) -> tuple[M.Result, list[str]]:
-    """The Python model's result under the page's edits, and any setting where the page said otherwise."""
-    with overrides(ps.coeff):
-        r = M.advanced(workload(ps))
+    """pyfsr's box and settings under the page's edits, and every point where the page said otherwise."""
     notes = []
+    with overrides(ps.coeff):
+        box = recommended_box(ps)
+        if ps.box and any(ps.box[k] != box[k] for k in ("vcpu", "ram_gb", "disk_gb")):
+            notes.append(
+                f"box: page {ps.box['vcpu']} vCPU / {ps.box['ram_gb']} GB / {ps.box['disk_gb']} GB, pyfsr recommends "
+                f"{box['vcpu']} vCPU / {box['ram_gb']} GB / {box['disk_gb']} GB (pyfsr's box is used)"
+            )
+        r = M.advanced(workload(ps, box))
     for k, v in (ps.page_settings or {}).items():
         mine = r.settings.get(k)
         if mine is None or str(mine.value) != str(v):
@@ -180,12 +196,10 @@ def read_facts(transport: Any) -> BoxFacts:
 _RAM_SLACK = 0.92
 
 
-def check(facts: BoxFacts, r: M.Result, box: dict[str, Any] | None) -> list[dict[str, str]]:
-    """One row per item: what the box has, what the page recommends, OK or what to do."""
+def check(facts: BoxFacts, r: M.Result) -> list[dict[str, str]]:
+    """One row per item: what the box has, what the recommendation needs, OK or what to do."""
     a = r.inputs
-    want_vcpu = box["vcpu"] if box else a.vcpu
-    want_ram = box["ram_gb"] if box else a.ram_gb
-    want_disk = box["disk_gb"] if box else a.disk_floor_gb
+    want_vcpu, want_ram, want_disk = a.vcpu, a.ram_gb, a.disk_floor_gb
     rows: list[dict[str, str]] = []
 
     def row(item: str, have: Any, want: Any, ok: bool | None, todo: str) -> None:

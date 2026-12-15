@@ -61,10 +61,12 @@ def test_decode_refuses_other_input(bad):
 
 
 def test_edited_assumptions_change_the_settings_and_are_put_back():
-    plain, _ = A.recompute(A.decode(_blob(_state())))
-    edited, _ = A.recompute(A.decode(_blob(_state({"size.CELERY_HEADROOM": S.CELERY_HEADROOM * 20}))))
+    small = M.Advanced(**dict(INPUTS, vcpu=6, ram_gb=12))  # below the standard floor: the formulas show through
+    plain = M.advanced(small)
+    with A.overrides({"size.CELERY_HEADROOM": S.CELERY_HEADROOM * 20}):
+        edited = M.advanced(small)
     assert edited.settings["celery.autoscale"].value != plain.settings["celery.autoscale"].value
-    assert S.CELERY_HEADROOM == M.tune_size.CELERY_HEADROOM  # restored
+    assert M.advanced(small).settings["celery.autoscale"].value == plain.settings["celery.autoscale"].value  # put back
     with pytest.raises(ValueError):
         A.recompute(A.decode(_blob(_state({"size.NOT_A_THING": 1}))))
 
@@ -72,34 +74,62 @@ def test_edited_assumptions_change_the_settings_and_are_put_back():
 def test_page_settings_that_differ_are_reported_not_used():
     r, notes = A.recompute(A.decode(_blob(_state(settings={"php.max_children": "999"}))))
     assert r.settings["php.max_children"].value != "999"
-    assert notes and notes[0].startswith("php.max_children: page 999")
+    assert any(n.startswith("php.max_children: page 999") for n in notes)
+    assert any(n.startswith("box: page 16 vCPU") for n in notes)  # the page box differs from pyfsr's
+
+
+SCENARIOS = [
+    (dict(INPUTS), "prod", {}),
+    (asdict(M.Advanced(alerts_per_day=2400, users=3, connectors=2)), "prod", {}),
+    (asdict(M.Advanced(alerts_per_day=600, users=2, steps_per_playbook=5)), "lab", {}),
+    (asdict(M.Advanced(alerts_per_day=50000, users=40, steps_per_playbook=25, elasticsearch=True)), "prod", {}),
+    (asdict(M.Advanced(alerts_per_day=5000, users=10)), "prod", {"size.CELERY_HEADROOM": 4.0, "size.USER_MB": 300}),
+]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
-@pytest.mark.parametrize("coeff", [{}, {"size.CELERY_HEADROOM": 4.0, "size.USER_MB": 300}])
-def test_python_settings_match_the_page_for_the_same_link(coeff):
-    """The page's settings table (calc.js) and tune apply's (Python) agree, edited assumptions included."""
+@pytest.mark.parametrize("inputs,use,coeff", SCENARIOS)
+def test_python_box_and_settings_match_the_page(inputs, use, coeff):
+    """The page's chooseBox and settings (calc.js) and tune apply's (Python) agree, edited assumptions included."""
     coeffs = H.calc_defaults(H._coefficients())
     for key, v in coeff.items():
         ns, _, name = key.partition(".")
         coeffs[ns][name] = v
-    page_inputs = dict(INPUTS, vcpu=BOX["vcpu"], ram_gb=BOX["ram_gb"], disk_floor_gb=BOX["disk_gb"], disk_mode="guide")
+    large = M.PRESETS["large-ha"][1]
+    with A.overrides({}):
+        floor = M.page_floor(use)
+    page_in = dict(inputs, disk_mode="lab" if use == "lab" else "guide")
     script = (
         "const c=require(process.argv[1]);const x=JSON.parse(require('fs').readFileSync(0,'utf8'));"
-        "const r=c.calc(x.i,x.c);const o={};Object.keys(r.settings).forEach(k=>o[k]=r.settings[k].value);"
-        "console.log(JSON.stringify(o));"
+        "const b=c.chooseBox(x.i,x.c,x.f,x.fb);"
+        "const r=c.calc(Object.assign({},x.i,{vcpu:b.vcpu,ram_gb:b.ram_gb,disk_floor_gb:b.disk_gb}),x.c);"
+        "const o={};Object.keys(r.settings).forEach(k=>o[k]=r.settings[k].value);"
+        "console.log(JSON.stringify({box:{vcpu:b.vcpu,ram_gb:b.ram_gb,disk_gb:b.disk_gb},settings:o}));"
     )
+    fb = {"vcpu": large.vcpu, "ram_gb": large.ram_gb, "disk_gb": large.disk_floor_gb}
     out = subprocess.run(
         ["node", "-e", script, str(H.ASSETS / "calc.js")],
-        input=json.dumps({"i": page_inputs, "c": coeffs}),
+        input=json.dumps({"i": page_in, "c": coeffs, "f": floor, "fb": fb}),
         capture_output=True,
         text=True,
         check=True,
     )
     page = json.loads(out.stdout)
-    r, notes = A.recompute(A.decode(_blob(_state(coeff, settings=page))))
-    assert {k: i.value for k, i in r.settings.items()} == page
+    st = {"v": 1, "s": {"inputs": inputs, "coeff": coeff}, "use": use, "rec": page}
+    r, notes = A.recompute(A.decode(_blob(st)))
+    assert {"vcpu": r.inputs.vcpu, "ram_gb": r.inputs.ram_gb, "disk_gb": r.inputs.disk_floor_gb} == page["box"]
+    assert {k: i.value for k, i in r.settings.items()} == page["settings"]
     assert notes == []
+
+
+def test_a_stock_standard_box_is_never_tuned_down():
+    """The bench box (8 vCPU / 32 GB, stock install) with a light workload: no setting goes below stock."""
+    stock = dict(M.D.STANDARD_STOCK_SETTINGS, **{"pg.shared_buffers": "7680MB"})
+    r = M.advanced(M.Advanced(alerts_per_day=2400, users=3, connectors=2, vcpu=8, ram_gb=32, disk_floor_gb=500))
+    for k, v in stock.items():
+        assert M._at_least(r.settings[k].value, v), (k, r.settings[k].value, v)
+    assert {k: r.settings[k].value for k in stock} == stock  # no measured reason to go up either
+    assert all(r.settings[k].basis == "stock" for k in stock)
 
 
 def _result():
@@ -110,7 +140,7 @@ def test_box_check_marks_matches_ok_and_says_what_to_do():
     facts = A.BoxFacts(
         vcpu=8, ram_gb=31.1, disk_gb=41, disk_free_gb=27, elasticsearch=True, version="8.0.1-6095.el9", licence_users=22
     )
-    rows = {r["item"]: r for r in A.check(facts, _result(), BOX)}
+    rows = {r["item"]: r for r in A.check(facts, _result())}
     assert rows["vCPU"]["status"] == "change" and "resize the VM to 16 vCPU" in rows["vCPU"]["action"]
     assert rows["RAM (GB)"]["status"] == "change"
     assert rows["Disk (GB)"]["status"] == "change" and rows["Disk (GB)"]["box"] == "41 (27 free)"
@@ -120,12 +150,12 @@ def test_box_check_marks_matches_ok_and_says_what_to_do():
     ok = A.BoxFacts(
         vcpu=16, ram_gb=62.8, disk_gb=1100, disk_free_gb=900, elasticsearch=False, version="8.0.1-1", licence_users=50
     )
-    assert all(r["status"] == "OK" and not r["action"] for r in A.check(ok, _result(), BOX))
+    assert all(r["status"] == "OK" and not r["action"] for r in A.check(ok, _result()))
 
 
 def test_facts_parse_and_unknowns():
     f = A.parse_facts("vcpu=8 memkb=32599912 disk=41 free=27 es=active version=8.0.1-6095.el9", "Total Users    : 22\n")
     assert (f.vcpu, f.ram_gb, f.disk_gb, f.elasticsearch, f.licence_users) == (8, 31.1, 41.0, True, 22)
     blank = A.parse_facts("", "")
-    rows = A.check(blank, _result(), BOX)
+    rows = A.check(blank, _result())
     assert all(r["status"] == "unknown" for r in rows)

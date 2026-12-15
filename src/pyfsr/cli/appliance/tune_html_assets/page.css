@@ -214,7 +214,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 ul.warn { margin: 0; padding-left: 18px; color: var(--tight); }
 ul.warn li { margin-bottom: 3px; }
 .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
-.b-measured { color: var(--ok); border-color: var(--ok); }
+.b-measured, .b-stock { color: var(--ok); border-color: var(--ok); }
 .b-docs { color: var(--accent); border-color: var(--accent); }
 .b-model { color: var(--tight); border-color: var(--tight); }
 .why {

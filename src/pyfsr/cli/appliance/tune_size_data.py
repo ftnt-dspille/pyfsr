@@ -339,3 +339,27 @@ WORKLOAD_LAB: dict[str, Any] = {
 #: not the answer.
 ENVELOPE_ANALYSTS = UI_SUPPORTED_USERS_6VCPU
 ENVELOPE_ALERTS_PER_HOUR = 1200
+
+
+# --- Standard-install settings floor -------------------------------------------------------------
+#: Stock settings of a standard install, read on the bench box at 8 vCPU / 32 GB before any tuning
+#: (tune show; bench:e92 settings_start). On boxes of STANDARD_MIN_VCPU and up these are floors: the
+#: small-profile formulas never lower them, and a sized value above one replaces it only with a measured
+#: basis. The 40-analyst limit was measured on exactly these values.
+STANDARD_STOCK_SETTINGS: dict[str, str] = {
+    "celery.autoscale": "20,16",
+    "uwsgi.integrations.processes": "16",
+    "uwsgi.sealab.processes": "16",
+    "fsr_workflow.workers": "8",
+    "fsr_ai_celery.autoscale": "3,2",
+    "php.max_children": "24",
+    "php.start_servers": "8",
+    "php.min_spare_servers": "6",
+    "php.max_spare_servers": "12",
+    "tomcat.xmx": "4096M",
+    "tomcat.gc": "ParallelGC",
+    "tomcat.ssl_max_threads": "150",
+    "pg.max_connections": "300",
+}
+#: Stock pg shared_buffers scales with RAM: 7680MB on the 32 GB bench box (bench:e92 settings_start).
+PG_SHARED_BUFFERS_MB_PER_GB = 240

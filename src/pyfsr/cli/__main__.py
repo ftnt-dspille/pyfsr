@@ -1568,16 +1568,16 @@ def cmd_tune_apply(args: argparse.Namespace) -> int:
     except ValueError as e:
         print(f"tune apply: {e}", file=sys.stderr)
         return 2
-    box = page.box or {"vcpu": r.inputs.vcpu, "ram_gb": r.inputs.ram_gb, "disk_gb": r.inputs.disk_floor_gb}
     print(
-        f"sizing from the page: {box['vcpu']} vCPU, {box['ram_gb']} GB RAM, {box['disk_gb']} GB disk; "
+        f"recommended (pyfsr, from the page's inputs): {r.inputs.vcpu} vCPU, {r.inputs.ram_gb} GB RAM, "
+        f"{r.inputs.disk_floor_gb} GB disk; "
         f"{r.inputs.users} analysts, {r.inputs.alerts_per_day:g} alerts a day"
         + (f"; {len(page.coeff)} edited assumption(s)" if page.coeff else "")
     )
     for n in notes:
         print(f"  note: {n}")
     rc = _tune_apply_table(args, {k: (i.value, f"sized: {i.reason}") for k, i in r.settings.items()})
-    rows = tune_apply.check(tune_apply.read_facts(_tune_transport(args)), r, page.box)
+    rows = tune_apply.check(tune_apply.read_facts(_tune_transport(args)), r)
     print(json.dumps(rows, indent=2) if args.json else tune_apply.render_check(rows))
     return rc
 

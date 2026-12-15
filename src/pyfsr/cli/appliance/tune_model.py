@@ -11,6 +11,7 @@ HA node adds ``steps x round trips x RTT`` to a run it executes (linear, no knee
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import asdict, dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -92,6 +93,7 @@ class Result:
     settings: dict[str, tune_size.Item]
     binding: str
     warnings: list[str] = field(default_factory=list)
+    numbers: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -163,6 +165,44 @@ def _workflow_cpu_and_busy(a: Advanced) -> tuple[float, float, float, float]:
     ai_cpu = a.ai_per_day / 86400 * D.VCPU_SECONDS_PER_AI_INVESTIGATION
     poll_cpu = a.connectors * a.polls_per_hour / 3600 * D.VCPU_SECONDS_PER_POLL
     return busy, run_cpu, ai_cpu, poll_cpu
+
+
+def _setting_numbers(v: str) -> list[float] | None:
+    out = []
+    for part in str(v).split(","):
+        m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(GB|MB|M|G)?\s*", part, re.I)
+        if not m:
+            return None
+        n = float(m.group(1))
+        unit = (m.group(2) or "").upper()
+        out.append(n * 1024 if unit in ("G", "GB") else n)
+    return out
+
+
+def _at_least(value: str, floor: str) -> bool:
+    a, b = _setting_numbers(value), _setting_numbers(floor)
+    if a is None or b is None or len(a) != len(b):
+        return str(value) == str(floor)
+    return all(x >= y for x, y in zip(a, b, strict=True))
+
+
+STOCK_REASON = "stock standard-install value (read on the 8 vCPU bench box); never lowered"
+
+
+def standard_floor(settings: dict[str, tune_size.Item], ram_gb: float) -> dict[str, tune_size.Item]:
+    """Settings for a standard box: never below the stock install; above it only with a measured basis."""
+    out = {}
+    for k, it in settings.items():
+        stock = D.STANDARD_STOCK_SETTINGS.get(k)
+        if k == "pg.shared_buffers":
+            stock = f"{int(ram_gb * D.PG_SHARED_BUFFERS_MB_PER_GB)}MB"
+        if stock is None:
+            out[k] = it
+        elif it.basis == "measured" and _at_least(it.value, stock) and str(it.value) != stock:
+            out[k] = it
+        else:
+            out[k] = tune_size.Item(stock, STOCK_REASON, "stock")
+    return out
 
 
 def lab_disk_need_gb(a: Advanced) -> float:
@@ -414,7 +454,8 @@ def advanced(a: Advanced) -> Result:
         p50_run=p50_run,
         p95_run=p95_run,
         headroom=headroom,
-        settings=base.settings,
+        settings=standard_floor(base.settings, a.ram_gb) if a.vcpu >= D.STANDARD_MIN_VCPU else base.settings,
+        numbers={"utils": utils, "ram_fit": ram_fit, "disk_total": disk_total},
         binding=f"{binding} ({_pct(utils[binding])} of its target limit)",
         warnings=warnings + [w for w in base.warnings if not _duplicate_of_advanced(w)],
     )
@@ -483,6 +524,52 @@ PRESETS: dict[str, tuple[str, Advanced]] = {
         ),
     ),
 }
+
+
+# --- the box the page recommends (calc.js recommend and chooseBox) ----------------------------------
+BOX_VCPUS = (4, 6, 8, 12, 16, 24, 32, 48, 64)
+BOX_RAMS = (8, 12, 16, 24, 32, 48, 64, 96, 128)
+
+
+def recommend(a: Advanced) -> dict[str, Any] | None:
+    """Smallest box (vCPU first, then RAM) that keeps every limit within target and fits the RAM need."""
+    from dataclasses import replace
+
+    for v in BOX_VCPUS:
+        for g in BOX_RAMS:
+            r = advanced(replace(a, vcpu=v, ram_gb=g))
+            u = r.numbers["utils"]
+            if all(x <= 1 for x in u.values()) and r.numbers["ram_fit"] <= g:
+                return {"vcpu": v, "ram_gb": g, "disk_gb": r.numbers["disk_total"]}
+    return None
+
+
+def choose_box(a: Advanced, floor: dict[str, Any], fallback: dict[str, Any]) -> dict[str, Any]:
+    """The box the page's answer shows: recommend(), never below ``floor``; ``fallback`` flagged beyond."""
+    from dataclasses import replace
+
+    need = advanced(replace(a, disk_floor_gb=0)).numbers["disk_total"]
+    rec = recommend(a)
+    if rec is None:
+        return {**fallback, "need_gb": need, "floored": False, "beyond": True}
+    vcpu = max(rec["vcpu"], floor["vcpu"])
+    ram = max(rec["ram_gb"], floor["ram_gb"])
+    disk = max(need, floor["disk_gb"]) if floor["disk_model"] else max(math.ceil(lab_disk_need_gb(a)), floor["disk_gb"])
+    return {
+        "vcpu": vcpu,
+        "ram_gb": ram,
+        "disk_gb": disk,
+        "need_gb": need,
+        "floored": vcpu != rec["vcpu"] or ram != rec["ram_gb"],
+        "beyond": False,
+    }
+
+
+def page_floor(use: str) -> dict[str, Any]:
+    """The page's floorFor(): the Lab size for a lab, else the guide minimum with the guide disk model."""
+    if use == "lab":
+        return {"vcpu": D.LAB_VCPU, "ram_gb": D.LAB_RAM_GB, "disk_gb": D.LAB_DISK_GB, "disk_model": False}
+    return {"vcpu": D.GUIDE_MIN_VCPU, "ram_gb": D.GUIDE_MIN_RAM_GB, "disk_gb": D.GUIDE_MIN_DISK_GB, "disk_model": True}
 
 
 def _duplicate_of_advanced(w: str) -> bool:
