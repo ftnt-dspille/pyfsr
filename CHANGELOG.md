@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `client.routers.create(name, address=, username=, password=, certificate=, ...)` adds a secure message exchange, as the Settings > Secure Message Exchange > Add form does: the SME CA, the Exchange Event Listener client pair (`client_cert`/`client_key`), API/TCP ports and the "Secure Message Exchange Type" picklist (default `External`). FortiSOAR keeps one router per address, so a second create for it answers 409. `client.routers.delete(router)` removes one by uuid, IRI or record. Together they script an external SME cluster for Access Nodes with no UI step.
+
 ## [0.38.14] - 2026-12-14
 
 ### Added
