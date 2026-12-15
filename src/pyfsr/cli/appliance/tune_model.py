@@ -52,6 +52,23 @@ class Advanced:
         return self.alerts_per_day * self.playbooks_per_alert
 
 
+def advanced_from_scenario(path: str) -> Advanced:
+    """The workload in a scenario JSON exported by the sizing page (format pyfsr-tune-scenario, version 1)."""
+    import json
+    from dataclasses import fields
+
+    with open(path, encoding="utf-8") as f:
+        doc = json.load(f)
+    if doc.get("format") != "pyfsr-tune-scenario" or doc.get("version") != 1:
+        raise ValueError(f"{path}: not a sizing scenario (format pyfsr-tune-scenario, version 1)")
+    names = {f.name for f in fields(Advanced)}
+    kw = {k: v for k, v in (doc.get("inputs") or {}).items() if k in names}
+    if kw.get("step_mix") is not None:
+        mix = kw["step_mix"]
+        kw["step_mix"] = tuple((str(k), float(n)) for k, n in (mix.items() if isinstance(mix, dict) else mix))
+    return Advanced(**kw)
+
+
 @dataclass
 class Item:
     value: str

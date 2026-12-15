@@ -6,6 +6,11 @@ console script is wired as ``pyfsr = "pyfsr.cli.__main__:main"``.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .appliance.tune_model import Advanced
+
 import argparse
 import json
 import os
@@ -578,6 +583,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_tune_size.add_argument(
         "--alerts-per-hour", type=float, default=100, help="sustained alerts per hour (default 100)"
     )
+    p_tune_size.add_argument(
+        "--alerts-per-day", type=float, help="advanced: alerts per day (overrides --alerts-per-hour; the page's unit)"
+    )
+    p_tune_size.add_argument(
+        "--scenario",
+        metavar="FILE",
+        help="size from a scenario JSON exported by the sizing page (fortisoar-sizing-scenario.json)",
+    )
     p_tune_size.add_argument("--playbooks-per-alert", type=float, default=4, help="playbook runs per alert (default 4)")
     p_tune_size.add_argument("--users", type=int, default=5, help="concurrent signed-in UI users (default 5)")
     p_tune_size.add_argument(
@@ -628,6 +641,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_tune_size.add_argument("--diagnose-script", help="local copy of fsr_diagnose.sh for verification")
     p_tune_size.set_defaults(func=cmd_tune_size)
+
+    p_tune_apply = tunesub.add_parser(
+        "apply",
+        help="take a sizing copied from the calculator page, plan it on a box (dry run unless --apply), check the box",
+    )
+    _add_connection_args(p_tune_apply)
+    p_tune_apply.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
+    p_tune_apply.add_argument(
+        "--from",
+        dest="source",
+        required=True,
+        help="the page's 'Copy for pyfsr' link or blob, a scenario .json from Export, or - for stdin",
+    )
+    p_tune_apply.add_argument(
+        "--json", action="store_true", help="print the settings, plan notes and box check as JSON"
+    )
+    p_tune_apply.add_argument(
+        "--apply", action="store_true", help="set the values on the box (back up, edit, restart, verify)"
+    )
+    p_tune_apply.add_argument("--diagnose-script", help="local copy of fsr_diagnose.sh for verification")
+    p_tune_apply.set_defaults(func=cmd_tune_apply)
 
     p_tune_rb = tunesub.add_parser("rollback", help="restore a backup under /root/pyfsr-tune and restart (gated)")
     _add_connection_args(p_tune_rb)
@@ -1426,6 +1460,32 @@ def cmd_tune_profile(args: argparse.Namespace) -> int:
     return 0
 
 
+def _advanced_from_args(args: argparse.Namespace) -> Advanced:
+    """The advanced workload from ``tune size`` flags (the page's Apply-to-a-box line uses the same flags)."""
+    from .appliance import tune_model
+
+    return tune_model.Advanced(
+        alerts_per_day=args.alerts_per_day if args.alerts_per_day is not None else args.alerts_per_hour * 24,
+        incidents_per_day=args.incidents_per_day,
+        playbooks_per_day=args.playbooks_per_day,
+        playbooks_per_alert=args.playbooks_per_alert,
+        steps_per_playbook=(tune_model.D.PLAYBOOK_SIZE_STEPS[args.playbook_size] if args.playbook_size else args.steps),
+        users=args.users,
+        ai_per_day=args.ai_per_day,
+        connectors=args.connectors,
+        polls_per_hour=args.polls_per_hour,
+        alert_days=args.alert_days,
+        log_days=args.log_days,
+        audit_days=args.audit_days,
+        mb_per_alert=args.mb_per_alert,
+        elasticsearch=args.elasticsearch,
+        ha=args.ha,
+        rtt_ms=args.rtt_ms,
+        vcpu=args.vcpu,
+        ram_gb=args.ram_gb,
+    )
+
+
 def cmd_tune_size(args: argparse.Namespace) -> int:
     from .appliance import tune_size
 
@@ -1437,38 +1497,20 @@ def cmd_tune_size(args: argparse.Namespace) -> int:
         print(f"wrote {args.html}")
         return 0
 
-    if args.preset or args.advanced:
+    if args.preset or args.advanced or args.scenario:
         from .appliance import tune_model
 
-        if args.preset:
+        if args.scenario:
+            r = tune_model.advanced(tune_model.advanced_from_scenario(args.scenario))
+        elif args.preset:
             r = tune_model.preset(args.preset)
         else:
-            r = tune_model.advanced(
-                tune_model.Advanced(
-                    alerts_per_day=args.alerts_per_hour * 24,
-                    incidents_per_day=args.incidents_per_day,
-                    playbooks_per_day=args.playbooks_per_day,
-                    playbooks_per_alert=args.playbooks_per_alert,
-                    steps_per_playbook=(
-                        tune_model.D.PLAYBOOK_SIZE_STEPS[args.playbook_size] if args.playbook_size else args.steps
-                    ),
-                    users=args.users,
-                    ai_per_day=args.ai_per_day,
-                    connectors=args.connectors,
-                    polls_per_hour=args.polls_per_hour,
-                    alert_days=args.alert_days,
-                    log_days=args.log_days,
-                    audit_days=args.audit_days,
-                    mb_per_alert=args.mb_per_alert,
-                    elasticsearch=args.elasticsearch,
-                    ha=args.ha,
-                    rtt_ms=args.rtt_ms,
-                    vcpu=args.vcpu,
-                    ram_gb=args.ram_gb,
-                )
-            )
+            r = tune_model.advanced(_advanced_from_args(args))
         print(json.dumps(r.as_dict(), indent=2, default=str) if args.json else tune_model.render(r))
-        return 0
+        if not (args.apply or args.host or args.instance):
+            return 0
+        # A box was named: show what these settings would change on it (dry run), or set them with --apply.
+        return _tune_apply_table(args, {k: (i.value, f"sized: {i.reason}") for k, i in r.settings.items()})
 
     sizing = tune_size.size(
         tune_size.Workload(
@@ -1498,6 +1540,46 @@ def cmd_tune_size(args: argparse.Namespace) -> int:
     )
     print(tune_cmds.render_result(result, verb="apply"))
     return 0
+
+
+def _tune_apply_table(args: argparse.Namespace, table: dict[str, tuple[str, str]]) -> int:
+    """Plan ``table`` against the box; print the plan (dry run) or apply it with ``--apply``."""
+    from .appliance import tune as tune_cmds
+
+    transport = _tune_transport(args)
+    plan = tune_cmds.build_plan(tune_cmds.read_state(transport), "sized", table=table)
+    if plan.errors or not args.apply:
+        print(tune_cmds.render_plan(plan, dry_run=True), file=sys.stderr if plan.errors else sys.stdout)
+        return 1 if plan.errors else 0
+    result = tune_cmds.apply_plan(
+        transport, plan, diagnose_script=args.diagnose_script or _profile_diagnose_script(args)
+    )
+    print(tune_cmds.render_result(result, verb="apply"))
+    return 0
+
+
+def cmd_tune_apply(args: argparse.Namespace) -> int:
+    from .appliance import tune_apply
+
+    source = sys.stdin.read() if args.source == "-" else args.source
+    try:
+        page = tune_apply.decode(source)
+        r, notes = tune_apply.recompute(page)
+    except ValueError as e:
+        print(f"tune apply: {e}", file=sys.stderr)
+        return 2
+    box = page.box or {"vcpu": r.inputs.vcpu, "ram_gb": r.inputs.ram_gb, "disk_gb": r.inputs.disk_floor_gb}
+    print(
+        f"sizing from the page: {box['vcpu']} vCPU, {box['ram_gb']} GB RAM, {box['disk_gb']} GB disk; "
+        f"{r.inputs.users} analysts, {r.inputs.alerts_per_day:g} alerts a day"
+        + (f"; {len(page.coeff)} edited assumption(s)" if page.coeff else "")
+    )
+    for n in notes:
+        print(f"  note: {n}")
+    rc = _tune_apply_table(args, {k: (i.value, f"sized: {i.reason}") for k, i in r.settings.items()})
+    rows = tune_apply.check(tune_apply.read_facts(_tune_transport(args)), r, page.box)
+    print(json.dumps(rows, indent=2) if args.json else tune_apply.render_check(rows))
+    return rc
 
 
 def cmd_tune_rollback(args: argparse.Namespace) -> int:

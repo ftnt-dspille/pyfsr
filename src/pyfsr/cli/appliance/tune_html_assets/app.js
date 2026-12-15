@@ -705,6 +705,28 @@
       why(item.reason) + "</td></tr>";
   }
 
+  // The CLI line that reproduces these inputs: `tune size` prints the same settings table, plans it against
+  // a named box (dry run), and sets it with --apply.
+  // The box this page shows and its settings, carried in the link and the export so pyfsr can compare.
+  function pageRec() {
+    var ev = evaluation();
+    var out = ev.none ? null : evaluate(ev);
+    if (!out || !out.r) return null;
+    var st = {};
+    Object.keys(out.r.settings).forEach(function (k) { st[k] = out.r.settings[k].value; });
+    return { box: ev.box, settings: st };
+  }
+  function applyBlock() {
+    return '<div class="rcard"><h3>Apply to a box</h3>' +
+      '<p class="note">Copies this sizing, with any assumptions you edited, for pyfsr. Paste it into:</p>' +
+      '<div class="cli-line"><code>pyfsr appliance tune apply --from \'&lt;paste&gt;\' --host &lt;your-box&gt;</code>' +
+      '<button type="button" class="small primary" id="btn-copy-pyfsr">Copy for pyfsr</button></div>' +
+      '<ul class="note"><li>Without <code>--apply</code> it is a dry run: it shows what would change and checks the box ' +
+      "(vCPU, RAM, disk, Elasticsearch, version, licence) against this recommendation.</li>" +
+      "<li>Add <code>--apply</code> to set the values (backs up, edits, restarts, verifies; undo with <code>tune rollback</code>).</li>" +
+      "<li>An exported scenario file works too: <code>--from fortisoar-sizing-scenario.json</code>, or <code>--from -</code> to read stdin.</li></ul></div>";
+  }
+
   function renderFull() {
     var host = $("#full");
     var ev = evaluation();
@@ -752,10 +774,18 @@
         return "<tr><td class=\"mono\">" + esc(k) + "</td><td class=\"mono\">" + esc(it.value) + "</td><td>" + badge(it.basis) +
           "</td><td>" + esc(it.reason) + "</td></tr>";
       }).join("") + "</tbody></table></div>";
+    s += applyBlock();
     s += '<div class="rcard"><h3>Warnings</h3>' + (r.warnings.length
       ? '<ul class="warn">' + r.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>"
       : '<p class="muted">None for this workload.</p>') + "</div>";
     host.innerHTML = s;
+    $("#btn-copy-pyfsr").addEventListener("click", function () {
+      saveHash();
+      var link = location.href.split("#")[0] + "#s=" + encodeState();
+      var done = function () { notice("Copied for pyfsr: paste it after tune apply --from."); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function () { fallbackCopy(link, done); });
+      else fallbackCopy(link, done);
+    });
   }
 
   // --- presets (workload buttons) and compare -------------------------------------------------
@@ -902,7 +932,8 @@
       use: state.use,
       tier: state.tier,
       snap: state.prodSnap,
-      tbl: state.tierBeforeLab
+      tbl: state.tierBeforeLab,
+      rec: pageRec()
     };
     var bytes = new TextEncoder().encode(JSON.stringify(payload));
     var bin = "";
@@ -1233,7 +1264,8 @@
       use: state.use,
       tier: state.tier,
       snap: state.prodSnap,
-      tbl: state.tierBeforeLab
+      tbl: state.tierBeforeLab,
+      rec: pageRec()
     };
     var blob = new Blob([JSON.stringify(doc, null, 2) + "\n"], { type: "application/json" });
     var a = el("a", { href: URL.createObjectURL(blob), download: "fortisoar-sizing-scenario.json" });
