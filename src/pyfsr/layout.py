@@ -33,6 +33,65 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
+# Row structures the layout editor offers (its "Structure" buttons), by name. ``collapsible`` is the
+# side that folds away: the editor's split view with a collapsible pane.
+ROW_LAYOUTS: dict[str, dict[str, Any]] = {
+    "one-column": {"styles": ["col-lg-12"]},
+    "two-columns": {"styles": ["col-lg-6", "col-lg-6"]},
+    "three-columns": {"styles": ["col-lg-4", "col-lg-4", "col-lg-4"]},
+    "four-columns": {"styles": ["col-lg-3", "col-lg-3", "col-lg-3", "col-lg-3"]},
+    "narrow-left": {"styles": ["col-lg-3", "col-lg-9"]},
+    "narrow-right": {"styles": ["col-lg-9", "col-lg-3"]},
+    "split-left": {"styles": ["col-lg-3", "col-lg-9"], "collapsible": 0},
+    "split-right": {"styles": ["col-lg-9", "col-lg-3"], "collapsible": 1},
+}
+_LAYOUT_ALIASES = {
+    "full": "one-column",
+    "full-width": "one-column",
+    "1": "one-column",
+    "halves": "two-columns",
+    "split": "two-columns",
+    "2": "two-columns",
+    "thirds": "three-columns",
+    "3": "three-columns",
+    "quarters": "four-columns",
+    "4": "four-columns",
+    "sidebar-left": "narrow-left",
+    "sidebar-right": "narrow-right",
+    "collapsible-left": "split-left",
+    "collapsible-right": "split-right",
+}
+
+
+def row_layout(name: str) -> dict[str, Any]:
+    """The column styles (and collapsible side) for a named row layout. ``ValueError`` on an unknown name."""
+    key = str(name).strip().lower().replace("_", "-").replace(" ", "-")
+    key = _LAYOUT_ALIASES.get(key, key)
+    if key not in ROW_LAYOUTS:
+        raise ValueError(f"unknown layout {name!r}; use one of {', '.join(ROW_LAYOUTS)}")
+    return ROW_LAYOUTS[key]
+
+
+def rows_from_layout(layout: str, tiles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Lay ``tiles`` (``{"type", "config"}``) out left to right in rows of ``layout``.
+
+    One tile per column; when the tiles outnumber the columns, another row of the same layout starts.
+    A last row with fewer tiles keeps the layout's widths and leaves the rest of its columns empty.
+    """
+    spec = row_layout(layout)
+    styles = spec["styles"]
+    rows: list[dict[str, Any]] = []
+    for start in range(0, max(len(tiles), 1), len(styles)):
+        chunk = tiles[start : start + len(styles)]
+        columns = [{"style": st, "widgets": [chunk[i]] if i < len(chunk) else []} for i, st in enumerate(styles)]
+        row = new_row(columns)
+        if "collapsible" in spec:
+            row["collapsible"] = True
+            row["collapsibleIndex"] = spec["collapsible"]
+        rows.append(row)
+    return rows
+
+
 ACTIONS = ("rename", "add_row", "remove_row", "move_row", "set_widget_config", "remove_widget")
 
 

@@ -9,14 +9,31 @@ and never loses a key it does not know about.
 from __future__ import annotations
 
 import copy
+import difflib
 from dataclasses import dataclass, field
 from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel
 
-from ..layout import Layout, new_row, new_wid
+from ..layout import Layout, new_row, new_wid, rows_from_layout
 from ..pagination import extract_members
 from .base import BaseAPI
+
+# Tile types the platform ships (not widgets from the widget store); seen on 8.0 dashboards.
+BUILTIN_TILE_TYPES = (
+    "chart",
+    "cardCount",
+    "cardList",
+    "simpleGrid",
+    "grid",
+    "sectionHeader",
+    "performanceMetrics",
+    "relationshipCount",
+    "roiCalculator",
+    "lineItem",
+    "tabs",
+    "rows",
+)
 
 _UUID_LEN = 36
 
@@ -198,3 +215,161 @@ class LayoutRecordsAPI(BaseAPI, Generic[R]):
             return self.create(name_or_uuid, [{"columns": columns}]), cfg["wid"]
         change = self.update(name_or_uuid, [{"action": "add_row", "columns": columns}])
         return change.record, cfg["wid"]
+
+    # ----------------------------------------------------------------- build
+    def _tile_type(self, name: str, version: str | None, installed: dict[str, str]) -> str:
+        """``<widget>-<version>`` for an installed widget; a built-in tile type (``chart``) as given."""
+        if version:
+            return f"{name}-{version}"
+        if name in installed:
+            return f"{name}-{installed[name]}"
+        head, _, tail = name.rpartition("-")
+        if head and tail[:1].isdigit():
+            return name  # already <widget>-<version>
+        if name in BUILTIN_TILE_TYPES:
+            return name
+        close = difflib.get_close_matches(name, list(installed) + list(BUILTIN_TILE_TYPES), n=3)
+        hint = f"; did you mean {', '.join(close)}?" if close else ""
+        raise ValueError(f"{name!r} is not an installed widget or a built-in tile type{hint}")
+
+    def _installed_widgets(self) -> dict[str, str]:
+        from .widgets import _version_key
+
+        newest: dict[str, str] = {}
+        widgets_api = getattr(self.client, "widgets", None)
+        records = widgets_api.list(installed=True) if widgets_api is not None else []
+        for rec in records:
+            if rec.name and rec.version:
+                if rec.name not in newest or _version_key(rec.version) > _version_key(newest[rec.name]):
+                    newest[rec.name] = rec.version
+        return newest
+
+    def configured_tiles(self, widget: str, *, source: str | None = None) -> list[dict[str, Any]]:
+        """Settings of every tile of ``widget`` (any version) already placed on this kind of record.
+
+        ``source`` limits the search to one record (name or uuid). Each entry is
+        ``{"record": <displayName>, "type": <tile type>, "config": {...}}``; reuse a ``config`` in
+        :meth:`build` (``{"widget": ..., "config_from": True}`` does that for you).
+
+        Example::
+
+            for t in client.dashboards.configured_tiles("recordDistribution"):
+                print(t["record"], t["config"].get("title"))
+        """
+        if source:
+            records = [self._raw_find(source)]
+        else:
+            records = [
+                m for m in extract_members(self.client.get(self._BASE, params={"$limit": 500})) if isinstance(m, dict)
+            ]
+        found = []
+        for rec in records:
+            for tile in Layout(rec.get("config") or {}).tiles():
+                ttype = tile.type or ""
+                head, _, tail = ttype.rpartition("-")
+                base = head if head and tail[:1].isdigit() else ttype
+                settings = set(tile.widget.get("config") or {}) - {"wid", "title"}
+                if base == widget and settings:  # a tile that was only placed, never configured, is skipped
+                    found.append({"record": rec.get("displayName"), "type": ttype, "config": tile.widget["config"]})
+        return found
+
+    def _tiles(self, widgets: list[Any], installed: dict[str, str]) -> list[dict[str, Any]]:
+        tiles = []
+        for w in widgets:
+            spec = {"widget": w} if isinstance(w, str) else dict(w)
+            name = spec.get("widget") or spec.get("type")
+            if not name:
+                raise ValueError(f"each widget needs a name (a string or {{'widget': ...}}), got {w!r}")
+            config: dict[str, Any] = {}
+            source = spec.get("config_from")
+            if source:
+                base = name.rpartition("-")[0] if name.rpartition("-")[2][:1].isdigit() else name
+                found = self.configured_tiles(base, source=None if source is True else str(source))
+                if not found:
+                    where = "" if source is True else f" on {source!r}"
+                    raise ValueError(f"no configured {base!r} tile{where} to copy settings from")
+                config = copy.deepcopy(found[0]["config"])
+                config.pop("wid", None)
+            config.update(spec.get("config") or {})
+            if spec.get("title"):
+                config["title"] = spec["title"]
+            tiles.append({"type": self._tile_type(name, spec.get("version"), installed), "config": config})
+        return tiles
+
+    def build(
+        self,
+        name: str,
+        widgets: list[Any] | None = None,
+        *,
+        layout: str = "two-columns",
+        rows: list[dict[str, Any]] | None = None,
+        if_exists: str = "error",
+        **extra: Any,
+    ) -> R:
+        """Make a record from widget names and a named layout, the way the layout editor lays rows out.
+
+        ``widgets`` is a list of widget names (the newest installed version is used), built-in tile
+        types (``"chart"``, ``"cardCount"``) or dicts ``{"widget", "version"?, "title"?, "config"?,
+        "config_from"?}``. A widget placed with no settings shows empty until someone configures it, so
+        give its ``config``, or ``config_from=True`` to copy the settings of the first tile of that
+        widget already on the box (``config_from="<record name>"`` to copy from one record);
+        ``config`` and ``title`` are then merged over the copy. :meth:`configured_tiles` lists them.
+        They fill ``layout``'s columns left to right, one per column, starting a new row when a row
+        is full. For rows with different layouts, pass ``rows=[{"layout": ..., "widgets": [...]}, ...]``
+        instead (or as well: ``rows`` come after ``widgets``).
+
+        Layouts (the editor's Structure buttons): ``one-column``, ``two-columns``, ``three-columns``,
+        ``four-columns``, ``narrow-left`` (25/75), ``narrow-right`` (75/25), and ``split-left`` /
+        ``split-right``: 25/75 and 75/25 with the narrow pane collapsible. Aliases: ``full``,
+        ``halves``/``split``, ``thirds``, ``quarters``, ``sidebar-left``/``sidebar-right``.
+
+        ``if_exists``: ``"error"`` (default) refuses an existing name; ``"replace"`` rewrites that
+        record's rows in place (same uuid, other settings kept).
+
+        Example::
+
+            client.dashboards.build("SOC wall", ["openWorkCount", "socSeverityBars"], layout="halves")
+            client.dashboards.build("Ops", rows=[
+                {"layout": "full", "widgets": [{"widget": "systemOverview", "title": "Health"}]},
+                {"layout": "split-right", "widgets": [
+                    {"widget": "recordDistribution", "config_from": True},
+                    {"widget": "speedometer", "config": {"title": "Risk"}},
+                ]},
+            ])
+        """
+        if if_exists not in ("error", "replace"):
+            raise ValueError("if_exists must be 'error' or 'replace'")
+        if not widgets and not rows:
+            raise ValueError("give widgets, rows, or both")
+        installed = self._installed_widgets()
+        new_rows: list[dict[str, Any]] = []
+        if widgets:
+            new_rows += rows_from_layout(layout, self._tiles(widgets, installed))
+        for r in rows or []:
+            new_rows += rows_from_layout(r.get("layout") or layout, self._tiles(r.get("widgets") or [], installed))
+        try:
+            stored = self._raw_find(name)
+        except ValueError:
+            stored = None
+        if stored is None:
+            body: dict[str, Any] = {
+                "displayName": name,
+                "type": "rows",
+                "templateType": self._TEMPLATE_TYPE,
+                "hidden": False,
+                "filterArray": [],
+                "config": {"rows": new_rows, "wid": new_wid()},
+                **extra,
+            }
+            saved = self.client.post(self._BASE, data=body)
+            assert isinstance(saved, dict)
+            return self._MODEL.model_validate(saved)
+        if if_exists == "error":
+            raise ValueError(
+                f"a {self._NOUN} named {name!r} already exists ({stored.get('uuid')}); pass if_exists='replace'"
+            )
+        rec = copy.deepcopy(stored)
+        rec.setdefault("config", {})["rows"] = new_rows
+        rec.update(extra)
+        saved = self.client.put(f"{self._BASE}/{rec['uuid']}", data=rec)
+        return self._MODEL.model_validate(saved if isinstance(saved, dict) else rec)
