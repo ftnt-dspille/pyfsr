@@ -19,6 +19,7 @@ Example:
 from __future__ import annotations
 
 import copy
+from collections.abc import Sequence
 from typing import Any
 
 from ..models import DevelopmentMode, SystemSettings
@@ -41,6 +42,16 @@ def _deep_merge(base: dict, patch: dict) -> dict:
         else:
             out[key] = value
     return out
+
+
+def _drop_path(data: dict, dotted: str) -> None:
+    """Delete the dotted key path from ``data`` in place; missing parents are ignored."""
+    *parents, leaf = dotted.split(".")
+    node: Any = data
+    for key in parents:
+        node = node.get(key) if isinstance(node, dict) else None
+    if isinstance(node, dict):
+        node.pop(leaf, None)
 
 
 class SystemSettingsAPI(BaseAPI):
@@ -102,11 +113,39 @@ class SystemSettingsAPI(BaseAPI):
                 return SystemSettings.model_validate(record)
         raise ValueError(f"No system_settings record named {name!r}")
 
+    def update_named(
+        self,
+        name: str,
+        public_values_patch: dict[str, Any] | None = None,
+        *,
+        private_values_patch: dict[str, Any] | None = None,
+    ) -> SystemSettings:
+        """Deep-merge patches into the named record ``name`` (e.g. ``"TAXII Server
+        Details"``) and PUT the changed values. :meth:`update` writes only the root
+        record; settings that live in their own named records go through here.
+        Raises ``ValueError`` when no patch is given or no record has that name.
+
+        Example::
+
+            client.system_settings.update_named("TAXII Server Details", {"status": {"enabled": True}})
+        """
+        if not public_values_patch and not private_values_patch:
+            raise ValueError("update_named() needs at least one patch")
+        record = self.get_named(name)
+        body: dict[str, Any] = {}
+        if public_values_patch:
+            body["publicValues"] = _deep_merge(record.public_values or {}, public_values_patch)
+        if private_values_patch:
+            body["privateValues"] = _deep_merge(record.private_values or {}, private_values_patch)
+        resp = self.client.put(f"{self._ENDPOINT}/{record.uuid}", data=body, params=_RELATIONSHIPS)
+        return SystemSettings.model_validate(resp)
+
     def update(
         self,
         public_values_patch: dict[str, Any] | None = None,
         *,
         private_values_patch: dict[str, Any] | None = None,
+        unset: Sequence[str] = (),
     ) -> SystemSettings:
         """Deep-merge patches into the root record and PUT the minimal body.
 
@@ -118,19 +157,26 @@ class SystemSettingsAPI(BaseAPI):
         Args:
             public_values_patch: keys to merge into ``publicValues``.
             private_values_patch: keys to merge into ``privateValues``.
+            unset: dotted ``publicValues`` paths to delete after the merge (a merge
+                cannot remove a key). A path that is absent is ignored.
 
         Example::
 
             # Deep-merged into publicValues; only the keys you pass change.
             client.system_settings.update({"<key>": "<value>"})
+            # Remove a key the merge cannot drop.
+            client.system_settings.update(unset=["<key>.<subkey>"])
         """
-        if not public_values_patch and not private_values_patch:
+        if not public_values_patch and not private_values_patch and not unset:
             raise ValueError("update() needs at least one patch")
 
         root = self.get_root()
         body: dict[str, Any] = {}
-        if public_values_patch:
-            body["publicValues"] = _deep_merge(root.public_values or {}, public_values_patch)
+        if public_values_patch or unset:
+            merged = _deep_merge(root.public_values or {}, public_values_patch or {})
+            for path in unset:
+                _drop_path(merged, path)
+            body["publicValues"] = merged
         if private_values_patch:
             body["privateValues"] = _deep_merge(root.private_values or {}, private_values_patch)
         resp = self.client.put(f"{self._ENDPOINT}/{root.uuid}", data=body, params=_RELATIONSHIPS)

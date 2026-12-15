@@ -1600,6 +1600,13 @@ class SystemSettings(ApiResult):
     parent: str | None = None
     public_values: dict[str, Any] = Field(default_factory=dict, alias="publicValues")
     private_values: dict[str, Any] = Field(default_factory=dict, alias="privateValues")
+
+    # Named records such as "TAXII Server Details" carry privateValues: null.
+    @field_validator("public_values", "private_values", mode="before")
+    @classmethod
+    def _null_values_to_empty(cls, v: Any) -> Any:
+        return {} if v is None else v
+
     global_values: dict[str, Any] | None = Field(default=None, alias="globalValues")
     restriction: Any = None
     sections: list[Any] = Field(default_factory=list)
@@ -1748,15 +1755,23 @@ class FlexLicenseStatus(ApiResult):
 class FlexDeployResult(ApiResult):
     """The report :meth:`~pyfsr.api.system.SystemAPI.deploy_flex_license` returns.
 
-    **Derived, not a wire entity**: ``ok`` is True only on a ``finished``
-    deployment, ``install`` carries the raw ``install_flex_license`` response
+    **Derived, not a wire entity**: ``ok`` is True only when this
+    deployment (not a previous one) finished; ``serial_before`` and
+    ``serial_after`` are advisory (None when the client cannot read them),
+    ``install`` carries the raw ``install_flex_license`` response
     (untyped -- its shape depends on the redemption), ``polls`` counts the
     status polls performed. Dict-compatible.
     """
 
     ok: bool = False
+    #: True when a status belonging to this deployment resolved (see deploy_flex_license).
+    confirmed: bool = False
     depl_status: str | None = None
     depl_message: str | None = None
+    serial_before: str | None = None
+    serial_after: str | None = None
+    #: Why ``ok`` is False: the box's message, a no-reason failure, or no status for this deployment; None on success.
+    reason: str | None = None
     install: Any = None
     polls: int = 0
 

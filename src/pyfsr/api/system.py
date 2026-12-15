@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..auth.base import BaseAuth
-from ..auth.guards import requires_jwt
+from ..auth.guards import ensure_jwt, requires_jwt
 from ..models._system import (
     ClusterNodeHealth,
     DailyActionCount,
@@ -291,15 +291,24 @@ class SystemAPI(BaseAPI):
     def deploy_flex_license(
         self, license_token: str, *, node_id: str | None = None, timeout: float = 600, poll_interval: float = 5
     ) -> FlexDeployResult:
-        """Redeem a FortiFlex token and wait for the deployment to resolve.
+        """Redeem a FortiFlex token and wait for *this* deployment to resolve.
 
-        Submits the token (:meth:`install_flex_license`) then polls
-        :meth:`flex_license_status` until ``depl_status`` is ``finished`` or
-        ``failed`` (or ``timeout`` seconds elapse). Returns a typed
-        :class:`~pyfsr.models.FlexDeployResult` (derived client-side,
-        dict-compatible) -- ``ok`` is True only on a ``finished`` deployment.
+        Reads the deployment status before the token is submitted, submits it
+        (:meth:`install_flex_license`), then polls :meth:`flex_license_status`.
+        A status only counts as this deployment's when it showed
+        ``in_progress`` during the poll loop, differs from the status read before
+        the install, or the appliance serial changed (a deploy can start and end
+        between two polls). Anything else is the previous deployment's leftover
+        and polling continues. ``ok`` is True on this deployment's ``finished``.
+        ``serial_before`` / ``serial_after`` are advisory: a new entitlement
+        changes the serial, a renewed one keeps it, and a no-auth client cannot
+        read it at all. The result's ``depl_message`` is the box's own message.
+
+        Returns a typed :class:`~pyfsr.models.FlexDeployResult` (dict-compatible).
         Never raises on a ``failed`` redemption; the failure is reported in
         the result (the token is spent regardless - mint a fresh one to retry).
+        If no status for this deployment resolves before ``timeout``,
+        ``confirmed`` is False and ``reason`` says so.
 
         On a license-locked appliance no credential authenticates, so build the
         client with ``public=True`` (a no-auth client for the unauthenticated
@@ -313,23 +322,63 @@ class SystemAPI(BaseAPI):
         """
         import time
 
+        def read_serial() -> str | None:
+            # advisory: an unreadable license (no auth, API key) is "no serial", not a deploy error
+            try:
+                ensure_jwt(self, BaseAuth.OPERATION_AUTH, "the DAS /api/auth routes reject API keys")
+                return self.license_identity().serial_no
+            except Exception:  # noqa: BLE001
+                return None
+
+        baseline = self.flex_license_status(node_id=node_id)
+        baseline_key = (baseline.depl_status, baseline.depl_message)
+        serial_before = read_serial()
         install = self.install_flex_license(license_token, node_id=node_id)
-        deadline = time.monotonic() + timeout
+        start = time.monotonic()
+        deadline = start + timeout
         polls = 0
+        seen_running = False
+        confirmed = False
         depl_status = None
         depl_message = None
+        serial_after = None
         while time.monotonic() < deadline:
             polls += 1
             status = self.flex_license_status(node_id=node_id)
             depl_status = status.depl_status
             depl_message = status.depl_message
-            if depl_status in ("finished", "failed"):
-                break
-            time.sleep(poll_interval)
+            if depl_status == "in_progress":
+                seen_running = True
+            elif depl_status in ("finished", "failed"):
+                if seen_running or (depl_status, depl_message) != baseline_key:
+                    confirmed = True
+                    break
+                # same terminal status as before: a deploy that finished between polls shows only as a new serial
+                serial_after = read_serial()
+                if depl_status == "finished" and serial_before and serial_after and serial_after != serial_before:
+                    confirmed = True
+                    break
+            # poll fast while the redemption is starting, so its in_progress is not missed
+            time.sleep(min(poll_interval, 1.0) if time.monotonic() - start < 30 else poll_interval)
+        if confirmed:
+            serial_after = read_serial()
+        if not confirmed:
+            reason = (
+                "no status for this deployment resolved before the timeout; "
+                "the shown status may be an earlier deployment's"
+            )
+        elif depl_status != "finished":
+            reason = depl_message or "the deployment failed and the appliance gave no reason"
+        else:
+            reason = None
         return FlexDeployResult(
-            ok=depl_status == "finished",
+            ok=confirmed and depl_status == "finished",
+            confirmed=confirmed,
             depl_status=depl_status,
             depl_message=depl_message,
+            serial_before=serial_before,
+            serial_after=serial_after,
+            reason=reason,
             install=install,
             polls=polls,
         )

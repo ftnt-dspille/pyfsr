@@ -225,3 +225,29 @@ def test_diagnose_run_no_definition_when_uuid_missing():
 
 
 # --- MCP dispatch surfaces the structured diff -----------------------------
+
+
+# --- a RunSummary passed positionally is treated as the run -----------------
+def test_diagnose_run_accepts_run_summary_positionally():
+    from pyfsr.models import RunSummary
+
+    pb_uuid = "d1d1d1d1-1111-4222-8333-444444444444"
+    client = DiagnoseClient(
+        definition=_definition(pb_uuid, "Block IP", [_step("Start", "cybersponse.abstract_trigger")]),
+        run_by_pk={"1001": _run("1001", "finished", [_run_step("Start", "finished")])},
+    )
+    summary = RunSummary(name="Block IP", status="finished", pk="1001")
+    out = PlaybooksAPI(client).diagnose_run(summary, playbook_uuid=pb_uuid)
+    assert out["verdict"] == "completed"
+    assert out["run"]["pk"] == "1001"
+
+
+def test_diagnose_run_unresolvable_run_summary_does_not_crash():
+    from pyfsr.models import RunSummary
+
+    client = DiagnoseClient()
+    api = PlaybooksAPI(client)
+    api._resolve_uuid = lambda name: None  # type: ignore[method-assign]
+    out = api.diagnose_run(RunSummary(name="Gone PB", pk="7"))
+    assert out["verdict"] == "no_definition"
+    assert out["playbook"]["name"] == "Gone PB"

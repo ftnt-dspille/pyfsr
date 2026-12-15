@@ -166,6 +166,37 @@ class TaxiiAPI(BaseAPI):
         """
         return TaxiiObjectsEnvelope.model_validate(self.client.get(f"{_BASE}/collections/{uuid}/objects/{stix_id}"))
 
+    # ------------------------------------------------------------- server switch
+    _SERVER_SETTINGS = "TAXII Server Details"
+
+    def server_enabled(self) -> bool:
+        """Whether the TAXII server is switched on (Intelligence > Feed Configurations > TAXII Server).
+
+        Example::
+
+            if not client.taxii.server_enabled():
+                client.taxii.set_server_enabled(True)
+        """
+        rec = self.client.system_settings.get_named(self._SERVER_SETTINGS)
+        return bool(((rec.public_values or {}).get("status") or {}).get("enabled"))
+
+    def set_server_enabled(self, enabled: bool = True) -> bool:
+        """Switch the TAXII server on or off and return the value read back.
+
+        Raises:
+            RuntimeError: the read-back does not hold the requested value.
+
+        Example::
+
+            client.taxii.set_server_enabled(True)
+        """
+        if self.server_enabled() != enabled:
+            self.client.system_settings.update_named(self._SERVER_SETTINGS, {"status": {"enabled": enabled}})
+        got = self.server_enabled()
+        if got != enabled:
+            raise RuntimeError(f"TAXII server reads back enabled={got} after setting {enabled}")
+        return got
+
 
 def _page_params(limit: int | None, added_after: str | None) -> dict[str, Any]:
     params: dict[str, Any] = {}

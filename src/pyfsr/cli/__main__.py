@@ -40,6 +40,7 @@ from .appliance import integrations as integrations_cmds
 from .appliance import license as license_cmds
 from .appliance import logs as logs_cmds
 from .appliance import mq as mq_cmds
+from .appliance import php_fpm as php_fpm_cmds
 from .appliance import service as service_cmds
 from .appliance.facts import Facts
 from .appliance.transport import SSHTransport, Transport, TransportError, jump_opts, make_transport
@@ -246,6 +247,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_svc_restart.add_argument("name", help="service to restart")
     p_svc_restart.add_argument("--yes", action="store_true", help="skip confirmation")
     p_svc_restart.set_defaults(func=cmd_service_restart)
+    p_svc_workers = svcsub.add_parser(
+        "restart-workers",
+        help="restart the playbook workers (celeryd): running steps finish first, killed after --drain-timeout",
+    )
+    _add_connection_args(p_svc_workers)
+    p_svc_workers.add_argument("--drain-timeout", type=int, default=300, help="seconds to let running steps finish")
+    p_svc_workers.add_argument("--yes", action="store_true", help="confirm the restart")
+    p_svc_workers.set_defaults(func=cmd_service_restart_workers)
 
     p_svc_listen = svcsub.add_parser("listeners", help="listening ports + owning process")
     _add_connection_args(p_svc_listen)
@@ -523,7 +532,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor.set_defaults(func=cmd_doctor)
 
     # --- diagnose ---
-    p_diag = asub.add_parser("diagnose", help="run fsr_diagnose.sh on the appliance")
+    p_diag = asub.add_parser(
+        "diagnose", help="built-in checks (php-fpm pool, memory, swap, load) plus fsr_diagnose.sh when present"
+    )
     _add_connection_args(p_diag)
     p_diag.add_argument(
         "--script",
@@ -533,9 +544,31 @@ def build_parser() -> argparse.ArgumentParser:
     p_diag.add_argument(
         "--local-script",
         dest="local_script",
-        help="upload this local copy of fsr_diagnose.sh for one run (temp file on the box, removed after)",
+        help=(
+            "copy this local fsr_diagnose.sh to the box first "
+            "(default: $FSR_DIAGNOSE_SCRIPT or the profile's diagnose_script)"
+        ),
     )
+    p_diag.add_argument(
+        "--fix", action="store_true", help="offer each fix the report found and apply the ones you approve"
+    )
+    p_diag.add_argument("--yes", action="store_true", help="with --fix: approve every non-manual fix without asking")
+    p_diag.add_argument("--timeout", type=float, default=600.0, help="seconds to allow the script (default 600)")
     p_diag.set_defaults(func=cmd_diagnose)
+
+    # --- php-fpm (the API worker pool) ---
+    p_fpm = asub.add_parser("php-fpm", help="the API's php-fpm worker pool: saturation and its cap")
+    fpmsub = p_fpm.add_subparsers(dest="php_fpm_cmd", required=True)
+    p_fpm_st = fpmsub.add_parser("status", help="cap, workers and how often the pool hit its cap")
+    _add_connection_args(p_fpm_st)
+    p_fpm_st.set_defaults(func=cmd_php_fpm_status)
+    p_fpm_set = fpmsub.add_parser(
+        "set-max-children", help="raise pm.max_children (backup, php-fpm -t, graceful reload)"
+    )
+    _add_connection_args(p_fpm_set)
+    p_fpm_set.add_argument("value", type=int)
+    p_fpm_set.add_argument("--yes", action="store_true", help="confirm the config change")
+    p_fpm_set.set_defaults(func=cmd_php_fpm_set_max_children)
 
     # --- tune group (backend tuning: show / profile / rollback / bench / report) ---
     p_tune = asub.add_parser(
@@ -1061,6 +1094,15 @@ def cmd_service_restart(args: argparse.Namespace) -> int:
     return 0 if r.ok else 1
 
 
+def cmd_service_restart_workers(args: argparse.Namespace) -> int:
+    results = service_cmds.restart_playbook_workers(
+        _make_transport(args), yes=args.yes, drain_timeout=args.drain_timeout
+    )
+    for r in results:
+        print(str(r))
+    return 0 if all(r.ok for r in results) else 1
+
+
 def cmd_service_listeners(args: argparse.Namespace) -> int:
     rows = [[lis.local_address, lis.process] for lis in service_cmds.listeners(_make_transport(args))]
     _output.render(rows, ["local_address", "process"], fmt=args.fmt)
@@ -1309,6 +1351,7 @@ def cmd_license_deploy_flex(args: argparse.Namespace) -> int:
             "ok": res["ok"],
             "depl_status": res["depl_status"],
             "depl_message": res["depl_message"] or "",
+            "reason": res.get("reason") or "",
             "polls": res["polls"],
         },
         fmt=args.fmt,
@@ -1418,14 +1461,48 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_diagnose(args: argparse.Namespace) -> int:
+    import os
+
+    t = _make_transport(args)
+    findings = diagnose_cmds.checks(t)
+    print("pyfsr checks:")
+    print(diagnose_cmds.render(findings))
+    path = args.script
+    local = args.local_script or os.environ.get("FSR_DIAGNOSE_SCRIPT") or _profile_diagnose_script(args)
+    if local:
+        path = diagnose_cmds.push(t, local)
+    try:
+        report = diagnose_cmds.run(t, path=path, timeout=args.timeout)
+    except FileNotFoundError:
+        print(f"(fsr_diagnose.sh not on the box at {path}; pass --local-script or set FSR_DIAGNOSE_SCRIPT)")
+        return 1 if any(f.status == "fail" for f in findings) else 0
+    print(report, end="")
+    if args.fix:
+        fixes = [f for f in diagnose_cmds.parse_fixes(report) if f.impact != "manual"]
+        if not fixes:
+            print("\nno fixes to apply")
+        approved: list[str] = []
+        for f in fixes:
+            print(f"\n[{f.id}] {f.title}\n  impact: {f.impact}\n  $ {f.command}")
+            if args.yes or input("  apply this fix? [y/N] ").strip().lower() in ("y", "yes"):
+                approved.append(f.id)
+        if approved:
+            print(diagnose_cmds.apply_fixes(t, approved, path=path), end="")
+    return 1 if any(f.status == "fail" for f in findings) else 0
+
+
+def cmd_php_fpm_status(args: argparse.Namespace) -> int:
+    st = php_fpm_cmds.status(_make_transport(args))
     print(
-        diagnose_cmds.run(
-            _make_transport(args),
-            path=args.script,
-            local_script=args.local_script or _profile_diagnose_script(args),
-        ),
-        end="",
+        f"{st.conf}: pm.max_children={st.max_children}, workers={st.workers}, "
+        f"saturated {st.saturation_events}x" + (f" (last {st.last_saturation})" if st.last_saturation else "")
     )
+    return 1 if st.saturated else 0
+
+
+def cmd_php_fpm_set_max_children(args: argparse.Namespace) -> int:
+    st = php_fpm_cmds.set_max_children(_make_transport(args), args.value, yes=args.yes)
+    print(f"{st.conf}: pm.max_children={st.max_children}; php-fpm reloaded gracefully")
     return 0
 
 

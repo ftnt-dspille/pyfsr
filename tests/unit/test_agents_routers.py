@@ -220,3 +220,57 @@ def test_connector_lifecycle_requires_agent_id():
                 getattr(AgentsAPI(c), fn)("")
             else:
                 getattr(AgentsAPI(c), fn)("", name="x", version="1")
+
+
+class _Picklists:
+    def __init__(self, iri="/api/3/picklists/ext-1"):
+        self.iri = iri
+        self.calls = []
+
+    def resolve(self, value, picklist=None, **kw):
+        self.calls.append((value, picklist))
+        return self.iri if value == "External" else None
+
+
+def test_routers_create_posts_form_fields_and_resolves_type():
+    c = RecordingClient()
+    c.picklists = _Picklists()
+    r = RoutersAPI(c).create(
+        "sme-cluster",
+        address="sme.example.com",
+        username="admin",
+        password="pw",
+        certificate="CA",
+        client_cert="C",
+        client_key="K",
+    )
+    method, endpoint, body = c.calls[-1]
+    assert (method, endpoint) == ("POST", "/api/3/routers")
+    assert body["sni"] == "sme.example.com"
+    assert (body["apiPort"], body["tcpPort"], body["intraTCPPort"]) == (15671, 5671, 5671)
+    assert body["type"] == "/api/3/picklists/ext-1"
+    assert (body["clientCert"], body["clientKey"]) == ("C", "K")
+    assert c.picklists.calls == [("External", "Secure Message Exchange Type")]
+    assert r.address == "sme.example.com"
+
+
+def test_routers_create_rejects_missing_fields_and_unknown_type():
+    c = RecordingClient()
+    c.picklists = _Picklists()
+    api = RoutersAPI(c)
+    with pytest.raises(ValueError):
+        api.create("x", address="", username="admin", password="pw", certificate="CA")
+    with pytest.raises(ValueError):
+        api.create("x", address="a", username="admin", password="pw", certificate="CA", router_type="Nope")
+    assert not [call for call in c.calls if call[0] == "POST"]
+
+
+def test_routers_delete_accepts_iri_uuid_and_record():
+    c = RecordingClient()
+    iri = "/api/3/" + "routers/abc"
+    RoutersAPI(c).delete(iri)
+    RoutersAPI(c).delete("def")
+    RoutersAPI(c).delete({"uuid": "ghi"})
+    assert [call[1].rsplit("/", 1)[-1] for call in c.calls] == ["abc", "def", "ghi"]
+    with pytest.raises(ValueError):
+        RoutersAPI(c).delete("")

@@ -183,3 +183,15 @@ def test_uuid_validation():
     for op in (lambda: a.get(""), lambda: a.update("", name="x"), lambda: a.delete("  ")):
         with pytest.raises(ValueError):
             op()
+
+
+def test_show_deleted_reads_recycled_rows():
+    a, c = api()
+    a.list(show_deleted=True)
+    assert c.calls[-1][2]["$showDeleted"] == "true"
+    a.get("c-1", relationships=False, show_deleted=True)
+    assert c.calls[-1][2] == {"$showDeleted": "true"}
+    assert a.exists("11111111-2222-4333-8444-555555555555", show_deleted=True)
+    assert c.calls[-1][2] == {"$showDeleted": "true"}
+    a.list()
+    assert "$showDeleted" not in c.calls[-1][2]

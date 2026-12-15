@@ -199,7 +199,81 @@ def restart(transport: Transport, name: str, *, yes: bool = False) -> ServiceAct
     """
     if not yes:
         raise PermissionError(f"refusing to restart {name!r} without confirmation (pass --yes)")
-    return _service_action(transport, "restart", name)
+    res = _service_action(transport, "restart", name)
+    if not res.ok and _CSADM_REJECT.search(res.output or ""):
+        # csadm on 8.0.x only restarts rabbitmq-server by name; do the rest with systemd.
+        via_systemd = systemd_restart(transport, name, yes=True)
+        # No such unit either: keep csadm's own rejection, so a typo still fails loudly.
+        return (
+            via_systemd
+            if via_systemd.output.startswith("result=") and "result=missing" not in via_systemd.output
+            else res
+        )
+    return res
+
+
+_UNIT = re.compile(r"^[A-Za-z0-9_.@-]+$")
+
+# Restart one systemd unit and watch it on the box, so a slow SSH link cannot stall it:
+# queue the restart, wait for the stop, and if the unit is still "deactivating" after
+# STOP seconds, SIGKILL it and start it again (uwsgi has been seen hanging for its whole
+# 90 s TimeoutStopSec in final-sigterm, which 504s every API call meanwhile).
+_SYSTEMD_RESTART = r"""
+u=$1; STOP=$2; START=$3
+st() { systemctl show "$u" -p ActiveState --value; }
+systemctl cat "$u" >/dev/null 2>&1 || { echo "result=missing"; exit 4; }
+systemctl restart --no-block "$u"; sleep 1
+t=0; while [ "$(st)" = deactivating ] && [ $t -lt "$STOP" ]; do sleep 2; t=$((t+2)); done
+forced=0
+if [ "$(st)" = deactivating ]; then
+  systemctl kill -s KILL "$u"; forced=1; sleep 2
+  systemctl reset-failed "$u" 2>/dev/null; systemctl start --no-block "$u"
+fi
+t=0; while [ "$(st)" != active ] && [ $t -lt "$START" ]; do sleep 2; t=$((t+2)); done
+echo "result=$(st) forced=$forced since=$(systemctl show "$u" -p ActiveEnterTimestamp --value)"
+[ "$(st)" = active ]
+"""
+
+
+def systemd_restart(
+    transport: Transport, unit: str, *, yes: bool = False, stop_timeout: int = 120, start_timeout: int = 90
+) -> ServiceActionResult:
+    """Restart a systemd unit directly, with a hang guard. Gated by ``yes``.
+
+    For the units ``csadm services --restart-service`` refuses (it only takes
+    ``rabbitmq-server`` on 8.0.x): ``celeryd``, ``uwsgi``, ``php-fpm`` and the rest.
+    A unit still stopping after ``stop_timeout`` seconds is killed and started again;
+    ``output`` says ``forced=1`` when that happened. ``ok`` means the unit is active.
+    """
+    if not yes:
+        raise PermissionError(f"refusing to restart {unit!r} without confirmation (pass yes=True)")
+    if not _UNIT.match(unit):
+        raise ValueError(f"not a systemd unit name: {unit!r}")
+    res = transport.run(
+        ["bash", "-c", _SYSTEMD_RESTART, "restart", unit, str(int(stop_timeout)), str(int(start_timeout))],
+        sudo=True,
+        timeout=stop_timeout + start_timeout + 60,
+    )
+    line = next((ln for ln in res.stdout.splitlines() if ln.startswith("result=")), res.stderr.strip())
+    return ServiceActionResult(service=unit, action="restart", ok=res.ok, output=line)
+
+
+# The playbook engine's workers. celerybeatd (the scheduler) is left alone: restarting
+# it does not free worker memory and can double-fire a schedule that was due.
+PLAYBOOK_WORKER_UNITS = ("celeryd",)
+
+
+def restart_playbook_workers(
+    transport: Transport, *, yes: bool = False, drain_timeout: int = 300
+) -> list[ServiceActionResult]:
+    """Restart the playbook workers safely. Gated by ``yes``.
+
+    systemd sends SIGTERM, which is celery's warm shutdown: running playbook steps
+    finish before the worker exits. A worker still busy after ``drain_timeout``
+    seconds is killed (its step is lost; "Terminate long running playbooks" cleans
+    the run up). Frees memory a worker grew to and picks up workflow config changes.
+    """
+    return [systemd_restart(transport, u, yes=yes, stop_timeout=drain_timeout) for u in PLAYBOOK_WORKER_UNITS]
 
 
 def stop(transport: Transport, name: str, *, yes: bool = False) -> ServiceActionResult:

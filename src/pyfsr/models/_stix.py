@@ -29,9 +29,9 @@ attack-pattern, intrusion-set, tool, vulnerability, report).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 _MISSING = object()
 
@@ -157,6 +157,25 @@ class StixObject(_Lenient):
         return data
 
 
+def _coerce_kill_chain(value: Any) -> Any:
+    """Accept kill-chain entries as plain strings (FortiSOAR's TAXII feed sends
+    ``"Exploitation"``) or a bare string, and normalise them to STIX dicts."""
+    if value is None:
+        return []
+    if isinstance(value, (str, dict)):
+        value = [value]
+    out = []
+    for item in value:
+        if isinstance(item, str):
+            out.append({"kill_chain_name": "unknown", "phase_name": item})
+        else:
+            out.append(item)
+    return out
+
+
+KillChainPhases = Annotated[list[dict[str, Any]], BeforeValidator(_coerce_kill_chain)]
+
+
 class StixIndicator(StixObject):
     """A STIX 2.1 Indicator SDO.
 
@@ -172,7 +191,7 @@ class StixIndicator(StixObject):
     valid_from: str | None = None
     valid_until: str | None = None
     labels: list[str] = Field(default_factory=list)
-    kill_chain_phases: list[dict[str, Any]] = Field(default_factory=list)
+    kill_chain_phases: KillChainPhases = Field(default_factory=list)
 
 
 class StixMalware(StixObject):
@@ -186,7 +205,7 @@ class StixMalware(StixObject):
 
     is_family: bool | None = None
     malware_types: list[str] = Field(default_factory=list)
-    kill_chain_phases: list[dict[str, Any]] = Field(default_factory=list)
+    kill_chain_phases: KillChainPhases = Field(default_factory=list)
 
 
 class StixThreatActor(StixObject):
@@ -204,7 +223,7 @@ class StixThreatActor(StixObject):
     aliases: list[str] = Field(default_factory=list)
     first_seen: str | None = None
     last_seen: str | None = None
-    kill_chain_phases: list[dict[str, Any]] = Field(default_factory=list)
+    kill_chain_phases: KillChainPhases = Field(default_factory=list)
 
 
 class StixCampaign(StixObject):
@@ -231,7 +250,7 @@ class StixAttackPattern(StixObject):
         external_references: MITRE ATT&CK technique IDs, etc.
     """
 
-    kill_chain_phases: list[dict[str, Any]] = Field(default_factory=list)
+    kill_chain_phases: KillChainPhases = Field(default_factory=list)
     external_references: list[dict[str, Any]] = Field(default_factory=list)
 
 
@@ -264,7 +283,7 @@ class StixTool(StixObject):
     """
 
     tool_types: list[str] = Field(default_factory=list)
-    kill_chain_phases: list[dict[str, Any]] = Field(default_factory=list)
+    kill_chain_phases: KillChainPhases = Field(default_factory=list)
 
 
 class StixVulnerability(StixObject):
