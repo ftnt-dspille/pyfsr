@@ -191,6 +191,10 @@ def parse_sample(out: str) -> dict[str, Any]:
                 _int(nums[3]),
                 _int(nums[5]),
             )
+        elif key == "phpbusy" and nums[0].isdigit():
+            sample["php_busy"] = int(nums[0]) / 100
+        elif key == "pg" and len(nums) >= 3 and all(n.isdigit() for n in nums[:3]):
+            sample["pg_backends"], sample["pg_active"], sample["pg_new_per_s"] = (int(n) / 100 for n in nums[:3])
         elif key == "svc" and len(nums) >= 2 and nums[1].isdigit():
             sample["svc_mb"][nums[0]] = int(nums[1])
     return sample
@@ -216,8 +220,17 @@ _SAMPLE_SCRIPT = "\n".join(
         "echo \"oom $(journalctl -k --since '-2min' 2>/dev/null | grep -ci 'out of memory')\"",
         'echo "failed $(systemctl --failed --no-legend | wc -l)"',
         f"echo \"php_hits $(grep -c '{PHP_HIT}' {PHP_LOG} 2>/dev/null || echo 0)\"",
-        "echo \"procs php $(pgrep -c php-fpm) celery $(pgrep -fc 'celery worker') "
+        "echo \"procs php $(pgrep -c php-fpm) celery $(pgrep -fc 'celery.* worker') "
         'integ $(pgrep -fc integrations_wsgi)"',
+        # Over 20 reads in 2 s (each figure x100): php-fpm workers running or in uninterruptible wait;
+        # PostgreSQL client backends from their process titles (no database login): all, not idle, and
+        # started within the last second (new connections).
+        "b=0; p=0; a=0; n=0; for i in $(seq 20); do "
+        "b=$((b + $(ps -C php-fpm -o stat= | grep -c '^[RD]'))); "
+        'set -- $(ps -C postgres -o etimes=,args= | awk \'/postgres: .*\\(/{t++; if ($NF!="idle" && '
+        '$(NF-1)" "$NF!="in transaction") a++; if ($1<1) n++} END{print t+0, a+0, n+0}\'); '
+        "p=$((p + $1)); a=$((a + $2)); n=$((n + $3)); sleep 0.1; done; "
+        'echo "phpbusy $((b * 5))"; echo "pg $((p * 5)) $((a * 5)) $((n * 5))"',
         *(
             f'echo "svc {s} $(systemctl show -p MemoryCurrent --value {s}.service 2>/dev/null | '
             f"awk '{{print int($1/1048576)}}')\""

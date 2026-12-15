@@ -142,8 +142,8 @@ def _run_cpu_basis(a: Advanced) -> str:
     if a.vcpu >= D.STANDARD_MIN_VCPU:
         return (
             ("per step type" if a.step_mix else "per-step")
-            + f" isolated-run cost x {D.STANDARD_RUN_CPU_SCALE} (CPU a run needs on a busy box: 10.7 vCPU-s "
-            "with its alert, three runs next to 20 analysts, against 23.7 isolated), bench, standard install"
+            + f" cost x {D.STANDARD_RUN_CPU_SCALE} (the per-run margin: 8.45 vCPU-s for the 12-step playbook "
+            "once the box's fixed active work is counted apart), bench, standard install"
         )
     return f"{D.VCPU_SECONDS_PER_STEP} vCPU-s per step, bench, small profile"
 
@@ -152,17 +152,20 @@ def _analyst_cpu(a: Advanced) -> float:
     """Analysts' CPU: the standard install's measured line, flat past the page-throughput limit; small: per user."""
     if a.vcpu < D.STANDARD_MIN_VCPU:
         return a.users * D.VCPU_PER_USER
-    if a.users <= 0:
-        return 0.0
-    n = min(a.users, D.ui_supported_users(a.vcpu))
-    return D.VCPU_ANALYSTS_FIXED_STANDARD + n * D.VCPU_PER_ANALYST_STANDARD
+    return min(a.users, D.ui_supported_users(a.vcpu)) * D.VCPU_PER_ANALYST_STANDARD
+
+
+def _active_cpu(a: Advanced) -> float:
+    """The fixed work of a box that is serving anything (standard install), counted once."""
+    busy = a.users > 0 or a.alerts_per_day > 0 or a.runs_per_day() > 0
+    return D.VCPU_ACTIVE_STANDARD if a.vcpu >= D.STANDARD_MIN_VCPU and busy else 0.0
 
 
 def _alert_cpu(a: Advanced) -> float:
     """CPU of creating the alerts themselves (standard install; inside the per-step fit below it)."""
     if a.vcpu < D.STANDARD_MIN_VCPU:
         return 0.0
-    return a.alerts_per_day / 86400 * D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE
+    return a.alerts_per_day / 86400 * D.VCPU_SECONDS_PER_ALERT_STANDARD
 
 
 def _largest_load(parts: dict[str, float]) -> str:
@@ -243,7 +246,7 @@ def advanced(a: Advanced) -> Result:
     # CPU demand in vCPU, summed.
     alert_cpu = _alert_cpu(a)
     parts = {
-        "background": D.VCPU_BASE_STANDARD if a.vcpu >= D.STANDARD_MIN_VCPU else D.VCPU_BASE,
+        "background": (D.VCPU_BASE_STANDARD + _active_cpu(a)) if a.vcpu >= D.STANDARD_MIN_VCPU else D.VCPU_BASE,
         "playbooks": run_cpu,
         # Each load measured on its own and summed (standard install: VCPU_PER_ANALYST_STANDARD).
         "analysts": _analyst_cpu(a),
@@ -257,11 +260,16 @@ def advanced(a: Advanced) -> Result:
     cpu = Item(
         f"{demand:.1f} of {a.vcpu} vCPU ({_pct(cpu_util)}), {largest}",
         "measured",
-        f"base {parts['background']} + runs {_f2(run_cpu)} ({_run_cpu_basis(a)}) "
+        (
+            f"base {_f2(parts['background'])} (idle + the active box's fixed work)"
+            if a.vcpu >= D.STANDARD_MIN_VCPU
+            else f"base {D.VCPU_BASE}"
+        )
+        + f" + runs {_f2(run_cpu)} ({_run_cpu_basis(a)}) "
         + (
-            f"+ alerts {_f2(alert_cpu)} ({D.VCPU_SECONDS_PER_ALERT} x {D.STANDARD_RUN_CPU_SCALE} vCPU-s each, bench) "
-            f"+ analysts {_f2(parts['analysts'])} ({D.VCPU_ANALYSTS_FIXED_STANDARD} + {D.VCPU_PER_ANALYST_STANDARD} "
-            f"x up to {D.ui_supported_users(a.vcpu)} analysts, bench, 8 vCPU) "
+            f"+ alerts {_f2(alert_cpu)} ({D.VCPU_SECONDS_PER_ALERT_STANDARD} vCPU-s each, bench) "
+            f"+ analysts {_f2(parts['analysts'])} ({D.VCPU_PER_ANALYST_STANDARD} x up to "
+            f"{D.ui_supported_users(a.vcpu)} analysts, bench, 8 vCPU) "
             if a.vcpu >= D.STANDARD_MIN_VCPU
             else f"+ alerts 0 + {a.users} users x {D.VCPU_PER_USER} (bench) "
         )

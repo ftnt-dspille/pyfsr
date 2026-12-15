@@ -373,30 +373,37 @@ BOX_LADDER = ((4, 12), (8, 32), (12, 48), (16, 64), (24, 96), (32, 128), (48, 19
 MEASURED_ALERTS_PER_HOUR_STANDARD = 3600
 #: Per-load CPU model of the standard install (8 vCPU and up). Each load is measured on its own and the
 #: loads are summed against the CPU target; the limit is the first resource to reach its target, so no
-#: combination needs its own test. Derivation, all at 8 vCPU, averages not peaks (bench:e92-*):
-#: - background: busy CPU in the 60 s before each playbook run with nothing else running, 2.0% of 8 vCPU
+#: combination needs its own test. All at 8 vCPU, averages not peaks, net of idle (bench:e92-*):
+#: - background: busy CPU in the 60 s before each playbook run with nothing running, 2.0% of 8 vCPU
 #:   (playbook/e92-8v-mix-*.json idle windows) -> 0.16 vCPU;
-#: - analysts: 20 analysts alone held 35.6, 35.8 and 40.7% busy over the hold (e92-8v-think-ui-20,
-#:   e92-8v-combo-ui20, e92-8v-combo2-ui20-r0) -> 2.84 vCPU net of background; 40 analysts held 57%
-#:   (e92-8v-think-ui-40) -> 4.40. The line through both: 1.26 + 0.079 per analyst. Analysts past 40 add no
-#:   CPU: the box serves about 1.1 to 1.2 pages a second at every size from 8 to 32 vCPU and with 24, 48 or
-#:   64 php-fpm workers (300 to 356 pages in 5 minutes at 40 to 60 analysts), and 40 analysts pausing 15 to
-#:   45 s already ask for about that (40 / (30 s + 6 s) = 1.1). That page throughput, not CPU, is the
-#:   40-analyst limit;
-#: - playbook runs and alerts: run on their own, the 12-step triage playbook cost 19.2 vCPU-s per alert and
-#:   run at 8 vCPU (playbook/e92-8v-mix-mix.json) and more on bigger boxes (22.5 to 24.3 at 12 to 32 vCPU)
-#:   for the same work: part of an isolated run's CPU is elastic and fills cores that are free. Next to 20
-#:   analysts the same playbook used (window busy - analysts' 37.4%) x 8 x window / runs = 9.1, 12.2 and
-#:   10.8 vCPU-s (e92-8v-combo-ui20-mix, e92-8v-combo2-ui20-r1200, e92-8v-combo2-ui20-r2400; the last at
-#:   95% busy, a lower bound), mean 10.7: the CPU a run needs when the box is busy. The per-step isolated
-#:   figures below (planning 23.7 for the 12-step playbook with its alert) are scaled to that: 10.7 / 23.7.
-#: Check: 20 analysts + 1,200 runs an hour gives 0.16 + 2.84 + 3.56 = 6.56 vCPU, 102% of the 80% target of
-#: 8 vCPU; measured 5.0% and 5.7% errors there (just past the 5% rule), and 7.0% at 2,400 an hour asked
-#: (127% predicted). 40 analysts alone: 4.58 predicted, 4.56 measured.
+#: - an active box: the 12-step triage playbook on its own at 600, 1,200 and 2,400 alerts an hour used 3.13,
+#:   4.95 and 7.23 vCPU (playbook/e92-8v-mix-mix, e92-8v-mixalone-r1200, -r2400; the last at 92.5% busy,
+#:   saturated). The line through the first two: 1.31 vCPU + 10.9 vCPU-s per alert and run. 20 and 40
+#:   analysts alone used 2.84 and 4.40 vCPU (e92-8v-think-ui-20, e92-8v-combo-ui20, e92-8v-combo2-ui20-r0,
+#:   e92-8v-think-ui-40): 1.26 + 0.079 per analyst. The two fixed parts agree: about 1.3 vCPU of work runs
+#:   while the box serves anything, once, not per load. That fixed part made a run look like 19.2 vCPU-s
+#:   at 600 an hour and 12.9 at 2,400, and like 6.6 to 12.2 next to analysts: it is not a per-run cost;
+#: - alerts with no playbook: 1,200 and 3,600 an hour used 1.21 and 2.84 vCPU (e92-8v-ingest-1200,
+#:   e92-8v-ingest-3600): 2.45 vCPU-s per alert at the margin;
+#: - a run: 10.9 - 2.45 = 8.45 vCPU-s for the 12-step playbook, against 19.5 from the per-step figures
+#:   below (measured at 1,200 an hour, fixed part included): those are scaled by 8.45 / 19.5;
+#: - analysts past 40 add no CPU: the box serves about 1.1 to 1.2 pages a second at every size from 8 to
+#:   32 vCPU and with 24, 48 or 64 php-fpm workers (300 to 356 pages in 5 minutes at 40 to 60 analysts),
+#:   and 40 analysts pausing 15 to 45 s already ask for about that (40 / (30 s + 6 s) = 1.1). That page
+#:   throughput, not CPU, is the 40-analyst limit.
+#: Validation (predicted from the figures above, measured average busy %; no combination was fitted):
+#: 20 analysts + 600/h 61% vs 62% (2.7% errors, passed; e92-8v-combo3-ui20-r600); 20 analysts + 1,200/h 84%
+#: vs 74% and 87% (5.0%, 5.7% errors); 20 analysts + 2,400/h asked 129% vs 95% busy with 7.0% errors; the
+#: playbook alone at 2,400/h 109% vs 92.5% busy (both saturated). Alerts with no playbook read 11 points high
+#: (the fixed active work is smaller when only alerts arrive): conservative. See the tests.
+#: At 20 analysts php-fpm had 2.6 busy workers on average (6.6 peak) and PostgreSQL 38 client backends, under
+#: 1 active, about 2 new connections a second (e92-8v-combo3-ui20-r0, sampled from process state and titles):
+#: neither is near a limit there.
 VCPU_BASE_STANDARD = 0.16
-VCPU_ANALYSTS_FIXED_STANDARD = 1.26
+VCPU_ACTIVE_STANDARD = 1.3
 VCPU_PER_ANALYST_STANDARD = 0.079
-STANDARD_RUN_CPU_SCALE = 0.45
+VCPU_SECONDS_PER_ALERT_STANDARD = 2.45
+STANDARD_RUN_CPU_SCALE = 0.433
 #: The combined runs above, for the measured-range warning only (not a sizing rule).
 COMBINED_MEASURED_ANALYSTS = 20
 COMBINED_MEASURED_ALERTS_PER_HOUR = 1200

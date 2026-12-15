@@ -271,19 +271,21 @@
       : a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP;
     var runCpu = runsS * perRun;
     var runBasis = standard
-      ? "per-step isolated-run cost x " + pv(C, "data", "STANDARD_RUN_CPU_SCALE") +
-        " (CPU a run needs on a busy box: 10.7 vCPU-s with its alert, three runs next to 20 analysts, against 23.7 isolated), bench, standard install"
+      ? "per-step cost x " + pv(C, "data", "STANDARD_RUN_CPU_SCALE") +
+        " (the per-run margin: 8.45 vCPU-s for the 12-step playbook once the box's fixed active work is counted apart), bench, standard install"
       : pv(C, "data", "VCPU_SECONDS_PER_STEP") + " vCPU-s per step, bench, small profile";
     var aiCpu = (a.ai_per_day / 86400) * D.VCPU_SECONDS_PER_AI_INVESTIGATION;
     var pollCpu = ((a.connectors * a.polls_per_hour) / 3600) * D.VCPU_SECONDS_PER_POLL;
-    var alertCpu = standard ? (a.alerts_per_day / 86400) * D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE : 0;
+    var alertCpu = standard ? (a.alerts_per_day / 86400) * D.VCPU_SECONDS_PER_ALERT_STANDARD : 0;
     var parts = {
-      "background": standard ? D.VCPU_BASE_STANDARD : D.VCPU_BASE,
+      // Standard: idle plus the fixed work of a box serving anything, counted once.
+      "background": standard
+        ? D.VCPU_BASE_STANDARD + (a.users > 0 || a.alerts_per_day > 0 || runs > 0 ? D.VCPU_ACTIVE_STANDARD : 0)
+        : D.VCPU_BASE,
       "playbooks": runCpu,
       // Each load measured on its own and summed (standard install: VCPU_PER_ANALYST_STANDARD).
       "analysts": !standard ? a.users * D.VCPU_PER_USER
-        : a.users <= 0 ? 0
-        : D.VCPU_ANALYSTS_FIXED_STANDARD + Math.min(a.users, uiSupportedUsers(a.vcpu, D)) * D.VCPU_PER_ANALYST_STANDARD,
+        : Math.min(a.users, uiSupportedUsers(a.vcpu, D)) * D.VCPU_PER_ANALYST_STANDARD,
       "alert ingestion": alertCpu,
       "connector polling": pollCpu,
       "AI": aiCpu
@@ -294,12 +296,11 @@
     var cpu = item(
       fmt(demand, 1) + " of " + a.vcpu + " vCPU (" + pct(cpuUtil, 0) + "), " + largestLoad(parts),
       "measured",
-      "base " + (standard ? pv(C, "data", "VCPU_BASE_STANDARD") : pv(C, "data", "VCPU_BASE")) + " + runs " + fmt(runCpu, 2) + " (" +
+      "base " + (standard ? fmt(parts["background"], 2) + " (idle + the active box's fixed work)" : pv(C, "data", "VCPU_BASE")) + " + runs " + fmt(runCpu, 2) + " (" +
         runBasis + ") " +
-        (standard ? "+ alerts " + fmt(alertCpu, 2) + " (" + pv(C, "data", "VCPU_SECONDS_PER_ALERT") + " x " +
-            pv(C, "data", "STANDARD_RUN_CPU_SCALE") + " vCPU-s each, bench) + analysts " + fmt(parts["analysts"], 2) + " (" +
-            pv(C, "data", "VCPU_ANALYSTS_FIXED_STANDARD") + " + " + pv(C, "data", "VCPU_PER_ANALYST_STANDARD") +
-            " x up to " + uiSupportedUsers(a.vcpu, D) + " analysts, bench, 8 vCPU) "
+        (standard ? "+ alerts " + fmt(alertCpu, 2) + " (" + pv(C, "data", "VCPU_SECONDS_PER_ALERT_STANDARD") +
+            " vCPU-s each, bench) + analysts " + fmt(parts["analysts"], 2) + " (" +
+            pv(C, "data", "VCPU_PER_ANALYST_STANDARD") + " x up to " + uiSupportedUsers(a.vcpu, D) + " analysts, bench, 8 vCPU) "
           : "+ alerts 0 + " + a.users + " users x " + pv(C, "data", "VCPU_PER_USER") + " (bench) ") +
         "+ AI " + fmt(aiCpu, 2) + " (model) + polls " + fmt(pollCpu, 2) + " (bench runs); average over the day, " +
         "no peak-hour factor (none was measured)"

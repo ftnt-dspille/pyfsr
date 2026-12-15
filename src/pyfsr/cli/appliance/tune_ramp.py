@@ -247,6 +247,10 @@ class _GuestSampler:
             vals = [x[key] for x in s if isinstance(x.get(key), (int, float))]
             return max(vals) if vals else None
 
+        def mean(key: str) -> float | None:
+            vals = [x[key] for x in s if isinstance(x.get(key), (int, float))]
+            return round(sum(vals) / len(vals), 2) if vals else None
+
         avail = [x["avail_mb"] for x in s if isinstance(x.get("avail_mb"), int)]
         hits = [x["php_hits_total"] for x in s if isinstance(x.get("php_hits_total"), int)]
         return {
@@ -257,6 +261,13 @@ class _GuestSampler:
             "used_mb_peak": peak("used_mb"),
             "avail_mb_min": min(avail) if avail else None,
             "php_procs_peak": peak("php_procs"),
+            "php_busy_mean": mean("php_busy"),
+            "php_busy_peak": peak("php_busy"),
+            "pg_backends_peak": peak("pg_backends"),
+            "pg_active_mean": mean("pg_active"),
+            "pg_active_peak": peak("pg_active"),
+            "pg_backends_mean": mean("pg_backends"),
+            "pg_new_per_s_mean": mean("pg_new_per_s"),
             "queued_peak": peak("queued"),
             "php_max_children_hits": (hits[-1] - hits[0]) if len(hits) >= 2 else None,
             "logged_bench_peak": peak("logged_bench"),

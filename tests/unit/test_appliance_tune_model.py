@@ -215,8 +215,8 @@ def test_alerts_cost_cpu_on_their_own_on_the_standard_install():
     quiet = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=0, playbooks_per_day=0, connectors=0, users=0))
     busy = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=86400, playbooks_per_day=0, connectors=0, users=0))
     gained = float(busy.cpu.value.split()[0]) - float(quiet.cpu.value.split()[0])
-    # one alert a second, at the CPU an alert needs on a busy box
-    assert gained == pytest.approx(D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE, abs=0.06)
+    # one alert a second at the measured margin, plus the active box's fixed work (the quiet box has none)
+    assert gained == pytest.approx(D.VCPU_SECONDS_PER_ALERT_STANDARD + D.VCPU_ACTIVE_STANDARD, abs=0.06)
 
 
 def test_cpu_names_the_load_that_dominates():
@@ -322,19 +322,30 @@ def _cpu_vcpu(users, alerts_per_hour, vcpu=8):
 @pytest.mark.parametrize(
     "users,per_hour,measured_pct",
     # Average busy % measured at 8 vCPU (bench:e92-8v-*); the model sums single-load figures only.
-    [(20, 0, 37.4), (40, 0, 57.0), (20, 1200, 74.1), (20, 1200, 86.7)],
+    # Single loads: analysts alone, the playbook alone at two rates. Combinations: never fitted.
+    [
+        (20, 0, 37.4),
+        (40, 0, 57.0),
+        (0, 600, 41.2),
+        (0, 1200, 63.8),
+        (20, 1200, 74.1),
+        (20, 1200, 86.7),
+        (20, 600, 61.8),
+        (20, 0, 38.4),
+    ],
 )
 def test_summed_single_loads_predict_the_measured_cpu(users, per_hour, measured_pct):
     predicted = _cpu_vcpu(users, per_hour) / 8 * 100
     assert abs(predicted - measured_pct) <= 0.15 * measured_pct + 2
 
 
-def test_the_overloaded_combined_run_is_predicted_over_the_box():
-    # 20 analysts + 2,400/hour asked: 7.0% errors, 95% busy, only ~1,820/hour delivered.
-    assert _cpu_vcpu(20, 2400) > 8
+def test_the_overloaded_runs_are_predicted_over_the_box():
+    # 20 analysts + 2,400/hour asked: 7.0% errors, 95% busy, only ~1,820/hour delivered; the playbook alone at
+    # 2,400/hour: 92.5% busy.
+    assert _cpu_vcpu(20, 2400) > 8 and _cpu_vcpu(0, 2400) > 8
 
 
-def test_net_run_cost_comes_from_the_combined_runs():
+def test_run_cost_is_the_measured_margin_of_the_playbook_alone():
     a = M.Advanced(vcpu=8, ram_gb=32, steps_per_playbook=12)
-    with_alert = M._run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE
-    assert abs(with_alert - 10.7) < 0.3  # mean of the three combined runs, alert included
+    with_alert = M._run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT_STANDARD
+    assert abs(with_alert - 10.9) < 0.2  # slope of the 600 and 1,200 an hour runs, alert included
