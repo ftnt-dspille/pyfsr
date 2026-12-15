@@ -34,6 +34,8 @@
 
 <p class="lede">Answer a few questions about your SOC and this page recommends a FortiSOAR box. Everything else is under the sections at the bottom.</p>
 
+<div class="layout">
+<div class="col-in">
 <section class="card" id="soc" aria-labelledby="h-soc">
   <h2 id="h-soc">How big is your SOC?</h2>
   <div class="mode-row">
@@ -47,7 +49,16 @@
   </div>
   <div id="soc-fields" class="fields"></div>
 </section>
-
+<div class="stack stack-in">
+  <details class="section" id="d-more">
+    <summary>More workload detail<small>Incidents, playbook steps, connectors, how long data is kept</small></summary>
+    <div class="section-body">
+      <div id="detail-fields" class="fields"></div>
+    </div>
+  </details>
+</div>
+</div>
+<aside class="col-out">
 <section class="card answer" id="answer" aria-labelledby="answer-name">
   <div class="answer-top">
     <p class="eyebrow" id="answer-eyebrow"></p>
@@ -55,6 +66,8 @@
   </div>
   <div id="answer-body"></div>
 </section>
+</aside>
+</div>
 
 <section aria-labelledby="h-sizes">
   <h2 class="section-title" id="h-sizes">Four sizes</h2>
@@ -73,12 +86,6 @@
     </div>
   </details>
 
-  <details class="section" id="d-more">
-    <summary>More workload detail<small>Incidents, playbook steps, connectors, how long data is kept</small></summary>
-    <div class="section-body">
-      <div id="detail-fields" class="fields"></div>
-    </div>
-  </details>
 
   <details class="section" id="d-full">
     <summary>Full breakdown<small>CPU and RAM bars, disk partitions, growth, latency, headroom, settings to apply</small></summary>

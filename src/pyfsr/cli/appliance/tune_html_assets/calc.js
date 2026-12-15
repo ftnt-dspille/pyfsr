@@ -53,6 +53,33 @@
     var n = Math.max(floor, Math.ceil(x));
     return n + (n % 2);
   }
+  function median(xs) {
+    xs = xs.slice().sort(function (x, y) { return x - y; });
+    var n = xs.length;
+    return n % 2 ? xs[(n - 1) / 2] : (xs[n / 2 - 1] + xs[n / 2]) / 2;
+  }
+
+  // Mirrors tune_size_data.ui_standard_page_s: [p50 s, p95 s, source].
+  function uiStandardPageS(D, users) {
+    var pts = D.UI_STANDARD_PAGE_LEVELS.map(function (lvl) {
+      var rows = [];
+      Object.keys(D.UI_STANDARD_LEVELS).forEach(function (v) {
+        var r = D.UI_STANDARD_LEVELS[v][lvl];
+        if (r) rows.push(r);
+      });
+      return [lvl, median(rows.map(function (r) { return r[0]; })), median(rows.map(function (r) { return r[1]; })), rows.length];
+    });
+    var first = pts[0], last = pts[pts.length - 1];
+    if (users <= first[0]) return [first[1], first[2], first[0] + " analysts (median of " + first[3] + " sizes)"];
+    for (var i = 1; i < pts.length; i++) {
+      if (users <= pts[i][0]) {
+        var p = pts[i - 1], q = pts[i], f = (users - p[0]) / (q[0] - p[0]);
+        return [p[1] + f * (q[1] - p[1]), p[2] + f * (q[2] - p[2]), "between " + p[0] + " and " + q[0] + " analysts"];
+      }
+    }
+    return [last[1], last[2], last[0] + " analysts (median of " + last[3] + " sizes)"];
+  }
+
   function item(value, basis, reason) {
     return { value: value, basis: basis, reason: reason };
   }
@@ -335,21 +362,33 @@
     }
     var monthsToFill = growthGbMonth ? pgGb / growthGbMonth : Infinity;
 
-    // Latency: joint fit over 4, 6, 8 and 12 vCPU at 10, 15 and 20 users (bench:vcpu-scaling-*).
-    var p50UiMs = (D.UI_P50_BASE_MS + D.UI_P50_PER_USER_MS * a.users) * Math.pow(D.UI_VCPU_REF / a.vcpu, D.UI_VCPU_EXPONENT);
-    var uiBasis = a.vcpu >= 4 && a.vcpu <= 12 && a.users >= 10 && a.users <= 20 ? "measured" : "model";
-    var p50Ui = item(
-      fmt(p50UiMs / 1000, 1) + " s",
-      uiBasis,
-      "fit: (" + D.UI_P50_BASE_MS + " + " + D.UI_P50_PER_USER_MS + " x users) x (6 / vCPU)^" +
-        D.UI_VCPU_EXPONENT + "; RMSE " + fmt(D.UI_P50_RMSE_MS / 1000, 2) +
-        " s; measured at 4 to 12 vCPU, 10 to 20 users"
-    );
-    var p95Ui = item(
-      fmt((p50UiMs * D.UI_P95_OVER_P50) / 1000, 1) + " s",
-      uiBasis,
-      "p50 x " + D.UI_P95_OVER_P50 + " (median p95/p50 of the vCPU-scaling level means, range 1.6 to 4.8)"
-    );
+    var p50UiMs, p50Ui, p95Ui, uiBasis;
+    if (a.vcpu >= D.STANDARD_MIN_VCPU) {
+      // Standard install: measured at 8 to 32 vCPU with 15 to 45 s think time (UI_STANDARD_LEVELS).
+      var pg = uiStandardPageS(D, a.users);
+      p50UiMs = pg[0] * 1000;
+      var lvls = D.UI_STANDARD_PAGE_LEVELS;
+      uiBasis = a.users <= lvls[lvls.length - 1] ? "measured" : "model";
+      var why = "measured standard install, 8 to 32 vCPU, " + pg[2] + "; flat across vCPU";
+      p50Ui = item(fmt(pg[0], 1) + " s", uiBasis, why);
+      p95Ui = item(fmt(pg[1], 1) + " s", uiBasis, why);
+    } else {
+      // Small profile: joint fit over 4, 6, 8 and 12 vCPU at 10, 15 and 20 users (bench:vcpu-scaling-*).
+      p50UiMs = (D.UI_P50_BASE_MS + D.UI_P50_PER_USER_MS * a.users) * Math.pow(D.UI_VCPU_REF / a.vcpu, D.UI_VCPU_EXPONENT);
+      uiBasis = a.vcpu >= 4 && a.vcpu <= 12 && a.users >= 10 && a.users <= 20 ? "measured" : "model";
+      p50Ui = item(
+        fmt(p50UiMs / 1000, 1) + " s",
+        uiBasis,
+        "fit: (" + D.UI_P50_BASE_MS + " + " + D.UI_P50_PER_USER_MS + " x users) x (6 / vCPU)^" +
+          D.UI_VCPU_EXPONENT + "; RMSE " + fmt(D.UI_P50_RMSE_MS / 1000, 2) +
+          " s; measured at 4 to 12 vCPU, 10 to 20 users"
+      );
+      p95Ui = item(
+        fmt((p50UiMs * D.UI_P95_OVER_P50) / 1000, 1) + " s",
+        uiBasis,
+        "p50 x " + D.UI_P95_OVER_P50 + " (median p95/p50 of the vCPU-scaling level means, range 1.6 to 4.8)"
+      );
+    }
     var farExtraS = (a.steps_per_playbook * D.ROUND_TRIPS_PER_STEP * a.rtt_ms) / 1000;
     var share = farShare(a.ha, C);
     var p50Run, p95RunS;

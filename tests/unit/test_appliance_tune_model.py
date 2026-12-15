@@ -59,6 +59,8 @@ VCPU_SCALING_P50 = {
 def test_vcpu_fit_tracks_the_scaling_runs_within_the_stated_rmse():
     errs = []
     for (vcpu, users), bench_s in VCPU_SCALING_P50.items():
+        if vcpu >= D.STANDARD_MIN_VCPU:
+            continue  # standard boxes use the measured standard-install levels
         fitted = _seconds(M.advanced(M.Advanced(users=users, vcpu=vcpu)).p50_ui.value)
         errs.append((fitted - bench_s) ** 2)
     rmse = (sum(errs) / len(errs)) ** 0.5
@@ -226,3 +228,12 @@ def test_cpu_names_the_load_that_dominates():
 def test_more_than_40_analysts_warns_that_cores_do_not_help():
     r = M.advanced(M.Advanced(vcpu=32, ram_gb=128, users=60))
     assert any("does not help" in w for w in r.warnings)
+
+
+def test_standard_page_time_comes_from_the_measured_levels():
+    r = M.advanced(M.Advanced(users=3, vcpu=8))
+    assert r.p50_ui.basis == "measured"
+    assert _seconds(r.p50_ui.value) == 5.3  # held at the 20-analyst median, never extrapolated down
+    at40 = M.advanced(M.Advanced(users=40, vcpu=16))
+    assert _seconds(at40.p50_ui.value) == 6.4 and _seconds(at40.p95_ui.value) == 14.8
+    assert M.advanced(M.Advanced(users=40, vcpu=32)).p50_ui.value == at40.p50_ui.value  # flat across vCPU

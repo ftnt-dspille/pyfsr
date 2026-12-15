@@ -427,7 +427,7 @@
   }
 
   // Traffic lights for the three answer metrics.
-  function statusWord(st) { return st === "ok" ? "within target" : st === "tight" ? "close to target" : "over target"; }
+  function statusWord(st) { return st === "ok" ? "Within target" : st === "tight" ? "Close to target" : "Over target"; }
 
   function renderAnswer() {
     var ev = evaluation();

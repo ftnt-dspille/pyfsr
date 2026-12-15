@@ -110,7 +110,14 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
         "Latency",
         lambda n: (
             n.startswith(("UI_P50", "UI_P95", "UI_VCPU_"))
-            or n in {"NEAR_SECONDS_PER_STEP", "NEAR_SECONDS_PER_STEP_DOCS", "UI_15_BASELINE", "UI_STANDARD_LEVELS"}
+            or n
+            in {
+                "NEAR_SECONDS_PER_STEP",
+                "NEAR_SECONDS_PER_STEP_DOCS",
+                "UI_15_BASELINE",
+                "UI_STANDARD_LEVELS",
+                "UI_STANDARD_PAGE_LEVELS",
+            }
         ),
     ),
     ("Workload", lambda n: n in {"WORKLOAD_TIERS", "WORKLOAD_LAB", "PLAYBOOK_SIZE_STEPS"}),

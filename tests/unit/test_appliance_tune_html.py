@@ -211,8 +211,8 @@ def test_first_view_is_simple_and_details_are_collapsed():
         assert jargon not in first_view.lower(), jargon
     titles = re.findall(r"<details class=\"section\"[^>]*>\s*<summary>([^<]+)<small>", html)
     assert titles == [
+        "More workload detail",  # beside the SOC questions, so it sits in the inputs column
         "Use my own box",
-        "More workload detail",
         "Full breakdown",
         "Compare sizes",
         "Assumptions",

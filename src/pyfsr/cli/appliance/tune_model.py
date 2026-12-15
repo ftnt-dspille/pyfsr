@@ -278,20 +278,29 @@ def advanced(a: Advanced) -> Result:
         }
     months_to_fill = (pg_gb / growth_gb_month) if growth_gb_month else float("inf")
 
-    # Latency: joint fit over 4, 6, 8 and 12 vCPU at 10, 15 and 20 users (bench:vcpu-scaling-*).
-    p50_ui_ms = (D.UI_P50_BASE_MS + D.UI_P50_PER_USER_MS * a.users) * (D.UI_VCPU_REF / a.vcpu) ** D.UI_VCPU_EXPONENT
-    ui_basis = "measured" if (4 <= a.vcpu <= 12 and 10 <= a.users <= 20) else "model"
-    p50_ui = Item(
-        f"{p50_ui_ms / 1000:.1f} s",
-        ui_basis,
-        f"fit: ({D.UI_P50_BASE_MS} + {D.UI_P50_PER_USER_MS} x users) x (6 / vCPU)^{D.UI_VCPU_EXPONENT}; "
-        f"RMSE {D.UI_P50_RMSE_MS / 1000:.2f} s; measured at 4 to 12 vCPU, 10 to 20 users",
-    )
-    p95_ui = Item(
-        f"{p50_ui_ms * D.UI_P95_OVER_P50 / 1000:.1f} s",
-        ui_basis,
-        f"p50 x {D.UI_P95_OVER_P50} (median p95/p50 of the vCPU-scaling level means, range 1.6 to 4.8)",
-    )
+    if a.vcpu >= D.STANDARD_MIN_VCPU:
+        # Standard install: measured at 8 to 32 vCPU with 15 to 45 s think time (UI_STANDARD_LEVELS).
+        p50_s, p95_s, src = D.ui_standard_page_s(a.users)
+        p50_ui_ms = p50_s * 1000
+        ui_basis = "measured" if a.users <= D.UI_STANDARD_PAGE_LEVELS[-1] else "model"
+        why = f"measured standard install, 8 to 32 vCPU, {src}; flat across vCPU"
+        p50_ui = Item(f"{p50_s:.1f} s", ui_basis, why)
+        p95_ui = Item(f"{p95_s:.1f} s", ui_basis, why)
+    else:
+        # Small profile: joint fit over 4, 6, 8 and 12 vCPU at 10, 15 and 20 users (bench:vcpu-scaling-*).
+        p50_ui_ms = (D.UI_P50_BASE_MS + D.UI_P50_PER_USER_MS * a.users) * (D.UI_VCPU_REF / a.vcpu) ** D.UI_VCPU_EXPONENT
+        ui_basis = "measured" if (4 <= a.vcpu <= 12 and 10 <= a.users <= 20) else "model"
+        p50_ui = Item(
+            f"{p50_ui_ms / 1000:.1f} s",
+            ui_basis,
+            f"fit: ({D.UI_P50_BASE_MS} + {D.UI_P50_PER_USER_MS} x users) x (6 / vCPU)^{D.UI_VCPU_EXPONENT}; "
+            f"RMSE {D.UI_P50_RMSE_MS / 1000:.2f} s; measured at 4 to 12 vCPU, 10 to 20 users",
+        )
+        p95_ui = Item(
+            f"{p50_ui_ms * D.UI_P95_OVER_P50 / 1000:.1f} s",
+            ui_basis,
+            f"p50 x {D.UI_P95_OVER_P50} (median p95/p50 of the vCPU-scaling level means, range 1.6 to 4.8)",
+        )
     near_run_s = a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
     far_extra_s = a.steps_per_playbook * D.ROUND_TRIPS_PER_STEP * a.rtt_ms / 1000
     share = _far_share(a.ha)

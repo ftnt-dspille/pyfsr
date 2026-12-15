@@ -52,6 +52,39 @@ UI_STANDARD_LEVELS: dict[int, dict[int, tuple[float, float, float, float]]] = {
 UI_SUPPORTED_USERS_STANDARD = 40
 
 
+#: Analyst levels whose page times feed the standard-install estimate. 80 is left out: at 80 analysts 20% of
+#: requests failed at every size, so its p50 reads low.
+UI_STANDARD_PAGE_LEVELS = (20, 40, 60)
+
+
+def _median(xs: list[float]) -> float:
+    xs = sorted(xs)
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2
+
+
+def ui_standard_page_s(users: float) -> tuple[float, float, str]:
+    """Measured page time (p50 s, p95 s, source) for a standard box at this many analysts.
+
+    Page time did not fall with more vCPU (8 to 32), so each analyst level is the median over every measured
+    size; between levels it is interpolated, below the lowest it holds the lowest, above the highest it holds
+    the highest (the analyst limit warning covers that range).
+    """
+    pts = []
+    for lvl in UI_STANDARD_PAGE_LEVELS:
+        rows = [v[lvl] for v in UI_STANDARD_LEVELS.values() if lvl in v]
+        pts.append((lvl, _median([r[0] for r in rows]), _median([r[1] for r in rows]), len(rows)))
+    if users <= pts[0][0]:
+        lvl, p50, p95, n = pts[0]
+        return p50, p95, f"{lvl} analysts (median of {n} sizes)"
+    for (l0, a50, a95, _), (l1, b50, b95, _) in zip(pts, pts[1:], strict=False):
+        if users <= l1:
+            f = (users - l0) / (l1 - l0)
+            return a50 + f * (b50 - a50), a95 + f * (b95 - a95), f"between {l0} and {l1} analysts"
+    lvl, p50, p95, n = pts[-1]
+    return p50, p95, f"{lvl} analysts (median of {n} sizes)"
+
+
 def ui_supported_users(vcpu: float) -> int:
     """Measured analyst planning limit: the small-profile figure below 8 vCPU, the standard install's above."""
     return UI_SUPPORTED_USERS_STANDARD if vcpu >= 8 else UI_SUPPORTED_USERS_6VCPU
