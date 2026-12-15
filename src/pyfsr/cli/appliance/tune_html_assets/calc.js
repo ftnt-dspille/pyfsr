@@ -272,16 +272,18 @@
     var runCpu = runsS * perRun;
     var runBasis = standard
       ? "per-step isolated-run cost x " + pv(C, "data", "STANDARD_RUN_CPU_SCALE") +
-        " (net cost with 20 analysts, 8.7 vCPU-s per run over three runs, against 19.2 isolated), bench, standard install"
+        " (CPU a run needs on a busy box: 10.7 vCPU-s with its alert, three runs next to 20 analysts, against 23.7 isolated), bench, standard install"
       : pv(C, "data", "VCPU_SECONDS_PER_STEP") + " vCPU-s per step, bench, small profile";
     var aiCpu = (a.ai_per_day / 86400) * D.VCPU_SECONDS_PER_AI_INVESTIGATION;
     var pollCpu = ((a.connectors * a.polls_per_hour) / 3600) * D.VCPU_SECONDS_PER_POLL;
-    var alertCpu = standard ? (a.alerts_per_day / 86400) * D.VCPU_SECONDS_PER_ALERT : 0;
+    var alertCpu = standard ? (a.alerts_per_day / 86400) * D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE : 0;
     var parts = {
-      "background": D.VCPU_BASE,
+      "background": standard ? D.VCPU_BASE_STANDARD : D.VCPU_BASE,
       "playbooks": runCpu,
-      // Standard install: analysts are bounded by the measured 40-analyst limit; not added again.
-      "analysts": standard ? 0 : a.users * D.VCPU_PER_USER,
+      // Each load measured on its own and summed (standard install: VCPU_PER_ANALYST_STANDARD).
+      "analysts": !standard ? a.users * D.VCPU_PER_USER
+        : a.users <= 0 ? 0
+        : D.VCPU_ANALYSTS_FIXED_STANDARD + Math.min(a.users, uiSupportedUsers(a.vcpu, D)) * D.VCPU_PER_ANALYST_STANDARD,
       "alert ingestion": alertCpu,
       "connector polling": pollCpu,
       "AI": aiCpu
@@ -292,11 +294,13 @@
     var cpu = item(
       fmt(demand, 1) + " of " + a.vcpu + " vCPU (" + pct(cpuUtil, 0) + "), " + largestLoad(parts),
       "measured",
-      "base " + pv(C, "data", "VCPU_BASE") + " + runs " + fmt(runCpu, 2) + " (" +
-        runBasis + ") + alerts " + fmt(alertCpu, 2) + " (" + pv(C, "data", "VCPU_SECONDS_PER_ALERT") +
-        " vCPU-s each, bench) " +
-        (standard ? "+ analysts 0 (inside the measured 40-analyst limit) "
-          : "+ " + a.users + " users x " + pv(C, "data", "VCPU_PER_USER") + " (bench) ") +
+      "base " + (standard ? pv(C, "data", "VCPU_BASE_STANDARD") : pv(C, "data", "VCPU_BASE")) + " + runs " + fmt(runCpu, 2) + " (" +
+        runBasis + ") " +
+        (standard ? "+ alerts " + fmt(alertCpu, 2) + " (" + pv(C, "data", "VCPU_SECONDS_PER_ALERT") + " x " +
+            pv(C, "data", "STANDARD_RUN_CPU_SCALE") + " vCPU-s each, bench) + analysts " + fmt(parts["analysts"], 2) + " (" +
+            pv(C, "data", "VCPU_ANALYSTS_FIXED_STANDARD") + " + " + pv(C, "data", "VCPU_PER_ANALYST_STANDARD") +
+            " x up to " + uiSupportedUsers(a.vcpu, D) + " analysts, bench, 8 vCPU) "
+          : "+ alerts 0 + " + a.users + " users x " + pv(C, "data", "VCPU_PER_USER") + " (bench) ") +
         "+ AI " + fmt(aiCpu, 2) + " (model) + polls " + fmt(pollCpu, 2) + " (bench runs); average over the day, " +
         "no peak-hour factor (none was measured)"
     );
@@ -595,13 +599,8 @@
     var keys = ["CPU", "RAM", "run latency (p95 vs SLA)"];
     // More cores do not add analysts on the standard install: the analyst limit decides the box only below it.
     if (v < r.stdMin) keys.push("UI users (5% error rule)");
-    if (v === r.stdMin && beyondCombined(r.a, r.D)) return false;
     for (var i = 0; i < keys.length; i++) if (r.utils[keys[i]] > 1) return false;
     return r.numbers.ramFit <= g;
-  }
-  function beyondCombined(a, D) {
-    var runsH = runsPerDay(a) / 24;
-    return a.users > D.COMBINED_MEASURED_ANALYSTS && runsH > D.COMBINED_MEASURED_ALERTS_PER_HOUR;
   }
   function recommend(a, C) {
     var L = C.data.BOX_LADDER;
@@ -626,11 +625,6 @@
     if (u["RAM"] > 1 || n.ramFit > floor.ram_gb) out.push("RAM: needs " + n.ramFit + " GB; the box has " + floor.ram_gb + " GB");
     if (u["run latency (p95 vs SLA)"] > 1) {
       out.push("playbook p95 " + n.p95RunS.toFixed(0) + " s is over the " + a.sla_run_p95_s.toFixed(0) + " s target");
-    }
-    if (floor.vcpu === D.STANDARD_MIN_VCPU && beyondCombined(a, D)) {
-      out.push("analysts and playbooks together: " + a.users + " analysts with " + num0(runsPerDay(a) / 24) +
-        " runs an hour is past the measured edge of Standard (" + D.COMBINED_MEASURED_ANALYSTS + " analysts with " +
-        num0(D.COMBINED_MEASURED_ALERTS_PER_HOUR) + " runs an hour at 8 vCPU, 5% errors)");
     }
     if (floor.vcpu < D.STANDARD_MIN_VCPU && u["UI users (5% error rule)"] > 1) {
       out.push("analysts: " + a.users + " is over the " + uiSupportedUsers(floor.vcpu, D) + " measured on this box");

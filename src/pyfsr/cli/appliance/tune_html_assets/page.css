@@ -298,3 +298,13 @@ details.section.sub { margin-top: 24px; }
 .cli { margin: 8px 0; }
 .cli-line { display: flex; gap: 8px; align-items: flex-start; margin-top: 3px; }
 .cli-line code { flex: 1; min-width: 0; background: var(--chip); border-radius: 6px; padding: 6px 8px; overflow-wrap: anywhere; }
+
+/* Resource use in the answer card */
+.res { margin: 4px 0 14px; }
+.res-head { margin: 0 0 6px; font-size: 13px; color: var(--muted); }
+.res-head b { color: var(--ink); }
+.res-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 44px; gap: 10px; align-items: center; font-size: 13px; padding: 2px 0; }
+.res-row .bar { margin: 0; display: block; height: 8px; }
+.res-row .fill { display: block; }
+.res-row .res-v { text-align: right; font-variant-numeric: tabular-nums; }
+.res-bind .res-k { font-weight: 600; }

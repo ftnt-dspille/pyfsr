@@ -108,6 +108,11 @@ def _pct(x: float) -> str:
     return f"{Decimal(x * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)}%"
 
 
+def _f2(x: float) -> str:
+    """Two decimals, half up on the exact binary value (matches the page's toFixed)."""
+    return str(Decimal(x).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def _signed_pct(x: float) -> str:
     return ("+" if x >= 0 else "") + _pct(x)
 
@@ -137,16 +142,27 @@ def _run_cpu_basis(a: Advanced) -> str:
     if a.vcpu >= D.STANDARD_MIN_VCPU:
         return (
             ("per step type" if a.step_mix else "per-step")
-            + f" isolated-run cost x {D.STANDARD_RUN_CPU_SCALE} (net cost with 20 analysts, "
-            "8.7 vCPU-s per run over three runs, "
-            "against 19.2 isolated), bench, standard install"
+            + f" isolated-run cost x {D.STANDARD_RUN_CPU_SCALE} (CPU a run needs on a busy box: 10.7 vCPU-s "
+            "with its alert, three runs next to 20 analysts, against 23.7 isolated), bench, standard install"
         )
     return f"{D.VCPU_SECONDS_PER_STEP} vCPU-s per step, bench, small profile"
 
 
+def _analyst_cpu(a: Advanced) -> float:
+    """Analysts' CPU: the standard install's measured line, flat past the page-throughput limit; small: per user."""
+    if a.vcpu < D.STANDARD_MIN_VCPU:
+        return a.users * D.VCPU_PER_USER
+    if a.users <= 0:
+        return 0.0
+    n = min(a.users, D.ui_supported_users(a.vcpu))
+    return D.VCPU_ANALYSTS_FIXED_STANDARD + n * D.VCPU_PER_ANALYST_STANDARD
+
+
 def _alert_cpu(a: Advanced) -> float:
     """CPU of creating the alerts themselves (standard install; inside the per-step fit below it)."""
-    return a.alerts_per_day / 86400 * D.VCPU_SECONDS_PER_ALERT if a.vcpu >= D.STANDARD_MIN_VCPU else 0.0
+    if a.vcpu < D.STANDARD_MIN_VCPU:
+        return 0.0
+    return a.alerts_per_day / 86400 * D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE
 
 
 def _largest_load(parts: dict[str, float]) -> str:
@@ -227,11 +243,10 @@ def advanced(a: Advanced) -> Result:
     # CPU demand in vCPU, summed.
     alert_cpu = _alert_cpu(a)
     parts = {
-        "background": D.VCPU_BASE,
+        "background": D.VCPU_BASE_STANDARD if a.vcpu >= D.STANDARD_MIN_VCPU else D.VCPU_BASE,
         "playbooks": run_cpu,
-        # Standard install: analysts are bounded by the measured 40-analyst limit, measured on the whole box;
-        # their CPU is not added again. Small profile: the per-user figure of its own runs.
-        "analysts": 0.0 if a.vcpu >= D.STANDARD_MIN_VCPU else a.users * D.VCPU_PER_USER,
+        # Each load measured on its own and summed (standard install: VCPU_PER_ANALYST_STANDARD).
+        "analysts": _analyst_cpu(a),
         "alert ingestion": alert_cpu,
         "connector polling": poll_cpu,
         "AI": ai_cpu,
@@ -242,12 +257,13 @@ def advanced(a: Advanced) -> Result:
     cpu = Item(
         f"{demand:.1f} of {a.vcpu} vCPU ({_pct(cpu_util)}), {largest}",
         "measured",
-        f"base {D.VCPU_BASE} + runs {run_cpu:.2f} ({_run_cpu_basis(a)}) "
-        f"+ alerts {alert_cpu:.2f} ({D.VCPU_SECONDS_PER_ALERT} vCPU-s each, bench) "
+        f"base {parts['background']} + runs {_f2(run_cpu)} ({_run_cpu_basis(a)}) "
         + (
-            "+ analysts 0 (inside the measured 40-analyst limit) "
+            f"+ alerts {_f2(alert_cpu)} ({D.VCPU_SECONDS_PER_ALERT} x {D.STANDARD_RUN_CPU_SCALE} vCPU-s each, bench) "
+            f"+ analysts {_f2(parts['analysts'])} ({D.VCPU_ANALYSTS_FIXED_STANDARD} + {D.VCPU_PER_ANALYST_STANDARD} "
+            f"x up to {D.ui_supported_users(a.vcpu)} analysts, bench, 8 vCPU) "
             if a.vcpu >= D.STANDARD_MIN_VCPU
-            else f"+ {a.users} users x {D.VCPU_PER_USER} (bench) "
+            else f"+ alerts 0 + {a.users} users x {D.VCPU_PER_USER} (bench) "
         )
         + f"+ AI {ai_cpu:.2f} (model) + polls {poll_cpu:.2f} (bench runs); average over the day, "
         "no peak-hour factor (none was measured)",
@@ -565,15 +581,7 @@ def _fits(r: Result, box_vcpu: int, box_ram: int) -> bool:
     # analyst limit decides the box only below it, and above 40 the answer is a warning, not a bigger box.
     if box_vcpu < D.STANDARD_MIN_VCPU:
         keys.append("UI users (5% error rule)")
-    if box_vcpu == D.STANDARD_MIN_VCPU and _beyond_combined(r.inputs):
-        return False
     return all(u[k] <= 1 for k in keys) and r.numbers["ram_fit"] <= box_ram
-
-
-def _beyond_combined(a: Advanced) -> bool:
-    """Past the measured edge of Standard: more analysts AND more runs than the combined run."""
-    runs_h = a.runs_per_day() / 24
-    return a.users > D.COMBINED_MEASURED_ANALYSTS and runs_h > D.COMBINED_MEASURED_ALERTS_PER_HOUR
 
 
 def recommend(a: Advanced) -> dict[str, Any] | None:
@@ -602,13 +610,6 @@ def why_above(a: Advanced, floor: dict[str, Any]) -> list[str]:
         out.append(f"RAM: needs {n['ram_fit']} GB; the box has {floor['ram_gb']} GB")
     if u["run latency (p95 vs SLA)"] > 1:
         out.append(f"playbook p95 {n['p95_run_s']:.0f} s is over the {a.sla_run_p95_s:.0f} s target")
-    if floor["vcpu"] == D.STANDARD_MIN_VCPU and _beyond_combined(a):
-        out.append(
-            f"analysts and playbooks together: {a.users} analysts with {a.runs_per_day() / 24:,.0f} runs an hour "
-            "is past "
-            f"the measured edge of Standard ({D.COMBINED_MEASURED_ANALYSTS} analysts with "
-            f"{D.COMBINED_MEASURED_ALERTS_PER_HOUR:,} runs an hour at 8 vCPU, 5% errors)"
-        )
     if floor["vcpu"] < D.STANDARD_MIN_VCPU and u["UI users (5% error rule)"] > 1:
         out.append(f"analysts: {a.users} is over the {D.ui_supported_users(floor['vcpu'])} measured on this box")
     return out

@@ -520,12 +520,28 @@
       if (warns.length > 2) warnHtml += '<p class="warn-more">+' + (warns.length - 2) + ' more in <a href="#d-full">Full breakdown</a>.</p>';
     }
 
+    // Each resource against its own target; the fullest one decides the box.
+    var RES = [
+      ["CPU", "CPU (80% target)"],
+      ["UI users (5% error rule)", "Analyst page throughput (" + num(n.uiLimit) + " analysts)"],
+      ["RAM", "Memory (85% target)"],
+      ["run latency (p95 vs SLA)", "Playbook run time (target " + num(out.inputs.sla_run_p95_s) + " s)"]
+    ];
+    var resHtml = '<div class="res"><p class="res-head">Resource use, each against its target. Binding: <b>' +
+      esc(PLAIN[r.bindingKey]) + "</b></p>" + RES.map(function (x) {
+        var u = r.utils[x[0]], st = statusOf(u), w = Math.min(100, Math.round(u * 100));
+        return '<div class="res-row' + (x[0] === r.bindingKey ? " res-bind" : "") + '"><span class="res-k">' + esc(x[1]) +
+          '</span><span class="bar"><span class="fill st-' + st + '" style="width:' + w + '%"></span></span>' +
+          '<span class="res-v">' + Math.round(u * 100) + "%</span></div>";
+      }).join("") + "</div>";
+
     var specLine = out.inputs.vcpu + " vCPU · " + out.inputs.ram_gb + " GB RAM · " + diskText(out.inputs.disk_floor_gb) + " disk";
     body.innerHTML =
       '<h2 class="box-name" id="answer-name">' + esc(heading) + "</h2>" +
       '<p class="box-spec">' + esc(specLine) + "</p>" +
       '<p class="box-why ' + whyClass + '">' + esc(whyText) + "</p>" +
       '<div class="metrics">' + pages + runs + room + "</div>" +
+      resHtml +
       warnHtml +
       '<div class="answer-foot"><button type="button" class="small" id="btn-use-box">Use this box as my own box</button></div>';
     $("#btn-use-box").addEventListener("click", function () {

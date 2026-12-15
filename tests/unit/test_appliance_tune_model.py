@@ -215,18 +215,21 @@ def test_alerts_cost_cpu_on_their_own_on_the_standard_install():
     quiet = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=0, playbooks_per_day=0, connectors=0, users=0))
     busy = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=86400, playbooks_per_day=0, connectors=0, users=0))
     gained = float(busy.cpu.value.split()[0]) - float(quiet.cpu.value.split()[0])
-    assert gained == pytest.approx(D.VCPU_SECONDS_PER_ALERT, abs=0.06)  # one alert a second
+    # one alert a second, at the CPU an alert needs on a busy box
+    assert gained == pytest.approx(D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE, abs=0.06)
 
 
 def test_cpu_names_the_load_that_dominates():
     pb = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=20000, users=5))
     assert "mostly playbooks" in pb.cpu.value
-    # Small profile: analysts carry their measured per-user CPU. Standard install: bounded by the 40-analyst
-    # limit instead, never added to the CPU sum.
+    # Analysts carry their measured CPU on both installs; on the standard install it stops growing at the
+    # 40-analyst page-throughput limit.
     ui = M.advanced(M.Advanced(vcpu=6, ram_gb=24, alerts_per_day=10, users=20, connectors=0))
     assert "mostly analysts" in ui.cpu.value
     std = M.advanced(M.Advanced(vcpu=8, ram_gb=32, alerts_per_day=10, users=40, connectors=0))
-    assert "analysts" not in std.cpu.value
+    assert "mostly analysts" in std.cpu.value
+    more = M.advanced(M.Advanced(vcpu=8, ram_gb=32, alerts_per_day=10, users=80, connectors=0))
+    assert more.cpu.value == std.cpu.value
 
 
 def test_more_than_40_analysts_warns_that_cores_do_not_help():
@@ -293,15 +296,45 @@ D_LADDER = set(__import__("pyfsr.cli.appliance.tune_size_data", fromlist=["x"]).
 
 
 def test_measured_combined_run_is_the_edge_of_standard():
-    # 20 analysts + 1,200 alerts/hour with the 12-step playbook held at 8 vCPU (5% errors): Standard.
+    # 20 analysts + 1,200 alerts/hour with the 12-step playbook gave 5.0% and 5.7% errors at 8 vCPU, just past
+    # the 5% rule. The summed per-load CPU puts it just past the 80% target too: the next size, for CPU.
     b, _ = _box(28800, 20, 1)
-    assert (b["vcpu"], b["ram_gb"]) == (8, 32) and b["why"] == []
-    # One more analyst with more runs is past the measured edge: next size, citing it.
-    b, _ = _box(30000, 21, 1)
     assert (b["vcpu"], b["ram_gb"]) == (12, 48)
-    assert any("measured edge of Standard" in w for w in b["why"])
+    assert b["why"] and b["why"][0].startswith("CPU: the workload needs")
+    # Half the runs fits Standard.
+    b, _ = _box(14400, 20, 1)
+    assert (b["vcpu"], b["ram_gb"]) == (8, 32) and b["why"] == []
 
 
-def test_net_run_cost_comes_from_the_combined_run():
+def _cpu_vcpu(users, alerts_per_hour, vcpu=8):
+    a = M.Advanced(
+        vcpu=vcpu,
+        ram_gb=4 * vcpu,
+        users=users,
+        alerts_per_day=alerts_per_hour * 24,
+        playbooks_per_alert=1 if alerts_per_hour else 0,
+        steps_per_playbook=12,
+        connectors=0,
+    )
+    return float(M.advanced(a).cpu.value.split()[0])
+
+
+@pytest.mark.parametrize(
+    "users,per_hour,measured_pct",
+    # Average busy % measured at 8 vCPU (bench:e92-8v-*); the model sums single-load figures only.
+    [(20, 0, 37.4), (40, 0, 57.0), (20, 1200, 74.1), (20, 1200, 86.7)],
+)
+def test_summed_single_loads_predict_the_measured_cpu(users, per_hour, measured_pct):
+    predicted = _cpu_vcpu(users, per_hour) / 8 * 100
+    assert abs(predicted - measured_pct) <= 0.15 * measured_pct + 2
+
+
+def test_the_overloaded_combined_run_is_predicted_over_the_box():
+    # 20 analysts + 2,400/hour asked: 7.0% errors, 95% busy, only ~1,820/hour delivered.
+    assert _cpu_vcpu(20, 2400) > 8
+
+
+def test_net_run_cost_comes_from_the_combined_runs():
     a = M.Advanced(vcpu=8, ram_gb=32, steps_per_playbook=12)
-    assert abs(M._run_vcpu_seconds(a) - 8.7) < 1.0  # mean net cost of the three combined runs
+    with_alert = M._run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE
+    assert abs(with_alert - 10.7) < 0.3  # mean of the three combined runs, alert included
