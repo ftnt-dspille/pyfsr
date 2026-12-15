@@ -250,7 +250,8 @@ OPT_GB_LARGE = 150
 #: --mb-per-alert when alerts carry attachments.
 MB_PER_ALERT = 0.08
 #: Executed playbook log per run, KB (docs: sizing guide).
-#: Elasticsearch process and default 4 GB heap, MB (model: the heap plus the process).
+#: Elasticsearch process and default 4 GB heap, MB. Measured (bench:es-onoff, 8 vCPU / 32 GB box): stopping
+#: ES freed 5.0 GB of host memory; its unit held 5.4 GB. The index itself was too small there to size.
 ES_MB_PROCESS = 5000
 RUN_LOG_KB = 5
 #: Audit log per week at 5040 alerts/day, GB (docs: sizing guide).
