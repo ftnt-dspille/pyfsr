@@ -9,7 +9,7 @@ import json
 import re
 import shutil
 import subprocess
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
@@ -417,11 +417,13 @@ def test_smb_gives_standard_with_no_warning():
 
 
 @node
-def test_enterprise_gives_large_and_says_it_is_beyond_one_box():
+def test_enterprise_needs_more_than_the_largest_measured_box():
+    # 80,000 runs a day at the measured standard-install cost (5.5 + 0.79 x 10 vCPU-s) is about 12.4 vCPU of
+    # playbooks alone; with 25 analysts at the 80% target that is past 16 vCPU, the largest size measured.
     got = _tier_choice(_tier_advanced("enterprise"))
-    assert (got["box"]["vcpu"], got["box"]["ram_gb"]) == (16, 64)  # the Large size, the largest shown
-    assert got["box"]["beyond"] is True
-    assert any("analysts" in r for r in got["env"])  # 25 analysts is past the 15 measured on one box
+    assert got["box"]["vcpu"] > 16
+    adv = replace(_tier_advanced("enterprise"), vcpu=got["box"]["vcpu"], ram_gb=got["box"]["ram_gb"])
+    assert M.advanced(adv).headroom["UI users"].basis == "model"  # past the measured 8-16 vCPU range
 
 
 @node

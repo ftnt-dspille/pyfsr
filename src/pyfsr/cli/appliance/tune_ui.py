@@ -209,8 +209,31 @@ async def wait_app_state(
     return str(await handle.json_value())
 
 
-async def sign_in(page: Any, user: str, password: str) -> None:
-    """Sign in through the login form, as the scratch audit does; fail clearly if it does not work."""
+#: Gateway answers a person would retry: the single-process auth service drops a sign-in burst with 502.
+RETRY_STATUSES = (502, 503, 504)
+SIGN_IN_ATTEMPTS = 4
+
+
+async def sign_in(page: Any, user: str, password: str) -> int:
+    """Sign in through the login form; retry a gateway error (502/503/504) with back-off, as a person would.
+
+    Returns the number of retries it took (0 = first try). Any other failure raises at once.
+    """
+    for attempt in range(SIGN_IN_ATTEMPTS):
+        status = await _sign_in_once(page, user, password)
+        if status == 200:
+            return attempt
+        if status not in RETRY_STATUSES or attempt == SIGN_IN_ATTEMPTS - 1:
+            raise SignInError(
+                f"sign-in failed: POST {AUTH_PATH} returned HTTP {status}"
+                + (f" after {attempt + 1} attempts" if status in RETRY_STATUSES else " (check the user and password)")
+            )
+        await asyncio.sleep(2 ** (attempt + 1))
+        await page.goto(page.url.split("#")[0], wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+    raise AssertionError("unreachable")
+
+
+async def _sign_in_once(page: Any, user: str, password: str) -> int:
     try:
         await page.wait_for_selector(PASS_SELECTOR, timeout=NAV_TIMEOUT_MS)
     except Exception as exc:  # noqa: BLE001
@@ -222,11 +245,7 @@ async def sign_in(page: Any, user: str, password: str) -> None:
         await page.fill(PASS_SELECTOR, password, timeout=15_000)
         await page.click(SUBMIT_SELECTOR, timeout=15_000)
     response = await info.value
-    if response.status != 200:
-        raise SignInError(
-            f"sign-in failed: POST {AUTH_PATH} returned HTTP {response.status} "
-            "(check the user and password in the env file)"
-        )
+    return int(response.status)
 
 
 async def _one_audit(

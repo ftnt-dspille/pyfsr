@@ -33,6 +33,25 @@ UI_P95_OVER_P50 = 2.9
 #: 8 vCPU run (at 20 users). The user limit is therefore flat across 4 to 12 vCPU in the measured range.
 UI_ERROR_LIMIT = 0.05
 UI_SUPPORTED_USERS_6VCPU = 15  # planning limit; bench:thr1 (15 users at 4.4% error), 20 failed at 8.1%.
+#: Standard install, the box's own tunables (php-fpm 24 workers), analysts pausing 15 to 45 s between
+#: pages, 5-minute holds, sign-ins spread over 90 s (bench:e92-{8,12,16}v-think-ui-*). Per vCPU and users:
+#: (p50 s, p95 s, error rate, box CPU peak). Capacity is flat from 8 to 16 vCPU: the 24 php-fpm workers and
+#: a PostgreSQL connection per API request bind before the cores do (php-fpm hit max_children in every run).
+UI_STANDARD_LEVELS: dict[int, dict[int, tuple[float, float, float, float]]] = {
+    8: {20: (5.2, 8.0, 0.0, 1.00), 40: (6.4, 13.8, 0.017, 0.97), 60: (7.9, 34.4, 0.095, 0.98)},
+    12: {20: (5.4, 8.3, 0.0, 0.72), 40: (6.1, 12.5, 0.006, 0.91), 60: (9.9, 35.0, 0.034, 0.91)},
+    16: {40: (6.4, 14.8, 0.006, 0.71), 60: (13.4, 35.7, 0.020, 0.88), 80: (9.8, 80.4, 0.215, 0.95)},
+}
+#: Planning limit for the standard install: 40 analysts held under 2% error with p95 under 15 s at 8, 12 and
+#: 16 vCPU; 60 broke the 5% rule at 8 vCPU and put p95 over 30 s at 12 and 16.
+UI_SUPPORTED_USERS_STANDARD = 40
+
+
+def ui_supported_users(vcpu: float) -> int:
+    """Measured analyst planning limit: the small-profile figure below 8 vCPU, the standard install's above."""
+    return UI_SUPPORTED_USERS_STANDARD if vcpu >= 8 else UI_SUPPORTED_USERS_6VCPU
+
+
 #: Measured at 15 users on the baseline (bench:b15-rep): p50, p95, error rate, failed sign-ins.
 UI_15_BASELINE = {"p50_ms": 4049, "p95_ms": 13611, "error_rate": 0.0119, "failed_sign_ins": 1}
 
@@ -56,6 +75,13 @@ VCPU_PER_USER = 0.23
 #: presets). The 3-step runs measured 2.7 to 3.3 vCPU-s per run; this constant gives 4.8, so small
 #: playbooks are over-predicted (conservative). Two step counts cannot separate a base from the step cost.
 VCPU_SECONDS_PER_STEP = 1.6
+#: Standard install (8 vCPU and up, the box's own tunables): alert-triggered runs at 1,600 alerts/hour on
+#: 12 vCPU, 3, 6 and 10 steps, 81 runs each (bench:e92-12v-pb-s3/s6/s10): 7.89, 10.19, 13.40 vCPU-s per
+#: run. Least-squares line: 5.5 per run + 0.79 per step (residuals under 0.1 vCPU-s).
+VCPU_SECONDS_PER_RUN_STANDARD = 5.5
+VCPU_SECONDS_PER_STEP_STANDARD = 0.79
+#: Below this vCPU count the small-profile figures above apply; from it up, the standard install's.
+STANDARD_MIN_VCPU = 8
 #: Busy workers still size the celery pool (Little's law), not the CPU.
 VCPU_PER_BUSY_WORKER = 0.25  # simple path only (tune_size.size); the advanced model uses the measured per-run cost
 #: vCPU-seconds per AI investigation (model; pending a measured AI run).

@@ -91,12 +91,28 @@ def _far_share(ha: str) -> float:
     return {"single": 0.0, "ha2": 0.5, "ha3": D.FAR_NODE_SHARE_THREE_NODES}[ha]
 
 
+def _run_vcpu_seconds(a: Advanced) -> float:
+    """Measured CPU per playbook run: the standard install's fit from 8 vCPU up, the small profile's below."""
+    if a.vcpu >= D.STANDARD_MIN_VCPU:
+        return D.VCPU_SECONDS_PER_RUN_STANDARD + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
+    return a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP
+
+
+def _run_cpu_basis(a: Advanced) -> str:
+    if a.vcpu >= D.STANDARD_MIN_VCPU:
+        return (
+            f"{D.VCPU_SECONDS_PER_RUN_STANDARD} vCPU-s per run + {D.VCPU_SECONDS_PER_STEP_STANDARD} per step, "
+            "bench, standard install"
+        )
+    return f"{D.VCPU_SECONDS_PER_STEP} vCPU-s per step, bench, small profile"
+
+
 def _workflow_cpu_and_busy(a: Advanced) -> tuple[float, float, float, float]:
     runs_s = a.runs_per_day() / 86400
     near_run_s = a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP
     busy = runs_s * near_run_s  # Little's law: average busy workers (sizes the celery pool)
     # CPU per run, measured on alert-triggered runs: base per run plus per persisted step.
-    run_cpu = runs_s * a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP
+    run_cpu = runs_s * _run_vcpu_seconds(a)
     ai_cpu = a.ai_per_day / 86400 * D.VCPU_SECONDS_PER_AI_INVESTIGATION
     poll_cpu = a.connectors * a.polls_per_hour / 3600 * D.VCPU_SECONDS_PER_POLL
     return busy, run_cpu, ai_cpu, poll_cpu
@@ -127,7 +143,7 @@ def advanced(a: Advanced) -> Result:
     cpu = Item(
         f"{demand:.1f} of {a.vcpu} vCPU ({_pct(cpu_util)})",
         "measured",
-        f"base {D.VCPU_BASE} + runs {run_cpu:.2f} ({D.VCPU_SECONDS_PER_STEP} vCPU-s per step, bench) "
+        f"base {D.VCPU_BASE} + runs {run_cpu:.2f} ({_run_cpu_basis(a)}) "
         f"+ {a.users} users x {D.VCPU_PER_USER} (bench) "
         f"+ AI {ai_cpu:.2f} (model) + polls {poll_cpu:.2f} (model)",
     )
@@ -253,8 +269,8 @@ def advanced(a: Advanced) -> Result:
     p95_run = Item(f"{p95_run_s:.1f} s", "docs", "far node value when a far share exists; else near")
 
     # Headroom, and the binding constraint: the highest utilisation of the limits.
-    # The user limit does not scale with vCPU in the measured range (4 to 12 vCPU; see tune_size_data).
-    ui_limit = D.UI_SUPPORTED_USERS_6VCPU
+    # The user limit is flat within each measured range (4-12 vCPU small profile, 8-16 standard install).
+    ui_limit = D.ui_supported_users(a.vcpu)
     ui_util = a.users / ui_limit if ui_limit else float("inf")
     utils = {
         "CPU": cpu_util / D.CPU_TARGET_UTILISATION,
@@ -272,8 +288,13 @@ def advanced(a: Advanced) -> Result:
         "RAM": Item(f"{a.ram_gb - used_mb / 1024:.1f} GB free", "measured", "RAM at the bench figure"),
         "UI users": Item(
             f"{ui_limit:.0f} users supported ({a.users} now)",
-            "measured" if 4 <= a.vcpu <= 12 else "model",
-            "15 planning limit (flat across 4 to 12 vCPU); 20 users reached the p95 rule only at 8 vCPU",
+            "measured" if 4 <= a.vcpu <= 16 else "model",
+            (
+                f"{D.UI_SUPPORTED_USERS_STANDARD} planning limit, standard install (flat across 8 to 16 vCPU: "
+                "php-fpm workers bind first)"
+                if a.vcpu >= D.STANDARD_MIN_VCPU
+                else "15 planning limit, small profile (flat across 4 to 12 vCPU)"
+            ),
         ),
         "DB partition fill": Item(
             f"{months_to_fill:.0f} months to fill at this growth", "model", "pgsql partition over monthly growth"
@@ -283,6 +304,11 @@ def advanced(a: Advanced) -> Result:
         warnings.append("CPU demand exceeds the vCPU count: the box is saturated.")
     if a.users > 15 and a.vcpu <= 6:
         warnings.append("Above 15 users at 6 vCPU the bench failed the 5% error rule.")
+    if a.users > D.UI_SUPPORTED_USERS_STANDARD and a.vcpu >= D.STANDARD_MIN_VCPU:
+        warnings.append(
+            f"Above {D.UI_SUPPORTED_USERS_STANDARD} analysts more vCPU does not help on the standard tunables "
+            "(8, 12 and 16 vCPU measured the same): plan a second box, or raise php-fpm workers and re-measure."
+        )
     if a.rtt_ms and share == 0:
         warnings.append("RTT is set but the box is single-node: it has no far node, so RTT does not apply.")
     if not a.elasticsearch:

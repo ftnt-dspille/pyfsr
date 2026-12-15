@@ -64,7 +64,7 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
         "Targets",
         lambda n: (
             n.endswith("_TARGET_UTILISATION")
-            or n in {"UI_ERROR_LIMIT", "UI_SUPPORTED_USERS_6VCPU"}
+            or n in {"UI_ERROR_LIMIT", "UI_SUPPORTED_USERS_6VCPU", "UI_SUPPORTED_USERS_STANDARD"}
             or n.startswith(("GUIDE_MIN_", "GUIDE_REC_"))
             or n in {"ENVELOPE_ANALYSTS", "ENVELOPE_ALERTS_PER_HOUR"}
         ),
@@ -110,12 +110,15 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
         "Latency",
         lambda n: (
             n.startswith(("UI_P50", "UI_P95", "UI_VCPU_"))
-            or n in {"NEAR_SECONDS_PER_STEP", "NEAR_SECONDS_PER_STEP_DOCS", "UI_15_BASELINE"}
+            or n in {"NEAR_SECONDS_PER_STEP", "NEAR_SECONDS_PER_STEP_DOCS", "UI_15_BASELINE", "UI_STANDARD_LEVELS"}
         ),
     ),
     ("Workload", lambda n: n in {"WORKLOAD_TIERS", "WORKLOAD_LAB"}),
     ("HA", lambda n: n.startswith(("ROUND_TRIPS_", "FAR_NODE_"))),
-    ("CPU", lambda n: n.startswith("VCPU_") or n in {"CELERY_HEADROOM", "LAB_VCPU", "LAB_TESTED_VCPU"}),
+    (
+        "CPU",
+        lambda n: n.startswith("VCPU_") or n in {"CELERY_HEADROOM", "LAB_VCPU", "LAB_TESTED_VCPU", "STANDARD_MIN_VCPU"},
+    ),
 )
 
 

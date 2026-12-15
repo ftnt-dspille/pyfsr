@@ -48,6 +48,13 @@ class BenchUser:
     password: str = field(repr=False)
 
 
+#: Seconds over which a level's sign-ins are spread (uniformly at random).
+SIGN_IN_SPREAD_S = 3.0
+#: Pause between one page and the next (seconds, uniform). The default is a busy click-through;
+#: analysts reading records pause for tens of seconds.
+THINK_S = (0.5, 2.0)
+
+
 @dataclass
 class LevelTally:
     """Per-level measurements, filled by the session coroutines."""
@@ -57,6 +64,7 @@ class LevelTally:
     timeouts: dict[str, int] = field(default_factory=dict)
     sign_in_ms: list[float] = field(default_factory=list)
     failed_sign_ins: int = 0
+    sign_in_retries: int = 0
     sign_in_errors: list[str] = field(default_factory=list)
     sessions: int = 0
     active_at_end: int = 0
@@ -280,12 +288,12 @@ async def _session(
     ctx: Any, user: BenchUser, base: str, tally: LevelTally, hold_until: float, rng: random.Random
 ) -> None:
     tally.sessions += 1
-    await asyncio.sleep(rng.uniform(0.0, 3.0))  # stagger the sign-ins a little, as people do
+    await asyncio.sleep(rng.uniform(0.0, SIGN_IN_SPREAD_S))  # people do not all sign in at the same second
     page = await ctx.new_page()
     t0 = time.perf_counter()
     try:
         await page.goto(base + "/login", wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
-        await tune_ui.sign_in(page, user.login, user.password)
+        tally.sign_in_retries += await tune_ui.sign_in(page, user.login, user.password)
         await _visit(page, base, "/", "/")
     except Exception as e:  # noqa: BLE001 - a failed sign-in is counted with its reason, not timed
         tally.failed_sign_ins += 1
@@ -308,7 +316,7 @@ async def _session(
                 tally.ok(name, (time.perf_counter() - t) * 1000)
             except Exception as e:  # noqa: BLE001
                 tally.fail(name, timed_out="Timeout" in type(e).__name__ or "Timeout" in str(e))
-            await asyncio.sleep(rng.uniform(0.5, 2.0))  # think time between pages
+            await asyncio.sleep(rng.uniform(*THINK_S))  # think time between pages
     try:
         await tune_ui.wait_app_state(page, timeout_ms=5_000)
         tally.active_at_end += 1
@@ -391,6 +399,7 @@ def _level_summary(
         "hold_minutes": hold_minutes,
         "sessions": tally.sessions,
         "failed_sign_ins": tally.failed_sign_ins,
+        "sign_in_retries": tally.sign_in_retries,
         "sign_in_p50_ms": _pct(tally.sign_in_ms, 0.5),
         "active_at_end": tally.active_at_end,
         "requests": pages_attempted,

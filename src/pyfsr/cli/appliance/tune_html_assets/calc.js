@@ -184,7 +184,15 @@
     var runsS = runs / 86400;
     var nearRunS = a.steps_per_playbook * D.NEAR_SECONDS_PER_STEP;
     var busy = runsS * nearRunS;
-    var runCpu = runsS * a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP;
+    var standard = a.vcpu >= D.STANDARD_MIN_VCPU;
+    var perRun = standard
+      ? D.VCPU_SECONDS_PER_RUN_STANDARD + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
+      : a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP;
+    var runCpu = runsS * perRun;
+    var runBasis = standard
+      ? pv(C, "data", "VCPU_SECONDS_PER_RUN_STANDARD") + " vCPU-s per run + " +
+        pv(C, "data", "VCPU_SECONDS_PER_STEP_STANDARD") + " per step, bench, standard install"
+      : pv(C, "data", "VCPU_SECONDS_PER_STEP") + " vCPU-s per step, bench, small profile";
     var aiCpu = (a.ai_per_day / 86400) * D.VCPU_SECONDS_PER_AI_INVESTIGATION;
     var pollCpu = ((a.connectors * a.polls_per_hour) / 3600) * D.VCPU_SECONDS_PER_POLL;
     var demand = D.VCPU_BASE + runCpu + a.users * D.VCPU_PER_USER + aiCpu + pollCpu;
@@ -193,7 +201,7 @@
       fmt(demand, 1) + " of " + a.vcpu + " vCPU (" + pct(cpuUtil, 0) + ")",
       "measured",
       "base " + pv(C, "data", "VCPU_BASE") + " + runs " + fmt(runCpu, 2) + " (" +
-        pv(C, "data", "VCPU_SECONDS_PER_STEP") + " vCPU-s per step, bench) + " + a.users + " users x " +
+        runBasis + ") + " + a.users + " users x " +
         pv(C, "data", "VCPU_PER_USER") + " (bench) " +
         "+ AI " + fmt(aiCpu, 2) + " (model) + polls " + fmt(pollCpu, 2) + " (model)"
     );
@@ -339,8 +347,8 @@
     );
 
     // Headroom and the binding constraint.
-    // The user limit does not scale with vCPU in the measured range (4 to 12 vCPU; see tune_size_data).
-    var uiLimit = D.UI_SUPPORTED_USERS_6VCPU;
+    // The user limit is flat within each measured range (4-12 vCPU small profile, 8-16 standard install).
+    var uiLimit = a.vcpu >= 8 ? D.UI_SUPPORTED_USERS_STANDARD : D.UI_SUPPORTED_USERS_6VCPU;
     var uiUtil = uiLimit ? a.users / uiLimit : Infinity;
     var utils = {};
     utils["CPU"] = cpuUtil / D.CPU_TARGET_UTILISATION;
@@ -363,8 +371,11 @@
       RAM: item(fmt(a.ram_gb - usedMb / 1024, 1) + " GB free", "measured", "RAM at the bench figure"),
       "UI users": item(
         fmt(uiLimit, 0) + " users supported (" + a.users + " now)",
-        a.vcpu >= 4 && a.vcpu <= 12 ? "measured" : "model",
-        "15 planning limit (flat across 4 to 12 vCPU); 20 users reached the p95 rule only at 8 vCPU"
+        a.vcpu >= 4 && a.vcpu <= 16 ? "measured" : "model",
+        standard
+          ? D.UI_SUPPORTED_USERS_STANDARD + " planning limit, standard install (flat across 8 to 16 vCPU: " +
+              "php-fpm workers bind first)"
+          : "15 planning limit, small profile (flat across 4 to 12 vCPU)"
       ),
       "DB partition fill": item(
         fmt(monthsToFill, 0) + " months to fill at this growth",
@@ -378,6 +389,12 @@
     }
     if (a.users > 15 && a.vcpu <= 6) {
       warnings.push("Above 15 users at 6 vCPU the bench failed the 5% error rule.");
+    }
+    if (a.users > D.UI_SUPPORTED_USERS_STANDARD && standard) {
+      warnings.push(
+        "Above " + D.UI_SUPPORTED_USERS_STANDARD + " analysts more vCPU does not help on the standard tunables " +
+          "(8, 12 and 16 vCPU measured the same): plan a second box, or raise php-fpm workers and re-measure."
+      );
     }
     if (a.rtt_ms && share === 0) {
       warnings.push("RTT is set but the box is single-node: it has no far node, so RTT does not apply.");
