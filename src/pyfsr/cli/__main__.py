@@ -6,8 +6,14 @@ console script is wired as ``pyfsr = "pyfsr.cli.__main__:main"``.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .appliance.tune_model import Advanced
+
 import argparse
 import json
+import os
 import sys
 
 from . import _output
@@ -37,7 +43,7 @@ from .appliance import mq as mq_cmds
 from .appliance import php_fpm as php_fpm_cmds
 from .appliance import service as service_cmds
 from .appliance.facts import Facts
-from .appliance.transport import Transport, TransportError, make_transport
+from .appliance.transport import SSHTransport, Transport, TransportError, jump_opts, make_transport
 
 
 def _add_connection_args(p: argparse.ArgumentParser) -> None:
@@ -56,6 +62,12 @@ def _add_connection_args(p: argparse.ArgumentParser) -> None:
         "Distinct from --password: a key-auth box logs in without one but still needs sudo creds for csadm.",
     )
     g.add_argument("--port", type=int, default=22, help="SSH port (default: 22)")
+    g.add_argument(
+        "--ssh-jump",
+        dest="ssh_jump",
+        metavar="HOST",
+        help="reach the appliance through this jump host (ssh -J HOST); also ssh_jump in the instance profile",
+    )
     g.add_argument("--key", dest="key_path", help="SSH private key path")
     g.add_argument(
         "--insecure-skip-host-key-check",
@@ -87,6 +99,8 @@ def _make_transport(args: argparse.Namespace) -> Transport:
         t = InstanceRegistry.load().transport(instance)
         if getattr(args, "debug", None):
             t.debug = True
+        if getattr(args, "ssh_jump", None) and isinstance(t, SSHTransport):  # the flag wins over the profile
+            t.extra_ssh_opts = jump_opts(args.ssh_jump)
         return t
     return make_transport(
         host=args.host,
@@ -97,7 +111,32 @@ def _make_transport(args: argparse.Namespace) -> Transport:
         key_path=args.key_path,
         insecure_skip_host_key_check=args.insecure_skip_host_key_check,
         debug=getattr(args, "debug", None),
+        ssh_jump=getattr(args, "ssh_jump", None),
     )
+
+
+def _tune_transport(args: argparse.Namespace) -> Transport:
+    """The transport for a tune verb: quiet by default.
+
+    Per-call SSH logging (and the server banner behind it) shows only with ``--debug`` or ``-v``.
+    ``PYFSR_SSH_DEBUG`` and a profile's ``debug = true`` do not switch it on for tune.
+    """
+    t = _make_transport(args)
+    t.debug = bool(getattr(args, "debug", None) or getattr(args, "verbose", False))
+    return t
+
+
+def _profile_diagnose_script(args: argparse.Namespace) -> str | None:
+    """The local ``fsr_diagnose.sh`` copy from the instance profile or the environment, if any."""
+    instance = getattr(args, "instance", None)
+    if instance:
+        from ..instances import InstanceRegistry
+
+        reg = InstanceRegistry.load()
+        spec = reg.appliance_specs.get(reg.resolve(instance))
+        if spec is not None and spec.diagnose_script:
+            return spec.diagnose_script
+    return os.environ.get("PYFSR_APPLIANCE_DIAGNOSE_SCRIPT") or None
 
 
 def _make_facts(args: argparse.Namespace) -> Facts:
@@ -504,7 +543,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_diag.add_argument(
         "--local-script",
-        help="copy this local fsr_diagnose.sh to the box first (default: $FSR_DIAGNOSE_SCRIPT)",
+        dest="local_script",
+        help=(
+            "copy this local fsr_diagnose.sh to the box first "
+            "(default: $FSR_DIAGNOSE_SCRIPT or the profile's diagnose_script)"
+        ),
     )
     p_diag.add_argument(
         "--fix", action="store_true", help="offer each fix the report found and apply the ones you approve"
@@ -526,6 +569,203 @@ def build_parser() -> argparse.ArgumentParser:
     p_fpm_set.add_argument("value", type=int)
     p_fpm_set.add_argument("--yes", action="store_true", help="confirm the config change")
     p_fpm_set.set_defaults(func=cmd_php_fpm_set_max_children)
+
+    # --- tune group (backend tuning: show / profile / rollback / bench / report) ---
+    p_tune = asub.add_parser(
+        "tune",
+        help="backend tuning: show settings, apply a small or full profile, roll back, benchmark",
+        description=(
+            "Read the tuned settings and service state (show), plan or apply a profile (profile; "
+            "dry run unless --apply), restore a backup (rollback --yes), run a load and UI benchmark "
+            "(bench), or build an HTML report from bench results (report)."
+        ),
+    )
+    tunesub = p_tune.add_subparsers(dest="tune_command", required=True)
+
+    p_tune_show = tunesub.add_parser("show", help="current tuned settings, service memory and risk flags")
+    _add_connection_args(p_tune_show)
+    p_tune_show.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
+    _add_fmt(p_tune_show)
+    p_tune_show.set_defaults(func=cmd_tune_show)
+
+    p_tune_profile = tunesub.add_parser("profile", help="plan a profile (small or full); dry run unless --apply")
+    _add_connection_args(p_tune_profile)
+    p_tune_profile.add_argument(
+        "-v", "--verbose", action="store_true", help="show each SSH command and its exit status"
+    )
+    p_tune_profile.add_argument("name", choices=["small", "full"], help="profile to apply")
+    mode = p_tune_profile.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="print the planned diff and restarts (default)")
+    mode.add_argument("--apply", action="store_true", help="back up, edit, restart affected units, verify")
+    p_tune_profile.add_argument(
+        "--no-es",
+        action="store_true",
+        help="small only, opt-in: stop and mask Elasticsearch (breaks global search and the FortiAI KB)",
+    )
+    p_tune_profile.add_argument(
+        "--diagnose-script",
+        help="local copy of fsr_diagnose.sh to run for verification (uploaded for the run only)",
+    )
+    p_tune_profile.set_defaults(func=cmd_tune_profile)
+
+    p_tune_size = tunesub.add_parser(
+        "size", help="recommend vCPU, RAM, disk and settings for a workload; --apply sets them on a box"
+    )
+    _add_connection_args(p_tune_size)
+    p_tune_size.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
+    p_tune_size.add_argument(
+        "--alerts-per-hour", type=float, default=100, help="sustained alerts per hour (default 100)"
+    )
+    p_tune_size.add_argument(
+        "--alerts-per-day", type=float, help="advanced: alerts per day (overrides --alerts-per-hour; the page's unit)"
+    )
+    p_tune_size.add_argument(
+        "--scenario",
+        metavar="FILE",
+        help="size from a scenario JSON exported by the sizing page (fortisoar-sizing-scenario.json)",
+    )
+    p_tune_size.add_argument("--playbooks-per-alert", type=float, default=4, help="playbook runs per alert (default 4)")
+    p_tune_size.add_argument("--users", type=int, default=5, help="concurrent signed-in UI users (default 5)")
+    p_tune_size.add_argument(
+        "--playbook-seconds", type=float, default=30, help="average playbook run time in seconds (default 30)"
+    )
+    p_tune_size.add_argument("--alert-days", type=int, default=90, help="days alerts are kept (default 90)")
+    p_tune_size.add_argument("--log-days", type=int, default=15, help="executed playbook log retention (default 15)")
+    p_tune_size.add_argument("--audit-days", type=int, default=90, help="audit log retention (default 90)")
+    p_tune_size.add_argument(
+        "--mb-per-alert", type=float, default=0.1, help="stored MB per alert incl. attachments (default 0.1, measured)"
+    )
+    p_tune_size.add_argument("--elasticsearch", action="store_true", help="Elasticsearch stays on (global search)")
+    p_tune_size.add_argument(
+        "--preset",
+        choices=["lab", "standard", "recommended", "large-ha"],
+        help="show a recommended size (CPU, RAM, disk by partition, load envelope, settings)",
+    )
+    p_tune_size.add_argument(
+        "--advanced",
+        action="store_true",
+        help="model a detailed workload: incidents, playbook steps, AI, connector polling, HA and RTT",
+    )
+    p_tune_size.add_argument("--incidents-per-day", type=float, default=0, help="advanced: incidents per day")
+    p_tune_size.add_argument(
+        "--playbooks-per-day", type=float, help="advanced: playbook runs per day (default: --playbooks-per-alert)"
+    )
+    p_tune_size.add_argument(
+        "--steps", type=float, default=12, help="advanced: average steps per playbook (default 12)"
+    )
+    p_tune_size.add_argument(
+        "--playbook-size",
+        choices=["simple", "typical", "heavy"],
+        help="advanced: playbook size in plain words (5, 12 or 25 steps); overrides --steps",
+    )
+    p_tune_size.add_argument("--ai-per-day", type=float, default=0, help="advanced: AI investigations per day")
+    p_tune_size.add_argument("--connectors", type=int, default=2, help="advanced: polling connectors (default 2)")
+    p_tune_size.add_argument("--polls-per-hour", type=float, default=12, help="advanced: polls per connector per hour")
+    p_tune_size.add_argument("--ha", choices=["single", "ha2", "ha3"], default="single", help="advanced: HA mode")
+    p_tune_size.add_argument("--rtt-ms", type=float, default=0, help="advanced: round-trip time between HA nodes, ms")
+    p_tune_size.add_argument("--vcpu", type=int, default=6, help="advanced: vCPU of the box being sized (default 6)")
+    p_tune_size.add_argument("--ram-gb", type=int, default=12, help="advanced: RAM of the box being sized (default 12)")
+    p_tune_size.add_argument("--json", action="store_true", help="print JSON")
+    p_tune_size.add_argument(
+        "--html", metavar="OUT", help="write the interactive sizing calculator as one self-contained HTML file"
+    )
+    p_tune_size.add_argument(
+        "--apply", action="store_true", help="set the sized values on the box (back up, edit, restart, verify)"
+    )
+    p_tune_size.add_argument("--diagnose-script", help="local copy of fsr_diagnose.sh for verification")
+    p_tune_size.set_defaults(func=cmd_tune_size)
+
+    p_tune_apply = tunesub.add_parser(
+        "apply",
+        help="take a sizing copied from the calculator page, plan it on a box (dry run unless --apply), check the box",
+    )
+    _add_connection_args(p_tune_apply)
+    p_tune_apply.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
+    p_tune_apply.add_argument(
+        "--from",
+        dest="source",
+        required=True,
+        help="the page's 'Copy for pyfsr' link or blob, a scenario .json from Export, or - for stdin",
+    )
+    p_tune_apply.add_argument(
+        "--json", action="store_true", help="print the settings, plan notes and box check as JSON"
+    )
+    p_tune_apply.add_argument(
+        "--apply", action="store_true", help="set the values on the box (back up, edit, restart, verify)"
+    )
+    p_tune_apply.add_argument("--diagnose-script", help="local copy of fsr_diagnose.sh for verification")
+    p_tune_apply.set_defaults(func=cmd_tune_apply)
+
+    p_tune_rb = tunesub.add_parser("rollback", help="restore a backup under /root/pyfsr-tune and restart (gated)")
+    _add_connection_args(p_tune_rb)
+    p_tune_rb.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
+    p_tune_rb.add_argument("ts", nargs="?", help="backup name (YYYYMMDD-HHMMSS); default: the newest")
+    p_tune_rb.add_argument("--yes", action="store_true", help="confirm the rollback")
+    p_tune_rb.add_argument("--diagnose-script", help="local copy of fsr_diagnose.sh for verification")
+    p_tune_rb.set_defaults(func=cmd_tune_rollback)
+
+    p_tune_bench = tunesub.add_parser(
+        "bench", help="load + API/playbook + UI checks; records settings at start and end"
+    )
+    _add_connection_args(p_tune_bench)
+    p_tune_bench.add_argument("-v", "--verbose", action="store_true", help="show each SSH command and its exit status")
+    p_tune_bench.add_argument("--env-file", help="FSR_* env file for the API client and the UI audit")
+    p_tune_bench.add_argument("--label", default="run", help="name for this run in the results file")
+    p_tune_bench.add_argument(
+        "--rate",
+        type=int,
+        default=100,
+        help="sustained alerts per hour (default 100: the small-profile definition, 100 alerts/hour with a few "
+        "playbooks per alert and no noticeable UI difference)",
+    )
+    p_tune_bench.add_argument("--minutes", type=float, default=60.0, help="sustained phase length (default 60)")
+    p_tune_bench.add_argument(
+        "--burst", type=int, default=10, help="alerts created up front, about 1 per second (default 10)"
+    )
+    p_tune_bench.add_argument(
+        "--browser-channel",
+        dest="browser_channel",
+        help="browser for the UI audit: chrome (installed Google Chrome), chromium (Playwright's bundled "
+        "Chromium) or any Playwright channel; default: chrome when Google Chrome is installed, else chromium",
+    )
+    p_tune_bench.add_argument(
+        "--ui-audit", type=int, default=0, metavar="N", help="UI cache audit repeats (needs pyfsr[tune]); 0 skips it"
+    )
+    p_tune_bench.add_argument(
+        "--ui-users",
+        metavar="LEVELS",
+        help="ramp concurrent signed-in users, e.g. 10,25,50,100 (the first level is the baseline); creates "
+        "bench-NNN accounts with the SOC Analyst role and deletes them afterwards (needs --yes and pyfsr[tune])",
+    )
+    p_tune_bench.add_argument(
+        "--ui-hold-minutes",
+        type=float,
+        default=5.0,
+        metavar="M",
+        help="how long each --ui-users level holds (default 5)",
+    )
+    p_tune_bench.add_argument(
+        "--ui-browsers-per-process",
+        type=int,
+        default=10,
+        metavar="K",
+        help="browser contexts sharing one browser process in a --ui-users level (default 10)",
+    )
+    p_tune_bench.add_argument(
+        "--no-load", action="store_true", help="read-only: no alerts, no playbook probe (API and UI checks only)"
+    )
+    p_tune_bench.add_argument(
+        "--yes",
+        action="store_true",
+        help="allow the load to create and delete its own tagged alerts and probe playbook",
+    )
+    p_tune_bench.add_argument("--out-dir", default="fsr-tune-results", help="folder for the results JSON")
+    p_tune_bench.set_defaults(func=cmd_tune_bench)
+
+    p_tune_report = tunesub.add_parser("report", help="build an HTML report from bench results")
+    p_tune_report.add_argument("dir", nargs="?", default="fsr-tune-results", help="folder of results JSON")
+    p_tune_report.add_argument("-o", "--output", default="report.html", help="HTML file to write")
+    p_tune_report.set_defaults(func=cmd_tune_report)
 
     # --- playbook group (top-level; API-based, distinct from the SSH appliance group) ---
     p_pb = sub.add_parser(
@@ -1228,7 +1468,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     print("pyfsr checks:")
     print(diagnose_cmds.render(findings))
     path = args.script
-    local = args.local_script or os.environ.get("FSR_DIAGNOSE_SCRIPT")
+    local = args.local_script or os.environ.get("FSR_DIAGNOSE_SCRIPT") or _profile_diagnose_script(args)
     if local:
         path = diagnose_cmds.push(t, local)
     try:
@@ -1263,6 +1503,212 @@ def cmd_php_fpm_status(args: argparse.Namespace) -> int:
 def cmd_php_fpm_set_max_children(args: argparse.Namespace) -> int:
     st = php_fpm_cmds.set_max_children(_make_transport(args), args.value, yes=args.yes)
     print(f"{st.conf}: pm.max_children={st.max_children}; php-fpm reloaded gracefully")
+    return 0
+
+
+# --- tune handlers -------------------------------------------------------
+def cmd_tune_show(args: argparse.Namespace) -> int:
+    from .appliance import tune as tune_cmds
+
+    state = tune_cmds.read_state(_tune_transport(args))
+    if getattr(args, "fmt", "table") == "json":
+        print(json.dumps(tune_cmds.settings_view(state), indent=2))
+    else:
+        print(tune_cmds.render_show(state))
+    return 0
+
+
+def cmd_tune_profile(args: argparse.Namespace) -> int:
+    from .appliance import tune as tune_cmds
+
+    transport = _tune_transport(args)
+    state = tune_cmds.read_state(transport)
+    plan = tune_cmds.build_plan(state, args.name, no_es=args.no_es)
+    if not args.apply:
+        print(tune_cmds.render_plan(plan, dry_run=True))
+        return 1 if plan.errors else 0
+    if plan.errors:
+        print(tune_cmds.render_plan(plan, dry_run=False), file=sys.stderr)
+        return 1
+    result = tune_cmds.apply_plan(
+        transport, plan, diagnose_script=args.diagnose_script or _profile_diagnose_script(args)
+    )
+    print(tune_cmds.render_result(result, verb="apply"))
+    return 0
+
+
+def _advanced_from_args(args: argparse.Namespace) -> Advanced:
+    """The advanced workload from ``tune size`` flags (the page's Apply-to-a-box line uses the same flags)."""
+    from .appliance import tune_model
+
+    return tune_model.Advanced(
+        alerts_per_day=args.alerts_per_day if args.alerts_per_day is not None else args.alerts_per_hour * 24,
+        incidents_per_day=args.incidents_per_day,
+        playbooks_per_day=args.playbooks_per_day,
+        playbooks_per_alert=args.playbooks_per_alert,
+        steps_per_playbook=(tune_model.D.PLAYBOOK_SIZE_STEPS[args.playbook_size] if args.playbook_size else args.steps),
+        users=args.users,
+        ai_per_day=args.ai_per_day,
+        connectors=args.connectors,
+        polls_per_hour=args.polls_per_hour,
+        alert_days=args.alert_days,
+        log_days=args.log_days,
+        audit_days=args.audit_days,
+        mb_per_alert=args.mb_per_alert,
+        elasticsearch=args.elasticsearch,
+        ha=args.ha,
+        rtt_ms=args.rtt_ms,
+        vcpu=args.vcpu,
+        ram_gb=args.ram_gb,
+    )
+
+
+def cmd_tune_size(args: argparse.Namespace) -> int:
+    from .appliance import tune_size
+
+    if args.html:
+        from .appliance import tune_html
+
+        with open(args.html, "w", encoding="utf-8") as f:
+            f.write(tune_html.render_html())
+        print(f"wrote {args.html}")
+        return 0
+
+    if args.preset or args.advanced or args.scenario:
+        from .appliance import tune_model
+
+        if args.scenario:
+            r = tune_model.advanced(tune_model.advanced_from_scenario(args.scenario))
+        elif args.preset:
+            r = tune_model.preset(args.preset)
+        else:
+            r = tune_model.advanced(_advanced_from_args(args))
+        print(json.dumps(r.as_dict(), indent=2, default=str) if args.json else tune_model.render(r))
+        if not (args.apply or args.host or args.instance):
+            return 0
+        # A box was named: show what these settings would change on it (dry run), or set them with --apply.
+        return _tune_apply_table(args, {k: (i.value, f"sized: {i.reason}") for k, i in r.settings.items()})
+
+    sizing = tune_size.size(
+        tune_size.Workload(
+            alerts_per_hour=args.alerts_per_hour,
+            playbooks_per_alert=args.playbooks_per_alert,
+            users=args.users,
+            playbook_seconds=args.playbook_seconds,
+            alert_days=args.alert_days,
+            log_days=args.log_days,
+            audit_days=args.audit_days,
+            mb_per_alert=args.mb_per_alert,
+            elasticsearch=args.elasticsearch,
+        )
+    )
+    print(json.dumps(sizing.as_dict(), indent=2) if args.json else tune_size.render(sizing))
+    if not args.apply:
+        return 0
+    from .appliance import tune as tune_cmds
+
+    transport = _tune_transport(args)
+    plan = tune_cmds.build_plan(tune_cmds.read_state(transport), "sized", table=sizing.profile_table())
+    if plan.errors:
+        print(tune_cmds.render_plan(plan, dry_run=False), file=sys.stderr)
+        return 1
+    result = tune_cmds.apply_plan(
+        transport, plan, diagnose_script=args.diagnose_script or _profile_diagnose_script(args)
+    )
+    print(tune_cmds.render_result(result, verb="apply"))
+    return 0
+
+
+def _tune_apply_table(args: argparse.Namespace, table: dict[str, tuple[str, str]]) -> int:
+    """Plan ``table`` against the box; print the plan (dry run) or apply it with ``--apply``."""
+    from .appliance import tune as tune_cmds
+
+    transport = _tune_transport(args)
+    plan = tune_cmds.build_plan(tune_cmds.read_state(transport), "sized", table=table, raise_only=True)
+    if plan.errors or not args.apply:
+        print(tune_cmds.render_plan(plan, dry_run=True), file=sys.stderr if plan.errors else sys.stdout)
+        return 1 if plan.errors else 0
+    result = tune_cmds.apply_plan(
+        transport, plan, diagnose_script=args.diagnose_script or _profile_diagnose_script(args)
+    )
+    print(tune_cmds.render_result(result, verb="apply"))
+    return 0
+
+
+def cmd_tune_apply(args: argparse.Namespace) -> int:
+    from .appliance import tune_apply
+
+    source = sys.stdin.read() if args.source == "-" else args.source
+    try:
+        page = tune_apply.decode(source)
+        r, notes = tune_apply.recompute(page)
+    except ValueError as e:
+        print(f"tune apply: {e}", file=sys.stderr)
+        return 2
+    print(
+        f"recommended (pyfsr, from the page's inputs): {r.inputs.vcpu} vCPU, {r.inputs.ram_gb} GB RAM, "
+        f"{r.inputs.disk_floor_gb} GB disk; "
+        f"{r.inputs.users} analysts, {r.inputs.alerts_per_day:g} alerts a day"
+        + (f"; {len(page.coeff)} edited assumption(s)" if page.coeff else "")
+    )
+    for n in notes:
+        print(f"  note: {n}")
+    rc = _tune_apply_table(args, {k: (i.value, f"sized: {i.reason}") for k, i in r.settings.items()})
+    rows = tune_apply.check(tune_apply.read_facts(_tune_transport(args)), r)
+    print(json.dumps(rows, indent=2) if args.json else tune_apply.render_check(rows))
+    return rc
+
+
+def cmd_tune_rollback(args: argparse.Namespace) -> int:
+    from .appliance import tune as tune_cmds
+
+    if not args.yes:
+        print("refusing to roll back without --yes (the backup's files replace the current ones)", file=sys.stderr)
+        return 2
+    result = tune_cmds.rollback(
+        _tune_transport(args), args.ts, diagnose_script=args.diagnose_script or _profile_diagnose_script(args)
+    )
+    print(tune_cmds.render_result(result, verb="rollback"))
+    return 0
+
+
+def cmd_tune_bench(args: argparse.Namespace) -> int:
+    from .appliance import tune_bench as bench_cmds
+
+    ui_arg = getattr(args, "ui_users", None)
+    if (not args.no_load or ui_arg) and not args.yes:
+        print(
+            "bench creates and then deletes its own tagged alerts and a probe playbook on the box"
+            + (", and bench user accounts for --ui-users" if ui_arg else "")
+            + ".\nRe-run with --yes to allow that, or with --no-load for a read-only run (not with --ui-users).",
+            file=sys.stderr,
+        )
+        return 2
+    ui_users = [int(x) for x in ui_arg.split(",") if x.strip()] if ui_arg else None
+    path = bench_cmds.run(
+        transport=_tune_transport(args),
+        env_file=args.env_file,
+        browser_channel=args.browser_channel,
+        label=args.label,
+        rate_per_hour=args.rate,
+        minutes=args.minutes,
+        burst=args.burst,
+        ui_repeats=args.ui_audit,
+        load=not args.no_load,
+        out_dir=args.out_dir,
+        ui_users=ui_users,
+        ui_hold_minutes=getattr(args, "ui_hold_minutes", 5.0),
+        ui_browsers_per_process=getattr(args, "ui_browsers_per_process", 10),
+    )
+    print(f"results: {path}")
+    return 0
+
+
+def cmd_tune_report(args: argparse.Namespace) -> int:
+    from .appliance import tune_report
+
+    out = tune_report.write(args.dir, args.output)
+    print(f"report: {out}")
     return 0
 
 

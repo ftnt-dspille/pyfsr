@@ -1,0 +1,666 @@
+{
+  "ramp": [
+    {
+      "label": "ui-ramp-baseline",
+      "date": "2026-12-12",
+      "client_hosts": 1,
+      "hold_minutes": 3.0,
+      "stopped": "p95 31147 ms above 2x the baseline 12564 ms",
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "10",
+        "uwsgi.sealab.processes": "4",
+        "php.max_children": "12",
+        "php.start_servers": "2",
+        "php.min_spare_servers": "1",
+        "php.max_spare_servers": "3",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "512MB",
+        "pg.max_connections": "100"
+      },
+      "levels": [
+        {
+          "users": 10,
+          "requests": 192,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0297,
+          "p50_ms": 4827,
+          "p95_ms": 12564,
+          "sign_in_p50_ms": 16697,
+          "cpu_peak": 92.0
+        },
+        {
+          "users": 25,
+          "requests": 256,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0178,
+          "p50_ms": 11550,
+          "p95_ms": 31147,
+          "sign_in_p50_ms": 46329,
+          "cpu_peak": 100.0
+        }
+      ]
+    },
+    {
+      "label": "ui-ramp-split3",
+      "date": "2026-12-12",
+      "client_hosts": 2,
+      "hold_minutes": 3.0,
+      "stopped": "error rate 5.5% above 5%",
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 10,
+          "requests": 268,
+          "failed_sign_ins": 0,
+          "error_rate": 0.018,
+          "p50_ms": 3165,
+          "p95_ms": 11256,
+          "sign_in_p50_ms": 15126,
+          "cpu_peak": 96.0
+        },
+        {
+          "users": 25,
+          "requests": 360,
+          "failed_sign_ins": 1,
+          "error_rate": 0.0545,
+          "p50_ms": 5956,
+          "p95_ms": 13093,
+          "sign_in_p50_ms": 22100,
+          "cpu_peak": 99.0
+        },
+        {
+          "users": 50,
+          "requests": 376,
+          "failed_sign_ins": 16,
+          "error_rate": 0.0728,
+          "p50_ms": 9891,
+          "p95_ms": 23644,
+          "sign_in_p50_ms": 38199,
+          "cpu_peak": 99.0
+        }
+      ]
+    },
+    {
+      "label": "b15-rep",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 3.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 15,
+          "requests": 320,
+          "failed_sign_ins": 1,
+          "error_rate": 0.0119,
+          "p50_ms": 4049,
+          "p95_ms": 13611,
+          "sign_in_p50_ms": 12328,
+          "cpu_peak": 99.0
+        }
+      ]
+    },
+    {
+      "label": "exp-celery4",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 3.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "4,2",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 15,
+          "requests": 348,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0193,
+          "p50_ms": 3772,
+          "p95_ms": 12719,
+          "sign_in_p50_ms": 17996,
+          "cpu_peak": 94.0
+        }
+      ]
+    },
+    {
+      "label": "exp-php12",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 3.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "12",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 15,
+          "requests": 280,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0169,
+          "p50_ms": 4642,
+          "p95_ms": 17227,
+          "sign_in_p50_ms": 23618,
+          "cpu_peak": 100.0
+        }
+      ]
+    },
+    {
+      "label": "exp-php45",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 3.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "45",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 15,
+          "requests": 328,
+          "failed_sign_ins": 1,
+          "error_rate": 0.0233,
+          "p50_ms": 3988,
+          "p95_ms": 12330,
+          "sign_in_p50_ms": 12407,
+          "cpu_peak": 97.0
+        }
+      ]
+    },
+    {
+      "label": "exp-sealab10",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 3.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "10",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 15,
+          "requests": 288,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0165,
+          "p50_ms": 5155,
+          "p95_ms": 16110,
+          "sign_in_p50_ms": 18882,
+          "cpu_peak": 78.0
+        }
+      ]
+    },
+    {
+      "label": "rerun-b20",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 3.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 20,
+          "requests": 264,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0423,
+          "p50_ms": 5628,
+          "p95_ms": 33508,
+          "sign_in_p50_ms": 17795,
+          "cpu_peak": 98.0
+        }
+      ]
+    },
+    {
+      "label": "rerun-pg256",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 3.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "256MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 15,
+          "requests": 256,
+          "failed_sign_ins": 1,
+          "error_rate": 0.0221,
+          "p50_ms": 5685,
+          "p95_ms": 15629,
+          "sign_in_p50_ms": 11026,
+          "cpu_peak": 59.0
+        }
+      ]
+    },
+    {
+      "label": "thr1",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 3.0,
+      "stopped": "error rate 8.1% above 5%",
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 10,
+          "requests": 200,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0381,
+          "p50_ms": 3282,
+          "p95_ms": 17111,
+          "sign_in_p50_ms": 12422,
+          "cpu_peak": 82.0
+        },
+        {
+          "users": 15,
+          "requests": 304,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0439,
+          "p50_ms": 3575,
+          "p95_ms": 11568,
+          "sign_in_p50_ms": 18310,
+          "cpu_peak": 92.0
+        },
+        {
+          "users": 20,
+          "requests": 264,
+          "failed_sign_ins": 4,
+          "error_rate": 0.081,
+          "p50_ms": 4526,
+          "p95_ms": 14421,
+          "sign_in_p50_ms": 15291,
+          "cpu_peak": 93.0
+        },
+        {
+          "users": 25,
+          "requests": 304,
+          "failed_sign_ins": 2,
+          "error_rate": 0.0426,
+          "p50_ms": 5684,
+          "p95_ms": 39380,
+          "sign_in_p50_ms": 19741,
+          "cpu_peak": 93.0
+        }
+      ]
+    },
+    {
+      "label": "vcpu12",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 2.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 10,
+          "requests": 216,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0088,
+          "p50_ms": 2306,
+          "p95_ms": 11089,
+          "sign_in_p50_ms": 14317,
+          "cpu_peak": 88.0
+        },
+        {
+          "users": 15,
+          "requests": 288,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0066,
+          "p50_ms": 3086,
+          "p95_ms": 10778,
+          "sign_in_p50_ms": 29213,
+          "cpu_peak": 71.0
+        },
+        {
+          "users": 20,
+          "requests": 260,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0357,
+          "p50_ms": 4352,
+          "p95_ms": 11233,
+          "sign_in_p50_ms": 20848,
+          "cpu_peak": 54.0
+        }
+      ]
+    },
+    {
+      "label": "vcpu4f",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 2.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 10,
+          "requests": 152,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0062,
+          "p50_ms": 3979,
+          "p95_ms": 16830,
+          "sign_in_p50_ms": 12831,
+          "cpu_peak": 100.0
+        },
+        {
+          "users": 15,
+          "requests": 192,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0,
+          "p50_ms": 6148,
+          "p95_ms": 14149,
+          "sign_in_p50_ms": 31339,
+          "cpu_peak": 100.0
+        },
+        {
+          "users": 20,
+          "requests": 200,
+          "failed_sign_ins": 1,
+          "error_rate": 0.0091,
+          "p50_ms": 7250,
+          "p95_ms": 15442,
+          "sign_in_p50_ms": 24509,
+          "cpu_peak": 100.0
+        }
+      ]
+    },
+    {
+      "label": "vcpu6-ramp",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 2.0,
+      "stopped": null,
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 10,
+          "requests": 204,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0047,
+          "p50_ms": 2851,
+          "p95_ms": 11096,
+          "sign_in_p50_ms": 18389,
+          "cpu_peak": 73.0
+        },
+        {
+          "users": 15,
+          "requests": 204,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0091,
+          "p50_ms": 4341,
+          "p95_ms": 12790,
+          "sign_in_p50_ms": 26304,
+          "cpu_peak": 73.0
+        },
+        {
+          "users": 20,
+          "requests": 292,
+          "failed_sign_ins": 0,
+          "error_rate": 0.016,
+          "p50_ms": 4072,
+          "p95_ms": 11777,
+          "sign_in_p50_ms": 17114,
+          "cpu_peak": 99.0
+        }
+      ]
+    },
+    {
+      "label": "vcpu8",
+      "date": "2026-12-13",
+      "client_hosts": 2,
+      "hold_minutes": 2.0,
+      "stopped": "p95 18645 ms above 2x the baseline 7016 ms",
+      "settings": {
+        "celery.autoscale": "10,4",
+        "fsr_workflow.workers": "2",
+        "fsr_ai_celery.autoscale": "2,1",
+        "uwsgi.integrations.processes": "14",
+        "uwsgi.sealab.processes": "5",
+        "php.max_children": "29",
+        "php.start_servers": "4",
+        "php.min_spare_servers": "2",
+        "php.max_spare_servers": "6",
+        "tomcat.xmx": "1024M",
+        "tomcat.gc": "SerialGC",
+        "tomcat.ssl_max_threads": "50",
+        "pg.shared_buffers": "1024MB",
+        "pg.max_connections": "200"
+      },
+      "levels": [
+        {
+          "users": 10,
+          "requests": 200,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0,
+          "p50_ms": 4275,
+          "p95_ms": 7016,
+          "sign_in_p50_ms": 15611,
+          "cpu_peak": 75.0
+        },
+        {
+          "users": 15,
+          "requests": 268,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0106,
+          "p50_ms": 3087,
+          "p95_ms": 7233,
+          "sign_in_p50_ms": 25578,
+          "cpu_peak": 89.0
+        },
+        {
+          "users": 20,
+          "requests": 252,
+          "failed_sign_ins": 0,
+          "error_rate": 0.0074,
+          "p50_ms": 4541,
+          "p95_ms": 18645,
+          "sign_in_p50_ms": 15137,
+          "cpu_peak": 100.0
+        }
+      ]
+    }
+  ],
+  "netem": [
+    {
+      "label": "rtt0",
+      "rtt_ms": 0,
+      "steps": 10,
+      "seconds": [
+        2.63,
+        2.65,
+        2.6
+      ]
+    },
+    {
+      "label": "rtt30",
+      "rtt_ms": 30,
+      "steps": 10,
+      "seconds": [
+        18.86,
+        18.65,
+        18.56
+      ]
+    },
+    {
+      "label": "rtt60",
+      "rtt_ms": 60,
+      "steps": 10,
+      "seconds": [
+        35.86,
+        35.73,
+        33.24
+      ]
+    }
+  ]
+}

@@ -15,6 +15,7 @@ The login UUID is the People record's ``userId`` -- read it (for example with
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from .facts import Facts
 from .transport import Transport, TransportError
@@ -44,12 +45,21 @@ def _remaining(facts: Facts, user_ids: list[str]) -> list[str]:
     return [row[0] for row in rows if row and row[0]]
 
 
-def delete_logins(facts: Facts, user_ids: list[str], *, yes: bool = False, timeout: float = 300.0) -> str:
+def delete_logins(
+    facts: Facts,
+    user_ids: list[str],
+    *,
+    yes: bool = False,
+    timeout: float = 300.0,
+    remaining: Callable[[list[str]], list[str]] | None = None,
+) -> str:
     """Remove login accounts with Fortinet's ``userDelete`` script.
 
     Args:
         user_ids: Login UUIDs (the People record's ``userId``), not People UUIDs.
         yes: confirmation gate; without it the call raises rather than run.
+        remaining: returns the logins still present among the given UUIDs. Defaults to a query of the
+            das database; pass an API-based check (``client.users``) where the box refuses that query.
 
     Returns the script's output. Raises :class:`~pyfsr.cli.appliance.transport.TransportError` if the script
     fails or any login is still present afterwards (the script prints
@@ -64,7 +74,7 @@ def delete_logins(facts: Facts, user_ids: list[str], *, yes: bool = False, timeo
     if not yes:
         raise PermissionError(f"refusing to delete {len(ids)} login(s) without confirmation (pass yes=True)")
     res = facts.transport.run(["bash", "-c", _DELETE_SCRIPT, "userDelete", *ids], sudo=True, timeout=timeout).check()
-    left = _remaining(facts, ids)
+    left = (remaining or (lambda u: _remaining(facts, u)))(ids)
     if left:
         raise TransportError(f"userDelete ran but these logins remain: {left}\n{res.stdout.strip()}")
     return res.stdout

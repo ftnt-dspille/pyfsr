@@ -275,8 +275,13 @@ pyfsr appliance logs forward                 # csadm log forward show-config (UI
 pyfsr appliance host os-password status csadmin   # chage -l for the OS account
 PYFSR_NEW_OS_PASSWORD=... pyfsr appliance host os-password set csadmin --yes   # chpasswd via sudo; never on argv
 pyfsr appliance diagnose                     # run fsr_diagnose.sh on the appliance
+pyfsr appliance diagnose --local-script ./fsr_diagnose.sh   # upload a copy for this run only
 pyfsr appliance license drift                # device-UUID file vs csadm; exit 1 if drifted
 ```
+
+## Tuning and sizing
+
+The `pyfsr appliance tune` commands (show, profile, bench, report, size, rollback) have their own guide: {doc}`appliance-tuning`.
 
 ## Destructive commands
 

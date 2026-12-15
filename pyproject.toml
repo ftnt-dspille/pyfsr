@@ -47,6 +47,8 @@ dependencies = [
 [project.optional-dependencies]
 # `pyfsr connector icon` (SVG -> connector icon PNGs).
 icons = ["Pillow>=10"]
+# `pyfsr appliance tune bench --ui-audit` (headless Chromium; run `playwright install chromium`).
+tune = ["playwright>=1.40"]
 test = [
     "Pillow>=10",
     "coverage>=7.6.9",
