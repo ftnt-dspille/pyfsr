@@ -476,3 +476,18 @@ def test_lab_card_never_shows_zero_analysts():
     body = app[app.index("function sizeCardAnalysts") : app.index("function renderSizeCards")]
     assert "fit > 0" in body and "Too small for your alert and playbook load" in body
     assert "Recommended for about" not in app
+
+
+def test_size_cards_are_compact_and_detail_sits_under_the_row():
+    app = (H.ASSETS / "app.js").read_text(encoding="utf-8")
+    assert '"recommended": "Medium"' in app  # no clash with the RECOMMENDED tag
+    assert "labFacts" not in app
+    assert '$("#size-detail").innerHTML = sizeDetail(' in app
+    assert 'id="size-detail"' in (H.ASSETS / "page.html").read_text(encoding="utf-8")
+
+
+def test_measured_section_leads_with_the_standard_install():
+    app = (H.ASSETS / "app.js").read_text(encoding="utf-8")
+    body = app[app.index("function renderBench") :]
+    assert body.index("standardSection()") < body.index("Small lab profile (6 vCPU) experiments")
+    assert 'r.label + " p50"' not in app  # legends name the box size, not a run

@@ -13,12 +13,12 @@
   var MAX_PINS = 3;
   var BOX_KEYS = ["vcpu", "ram_gb", "disk_floor_gb"];
   var SIZE_ORDER = ["lab", "standard", "recommended", "large-ha"];
-  var SIZE_NAME = { "lab": "Lab", "standard": "Standard", "recommended": "Recommended", "large-ha": "Large" };
+  var SIZE_NAME = { "lab": "Lab", "standard": "Standard", "recommended": "Medium", "large-ha": "Large" };
   var SIZE_NOTE = {
-    "lab": "Below the guide minimum: lab use only",
-    "standard": "The guide minimum",
-    "recommended": "The guide recommendation",
-    "large-ha": "Above the guide: an HA pair"
+    "lab": "Labs and demos only",
+    "standard": "Fortinet's guide minimum",
+    "recommended": "Fortinet's guide recommendation",
+    "large-ha": "Above the guide; one node of an HA pair"
   };
   var PLAIN = {
     "CPU": "CPU",
@@ -549,34 +549,57 @@
     return best;
   }
 
-  // Lab facts: every figure is measured on the bench, or untested, and says which.
-  function labFacts() {
-    var L = P.lab;
-    function runLine(run) {
-      return run.map(function (lv) {
-        return lv.users + " analysts: p50 " + lv.p50_s.toFixed(1) + " s, " + lv.error_pct.toFixed(1) + "% errors" +
-          (lv.failed_sign_ins ? " (" + lv.failed_sign_ins + " sign-in timed out)" : "");
-      }).join("; ");
+  // The selected size's detail, one panel under the cards: short groups, every figure measured or marked.
+  function measuredTable(rows, withP95) {
+    return '<div class="table-wrap"><table class="mini"><thead><tr><th class="num">Analysts</th><th class="num">p50</th>' +
+      (withP95 ? '<th class="num">p95</th>' : "") + '<th class="num">Errors</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        return '<tr><td class="num">' + r.users + '</td><td class="num">' + r.p50.toFixed(1) + " s</td>" +
+          (withP95 ? '<td class="num">' + r.p95.toFixed(1) + " s</td>" : "") +
+          '<td class="num' + (r.err > 5 ? " txt-over" : "") + '">' + r.err.toFixed(1) + "%</td></tr>";
+      }).join("") + "</tbody></table></div>";
+  }
+  function group(title, body) {
+    return '<div class="dgroup"><h4>' + esc(title) + "</h4>" + body + "</div>";
+  }
+  function list(items) { return "<ul>" + items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>"; }
+
+  function sizeDetail(key) {
+    var p = PRESET[key].inputs;
+    var D = buildC(state.coeff).data;
+    var parts = [];
+    if (key === "lab") {
+      var L = P.lab;
+      var lab = function (run) {
+        return run.map(function (lv) { return { users: lv.users, p50: lv.p50_s, err: lv.error_pct }; });
+      };
+      parts.push(group("Measured at " + L.vcpu + " vCPU (small profile)", measuredTable(lab(L.run_4vcpu), false)));
+      if (L.run_6vcpu.length) parts.push(group("Measured at " + L.tested_vcpu + " vCPU (small profile)", measuredTable(lab(L.run_6vcpu), false)));
+      parts.push(group("Not tested", list([
+        "RAM below " + L.ram_gb + " GB",
+        "Playbook throughput at " + L.vcpu + " vCPU",
+        "The " + L.disk_gb + " GB disk floor on a fresh build"
+      ])));
+      parts.push(group("Turned off at this size", list(["Elasticsearch: no global search, no FortiAI knowledge base"])));
+      var tun = Object.keys(L.tunables).map(function (k) {
+        return "<tr><td class=\"mono\">" + esc(k) + '</td><td class="mono">' + esc(String(L.tunables[k])) + "</td></tr>";
+      }).join("");
+      parts.push('<details class="dgroup"><summary>Tunables (FSR_PROFILE=small)</summary><div class="table-wrap"><table class="mini"><tbody>' +
+        tun + "</tbody></table></div></details>");
+    } else {
+      var lv = (D.UI_STANDARD_LEVELS || {})[String(p.vcpu)] || {};
+      var rows = Object.keys(lv).map(Number).sort(function (a, b) { return a - b; }).map(function (u) {
+        var r = lv[String(u)];
+        return { users: u, p50: r[0], p95: r[1], err: r[2] * 100 };
+      });
+      parts.push(group("Measured at " + p.vcpu + " vCPU (standard install)",
+        rows.length ? measuredTable(rows, true) : '<p class="muted">Not measured at this size.</p>'));
+      var nt = ["AI assistant load (the bench box had no AI quota)"];
+      if (key === "large-ha") nt.push("A full HA pair under analyst load; the cost of distance between nodes is measured on its own");
+      parts.push(group("Not tested", list(nt)));
     }
-    var items = [
-      "<b>Minimum to run FortiSOAR in a lab:</b> " + L.vcpu + " vCPU / " + L.ram_gb + " GB / " + L.disk_gb +
-        " GB. Below Fortinet's minimum; labs and demos only.",
-      "<b>Measured</b> at " + L.vcpu + " vCPU, stress runs: " + runLine(L.run_4vcpu) + ".",
-      "<b>Measured stress test</b>: held 15 analysts with no errors at 100% CPU; pages " +
-        L.run_4vcpu.filter(function (lv) { return lv.users === 15; }).map(function (lv) { return lv.p50_s.toFixed(1) + " s"; })[0] +
-        " (p50). Recommended analyst count below uses the 80% CPU target, not this run.",
-      "<b>Measured</b>: at least " + (L.min_free_mb / 1024).toFixed(1) + " GB of RAM free under load.",
-      "<b>Measured</b> at " + L.tested_vcpu + " vCPU (the tested lab profile, faster pages): " + runLine(L.run_6vcpu) + ".",
-      "<b>Measured</b> at " + L.tested_vcpu + " vCPU: sustained 1,200 alerts an hour at 3 steps.",
-      "<b>Untested</b>: RAM below " + L.ram_gb + " GB; playbook throughput at " + L.vcpu + " vCPU.",
-      "<b>Disk</b>: about " + L.current_gb + " GB in use after the benches (measured), plus growth over retention " +
-        "(model, " + L.mb_per_alert + " MB per alert and playbook logs), never below " + L.disk_gb +
-        " GB (small-profile figure, not proven by a fresh build).",
-      "<b>Off at this size</b>: Elasticsearch, so global search and the FortiAI knowledge base are off."
-    ];
-    var tun = Object.keys(L.tunables).map(function (k) { return k + " " + L.tunables[k]; }).join("; ");
-    return '<div class="lab-facts"><ul>' + items.map(function (t) { return "<li>" + t + "</li>"; }).join("") +
-      "</ul><details><summary>Small-profile tunables (FSR_PROFILE=small)</summary><p>" + esc(tun) + "</p></details></div>";
+    return '<h3 class="detail-title">' + esc(SIZE_NAME[key]) + " · " + p.vcpu + " vCPU · " + p.ram_gb + " GB · " +
+      diskText(p.disk_floor_gb) + '</h3><div class="dgroups">' + parts.join("") + "</div>";
   }
 
   // One line per size card: the measured analyst planning limit (the same figure the model uses), and for the
@@ -586,10 +609,10 @@
     if (key === "lab") {
       var fit = labAnalystCount();
       return fit > 0
-        ? "Up to " + Math.min(fit, limit) + " analysts at once with your alert load (measured limit " + limit + ")."
-        : "Too small for your alert and playbook load; measured limit " + limit + " analysts with no playbooks.";
+        ? "Up to " + Math.min(fit, limit) + " analysts with your load"
+        : "Too small for your alert and playbook load";
     }
-    return "Up to " + limit + " analysts at once (measured planning limit).";
+    return "Up to " + limit + " analysts at once";
   }
 
   function renderSizeCards() {
@@ -614,15 +637,15 @@
         '<span class="name">' + esc(SIZE_NAME[key]) + "</span>" +
         '<span class="spec">' + p.vcpu + " vCPU · " + p.ram_gb + " GB · " + diskText(p.disk_floor_gb) + "</span>" +
         '<span class="good">' + esc(good) + "</span>" +
-        (key === "lab"
-          ? '<span class="good">Minimum to run FortiSOAR in a lab. Below Fortinet\'s minimum; labs and demos only.</span>' + labFacts()
-          : '<span class="good">' + esc(SIZE_NOTE[key]) + "</span>");
+        '<span class="note">' + esc(SIZE_NOTE[key]) + "</span>";
       card.addEventListener("click", function () {
         state.view = { mode: "size", key: key };
         changed();
       });
       host.appendChild(card);
     });
+    var shown = sel.mode === "size" ? sel.key : recKey || "standard";
+    $("#size-detail").innerHTML = sizeDetail(shown);
   }
 
   function renderTierRow() {
@@ -933,6 +956,8 @@
 
   // --- benchmarks ------------------------------------------------------------------------------
   var SERIES = ["var(--accent)", "var(--muted)", "var(--tight)", "var(--ok)"];
+  // One colour per standard box size, the same in every chart.
+  var SIZE_COLOR = { "4": "var(--c6)", "6": "var(--c7)", "8": "var(--c1)", "12": "var(--c2)", "16": "var(--c3)", "24": "var(--c4)", "32": "var(--c5)" };
 
   function lineChart(cfg) {
     var W = 520, H = 260, L = 50, R = 14, T = 12, B = 36;
@@ -981,6 +1006,66 @@
       (note ? '<p class="note">' + esc(note) + "</p>" : "") + "</figure>";
   }
 
+  function barChart(rows, unit) {
+    var W = 420, rowH = 20, L = 150, R = 44, H = rows.length * rowH + 8;
+    var max = niceMax(Math.max.apply(null, rows.map(function (r) { return r[1]; })));
+    var o = ['<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="vCPU-seconds per step type">'];
+    rows.forEach(function (r, i) {
+      var y = 4 + i * rowH, w = (r[1] / max) * (W - L - R);
+      o.push('<text class="svgtxt" x="' + (L - 8) + '" y="' + (y + 14) + '" text-anchor="end">' + esc(r[0]) + "</text>");
+      o.push('<rect x="' + L + '" y="' + (y + 3) + '" width="' + w.toFixed(1) + '" height="' + (rowH - 8) + '" rx="3" style="fill:var(--c1)"/>');
+      o.push('<text class="svgtxt" x="' + (L + w + 6).toFixed(1) + '" y="' + (y + 14) + '">' + r[1].toFixed(2) + "</text>");
+    });
+    o.push("</svg>");
+    return o.join("");
+  }
+
+  // Standard install (8 to 32 vCPU): page time and errors per analyst level, one line per box size.
+  function standardSection() {
+    var D = buildC(state.coeff).data;
+    var lv = D.UI_STANDARD_LEVELS || {};
+    var sizes = Object.keys(lv).map(Number).sort(function (a, b) { return a - b; }).map(String);
+    if (!sizes.length) return "";
+    function series(idx, scale) {
+      return sizes.map(function (v) {
+        var users = Object.keys(lv[v]).map(Number).sort(function (a, b) { return a - b; });
+        return { color: SIZE_COLOR[v] || "var(--muted)", pts: users.map(function (u) { return [u, lv[v][String(u)][idx] * scale]; }) };
+      });
+    }
+    var items = sizes.map(function (v) { return { name: v + " vCPU", color: SIZE_COLOR[v] || "var(--muted)" }; });
+    function maxOf(ser) {
+      return niceMax(Math.max.apply(null, [1].concat(ser.reduce(function (a, x) { return a.concat(x.pts.map(function (q) { return q[1]; })); }, []))));
+    }
+    var p50 = series(0, 1), p95 = series(1, 1), err = series(2, 100);
+    var chart = function (ser, label) {
+      return lineChart({ title: label, xmax: 80, xstep: 20, xLabel: "analysts signed in", yLabel: "seconds", ymax: maxOf(ser), series: ser });
+    };
+    var steps = D.VCPU_SECONDS_PER_STEP_TYPE || {};
+    var bars = [["Each run (trigger, end)", D.VCPU_SECONDS_PER_RUN_STANDARD]].concat(
+      Object.keys(steps).map(function (k) { return [k.replace(/_/g, " "), steps[k]]; })
+    ).sort(function (a, b) { return a[1] - b[1]; });
+    var h = '<h3>Standard install, 8 to 32 vCPU</h3><div class="charts charts2">';
+    h += '<figure><figcaption>Page time vs analysts <label class="toggle"><input type="checkbox" id="p95-toggle"> show p95</label></figcaption>' +
+      '<div id="pt-p50">' + chart(p50, "Page time p50") + '</div><div id="pt-p95" hidden>' + chart(p95, "Page time p95") + "</div>" +
+      legend(items) + '<p class="note">Median page time (p50); tick the box for the slowest 5% (p95).</p></figure>';
+    h += figure("Errors vs analysts",
+      lineChart({ title: "Errors", xmax: 80, xstep: 20, xLabel: "analysts signed in", yLabel: "error %", ymax: maxOf(err),
+        refs: [{ y: 5, label: "5% limit" }], series: err }),
+      items, "More vCPU does not move the limit: about 40 analysts at every size.");
+    h += '<figure><figcaption>Playbook CPU per step type</figcaption>' + barChart(bars) +
+      '<p class="note">vCPU-seconds per step, mean over 12, 16, 24 and 32 vCPU. A realistic 12-step triage playbook measured 23 to 24 per run.</p></figure>';
+    return h;
+  }
+
+  function wireP95Toggle() {
+    var t = $("#p95-toggle");
+    if (!t) return;
+    t.addEventListener("change", function () {
+      $("#pt-p50").hidden = t.checked;
+      $("#pt-p95").hidden = !t.checked;
+    });
+  }
+
   function renderBench() {
     var bench = P.bench || { ramp: [], netem: [] };
     var sweeps = bench.ramp.filter(function (r) { return r.levels.length >= 3; });
@@ -995,28 +1080,23 @@
 
     // 1. Latency vs users (sweeps only).
     var lat = [], latItems = [];
-    sweeps.forEach(function (r, n) {
-      var c = SERIES[n % SERIES.length];
-      lat.push({ color: c, pts: r.levels.map(function (l) { return [l.users, l.p50_ms / 1000]; }) });
-      lat.push({ color: c, dash: true, pts: r.levels.map(function (l) { return [l.users, l.p95_ms / 1000]; }) });
-      latItems.push({ name: r.label + " p50", color: c }, { name: r.label + " p95", color: c, dash: true });
+    // The vCPU sweeps of the small profile (4, 6, 8, 12 vCPU), p50 only: one line per box size.
+    sweeps = bench.ramp.filter(function (r) { return /^vcpu\d+/.test(r.label); })
+      .sort(function (a, b) { return parseInt(a.label.slice(4), 10) - parseInt(b.label.slice(4), 10); });
+    sweeps.forEach(function (r) {
+      var v = String(parseInt(r.label.slice(4), 10));
+      lat.push({ color: SIZE_COLOR[v] || "var(--muted)", pts: r.levels.map(function (l) { return [l.users, l.p50_ms / 1000]; }) });
+      latItems.push({ name: v + " vCPU", color: SIZE_COLOR[v] || "var(--muted)" });
     });
     var latYmax = niceMax(Math.max.apply(null, [1].concat(sweeps.reduce(function (a, r) {
-      return a.concat(r.levels.map(function (l) { return l.p95_ms / 1000; }));
+      return a.concat(r.levels.map(function (l) { return l.p50_ms / 1000; }));
     }, []))));
 
     // 2. Error rate vs users, with the 5% rule.
-    var err = sweeps.map(function (r, n) {
-      return { color: SERIES[n % SERIES.length], pts: r.levels.map(function (l) { return [l.users, l.error_rate * 100]; }) };
+    var err = sweeps.map(function (r) {
+      return { color: SIZE_COLOR[String(parseInt(r.label.slice(4), 10))] || "var(--muted)", pts: r.levels.map(function (l) { return [l.users, l.error_rate * 100]; }) };
     });
-    var errItems = sweeps.map(function (r, n) { return { name: r.label, color: SERIES[n % SERIES.length] }; });
-
-    // 3. Box CPU vs users (every run with a CPU sample).
-    var cpu = bench.ramp.filter(function (r) { return r.levels.some(function (l) { return l.cpu_peak !== null && l.cpu_peak !== undefined; }); });
-    var cpuSeries = cpu.map(function (r, n) {
-      return { color: SERIES[n % SERIES.length], pts: r.levels.filter(function (l) { return l.cpu_peak != null; }).map(function (l) { return [l.users, l.cpu_peak]; }) };
-    });
-    var cpuItems = cpu.map(function (r, n) { return { name: r.label, color: SERIES[n % SERIES.length] }; });
+    var errItems = latItems;
 
     // 4. HA: RTT vs run time, with the linear fit.
     var pts = [];
@@ -1031,7 +1111,7 @@
       xmax: haXmax, xstep: 10, xLabel: "RTT (ms)", yLabel: "run time (s)", ymax: niceMax(haMax * 1.1),
       series: [
         { color: "var(--muted)", dash: true, pts: [[0, fit.a], [haXmax, fit.a + fit.b * haXmax]] },
-        { color: "var(--accent)", pts: pts }
+        { color: "var(--c1)", pts: pts }
       ]
     });
     var perRun = fit.b * 1000;
@@ -1039,35 +1119,33 @@
       Math.round(perRun) + " sequential round trips per run, " + (steps ? Math.round(perRun / steps) : "?") +
       " per find_record step (" + steps + " steps).";
 
-    var html = "";
-    html += '<h3>Method</h3><details class="method" open><summary>How these runs were made</summary><p class="note">' +
-      "The box is the small-profile FortiSOAR appliance: 6 vCPU, 12 GB, Elasticsearch off. Each UI level signs users in, " +
-      "holds the stated time, and records page times and errors. The runs drive signed-in sessions from " +
-      Math.max.apply(null, [1].concat(bench.ramp.map(function (r) { return r.client_hosts; }))) +
-      " client hosts; each level holds " + (bench.ramp[0].hold_minutes || 3) + " minutes. Error rate is failed requests over all requests in the hold. " +
-      "A level above 5% fails the 5% rule. Dates: " + dateRange(bench.ramp) + ". Run labels name the tunable changed in each run.</p></details>";
-    html += '<h3>Users vs latency and errors</h3><div class="charts">';
-    html += figure("Page latency vs users (sweeps)",
-      lineChart({ title: "Page latency", xmax: xmax, xstep: 10, xLabel: "signed-in users", yLabel: "seconds", ymax: latYmax, series: lat }),
-      latItems, "Solid p50, dashed p95, in seconds.");
-    html += figure("Error rate vs users, with the 5% rule",
-      lineChart({ title: "Error rate", xmax: xmax, xstep: 10, xLabel: "signed-in users", yLabel: "error %", ymax: niceMax(Math.max.apply(null, [6].concat(err.reduce(function (a, s) { return a.concat(s.pts.map(function (p) { return p[1]; })); }, [])))),
-        refs: [{ y: 5, label: "5% rule" }], series: err }),
-      errItems, "Each point is one level of a sweep.");
-    html += figure("Box CPU vs users (peak busy)",
-      lineChart({ title: "Box CPU", xmax: xmax, xstep: 10, xLabel: "signed-in users", yLabel: "CPU busy %", ymax: 100, series: cpuSeries }),
-      cpuItems, "Guest CPU, peak of the samples in each level (6 vCPU).");
+    var html = "<h3>Method</h3><ul class=\"method-list\">" +
+      "<li>Analysts pause 15 to 45 s between pages, like people reading.</li>" +
+      "<li>Sign-ins are spread over 90 s, not all at once.</li>" +
+      "<li>Each analyst level is held for 5 minutes.</li>" +
+      "<li>Load comes from Linux load generators in the lab, never from the box itself.</li>" +
+      "<li>A level passes when fewer than 5% of requests fail.</li></ul>";
+    html += standardSection();
+    html += figure("HA: round-trip time between nodes vs playbook run time", haSvg,
+      [{ name: "measured", color: "var(--c1)" }, { name: "linear fit", color: "var(--muted)", dash: true }], haNote);
     html += "</div>";
-
+    html += '<details class="section sub"><summary>Small lab profile (6 vCPU) experiments<small>Earlier sweeps and tunable tests on the small profile</small></summary><div class="section-body">';
+    html += '<p class="note">' + bench.ramp.length + " runs, " + dateRange(bench.ramp) + ". Shorter 3-minute holds; the analyst limit for small boxes (15) comes from these.</p>";
+    html += '<div class="charts charts2">';
+    html += figure("Page time vs users",
+      lineChart({ title: "Page latency", xmax: 20, xstep: 5, xLabel: "signed-in users", yLabel: "seconds", ymax: latYmax, series: lat }),
+      latItems, "Median page time (p50), small profile.");
+    html += figure("Errors vs users",
+      lineChart({ title: "Error rate", xmax: 20, xstep: 5, xLabel: "signed-in users", yLabel: "error %", ymax: niceMax(Math.max.apply(null, [6].concat(err.reduce(function (a, s) { return a.concat(s.pts.map(function (p) { return p[1]; })); }, [])))),
+        refs: [{ y: 5, label: "5% limit" }], series: err }),
+      errItems);
+    html += "</div>";
     html += "<h3>Tunables at 15 users</h3>" + tunableTable(bench.ramp);
-    html += "<h3>HA: round trips and run time</h3>" + '<div class="charts">' +
-      figure("RTT vs playbook run time (10 find_record steps)", haSvg, [{ name: "measured runs", color: "var(--accent)" }, { name: "linear fit", color: "var(--muted)", dash: true }], haNote) +
-      '<div><p class="note">Measured on the bench: 10 steps, 3 runs per RTT, the RTT applied to the database link only.</p>' +
-      '<div class="docs-cite">Docs, cited as they stand and not plotted (they measure other steps): at about 300 ms RTT the connectors list took about 35 s against about 3 s near the primary (over a hundred sequential queries); a 103 ms RTT made one <code>select 1</code> take 103 ms against 0.76 ms near; a 20-step set_variable run took about 7.3 s per step on a far node at about 300 ms RTT, about 24 round trips per persisted step.</div>' +
-      "<p class=\"note\">The corpus has no 25 to 30 ms threshold; the sweep is linear from 0 to 60 ms, so the model is linear.</p></div></div>";
-
-    html += "<h3>Measured limits (sweeps)</h3>" + sweepTable(sweeps);
+    html += '<div class="docs-cite">Docs, not plotted: at about 300 ms RTT the connectors list took about 35 s against about 3 s near the primary; a 103 ms RTT made one <code>select 1</code> take 103 ms against 0.76 ms near.</div>';
+    html += "<h3>All sweep levels</h3>" + sweepTable(bench.ramp.filter(function (r) { return r.levels.length >= 3; }));
+    html += "</div></details>";
     host.innerHTML = html;
+    wireP95Toggle();
   }
 
   function linFit(pts) {
@@ -1089,20 +1167,24 @@
     var runs = ramp.filter(function (r) { return r.levels.some(function (l) { return l.users === 15; }); });
     if (!runs.length) return '<p class="muted">No 15-user level was recorded.</p>';
     var control = runs.filter(function (r) { return r.label === "b15-rep"; })[0] || runs[0];
+    var cl = control.levels.filter(function (l) { return l.users === 15; })[0];
+    function verdict(lv) {
+      // Baseline p50 ranged 3.3 to 4.0 s run to run, so only a 20% move counts.
+      if (lv.error_rate > 0.05 || lv.p50_ms > cl.p50_ms * 1.2) return '<span class="txt-over">worse</span>';
+      if (lv.p50_ms < cl.p50_ms * 0.8 && lv.error_rate <= cl.error_rate + 0.01) return '<span class="txt-ok">better</span>';
+      return '<span class="muted">no effect</span>';
+    }
     var rows = runs.map(function (r) {
       var lv = r.levels.filter(function (l) { return l.users === 15; })[0];
       var keys = Object.keys(Object.assign({}, control.settings, r.settings));
       var diffs = keys.filter(function (k) { return String(control.settings[k]) !== String(r.settings[k]); })
-        .map(function (k) { return k + " " + control.settings[k] + " → " + r.settings[k]; });
-      var what = r === control ? "control" : diffs.length ? diffs.join("; ") : "no change (baseline)";
-      var cpu = lv.cpu_peak != null ? lv.cpu_peak.toFixed(0) + "%" : "n/a";
-      return "<tr><td class=\"mono\">" + esc(r.label) + "</td><td>" + esc(what) + '</td><td class="num">' + (lv.p50_ms / 1000).toFixed(1) +
-        '</td><td class="num">' + (lv.p95_ms / 1000).toFixed(1) + '</td><td class="num">' + (lv.error_rate * 100).toFixed(1) +
-        '%</td><td class="num">' + lv.failed_sign_ins + '</td><td class="num">' + cpu + "</td></tr>";
+        .map(function (k) { return esc(k) + " " + esc(String(control.settings[k])) + ' → <mark>' + esc(String(r.settings[k])) + "</mark>"; });
+      var what = r === control ? "control" : diffs.length ? diffs.join("; ") : "no change";
+      return "<tr><td>" + what + '</td><td class="num">' + (lv.p50_ms / 1000).toFixed(1) +
+        '</td><td class="num">' + (lv.error_rate * 100).toFixed(1) + "%</td><td>" + (r === control ? "" : verdict(lv)) + "</td></tr>";
     }).join("");
-    return '<div class="table-wrap"><table><thead><tr><th>Run</th><th>Change against the control</th><th class="num">p50 s</th><th class="num">p95 s</th><th class="num">Errors</th><th class="num">Failed sign-ins</th><th class="num">CPU peak</th></tr></thead><tbody>' +
-      rows + "</tbody></table></div>" +
-      '<p class="note">Each run is one 15-user level held for the stated time. Run-to-run noise is large (p50 at baseline ranged from 3.3 to 4.0 s), so only large differences mean something.</p>';
+    return '<div class="table-wrap"><table><thead><tr><th>Change from the control</th><th class="num">p50</th><th class="num">Errors</th><th>Verdict</th></tr></thead><tbody>' +
+      rows + "</tbody></table></div>";
   }
 
   function sweepTable(sweeps) {
