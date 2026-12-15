@@ -74,6 +74,11 @@ VCPU_BASE = 1.5
 #: CPU per signed-in active UI user: mean of guest busy vCPU over users across the 12 vCPU-scaling
 #: level means (bench:vcpu-scaling-*): 0.23 vCPU per user (median 0.18, spread 0.09 to 0.54).
 VCPU_PER_USER = 0.23
+#: Analysts and playbooks together, 8 vCPU, all driven from the bench host (bench:e92-8v-combo-ui20 and
+#: e92-8v-combo-ui20-mix): 20 analysts alone gave p50 5.4 s, p95 7.3 s, 0% errors, CPU peak 77%; adding the
+#: 12-step triage playbook at 1,200 alerts/hour gave 5.8 s, 7.5 s, 5.0% errors, CPU peak 85%, and the
+#: playbooks cost 6.6 vCPU-s per run on top of the analysts against 19.2 alone. The loads do not add up
+#: linearly; the model adds them, which over-states CPU (conservative), and the error rate is the limit to watch.
 #: Playbook CPU, measured on 6 vCPU at a sustained alert-triggered rate (bench:pb200, pb600, pb1200 at
 #: 3 steps; bench:pb600s9 at 9 steps; one run per alert, baseline tunables). CPU above idle per run.
 #: Through-origin fit to the 9-step run (14.5 vCPU-s per run = 1.6 per step, the closest to the 10-step
@@ -86,7 +91,10 @@ VCPU_SECONDS_PER_STEP = 1.6
 #: Cost per step = (run - trigger-only run) / steps, averaged over the four sizes; run totals agreed within
 #: about 20% across sizes with no trend, except create_record (below). A realistic 12-step triage playbook
 #: using every type measured 23.0, 24.1 and 24.3 vCPU-s per run at 16, 24 and 32 vCPU; these figures
-#: predict 21.7 (9% under).
+#: predict 21.7 (9% under). The same playbook measured 19.2 at 8 vCPU and 22.5 at 12 vCPU, driven from the
+#: bench host (bench:e92-8v-mix-mix, e92-12v-mix-mix); 23.8 is kept as the planning figure (conservative
+#: below 16 vCPU). Starting the runs from another host changed the cost by 1 to 4% (update and find at
+#: 12 vCPU, bench:e92-12v-mix-{update,find} against the earlier runs).
 VCPU_SECONDS_PER_RUN_STANDARD = 5.7  # the trigger and end alone (mean of 6.3, 4.1, 6.5, 5.8)
 VCPU_SECONDS_PER_STEP_TYPE: dict[str, float] = {
     "set_variable": 0.24,  # Jinja-heavy: list filters, a dict built and serialised
@@ -106,14 +114,24 @@ VCPU_SECONDS_PER_STEP_TYPE: dict[str, float] = {
 }
 #: CPU per persisted step of the realistic mix: (23.8 - 5.7) / 12 steps. Used when only a step count is known.
 VCPU_SECONDS_PER_STEP_STANDARD = 1.5
+#: CPU of one alert created through the API with no playbook of its own (the box's own on-create work and
+#: indexing included), standard install, bench:e92-8v-ingest-1200, e92-8v-ingest-3600 and e92-12v-ingest-3600:
+#: 4.7, 3.7 and 4.2 vCPU-s per alert, mean 4.2. Every run measured above created its own alert, so the
+#: base per run is VCPU_SECONDS_PER_RUN_STANDARD - VCPU_SECONDS_PER_ALERT, and each alert costs this once.
+VCPU_SECONDS_PER_ALERT = 4.2
+#: Playbook size in plain words: persisted steps per run. "typical" is the measured 12-step triage playbook
+#: (every step type once or more); simple and heavy are priced at the same measured cost per step.
+PLAYBOOK_SIZE_STEPS = {"simple": 5, "typical": 12, "heavy": 25}
 #: Below this vCPU count the small-profile figures above apply; from it up, the standard install's.
 STANDARD_MIN_VCPU = 8
 #: Busy workers still size the celery pool (Little's law), not the CPU.
 VCPU_PER_BUSY_WORKER = 0.25  # simple path only (tune_size.size); the advanced model uses the measured per-run cost
 #: vCPU-seconds per AI investigation (model; pending a measured AI run).
 VCPU_SECONDS_PER_AI_INVESTIGATION = 60.0
-#: vCPU-seconds per connector poll that returns records (model).
-VCPU_SECONDS_PER_POLL = 0.5
+#: vCPU-seconds per connector poll: one scheduled run (the measured base per run, 5.7 - 4.2 for its alert)
+#: plus one connector step (cyops_utilities, 0.68 measured), from the bench:e92 runs. Records a poll creates
+#: count as alerts.
+VCPU_SECONDS_PER_POLL = 2.2
 #: Celery pool head-room over the average busy workers (bench:thr1; 4 workers fell behind at 100
 #: alerts/hour with about 30 s enrichment runs).
 CELERY_HEADROOM = 3.0
@@ -209,7 +227,8 @@ DISK_HEADROOM = 2.0
 
 # --- Workload fills (model: typical values, not measured) ---------------------------------------
 #: Model: typical SOC workloads for the Production tiers. Picking a tier fills every workload field with
-#: these values; editing any field afterwards marks the tier Custom. runs_per_alert is playbook runs per
+#: these values; editing any field afterwards marks the tier Custom. steps_per_playbook is one of
+#: PLAYBOOK_SIZE_STEPS (simple 5, typical 12). runs_per_alert is playbook runs per
 #: alert; nodes is 1, 2 or 3; rtt_ms applies only with more than one node.
 WORKLOAD_TIERS: dict[str, Any] = {
     "smb": {
@@ -219,7 +238,7 @@ WORKLOAD_TIERS: dict[str, Any] = {
         "alerts_per_day": 2000,
         "incidents_per_day": 20,
         "runs_per_alert": 4,
-        "steps_per_playbook": 6,
+        "steps_per_playbook": 5,
         "ai_per_day": 20,
         "connectors": 2,
         "nodes": 1,
@@ -236,7 +255,7 @@ WORKLOAD_TIERS: dict[str, Any] = {
         "alerts_per_day": 20000,
         "incidents_per_day": 200,
         "runs_per_alert": 4,
-        "steps_per_playbook": 10,
+        "steps_per_playbook": 12,
         "ai_per_day": 200,
         "connectors": 10,
         "nodes": 2,
@@ -272,7 +291,7 @@ WORKLOAD_LAB: dict[str, Any] = {
     "alerts_per_day": 2400,
     "incidents_per_day": 5,
     "runs_per_alert": 4,
-    "steps_per_playbook": 6,
+    "steps_per_playbook": 5,
     "ai_per_day": 5,
     "connectors": 2,
     "nodes": 1,

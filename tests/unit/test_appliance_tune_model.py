@@ -182,7 +182,7 @@ def test_step_mix_uses_per_type_costs_and_predicts_the_measured_mix():
         ("update_record", 1),
     )
     a = M.Advanced(vcpu=16, ram_gb=64, step_mix=mix)
-    per_run = M._run_vcpu_seconds(a)
+    per_run = M._run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT  # the bench run included its alert
     assert 0.85 * 23.8 <= per_run <= 1.15 * 23.8  # measured 23.0 to 24.3 at 16 to 32 vCPU
     assert "step type" in M._run_cpu_basis(a)
 
@@ -194,3 +194,35 @@ def test_step_mix_is_ignored_on_the_small_profile():
 
 def test_every_step_type_cost_is_positive():
     assert D.VCPU_SECONDS_PER_STEP_TYPE and all(v > 0 for v in D.VCPU_SECONDS_PER_STEP_TYPE.values())
+
+
+def test_typical_playbook_size_is_the_measured_triage_playbook():
+    a = M.Advanced(vcpu=16, ram_gb=64, steps_per_playbook=D.PLAYBOOK_SIZE_STEPS["typical"])
+    per_run = M._run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT
+    assert abs(per_run - 23.8) <= 0.1 * 23.8  # measured 23.0 to 24.3 vCPU-s per run
+    sizes = [D.PLAYBOOK_SIZE_STEPS[k] for k in ("simple", "typical", "heavy")]
+    assert sizes == sorted(sizes)
+
+
+def test_runs_per_alert_sets_the_daily_runs_unless_runs_per_day_is_given():
+    assert M.Advanced(alerts_per_day=1000, playbooks_per_alert=2).runs_per_day() == 2000
+    assert M.Advanced(alerts_per_day=1000, playbooks_per_alert=2, playbooks_per_day=50).runs_per_day() == 50
+
+
+def test_alerts_cost_cpu_on_their_own_on_the_standard_install():
+    quiet = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=0, playbooks_per_day=0, connectors=0, users=0))
+    busy = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=86400, playbooks_per_day=0, connectors=0, users=0))
+    gained = float(busy.cpu.value.split()[0]) - float(quiet.cpu.value.split()[0])
+    assert gained == pytest.approx(D.VCPU_SECONDS_PER_ALERT, abs=0.06)  # one alert a second
+
+
+def test_cpu_names_the_load_that_dominates():
+    pb = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=20000, users=5))
+    assert "mostly playbooks" in pb.cpu.value
+    ui = M.advanced(M.Advanced(vcpu=16, ram_gb=64, alerts_per_day=10, users=40, connectors=0))
+    assert "mostly analysts" in ui.cpu.value
+
+
+def test_more_than_40_analysts_warns_that_cores_do_not_help():
+    r = M.advanced(M.Advanced(vcpu=32, ram_gb=128, users=60))
+    assert any("does not help" in w for w in r.warnings)

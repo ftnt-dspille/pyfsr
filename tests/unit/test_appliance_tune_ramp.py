@@ -51,18 +51,21 @@ class _FakeDas:
     def __init__(self) -> None:
         self.rows: dict[str, str] = {}  # login UUID -> login ID
 
-    def psql(self, sql, *, db=None, **kw):
-        return [[u] for u, login in self.rows.items() if login.startswith(tune_ramp.BENCH_PREFIX)]
+    def das_users(self, loginid=None, uuid=None):
+        """``client.users._das_users``: the das rows matching one login ID or one login UUID."""
+        return [{"uuid": u, "loginid": login} for u, login in self.rows.items() if login == loginid or u == uuid]
 
 
 @pytest.fixture(autouse=True)
 def das(monkeypatch):
     fake = _FakeDas()
     monkeypatch.setattr(tune_ramp, "Facts", lambda transport: fake)
+    monkeypatch.setattr(_Users, "_das_users", lambda self, **kw: fake.das_users(**kw), raising=False)
 
-    def remove(facts, ids, *, yes=False, timeout=0):
+    def remove(facts, ids, *, yes=False, timeout=0, remaining=None):
         for i in ids:
             fake.rows.pop(i, None)
+        assert remaining is not None and remaining(ids) == [], "removal is checked through the API"
 
     monkeypatch.setattr(tune_ramp, "delete_logins", remove)
     return fake
@@ -94,10 +97,10 @@ def test_teardown_deletes_people_and_removes_the_auth_logins(das):
     assert das.rows == {"uuid-9": "admin"}, "only bench logins are removed"
 
 
-def test_teardown_cleans_leftover_logins_from_an_interrupted_run(das):
+def test_teardown_removes_the_login_of_an_account_whose_people_record_is_gone(das):
     das.rows = {"uuid-7": "bench-007"}  # People already gone, login left behind
-    out = tune_ramp.teardown(_Client(_Users()), None, [])
-    assert out["logins_removed"] == 1 and out["still_present"] == 0
+    out = tune_ramp.teardown(_Client(_Users()), None, [tune_ramp.BenchUser("bench-007", "x")])
+    assert out["logins_removed"] == 1 and out["still_present"] == 0 and das.rows == {}
 
 
 def test_teardown_reports_a_failed_people_delete_and_keeps_going(das):

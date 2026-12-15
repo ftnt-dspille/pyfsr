@@ -98,10 +98,17 @@
       help: "The most people using the console at the same moment." },
     { k: "alerts_per_day", label: "Alerts per day", min: 0, max: 60000, step: 10,
       help: "New alerts your SOC receives in a day." },
-    { k: "playbooks_per_day", label: "Playbook runs per day", optional: true, min: 0, max: 300000, step: 10,
-      help: "Left automatic, this assumes 4 runs per alert." },
+    { k: "playbooks_per_alert", label: "Playbook runs per alert", min: 0, max: 20, step: 0.5,
+      help: "How many playbooks run for each alert, enrichment and triage together." },
+    { k: "steps_per_playbook", type: "select", numeric: true, label: "Playbook size",
+      options: [["5", "Simple: about 5 steps"], ["12", "Typical: about 12 steps"], ["25", "Heavy: about 25 steps"]],
+      help: "A typical playbook is a measured 12-step triage playbook: lookups, a connector, code, a decision, updates." },
+    { k: "connectors", label: "Polling connectors", min: 0, max: 50, step: 1,
+      help: "Connectors that fetch records on a schedule (a SIEM, a mailbox). Records they bring in count as alerts." }
+  ];
+  var MORE_SOC_SPECS = [
     { k: "ai_per_day", label: "AI investigations per day", min: 0, max: 5000, step: 1,
-      help: "Automated investigations started each day. Zero if you do not use them." },
+      help: "Automated investigations started each day. Zero if you do not use them. Estimated, not measured." },
     { k: "ha", type: "select", label: "High availability",
       options: [["single", "None: one box"], ["ha2", "2 nodes"], ["ha3", "3 nodes"]],
       help: "Two or three boxes that share the work." },
@@ -119,9 +126,6 @@
   var DETAIL_SPECS = [
     { k: "incidents_per_day", label: "Incidents per day", min: 0, max: 5000, step: 1,
       help: "Each incident keeps two alert-sizes of storage (model)." },
-    { k: "steps_per_playbook", label: "Steps per playbook run", min: 1, max: 60, step: 1,
-      help: "Average persisted steps per run. Each step costs about 0.23 s on a near node (docs)." },
-    { k: "connectors", label: "Polling connectors", min: 0, max: 50, step: 1, help: "Connectors that poll for records." },
     { k: "polls_per_hour", label: "Polls per connector per hour", min: 0, max: 240, step: 1,
       help: "Each poll that returns records costs about 0.5 vCPU-seconds (model)." },
     { k: "alert_days", label: "Alert retention (days)", min: 1, max: 730, step: 1,
@@ -159,7 +163,7 @@
       row.appendChild(el("label", { class: "lbl", for: "in-" + spec.k }, esc(spec.label)));
       var sel = el("select", { id: "in-" + spec.k });
       spec.options.forEach(function (o) { sel.appendChild(el("option", { value: o[0] }, esc(o[1]))); });
-      sel.addEventListener("change", function () { setInput(spec.k, sel.value); });
+      sel.addEventListener("change", function () { setInput(spec.k, spec.numeric ? Number(sel.value) : sel.value); });
       row.appendChild(sel);
       controls[spec.k] = { input: sel, spec: spec };
     } else {
@@ -275,7 +279,14 @@
       var val = state.inputs[k];
       if (ctl.input) {
         if (ctl.spec.type === "bool") ctl.input.checked = !!val;
-        else ctl.input.value = String(val);
+        else {
+          if (ctl.spec.type === "select" && ctl.spec.numeric &&
+              !ctl.spec.options.some(function (o) { return o[0] === String(val); })) {
+            ctl.input.appendChild(el("option", { value: String(val) }, esc("Custom: " + val + " steps")));
+            ctl.spec.options.push([String(val), "Custom: " + val + " steps"]);
+          }
+          ctl.input.value = String(val);
+        }
         return;
       }
       var spec = ctl.spec;
@@ -637,7 +648,7 @@
   function buildSections() {
     fillFields($("#soc-fields"), SOC_SPECS);
     fillFields($("#own-fields"), BOX_SPECS);
-    fillFields($("#detail-fields"), DETAIL_SPECS);
+    fillFields($("#detail-fields"), MORE_SOC_SPECS.concat(DETAIL_SPECS));
     $("#btn-evaluate-own").addEventListener("click", function () {
       state.view = { mode: "own" };
       changed();

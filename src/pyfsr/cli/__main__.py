@@ -602,9 +602,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_tune_size.add_argument("--incidents-per-day", type=float, default=0, help="advanced: incidents per day")
     p_tune_size.add_argument(
-        "--playbooks-per-day", type=float, help="advanced: playbook runs per day (default 4 per alert)"
+        "--playbooks-per-day", type=float, help="advanced: playbook runs per day (default: --playbooks-per-alert)"
     )
-    p_tune_size.add_argument("--steps", type=float, default=6, help="advanced: average steps per playbook (default 6)")
+    p_tune_size.add_argument(
+        "--steps", type=float, default=12, help="advanced: average steps per playbook (default 12)"
+    )
+    p_tune_size.add_argument(
+        "--playbook-size",
+        choices=["simple", "typical", "heavy"],
+        help="advanced: playbook size in plain words (5, 12 or 25 steps); overrides --steps",
+    )
     p_tune_size.add_argument("--ai-per-day", type=float, default=0, help="advanced: AI investigations per day")
     p_tune_size.add_argument("--connectors", type=int, default=2, help="advanced: polling connectors (default 2)")
     p_tune_size.add_argument("--polls-per-hour", type=float, default=12, help="advanced: polls per connector per hour")
@@ -1441,7 +1448,10 @@ def cmd_tune_size(args: argparse.Namespace) -> int:
                     alerts_per_day=args.alerts_per_hour * 24,
                     incidents_per_day=args.incidents_per_day,
                     playbooks_per_day=args.playbooks_per_day,
-                    steps_per_playbook=args.steps,
+                    playbooks_per_alert=args.playbooks_per_alert,
+                    steps_per_playbook=(
+                        tune_model.D.PLAYBOOK_SIZE_STEPS[args.playbook_size] if args.playbook_size else args.steps
+                    ),
                     users=args.users,
                     ai_per_day=args.ai_per_day,
                     connectors=args.connectors,

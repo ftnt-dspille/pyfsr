@@ -107,34 +107,48 @@ def make_users(client: Any, n: int, created: list[BenchUser]) -> None:
         created.append(BenchUser(login, password))
 
 
-def _bench_login_ids(facts: Facts) -> list[str]:
-    rows = facts.psql(f"SELECT uuid FROM users WHERE login_id LIKE '{BENCH_PREFIX}%'", db="das")
-    return [r[0] for r in rows if r and r[0]]
+def _das_ids(client: Any, logins: list[str]) -> list[str]:
+    """Login UUIDs of the given login IDs that still exist (das lookups through the API)."""
+    ids = []
+    for login in logins:
+        rows = client.users._das_users(loginid=login)
+        if rows:
+            ids.append(rows[0]["uuid"])
+    return ids
+
+
+def _das_present(client: Any, uuids: list[str]) -> list[str]:
+    """The login UUIDs among ``uuids`` that das still knows."""
+    return [u for u in uuids if client.users._das_users(uuid=u)]
 
 
 def teardown(client: Any, transport: Transport, users: list[BenchUser]) -> dict[str, Any]:
     """Remove the bench accounts and read the result back. Every step is tried; failures are reported.
 
     Deleting the People record leaves the auth login behind (the API refuses to remove it), so the
-    logins are removed on the box with Fortinet's ``userDelete`` script. Every ``bench-`` login is
-    found in the das database, so leftovers from an interrupted run are removed too.
+    logins are removed on the box with Fortinet's ``userDelete`` script. The login UUIDs are read
+    through the API before the People records go, and the removal is checked the same way, so the
+    box's database password is never needed.
     """
     out: dict[str, Any] = {"requested": len(users), "people_deleted": 0, "logins_removed": 0, "errors": []}
     try:
-        for u in users:
-            try:
-                client.users.delete(u.login)
-                out["people_deleted"] += 1
-            except LookupError:
-                pass  # People record already gone: nothing to delete
-            except Exception as e:  # noqa: BLE001 - reported, the rest still get deleted
-                out["errors"].append(f"people {u.login}: {str(e)[:120]}")
-        facts = Facts(transport)
-        ids = _bench_login_ids(facts)
+        ids = _das_ids(client, [u.login for u in users])
+    except Exception as e:  # noqa: BLE001 - reported, the People records still get deleted
+        ids = []
+        out["errors"].append(f"login lookup: {str(e)[:160]}")
+    for u in users:
+        try:
+            client.users.delete(u.login)
+            out["people_deleted"] += 1
+        except LookupError:
+            pass  # People record already gone: nothing to delete
+        except Exception as e:  # noqa: BLE001 - reported, the rest still get deleted
+            out["errors"].append(f"people {u.login}: {str(e)[:120]}")
+    try:
         if ids:
-            delete_logins(facts, ids, yes=True)
+            delete_logins(Facts(transport), ids, yes=True, remaining=lambda u: _das_present(client, u))
             out["logins_removed"] = len(ids)
-        out["still_present"] = len(_bench_login_ids(facts))
+        out["still_present"] = len(_das_present(client, ids))
     except Exception as e:  # noqa: BLE001 - the results must still be written
         out["errors"].append(f"login cleanup: {str(e)[:200]}")
         out["still_present"] = None

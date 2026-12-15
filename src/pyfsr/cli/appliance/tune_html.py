@@ -113,7 +113,7 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
             or n in {"NEAR_SECONDS_PER_STEP", "NEAR_SECONDS_PER_STEP_DOCS", "UI_15_BASELINE", "UI_STANDARD_LEVELS"}
         ),
     ),
-    ("Workload", lambda n: n in {"WORKLOAD_TIERS", "WORKLOAD_LAB"}),
+    ("Workload", lambda n: n in {"WORKLOAD_TIERS", "WORKLOAD_LAB", "PLAYBOOK_SIZE_STEPS"}),
     ("HA", lambda n: n.startswith(("ROUND_TRIPS_", "FAR_NODE_"))),
     (
         "CPU",
@@ -228,6 +228,7 @@ WORKLOAD_KEYS = (
     "alerts_per_day",
     "incidents_per_day",
     "playbooks_per_day",
+    "playbooks_per_alert",
     "steps_per_playbook",
     "ai_per_day",
     "connectors",
@@ -254,7 +255,8 @@ def _fill(spec: dict[str, Any]) -> dict[str, Any]:
             "users": spec["users"],
             "alerts_per_day": spec["alerts_per_day"],
             "incidents_per_day": spec["incidents_per_day"],
-            "playbooks_per_day": spec["runs_per_alert"] * spec["alerts_per_day"],
+            "playbooks_per_day": None,
+            "playbooks_per_alert": spec["runs_per_alert"],
             "steps_per_playbook": spec["steps_per_playbook"],
             "ai_per_day": spec["ai_per_day"],
             "connectors": spec["connectors"],

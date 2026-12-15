@@ -353,7 +353,9 @@ def test_each_tier_fills_every_workload_field():
         assert inputs["users"] == spec["users"]
         assert inputs["alerts_per_day"] == spec["alerts_per_day"]
         assert inputs["incidents_per_day"] == spec["incidents_per_day"]
-        assert inputs["playbooks_per_day"] == spec["runs_per_alert"] * spec["alerts_per_day"]
+        assert inputs["playbooks_per_day"] is None
+        assert inputs["playbooks_per_alert"] == spec["runs_per_alert"]
+        assert inputs["steps_per_playbook"] in D.PLAYBOOK_SIZE_STEPS.values()
         assert inputs["steps_per_playbook"] == spec["steps_per_playbook"]
         assert inputs["ai_per_day"] == spec["ai_per_day"]
         assert inputs["connectors"] == spec["connectors"]
@@ -371,8 +373,8 @@ def test_each_tier_fills_every_workload_field():
 def test_lab_fill_is_the_lab_workload():
     lab = H.payload()["fills"]["lab"]["inputs"]
     assert (lab["users"], lab["alerts_per_day"], lab["incidents_per_day"]) == (3, 2400, 5)
-    assert lab["playbooks_per_day"] == 4 * 2400  # 4 runs per alert
-    assert (lab["steps_per_playbook"], lab["ai_per_day"], lab["connectors"]) == (6, 5, 2)
+    assert lab["playbooks_per_day"] is None and lab["playbooks_per_alert"] == 4
+    assert (lab["steps_per_playbook"], lab["ai_per_day"], lab["connectors"]) == (D.PLAYBOOK_SIZE_STEPS["simple"], 5, 2)
     assert (lab["ha"], lab["elasticsearch"]) == ("single", False)
     assert (lab["alert_days"], lab["log_days"], lab["audit_days"]) == (30, 7, 30)
 

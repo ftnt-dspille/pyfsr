@@ -161,6 +161,23 @@
     return { vcpu: vcpu, ramGb: ramGb, settings: settings, warnings: warnings };
   }
 
+  // Advanced.runs_per_day: the explicit runs per day, else runs per alert (default 4) x alerts.
+  function runsPerDay(a) {
+    if (a.playbooks_per_day !== null && a.playbooks_per_day !== undefined) return a.playbooks_per_day;
+    var per = a.playbooks_per_alert !== null && a.playbooks_per_alert !== undefined ? a.playbooks_per_alert : 4;
+    return a.alerts_per_day * per;
+  }
+
+  // tune_model._largest_load: the CPU load that dominates, in words.
+  function largestLoad(parts) {
+    var total = 0, name = null;
+    Object.keys(parts).forEach(function (k) {
+      total += parts[k];
+      if (name === null || parts[k] > parts[name]) name = k;
+    });
+    return "mostly " + name + " (" + pct(parts[name] / (total || 1), 0) + " of the CPU)";
+  }
+
   function farShare(ha, C) {
     return { single: 0, ha2: 0.5, ha3: C.data.FAR_NODE_SHARE_THREE_NODES }[ha];
   }
@@ -176,9 +193,7 @@
     validate(a);
     var D = C.data;
     var warnings = [];
-    var runs = a.playbooks_per_day !== null && a.playbooks_per_day !== undefined
-      ? a.playbooks_per_day
-      : a.alerts_per_day * 4;
+    var runs = runsPerDay(a);
 
     // Workflow load (Little's law) and CPU. Per-run CPU is measured (base per run plus per persisted step).
     var runsS = runs / 86400;
@@ -186,24 +201,35 @@
     var busy = runsS * nearRunS;
     var standard = a.vcpu >= D.STANDARD_MIN_VCPU;
     var perRun = standard
-      ? D.VCPU_SECONDS_PER_RUN_STANDARD + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
+      ? D.VCPU_SECONDS_PER_RUN_STANDARD - D.VCPU_SECONDS_PER_ALERT + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
       : a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP;
     var runCpu = runsS * perRun;
     var runBasis = standard
-      ? pv(C, "data", "VCPU_SECONDS_PER_RUN_STANDARD") + " vCPU-s per run + " +
+      ? fmt(D.VCPU_SECONDS_PER_RUN_STANDARD - D.VCPU_SECONDS_PER_ALERT, 1) + " vCPU-s per run + " +
         pv(C, "data", "VCPU_SECONDS_PER_STEP_STANDARD") + " per step (realistic step mix), bench, standard install"
       : pv(C, "data", "VCPU_SECONDS_PER_STEP") + " vCPU-s per step, bench, small profile";
     var aiCpu = (a.ai_per_day / 86400) * D.VCPU_SECONDS_PER_AI_INVESTIGATION;
     var pollCpu = ((a.connectors * a.polls_per_hour) / 3600) * D.VCPU_SECONDS_PER_POLL;
-    var demand = D.VCPU_BASE + runCpu + a.users * D.VCPU_PER_USER + aiCpu + pollCpu;
+    var alertCpu = standard ? (a.alerts_per_day / 86400) * D.VCPU_SECONDS_PER_ALERT : 0;
+    var parts = {
+      "background": D.VCPU_BASE,
+      "playbooks": runCpu,
+      "analysts": a.users * D.VCPU_PER_USER,
+      "alert ingestion": alertCpu,
+      "connector polling": pollCpu,
+      "AI": aiCpu
+    };
+    var demand = 0;
+    Object.keys(parts).forEach(function (k) { demand += parts[k]; });
     var cpuUtil = demand / a.vcpu;
     var cpu = item(
-      fmt(demand, 1) + " of " + a.vcpu + " vCPU (" + pct(cpuUtil, 0) + ")",
+      fmt(demand, 1) + " of " + a.vcpu + " vCPU (" + pct(cpuUtil, 0) + "), " + largestLoad(parts),
       "measured",
       "base " + pv(C, "data", "VCPU_BASE") + " + runs " + fmt(runCpu, 2) + " (" +
-        runBasis + ") + " + a.users + " users x " +
+        runBasis + ") + alerts " + fmt(alertCpu, 2) + " (" + pv(C, "data", "VCPU_SECONDS_PER_ALERT") +
+        " vCPU-s each, bench) + " + a.users + " users x " +
         pv(C, "data", "VCPU_PER_USER") + " (bench) " +
-        "+ AI " + fmt(aiCpu, 2) + " (model) + polls " + fmt(pollCpu, 2) + " (model)"
+        "+ AI " + fmt(aiCpu, 2) + " (model) + polls " + fmt(pollCpu, 2) + " (bench runs)"
     );
 
     // RAM: measured base plus users and the celery and integrations pools.
@@ -493,9 +519,7 @@
   // Lab disk: the measured use of a lab box plus growth over retention (alerts and playbook logs), with no
   // guide partitions and no headroom. Floored by the caller at the Lab size's disk.
   function labDiskGb(a, C) {
-    var runs = a.playbooks_per_day !== null && a.playbooks_per_day !== undefined
-      ? a.playbooks_per_day
-      : a.alerts_per_day * 4;
+    var runs = runsPerDay(a);
     var mb = a.alerts_per_day * C.data.MB_PER_ALERT * a.alert_days +
       (a.incidents_per_day || 0) * 2 * C.data.MB_PER_ALERT * a.alert_days +
       runs * C.data.RUN_LOG_KB * a.log_days / 1024;

@@ -23,8 +23,9 @@ from . import tune_size_data as D
 class Advanced:
     alerts_per_day: float = 2400
     incidents_per_day: float = 0
-    playbooks_per_day: float | None = None  # default: 4 per alert
-    steps_per_playbook: float = 6
+    playbooks_per_day: float | None = None  # default: playbooks_per_alert per alert
+    playbooks_per_alert: float = 4
+    steps_per_playbook: float = 12  # D.PLAYBOOK_SIZE_STEPS: simple 5, typical 12, heavy 25
     # Optional steps of each type per playbook (keys of D.VCPU_SECONDS_PER_STEP_TYPE); replaces the step
     # count for CPU on the standard install. A for-each loop counts its iterations as loop_iteration.
     step_mix: tuple[tuple[str, float], ...] | None = None
@@ -46,7 +47,9 @@ class Advanced:
     disk_mode: str = "guide"  # guide: the guide partition layout | lab: measured use plus growth (lab_disk_need_gb)
 
     def runs_per_day(self) -> float:
-        return self.playbooks_per_day if self.playbooks_per_day is not None else self.alerts_per_day * 4
+        if self.playbooks_per_day is not None:
+            return self.playbooks_per_day
+        return self.alerts_per_day * self.playbooks_per_alert
 
 
 @dataclass
@@ -98,10 +101,16 @@ def _run_vcpu_seconds(a: Advanced) -> float:
     """Measured CPU per playbook run: the standard install's fit from 8 vCPU up, the small profile's below."""
     if a.vcpu >= D.STANDARD_MIN_VCPU:
         if a.step_mix:
-            return D.VCPU_SECONDS_PER_RUN_STANDARD + sum(
-                D.VCPU_SECONDS_PER_STEP_TYPE[kind] * n for kind, n in a.step_mix
+            return (
+                D.VCPU_SECONDS_PER_RUN_STANDARD
+                - D.VCPU_SECONDS_PER_ALERT
+                + sum(D.VCPU_SECONDS_PER_STEP_TYPE[kind] * n for kind, n in a.step_mix)
             )
-        return D.VCPU_SECONDS_PER_RUN_STANDARD + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
+        return (
+            D.VCPU_SECONDS_PER_RUN_STANDARD
+            - D.VCPU_SECONDS_PER_ALERT
+            + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
+        )
     return a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP
 
 
@@ -110,10 +119,22 @@ def _run_cpu_basis(a: Advanced) -> str:
         if a.step_mix:
             return f"{D.VCPU_SECONDS_PER_RUN_STANDARD} vCPU-s per run + measured cost per step type, bench"
         return (
-            f"{D.VCPU_SECONDS_PER_RUN_STANDARD} vCPU-s per run + {D.VCPU_SECONDS_PER_STEP_STANDARD} per step "
-            "(realistic step mix), bench, standard install"
+            f"{D.VCPU_SECONDS_PER_RUN_STANDARD - D.VCPU_SECONDS_PER_ALERT:.1f} vCPU-s per run + "
+            f"{D.VCPU_SECONDS_PER_STEP_STANDARD} per step (realistic step mix), bench, standard install"
         )
     return f"{D.VCPU_SECONDS_PER_STEP} vCPU-s per step, bench, small profile"
+
+
+def _alert_cpu(a: Advanced) -> float:
+    """CPU of creating the alerts themselves (standard install; inside the per-step fit below it)."""
+    return a.alerts_per_day / 86400 * D.VCPU_SECONDS_PER_ALERT if a.vcpu >= D.STANDARD_MIN_VCPU else 0.0
+
+
+def _largest_load(parts: dict[str, float]) -> str:
+    """The CPU load that dominates, in words: 'mostly playbooks (62% of the CPU)'."""
+    total = sum(parts.values()) or 1.0
+    name = max(parts, key=lambda k: parts[k])
+    return f"mostly {name} ({_pct(parts[name] / total)} of the CPU)"
 
 
 def _workflow_cpu_and_busy(a: Advanced) -> tuple[float, float, float, float]:
@@ -147,14 +168,25 @@ def advanced(a: Advanced) -> Result:
     busy, run_cpu, ai_cpu, poll_cpu = _workflow_cpu_and_busy(a)
 
     # CPU demand in vCPU, summed.
-    demand = D.VCPU_BASE + run_cpu + a.users * D.VCPU_PER_USER + ai_cpu + poll_cpu
+    alert_cpu = _alert_cpu(a)
+    parts = {
+        "background": D.VCPU_BASE,
+        "playbooks": run_cpu,
+        "analysts": a.users * D.VCPU_PER_USER,
+        "alert ingestion": alert_cpu,
+        "connector polling": poll_cpu,
+        "AI": ai_cpu,
+    }
+    demand = sum(parts.values())
     cpu_util = demand / a.vcpu
+    largest = _largest_load(parts)
     cpu = Item(
-        f"{demand:.1f} of {a.vcpu} vCPU ({_pct(cpu_util)})",
+        f"{demand:.1f} of {a.vcpu} vCPU ({_pct(cpu_util)}), {largest}",
         "measured",
         f"base {D.VCPU_BASE} + runs {run_cpu:.2f} ({_run_cpu_basis(a)}) "
+        f"+ alerts {alert_cpu:.2f} ({D.VCPU_SECONDS_PER_ALERT} vCPU-s each, bench) "
         f"+ {a.users} users x {D.VCPU_PER_USER} (bench) "
-        f"+ AI {ai_cpu:.2f} (model) + polls {poll_cpu:.2f} (model)",
+        f"+ AI {ai_cpu:.2f} (model) + polls {poll_cpu:.2f} (bench runs)",
     )
 
     # RAM: measured base, plus users and the celery and integrations pools (both model-sized).
@@ -370,6 +402,7 @@ PRESETS: dict[str, tuple[str, Advanced]] = {
         Advanced(
             alerts_per_day=2400,
             users=3,
+            steps_per_playbook=D.PLAYBOOK_SIZE_STEPS["simple"],
             connectors=2,
             vcpu=D.LAB_VCPU,
             ram_gb=D.LAB_RAM_GB,
