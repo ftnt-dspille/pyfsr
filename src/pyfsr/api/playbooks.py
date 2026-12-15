@@ -2829,6 +2829,18 @@ class PlaybooksAPI(BaseAPI):
             report = client.playbooks.diagnose_run("Block IP")  # latest run of the playbook
             print(report["verdict"], report["summary"])
         """
+        # A run passed positionally (``diagnose_run(last_run)``) lands in ``playbook``:
+        # treat it as the run and take the playbook name from it.
+        if isinstance(playbook, RunSummary):
+            if run is None:
+                run = playbook
+            playbook = playbook.name
+        elif isinstance(playbook, int):
+            if run is None:
+                run = playbook
+            playbook = None
+        if playbook is None and isinstance(run, RunSummary):
+            playbook = run.name
         # --- resolve the playbook definition --------------------------------
         if not playbook_uuid and playbook:
             playbook_uuid = self._resolve_uuid(playbook)
