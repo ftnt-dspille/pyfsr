@@ -419,11 +419,10 @@ def test_smb_gives_standard_with_no_warning():
 
 
 @node
-def test_enterprise_needs_more_than_the_largest_measured_box():
-    # 80,000 runs a day at the measured standard-install cost (5.5 + 0.79 x 10 vCPU-s) is about 12.4 vCPU of
-    # playbooks alone; with 25 analysts at the 80% target that is past 16 vCPU, the largest size measured.
+def test_enterprise_goes_above_standard_with_a_named_reason():
+    # 80,000 runs a day at the net per-run cost is still past what 8 vCPU holds; the answer names why.
     got = _tier_choice(_tier_advanced("enterprise"))
-    assert got["box"]["vcpu"] > 16
+    assert got["box"]["vcpu"] > 8
     assert got["box"]["why"] and got["box"]["why"][0].startswith("CPU:")
 
 

@@ -184,7 +184,7 @@ def test_step_mix_uses_per_type_costs_and_predicts_the_measured_mix():
         ("update_record", 1),
     )
     a = M.Advanced(vcpu=16, ram_gb=64, step_mix=mix)
-    per_run = M._run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT  # the bench run included its alert
+    per_run = M._isolated_run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT  # the bench run included its alert
     assert 0.85 * 23.8 <= per_run <= 1.15 * 23.8  # measured 23.0 to 24.3 at 16 to 32 vCPU
     assert "step type" in M._run_cpu_basis(a)
 
@@ -200,7 +200,7 @@ def test_every_step_type_cost_is_positive():
 
 def test_typical_playbook_size_is_the_measured_triage_playbook():
     a = M.Advanced(vcpu=16, ram_gb=64, steps_per_playbook=D.PLAYBOOK_SIZE_STEPS["typical"])
-    per_run = M._run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT
+    per_run = M._isolated_run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT
     assert abs(per_run - 23.8) <= 0.1 * 23.8  # measured 23.0 to 24.3 vCPU-s per run
     sizes = [D.PLAYBOOK_SIZE_STEPS[k] for k in ("simple", "typical", "heavy")]
     assert sizes == sorted(sizes)
@@ -292,9 +292,16 @@ def test_no_small_profile_range_warning_on_standard():
 D_LADDER = set(__import__("pyfsr.cli.appliance.tune_size_data", fromlist=["x"]).BOX_LADDER)
 
 
-def test_measured_combined_run_rate_names_the_playbook_cpu():
-    # 1,200 alerts/hour with the 12-step playbook: the planning figure (23.8 vCPU-s per run) needs 9.4 vCPU,
-    # over 6.4 at the 80% target, so the answer is one size up and says so with the number.
+def test_measured_combined_run_is_the_edge_of_standard():
+    # 20 analysts + 1,200 alerts/hour with the 12-step playbook held at 8 vCPU (5% errors): Standard.
     b, _ = _box(28800, 20, 1)
+    assert (b["vcpu"], b["ram_gb"]) == (8, 32) and b["why"] == []
+    # One more analyst with more runs is past the measured edge: next size, citing it.
+    b, _ = _box(30000, 21, 1)
     assert (b["vcpu"], b["ram_gb"]) == (12, 48)
-    assert "needs 9.4 vCPU" in b["why"][0]
+    assert any("measured edge of Standard" in w for w in b["why"])
+
+
+def test_net_run_cost_comes_from_the_combined_run():
+    a = M.Advanced(vcpu=8, ram_gb=32, steps_per_playbook=12)
+    assert abs(M._run_vcpu_seconds(a) + D.VCPU_SECONDS_PER_ALERT * D.STANDARD_RUN_CPU_SCALE - 6.6) < 1.5

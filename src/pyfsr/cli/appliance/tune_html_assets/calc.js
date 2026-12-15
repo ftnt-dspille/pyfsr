@@ -266,12 +266,13 @@
     var busy = runsS * nearRunS;
     var standard = a.vcpu >= D.STANDARD_MIN_VCPU;
     var perRun = standard
-      ? D.VCPU_SECONDS_PER_RUN_STANDARD - D.VCPU_SECONDS_PER_ALERT + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
+      ? D.STANDARD_RUN_CPU_SCALE *
+        (D.VCPU_SECONDS_PER_RUN_STANDARD - D.VCPU_SECONDS_PER_ALERT + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD)
       : a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP;
     var runCpu = runsS * perRun;
     var runBasis = standard
-      ? fmt(D.VCPU_SECONDS_PER_RUN_STANDARD - D.VCPU_SECONDS_PER_ALERT, 1) + " vCPU-s per run + " +
-        pv(C, "data", "VCPU_SECONDS_PER_STEP_STANDARD") + " per step (realistic step mix), bench, standard install"
+      ? "per-step isolated-run cost x " + pv(C, "data", "STANDARD_RUN_CPU_SCALE") +
+        " (net cost with 20 analysts, 6.6 vCPU-s per run, against 19.2 isolated), bench, standard install"
       : pv(C, "data", "VCPU_SECONDS_PER_STEP") + " vCPU-s per step, bench, small profile";
     var aiCpu = (a.ai_per_day / 86400) * D.VCPU_SECONDS_PER_AI_INVESTIGATION;
     var pollCpu = ((a.connectors * a.polls_per_hour) / 3600) * D.VCPU_SECONDS_PER_POLL;
@@ -594,14 +595,21 @@
     var keys = ["CPU", "RAM", "run latency (p95 vs SLA)"];
     // More cores do not add analysts on the standard install: the analyst limit decides the box only below it.
     if (v < r.stdMin) keys.push("UI users (5% error rule)");
+    if (v === r.stdMin && beyondCombined(r.a, r.D)) return false;
     for (var i = 0; i < keys.length; i++) if (r.utils[keys[i]] > 1) return false;
     return r.numbers.ramFit <= g;
+  }
+  function beyondCombined(a, D) {
+    var runsH = runsPerDay(a) / 24;
+    return a.users > D.COMBINED_MEASURED_ANALYSTS && runsH > D.COMBINED_MEASURED_ALERTS_PER_HOUR;
   }
   function recommend(a, C) {
     var L = C.data.BOX_LADDER;
     for (var i = 0; i < L.length; i++) {
       var r = calc(Object.assign({}, a, { vcpu: L[i][0], ram_gb: L[i][1] }), C);
       r.stdMin = C.data.STANDARD_MIN_VCPU;
+      r.a = a;
+      r.D = C.data;
       if (fits(r, L[i][0], L[i][1])) return { vcpu: L[i][0], ram_gb: L[i][1], disk_gb: r.numbers.diskTotal, result: r };
     }
     return null;
@@ -618,6 +626,11 @@
     if (u["RAM"] > 1 || n.ramFit > floor.ram_gb) out.push("RAM: needs " + n.ramFit + " GB; the box has " + floor.ram_gb + " GB");
     if (u["run latency (p95 vs SLA)"] > 1) {
       out.push("playbook p95 " + n.p95RunS.toFixed(0) + " s is over the " + a.sla_run_p95_s.toFixed(0) + " s target");
+    }
+    if (floor.vcpu === D.STANDARD_MIN_VCPU && beyondCombined(a, D)) {
+      out.push("analysts and playbooks together: " + a.users + " analysts with " + num0(runsPerDay(a) / 24) +
+        " runs an hour is past the measured edge of Standard (" + D.COMBINED_MEASURED_ANALYSTS + " analysts with " +
+        num0(D.COMBINED_MEASURED_ALERTS_PER_HOUR) + " runs an hour at 8 vCPU, 5% errors)");
     }
     if (floor.vcpu < D.STANDARD_MIN_VCPU && u["UI users (5% error rule)"] > 1) {
       out.push("analysts: " + a.users + " is over the " + uiSupportedUsers(floor.vcpu, D) + " measured on this box");

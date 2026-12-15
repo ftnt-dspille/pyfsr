@@ -125,7 +125,12 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
         "Measured range",
         lambda n: (
             n
-            in {"MEASURED_ALERTS_PER_HOUR_STANDARD", "COMBINED_MEASURED_ANALYSTS", "COMBINED_MEASURED_ALERTS_PER_HOUR"}
+            in {
+                "MEASURED_ALERTS_PER_HOUR_STANDARD",
+                "COMBINED_MEASURED_ANALYSTS",
+                "COMBINED_MEASURED_ALERTS_PER_HOUR",
+                "STANDARD_RUN_CPU_SCALE",
+            }
         ),
     ),
     ("Settings", lambda n: n in {"STANDARD_STOCK_SETTINGS", "PG_SHARED_BUFFERS_MB_PER_GB"}),

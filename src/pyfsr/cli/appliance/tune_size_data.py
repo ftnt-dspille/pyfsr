@@ -376,3 +376,12 @@ MEASURED_ALERTS_PER_HOUR_STANDARD = 3600
 #: either figure together the combination is unmeasured.
 COMBINED_MEASURED_ANALYSTS = 20
 COMBINED_MEASURED_ALERTS_PER_HOUR = 1200
+#: Net CPU of one playbook run under real load. Both figures are the same method (playbook/analyze_mix.py:
+#: (average busy % from first alert to last run done - average busy % of the 60 s before) x vCPU x window /
+#: runs), averages not peaks, same 12-step triage playbook, 8 vCPU:
+#: - isolated (playbook/e92-8v-mix-mix.json, 31 runs at 600/hour): (41.2% - 2.1% idle) -> 19.2 vCPU-s per run;
+#: - with 20 analysts (e92-8v-combo-ui20-mix/e92-8v-combo-ui20-mix-pb.json, 71 runs at 1,200/hour, the
+#:   analysts as the baseline): (74.1% - 47.6%) x 8 x 219.6 s / 71 -> 6.6 vCPU-s per run.
+#: The isolated figure carries the platform's fixed work over a short, sparse window; under load it is shared.
+#: The standard per-run costs are scaled by 6.6 / 19.2, so the measured combined run is the edge of Standard.
+STANDARD_RUN_CPU_SCALE = 0.34

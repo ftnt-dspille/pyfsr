@@ -119,27 +119,26 @@ def _far_share(ha: str) -> float:
 def _run_vcpu_seconds(a: Advanced) -> float:
     """Measured CPU per playbook run: the standard install's fit from 8 vCPU up, the small profile's below."""
     if a.vcpu >= D.STANDARD_MIN_VCPU:
-        if a.step_mix:
-            return (
-                D.VCPU_SECONDS_PER_RUN_STANDARD
-                - D.VCPU_SECONDS_PER_ALERT
-                + sum(D.VCPU_SECONDS_PER_STEP_TYPE[kind] * n for kind, n in a.step_mix)
-            )
-        return (
-            D.VCPU_SECONDS_PER_RUN_STANDARD
-            - D.VCPU_SECONDS_PER_ALERT
-            + a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
-        )
+        return D.STANDARD_RUN_CPU_SCALE * _isolated_run_vcpu_seconds(a)
     return a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP
+
+
+def _isolated_run_vcpu_seconds(a: Advanced) -> float:
+    """Standard-install cost of one run measured on its own (per step type when given)."""
+    steps = (
+        sum(D.VCPU_SECONDS_PER_STEP_TYPE[kind] * n for kind, n in a.step_mix)
+        if a.step_mix
+        else a.steps_per_playbook * D.VCPU_SECONDS_PER_STEP_STANDARD
+    )
+    return D.VCPU_SECONDS_PER_RUN_STANDARD - D.VCPU_SECONDS_PER_ALERT + steps
 
 
 def _run_cpu_basis(a: Advanced) -> str:
     if a.vcpu >= D.STANDARD_MIN_VCPU:
-        if a.step_mix:
-            return f"{D.VCPU_SECONDS_PER_RUN_STANDARD} vCPU-s per run + measured cost per step type, bench"
         return (
-            f"{D.VCPU_SECONDS_PER_RUN_STANDARD - D.VCPU_SECONDS_PER_ALERT:.1f} vCPU-s per run + "
-            f"{D.VCPU_SECONDS_PER_STEP_STANDARD} per step (realistic step mix), bench, standard install"
+            ("per step type" if a.step_mix else "per-step")
+            + f" isolated-run cost x {D.STANDARD_RUN_CPU_SCALE} (net cost with 20 analysts, 6.6 vCPU-s per run, "
+            "against 19.2 isolated), bench, standard install"
         )
     return f"{D.VCPU_SECONDS_PER_STEP} vCPU-s per step, bench, small profile"
 
@@ -565,7 +564,15 @@ def _fits(r: Result, box_vcpu: int, box_ram: int) -> bool:
     # analyst limit decides the box only below it, and above 40 the answer is a warning, not a bigger box.
     if box_vcpu < D.STANDARD_MIN_VCPU:
         keys.append("UI users (5% error rule)")
+    if box_vcpu == D.STANDARD_MIN_VCPU and _beyond_combined(r.inputs):
+        return False
     return all(u[k] <= 1 for k in keys) and r.numbers["ram_fit"] <= box_ram
+
+
+def _beyond_combined(a: Advanced) -> bool:
+    """Past the measured edge of Standard: more analysts AND more runs than the combined run."""
+    runs_h = a.runs_per_day() / 24
+    return a.users > D.COMBINED_MEASURED_ANALYSTS and runs_h > D.COMBINED_MEASURED_ALERTS_PER_HOUR
 
 
 def recommend(a: Advanced) -> dict[str, Any] | None:
@@ -594,6 +601,13 @@ def why_above(a: Advanced, floor: dict[str, Any]) -> list[str]:
         out.append(f"RAM: needs {n['ram_fit']} GB; the box has {floor['ram_gb']} GB")
     if u["run latency (p95 vs SLA)"] > 1:
         out.append(f"playbook p95 {n['p95_run_s']:.0f} s is over the {a.sla_run_p95_s:.0f} s target")
+    if floor["vcpu"] == D.STANDARD_MIN_VCPU and _beyond_combined(a):
+        out.append(
+            f"analysts and playbooks together: {a.users} analysts with {a.runs_per_day() / 24:,.0f} runs an hour "
+            "is past "
+            f"the measured edge of Standard ({D.COMBINED_MEASURED_ANALYSTS} analysts with "
+            f"{D.COMBINED_MEASURED_ALERTS_PER_HOUR:,} runs an hour at 8 vCPU, 5% errors)"
+        )
     if floor["vcpu"] < D.STANDARD_MIN_VCPU and u["UI users (5% error rule)"] > 1:
         out.append(f"analysts: {a.users} is over the {D.ui_supported_users(floor['vcpu'])} measured on this box")
     return out
