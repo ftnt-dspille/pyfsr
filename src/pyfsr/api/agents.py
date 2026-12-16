@@ -351,9 +351,13 @@ class AgentsAPI(BaseAPI):
         (connector, version, agent), so re-posting the same triple does not
         accumulate rows (live-verified on 8.0.0-6034).
 
-        The install is always queued (a ``Completed`` row is not trusted: it is often stale), so calling it again
-        is the way to repair a connector missing on the agent. An agent that does not answer its heartbeat raises
-        instead; ``force=True`` queues the install for it anyway.
+        The install is always queued. An agent that does not answer its heartbeat raises instead; ``force=True``
+        queues the install for it anyway.
+
+        Re-queueing a version whose row already reads ``Completed`` does NOT reach the agent on 8.0.1: the upsert
+        only touches the row, nothing is sent (live-verified). A connector missing on the agent behind such a row is
+        repaired by installing a NEW version (install it on the box without replace, then here), which gets a fresh
+        row and a real install, and with it the operations the box needs to run actions on the agent.
 
         Example:
             >>> client = demo_client()
