@@ -39,8 +39,12 @@ Example:
 from __future__ import annotations
 
 import logging
-from typing import Any
+import re
+from typing import Any, Literal
 
+from pydantic import BaseModel
+
+from ..exceptions import APIError, FortiSOARException
 from ..models._agents import Agent, AgentConnectorStatus, AgentHeartbeat, Router
 from ..pagination import extract_members
 from .api_keys import DEFAULT_TEAM
@@ -61,6 +65,43 @@ _INSTALLER_PICKLISTS = {
 }
 
 _ALL_LIMIT = 2147483647
+_UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+#: The host-side checks :meth:`AgentsAPI.doctor` cannot make over the API. Taken from the lab agent provisioner
+#: (``_ensure_verification_key``, ``_run_write_secret_key``, ``_sync_encryption_key``).
+HOST_CHECKLIST: tuple[str, ...] = (
+    "db_config.yml on the agent host (/opt/cyops/configs/database/db_config.yml; inside the container for a "
+    "docker agent) exists, is non-empty, and carries the verification_key. Recreating it breaks the Django secret "
+    "key derivation, so only create it when it is missing.",
+    "write_secret_key ran after db_config.yml existed: manage.py write_secret_key (in /opt/cyops-integrations) "
+    "derives INTEGRATIONS_SECRET_KEY from that verification_key. The installer runs it too early on a fresh host, "
+    "so re-run it once db_config.yml is in place.",
+    "PASSWORD_ENCRYPTION_KEY holds the appliance's peerwise encryptionKey as its Active Key "
+    "(manage_passwords.py). The appliance encrypts connector secrets with that key; a docker image's baked key "
+    "or a stale one makes every operation fail with 'Invalid secret key provided'.",
+)
+
+
+class AgentFinding(BaseModel):
+    """One check :meth:`AgentsAPI.doctor` made: ``ok``, ``warn`` or ``fail``, with what it saw."""
+
+    check: str
+    status: Literal["ok", "warn", "fail"]
+    detail: str
+
+
+class AgentDoctorReport(BaseModel):
+    """What :meth:`AgentsAPI.doctor` found, plus the host-side checklist it cannot run."""
+
+    agent: str
+    name: str | None = None
+    findings: list[AgentFinding]
+    host_checklist: list[str]
+
+    @property
+    def ok(self) -> bool:
+        """True when no finding failed (warnings do not count)."""
+        return not any(f.status == "fail" for f in self.findings)
 
 
 class AgentsAPI(BaseAPI):
@@ -94,17 +135,42 @@ class AgentsAPI(BaseAPI):
         """
         return resolve_agent_id(self.client, ref)
 
-    def get(self, uuid: str) -> Agent:
-        """Fetch a single agent record by ``uuid`` (``GET /api/3/agents/{uuid}``).
+    def get(self, ref: str) -> Agent:
+        """Fetch one agent record by its name, ``agentId`` or record ``uuid``.
+
+        The record route (``GET /api/3/agents/{uuid}``) takes only the uuid, and the 32-hex ``agentId`` gets a 400
+        there. So a name or ``agentId`` is first looked up in the agent list and its uuid is then read.
 
         Example:
             >>> client = demo_client()
-            >>> client.agents.get("6f5e4d3c-2b1a-4c9d-8e7f-1a2b3c4d5e6f").name
+            >>> client.agents.get("edge-1").name
             'edge-1'
         """
-        uuid = _require_uuid(uuid, "get")
+        ref = _require_uuid(ref, "get")
+        if _UUID_RE.match(ref):
+            uuid = ref
+            record: dict[str, Any] = {"uuid": uuid}
+        else:
+            record = self._find_record(ref)
+            uuid = record["uuid"]
         resp = self.client.get(f"{_BASE}/{uuid}")
-        return Agent.model_validate(resp if isinstance(resp, dict) else {"uuid": uuid})
+        return Agent.model_validate(resp if isinstance(resp, dict) else record)
+
+    def _find_record(self, ref: str) -> dict[str, Any]:
+        """The raw agent-list row whose name, ``agentId`` or uuid is ``ref``. Raises when none or several match."""
+        members = [
+            a for a in extract_members(self.client.get(_BASE, params={"$limit": _ALL_LIMIT})) if isinstance(a, dict)
+        ]
+        for a in members:
+            if a.get("uuid") == ref:
+                return a
+        matches = [a for a in members if ref in (a.get("agentId"), a.get("name"))]
+        if len(matches) == 1:
+            return matches[0]
+        if not matches:
+            known = ", ".join(sorted(a.get("name") or "?" for a in members)) or "none"
+            raise ValueError(f"no agent {ref!r} by name, agentId or uuid (known: {known})")
+        raise ValueError(f"{len(matches)} agents match {ref!r}; pass its agentId or uuid")
 
     def create(
         self,
@@ -259,6 +325,7 @@ class AgentsAPI(BaseAPI):
         description: str = "",
         publisher: str = "Fortinet",
         rpm_full_name: str = "",
+        force: bool = False,
     ) -> dict[str, Any]:
         """Register/activate a connector on a specific agent.
 
@@ -284,6 +351,11 @@ class AgentsAPI(BaseAPI):
         (connector, version, agent), so re-posting the same triple does not
         accumulate rows (live-verified on 8.0.0-6034).
 
+        A row that already reads ``Completed`` for this agent, name and version is checked before anything is queued.
+        When the agent answers its heartbeat, that row is trusted and nothing is posted (the result says
+        ``skipped``). When the agent does not answer, the row is stale (the agent was wiped or re-registered) and the
+        call raises, because a queued install would sit behind it. ``force=True`` queues the install regardless.
+
         Example:
             >>> client = demo_client()
             >>> client.agents.install_connector("edge-1", name="cyops_utilities", version="3.7.1")  # doctest: +SKIP
@@ -296,6 +368,25 @@ class AgentsAPI(BaseAPI):
         # "Object with agent_id=<uuid> does not exist." otherwise).
         agent_id = resolve_agent_id(self.client, agent_id)
         version = resolve_installed_connector_version(self.client, name, version)
+        if not force:
+            completed = [
+                r for r in self.connector_install_status(name, version, agent_id=agent_id) if _is_completed(r.status)
+            ]
+            if completed:
+                if self.is_alive(agent_id, timeout=30.0):
+                    return {
+                        "result": "already installed",
+                        "skipped": True,
+                        "status": "Completed",
+                        "agent": agent_id,
+                        "name": name,
+                        "version": version,
+                    }
+                raise APIError(
+                    f"{name} {version} is marked Completed on agent {agent_id}, but that agent does not answer its "
+                    "heartbeat, so the row is stale (the agent was wiped or re-registered). Bring the agent back, or "
+                    "call install_connector(..., force=True) to queue the install anyway."
+                )
         body = {
             "name": name,
             "label": label or name,
@@ -344,7 +435,7 @@ class AgentsAPI(BaseAPI):
             "agent_id": agent_id,
             "rpm_full_name": rpm_full_name if rpm_full_name is not None else f"{name}-{version}.rpm",
         }
-        return self.client.put(_INSTALL_CONNECTOR, data=body)
+        return _agent_call("upgrade", agent_id, name, version, lambda: self.client.put(_INSTALL_CONNECTOR, data=body))
 
     def uninstall_connector(
         self,
@@ -384,7 +475,9 @@ class AgentsAPI(BaseAPI):
             "agent_id": agent_id,
             "rpm_full_name": rpm_full_name if rpm_full_name is not None else f"{name}-{version}.rpm",
         }
-        resp = self.client.request("DELETE", _INSTALL_CONNECTOR, data=body)
+        resp = _agent_call(
+            "uninstall", agent_id, name, version, lambda: self.client.request("DELETE", _INSTALL_CONNECTOR, data=body)
+        )
         try:
             return resp.json()
         except ValueError:
@@ -489,6 +582,136 @@ class AgentsAPI(BaseAPI):
             rows = [r for r in rows if r.get("agent") == agent_id]
         return [AgentConnectorStatus.model_validate(r) for r in rows]
 
+    def doctor(self, agent: str) -> AgentDoctorReport:
+        """Check one agent from the appliance side and return the findings.
+
+        Reads what the API can see: whether the record is active, whether the agent answers its heartbeat, the
+        appliance build against the agent's reported version, every hub connector's install row on that agent (a
+        ``Completed`` row for an agent that does not answer is stale; a row with an error message failed; any
+        other row is pending), and the configurations bound to the agent. ``agent`` is a name, ``agentId`` or uuid.
+
+        Host-side checks cannot be made over the API, so the report carries them as ``host_checklist``. Run them on
+        the agent host when a finding points there (a heartbeat that never answers while the record looks right):
+
+        - db_config.yml exists and carries the verification_key (inside the container for a docker agent);
+        - write_secret_key has run after db_config.yml existed (INTEGRATIONS_SECRET_KEY is derived from it);
+        - PASSWORD_ENCRYPTION_KEY's Active Key is the appliance's peerwise encryptionKey (manage_passwords.py).
+
+        Example:
+            >>> client = demo_client()
+            >>> report = client.agents.doctor("edge-1")  # doctest: +SKIP
+            >>> [(f.check, f.status) for f in report.findings]  # doctest: +SKIP
+            [('record', 'ok'), ('heartbeat', 'ok'), ...]
+        """
+        record = self._find_record(_require_uuid(agent, "doctor"))
+        agent_id = record.get("agentId") or record.get("uuid")
+        findings: list[AgentFinding] = []
+        active = bool(record.get("active"))
+        findings.append(
+            AgentFinding(
+                check="record",
+                status="ok" if active else "warn",
+                detail=f"uuid {record.get('uuid')}, active={active}",
+            )
+        )
+        alive = self.is_alive(agent_id, timeout=30.0)
+        findings.append(
+            AgentFinding(
+                check="heartbeat",
+                status="ok" if alive else "fail",
+                detail=(
+                    "answers its heartbeat"
+                    if alive
+                    else "does not answer its heartbeat: the agent is offline, or its keys no longer match the "
+                    "appliance (see host_checklist)"
+                ),
+            )
+        )
+        hub_build = (self.client.system.version().version or "").strip()
+        reported = record.get("version") or record.get("agentVersion")
+        if reported:
+            same = str(reported).split("-")[0] == hub_build.split("-")[0]
+            findings.append(
+                AgentFinding(
+                    check="version",
+                    status="ok" if same else "warn",
+                    detail=f"agent reports {reported}, appliance is {hub_build or 'unknown'}",
+                )
+            )
+        else:
+            findings.append(
+                AgentFinding(
+                    check="version",
+                    status="warn",
+                    detail=f"the agent record reports no version; appliance is {hub_build or 'unknown'}",
+                )
+            )
+        completed: list[str] = []
+        stale: list[str] = []
+        failed: list[str] = []
+        pending: list[str] = []
+        for conn in self.client.connectors.list_configured():
+            if not conn.name or not conn.version:
+                continue
+            for row in self.connector_install_status(conn.name, conn.version, agent_id=agent_id):
+                label = f"{conn.name} {conn.version}"
+                if _is_completed(row.status):
+                    (completed if alive else stale).append(label)
+                elif row.errorMessage:
+                    failed.append(f"{label}: {row.errorMessage}")
+                else:
+                    pending.append(f"{label} ({row.status or 'no status'})")
+        if stale:
+            findings.append(
+                AgentFinding(
+                    check="install_rows",
+                    status="fail",
+                    detail=f"{len(stale)} Completed row(s) on an agent that does not answer: {', '.join(stale)}",
+                )
+            )
+        if failed:
+            findings.append(AgentFinding(check="install_failures", status="fail", detail="; ".join(failed)))
+        if pending:
+            findings.append(AgentFinding(check="install_pending", status="warn", detail="; ".join(pending)))
+        if not (stale or failed or pending):
+            findings.append(
+                AgentFinding(
+                    check="install_rows",
+                    status="ok",
+                    detail=f"{len(completed)} connector install row(s) Completed" if completed else "no install rows",
+                )
+            )
+        bound = [c for c in self._agent_configurations(agent_id, record.get("uuid"))]
+        findings.append(
+            AgentFinding(
+                check="configurations",
+                status="ok" if bound or not alive else "warn",
+                detail=(
+                    f"{len(bound)} configuration(s) bound to this agent: "
+                    + ", ".join(f"{c.name} (install {c.connector})" for c in bound)
+                    if bound
+                    else "no configuration is bound to this agent"
+                ),
+            )
+        )
+        return AgentDoctorReport(
+            agent=agent_id,
+            name=record.get("name"),
+            findings=findings,
+            host_checklist=list(HOST_CHECKLIST),
+        )
+
+    def _agent_configurations(self, agent_id: str, uuid: str | None) -> list[Any]:
+        """Every configuration bound to the agent (matched by agentId or record uuid), across all pages."""
+        found: list[Any] = []
+        page = 1
+        while True:
+            rows = self.client.connectors.list_configurations(page=page, page_size=500)
+            found.extend(r for r in rows if r.agent in (agent_id, uuid))
+            if len(rows) < 500:
+                return found
+            page += 1
+
 
 def _version_key(v: str) -> tuple[int, ...]:
     return tuple(int(p) for p in v.split("."))
@@ -592,3 +815,34 @@ def _as_router_iri(router: str | dict[str, Any] | Router) -> str:
         raise ValueError("create() requires a router (record, @id IRI, or uuid)")
     router = router.strip()
     return router if router.startswith("/api/") else f"/api/3/routers/{router}"
+
+
+def _is_completed(status: str | None) -> bool:
+    """True for an install row that reads Completed (the server's casing varies)."""
+    return (status or "").strip().lower() == "completed"
+
+
+def _clean_error(err: FortiSOARException) -> str:
+    """The server's message for an agent call, without an HTML error page (a bare 500 from an agent that is offline)."""
+    message = (err.message or "").strip()
+    if message.startswith("<") or not message:
+        return "the appliance answered with an HTML error page, no message"
+    return " ".join(message.split())[:300]
+
+
+def _agent_call(op: str, agent_id: str, name: str, version: str, call: Any) -> Any:
+    """Run one agent install call, turning the appliance's bare error into a message that names the likely cause."""
+    try:
+        return call()
+    except FortiSOARException as err:
+        status = err.status_code
+        hint = (
+            " A 5xx from this route means the appliance could not reach the agent over the message bus: the agent is "
+            "offline, or its record is stale. Check it with agents.doctor(agent) before retrying."
+            if isinstance(status, int) and status >= 500
+            else ""
+        )
+        raise APIError(
+            f"{op} of {name} {version} on agent {agent_id} failed (HTTP {status}): {_clean_error(err)}.{hint}",
+            err.response,
+        ) from err

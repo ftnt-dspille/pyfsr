@@ -61,10 +61,11 @@ CATALOG = [
 
 # --------------------------------------------------------------------- agents
 def test_agents_get_by_uuid():
-    c = RecordingClient(get_payload={"uuid": "ag-1", "agentId": "a1"})
-    out = AgentsAPI(c).get("ag-1")
+    uuid = "6f5e4d3c-2b1a-4c9d-8e7f-1a2b3c4d5e6f"
+    c = RecordingClient(get_payload={"uuid": uuid, "agentId": "a1"})
+    out = AgentsAPI(c).get(uuid)
     assert out["agentId"] == "a1"
-    assert c.calls[-1] == ("GET", "/api/3/agents/ag-1", None)
+    assert c.calls[-1] == ("GET", f"/api/3/agents/{uuid}", None)
 
 
 def test_agents_list_passes_limit():
