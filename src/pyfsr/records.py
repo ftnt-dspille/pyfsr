@@ -156,24 +156,13 @@ class RecordSet(Generic[T]):
         """
         from .predicate import parse_predicate, parse_sort
 
+        # The shared schema cache (the one writes and picklist resolution use), so a
+        # query does not download the module's metadata a second time.
         try:
-            fields = self.client.modules.describe(self.module).get("fields") or []
+            schema = self.client.schema.get(self.module)
         except Exception:  # noqa: BLE001 - no schema: compile without .itemValue rewriting
-            fields = []
-
-        # describe() returns ModuleField models (dict-style .get is not guaranteed); plain dicts too.
-        def attr(f: Any, key: str) -> Any:
-            return f.get(key) if isinstance(f, dict) else getattr(f, key, None)
-
-        picklists = {
-            attr(f, "name")
-            for f in fields
-            if attr(f, "name")
-            and (
-                str(attr(f, "type") or "").lower() == "picklists"
-                or str(attr(f, "form_type") or "").lower() in ("picklist", "multiselectpicklist")
-            )
-        }
+            schema = None
+        picklists = {n for n, f in (schema.fields if schema else {}).items() if f.is_picklist}
         filters, logic = parse_predicate(where, picklists)
         body: dict[str, Any] = {"logic": logic, "filters": filters}
         if sort:

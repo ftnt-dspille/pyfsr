@@ -3724,6 +3724,13 @@ class ConnectorsAPI(BaseAPI):
         """
         if config is None and not agent:
             return None
+        if not agent:
+            # A hub configuration keeps the direct call; the hub list is cached, so
+            # the common case skips the location scan (a catalog GET, one POST per
+            # installed version and a listing of every configuration on the box).
+            hub = self.configurations(connector)
+            if any(r.config_id == config for r in hub) or any(r.name == config for r in hub):
+                return None
         rows = self.configurations_by_location(connector)
         if agent:
             from .agents import resolve_agent_id

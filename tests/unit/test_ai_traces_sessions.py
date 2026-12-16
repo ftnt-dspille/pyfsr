@@ -126,16 +126,21 @@ def test_span_properties_expose_llm_fields():
     assert tool.tool_call["name"] == "get_modules"
 
 
-def test_llm_calls_fetches_each_llm_span():
-    tree = {"root": {"span_id": "r", "span_type": "AGENT", "children": [{"span_id": "l1", "span_type": "LLM"}]}}
-    c = FakeClient(
+def test_llm_calls_reads_the_trace_spans_once():
+    spans = [
+        {"span_id": "r", "span_type": "AGENT"},
         {
-            ("GET", "/api/ai/traces/t1/execution-tree"): tree,
-            ("GET", "/api/ai/traces/spans/l1"): {"span_id": "l1", "span_type": "LLM"},
-        }
-    )
+            "span_id": "l1",
+            "span_type": "LLM",
+            "start_time": "2026-01-01T00:00:00.000000+00:00",
+            "end_time": "2026-01-01T00:00:00.253000+00:00",
+        },
+    ]
+    c = FakeClient({("GET", "/api/ai/traces/t1/spans"): {"spans": spans}})
     calls = AITracesAPI(c).llm_calls("t1")
     assert [s.span_id for s in calls] == ["l1"]
+    assert calls[0].duration_ms == 253
+    assert len(c.calls) == 1
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"days": 30, "before": "2026-01-01"}])
