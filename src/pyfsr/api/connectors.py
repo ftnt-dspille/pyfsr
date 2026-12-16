@@ -1374,17 +1374,22 @@ class ConnectorsAPI(BaseAPI):
         return ConnectorDefinition.model_validate(resp if isinstance(resp, dict) else {})
 
     # ------------------------------------------------------------- discovery
-    def list_configured(self, *, refresh: bool = False) -> list[InstalledConnector]:
+    def list_configured(self, *, refresh: bool = False, name: str | None = None) -> list[InstalledConnector]:
         """Installed + configured connectors.
 
         Cached after the first call; pass ``refresh=True`` to re-fetch.
+
+        ``name`` asks the server for just that connector (exact name, re-checked
+        here) and skips the cache. Use it for a by-name lookup: the full listing
+        is ~0.8s on a box with 50 connectors and is re-downloaded on every
+        ``refresh=True`` call.
 
         Example:
             >>> client = demo_client()
             >>> [c.name for c in client.connectors.list_configured()[:3]]
             ['smtp', 'code-snippet', 'mitre-attack']
         """
-        if self._configured is not None and not refresh:
+        if name is None and self._configured is not None and not refresh:
             return self._configured
         # The endpoint pages at ``page_size`` (default 30) and ignores ``$limit``
         # -- walk every page so a connector past the first 30 isn't silently
@@ -1392,11 +1397,12 @@ class ConnectorsAPI(BaseAPI):
         out: list[InstalledConnector] = []
         page = 1
         page_size = 100
+        extra = {"name": name} if name is not None else {}
         while True:
             env = IntegrationListEnvelope.parse(
                 self.client.get(
                     "/api/integration/connectors/",
-                    params={"page": page, "page_size": page_size},
+                    params={"page": page, "page_size": page_size, **extra},
                 )
             )
             for m in env.data:
@@ -1412,6 +1418,8 @@ class ConnectorsAPI(BaseAPI):
             elif not env.has_next and len(env.data) < page_size:
                 break
             page += 1
+        if name is not None:
+            return [i for i in out if i.name == name]
         self._configured = out
         return out
 
@@ -3044,7 +3052,7 @@ class ConnectorsAPI(BaseAPI):
             if plan.applied is False:
                 client.connectors.resolve_default_conflict("fortinet-fortisiem", "6.1.0", dry_run=False)
         """
-        installs = [i for i in self.list_configured(refresh=True) if i.name == connector]
+        installs = self.list_configured(name=connector)
         keep_installs = [i for i in installs if i.version == keep_version]
         if not keep_installs:
             raise ValueError(f"{connector!r} version {keep_version!r} is not installed on this appliance")

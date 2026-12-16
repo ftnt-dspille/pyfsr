@@ -205,14 +205,15 @@ class WorkflowCollectionsAPI(BaseAPI):
         ident = collection.strip()
         if is_uuid(ident):
             return self.get(ident, relationships=True)
-        # Resolve the NAME against a cheap listing, then fetch only the one
-        # collection with relationships. Listing with `relationships=True`
+        # Resolve the NAME with a server-side `name` filter, then fetch only the
+        # one collection with relationships. Listing with `relationships=True`
         # inlines every workflow of every collection so that all but one can be
         # thrown away: on a box with 209 collections that is ~0.5-1s each, or
         # 105-240s, against a 30s read timeout -- the call cannot complete, and
         # it gets slower as content grows. Name resolution needs `name` and
-        # `uuid` and nothing else.
-        matches = [c for c in self.list(relationships=False) if (c.get("name") or "") == ident]
+        # `uuid` and nothing else; the exact-name re-check below keeps a
+        # substring-matching server from picking the wrong collection.
+        matches = [c for c in self.list(name=ident) if (c.get("name") or "") == ident]
         if not matches:
             raise ResourceNotFoundError(
                 f"no workflow collection named {ident!r} (pass its uuid if the name is ambiguous)",
@@ -390,7 +391,7 @@ class WorkflowCollectionsAPI(BaseAPI):
                 col_uuid = col.get("uuid")
                 doomed = {col_uuid} if col_uuid and self.exists(col_uuid) else set()
                 if col.get("name"):
-                    doomed |= {c.get("uuid") for c in self.list(relationships=False) if c.get("name") == col["name"]}
+                    doomed |= {c.get("uuid") for c in self.list(name=col["name"]) if c.get("name") == col["name"]}
                 for uuid in filter(None, doomed):
                     self._make_playbooks_public(uuid)
                     self.delete(uuid)
