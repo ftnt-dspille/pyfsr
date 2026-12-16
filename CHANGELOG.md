@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Compiling a playbook whose steps bind to an agent (`on_remote:` / `agent:`) no longer trusts a stale box catalog: an agent deleted and recreated under the same name kept its old `agentId` in the catalog's `agents` table (the warm's freshness signals miss an agent that carries no connector configs), and the step compiled to the dead id and failed "No agent found" at run time. The compile now reconciles the agents the playbook binds to against the live box (one `GET /api/3/agents`) and rewrites the table from the live listing when a bound name is missing or cached under an id the box no longer has; a failed check only logs and never blocks the compile. The workaround was deleting `~/.cache/fsr_playbooks/boxes/catalog-<hash>.db` by hand.
+
 ## [0.38.15] - 2026-12-16
 
 ### Added
