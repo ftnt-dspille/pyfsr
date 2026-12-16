@@ -1018,6 +1018,17 @@ class ConnectorsAPI(BaseAPI):
                 name = None  # not a readable bundle: _precheck_replace_bundle refuses it before any server call
         # A connector not installed yet has no configurations to keep: a first install takes no snapshot.
         snapshot = self._snapshot_configurations(name) if (replace and name and self.resolve_version(name)) else []
+        on_agents = sorted({str(c["agent"]) for c in snapshot if c.get("agent")})
+        if on_agents:
+            # A replace recreates the connector record on the box, and a configuration bound to an agent keeps
+            # pointing at the removed record: every action on it then fails with "Operation matching query does not
+            # exist", and recreating the configuration does not repair it (the box gets the agent's operations only
+            # from a real install on the agent). Refuse before anything changes.
+            raise ConnectorPackageError(
+                f"{name} has configurations on agent(s) {', '.join(on_agents)}. Replacing it on this box would break "
+                "them. Install the new version under its own version number without replace "
+                "(set the version in info.json), then install it on the agent with agents.install_connector()."
+            )
         if not snapshot:
             return self._install_bundle_once(
                 path,

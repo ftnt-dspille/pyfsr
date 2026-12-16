@@ -137,14 +137,24 @@ def api():
 
 CONFIGS = [
     _config("25fa896f-0000-4000-8000-000000000001", "probe-default", default=True, teams=["team-uuid-1"]),
-    _config("b4a6b3c8-0000-4000-8000-000000000002", "probe-second"),
-    _config(
-        "33d7169a-0000-4000-8000-000000000003",
-        "probe-agent",
-        agent="0123456789abcdef0123456789abcdef",
-        config={"marker": "agent-gamma", "password": "enc:77aa"},
-    ),
+    _config("b4a6b3c8-0000-4000-8000-000000000002", "probe-second", config={"marker": "b", "password": "enc:77aa"}),
 ]
+AGENT_CONFIG = _config(
+    "33d7169a-0000-4000-8000-000000000003",
+    "probe-agent",
+    agent="0123456789abcdef0123456789abcdef",
+    config={"marker": "agent-gamma", "password": "enc:77aa"},
+)
+
+
+def test_replace_refuses_a_connector_with_agent_configurations(api, tmp_path, monkeypatch):
+    """A replace recreates the connector record, and an agent-bound configuration keeps pointing at the removed one
+    (every action then fails with "Operation matching query does not exist"), so nothing is changed."""
+    box = FakeBox("1.0.0", CONFIGS + [AGENT_CONFIG], replace_deletes=True)
+    _wire(api, box, monkeypatch)
+    with pytest.raises(ConnectorPackageError, match="agent.*0123456789abcdef0123456789abcdef"):
+        api.install_from_file(str(_bundle(tmp_path, "1.0.0")), replace=True)
+    assert box.version == "1.0.0" and box.created == []
 
 
 def test_replace_bump_restores_every_configuration_under_its_config_id(api, tmp_path, monkeypatch):
@@ -163,12 +173,9 @@ def test_replace_bump_restores_every_configuration_under_its_config_id(api, tmp_
         assert restored["agent"] == original["agent"]
         assert restored["teams"] == original["teams"]
         assert restored["config"] == original["config"]  # secrets go back as the box returned them (encrypted)
-    # Each one was re-created against the new version, the agent one included.
+    # Each one was re-created against the new version.
     assert {c["config_id"] for c in box.created} == {c["config_id"] for c in CONFIGS}
     assert {c["version"] for c in box.created} == {"1.0.1"}
-    assert [c["agent"] for c in box.created if c["config_id"] == CONFIGS[2]["config_id"]] == [
-        "0123456789abcdef0123456789abcdef"
-    ]
 
 
 def test_replace_bump_that_keeps_the_configurations_creates_nothing(api, tmp_path, monkeypatch):
