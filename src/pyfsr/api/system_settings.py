@@ -22,7 +22,7 @@ import copy
 from collections.abc import Sequence
 from typing import Any
 
-from ..models import DevelopmentMode, SystemSettings
+from ..models import DevelopmentMode, PlaybookLogConfig, SystemSettings
 from ..pagination import extract_members
 from .base import BaseAPI
 
@@ -346,6 +346,73 @@ class SystemSettingsAPI(BaseAPI):
         if operation not in ("exclude", "include"):
             raise ValueError("operation must be 'exclude' or 'include'")
         return self.update({"playbook": {"logs": {"tags": tags, "filterOpration": operation}}})
+
+    _LOG_CONFIG_KEYS = {
+        "debug": "debug",
+        "failed_runs": "failed_workflow",
+        "allow_playbook_override": "allow_pb_to_override",
+    }
+
+    def get_playbook_log_config(self) -> PlaybookLogConfig:
+        """Return the playbook execution-log settings as a typed :class:`~pyfsr.models.PlaybookLogConfig`.
+
+        Reads ``publicValues.workflow_log_config``: ``debug`` (DEBUG for every
+        run), ``failed_workflow`` (DEBUG for failed runs only) and
+        ``allow_pb_to_override`` (whether a playbook's own ``debug: true`` is
+        honoured). Step error text is stored only at DEBUG, so a failed run has
+        none while all three are false.
+
+        Example::
+
+            cfg = client.system_settings.get_playbook_log_config()
+            if not (cfg.debug or cfg.failed_workflow):
+                print("failed runs store no step errors")
+        """
+        raw = self.get_root().public_values.get("workflow_log_config") or {}
+        return PlaybookLogConfig.model_validate(raw)
+
+    def set_playbook_log_config(
+        self,
+        *,
+        debug: bool | None = None,
+        failed_runs: bool | None = None,
+        allow_playbook_override: bool | None = None,
+    ) -> PlaybookLogConfig:
+        """Set any of the playbook execution-log settings; the others are left as they are.
+
+        Each argument is tri-state: ``True``/``False`` to set, ``None`` (default)
+        to leave as-is. ``failed_runs`` maps to ``failed_workflow`` (DEBUG logging
+        for failed runs only, no full-debug storage cost for passing runs);
+        ``debug`` turns DEBUG on for every run; ``allow_playbook_override`` lets a
+        playbook's own ``debug: true`` take effect. Only the given keys are
+        written (the merge keeps the rest). A value already stored is not written
+        again. Raises ``ValueError`` when nothing is given, ``TypeError`` for a
+        non-bool.
+
+        Returns the stored settings as a :class:`~pyfsr.models.PlaybookLogConfig`.
+
+        Example::
+
+            # Keep step errors for failed runs, change nothing else.
+            client.system_settings.set_playbook_log_config(failed_runs=True)
+        """
+        wanted = {"debug": debug, "failed_runs": failed_runs, "allow_playbook_override": allow_playbook_override}
+        given = {name: value for name, value in wanted.items() if value is not None}
+        if not given:
+            raise ValueError("set_playbook_log_config() needs at least one setting")
+        for name, value in given.items():
+            if not isinstance(value, bool):
+                raise TypeError(f"{name} must be a bool, not {type(value).__name__}")
+        current = self.get_playbook_log_config()
+        patch = {
+            self._LOG_CONFIG_KEYS[name]: value
+            for name, value in given.items()
+            if getattr(current, self._LOG_CONFIG_KEYS[name]) != value
+        }
+        if not patch:
+            return current
+        stored = self.update({"workflow_log_config": patch}).public_values.get("workflow_log_config") or {}
+        return PlaybookLogConfig.model_validate(stored)
 
     def set_playbook_debug_logging(
         self, enabled: bool = True, *, allow_playbook_override: bool = False

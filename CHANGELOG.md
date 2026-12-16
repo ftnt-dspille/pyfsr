@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `client.system_settings.get_playbook_log_config()` reads the playbook execution-log settings (`publicValues.workflow_log_config`) as a typed `PlaybookLogConfig`: `debug`, `failed_workflow` and `allow_pb_to_override`.
+- `client.system_settings.set_playbook_log_config(debug=, failed_runs=, allow_playbook_override=)` sets any of them independently (`failed_runs` is `failed_workflow`: DEBUG logging for failed runs only). Only the given keys are written, the others are kept, and a value already stored is not written again. It returns the stored settings.
+
 ### Fixed
 - Compiling a playbook whose steps bind to an agent (`on_remote:` / `agent:`) no longer trusts a stale box catalog: an agent deleted and recreated under the same name kept its old `agentId` in the catalog's `agents` table (the warm's freshness signals miss an agent that carries no connector configs), and the step compiled to the dead id and failed "No agent found" at run time. The compile now reconciles the agents the playbook binds to against the live box (one `GET /api/3/agents`) and rewrites the table from the live listing when a bound name is missing or cached under an id the box no longer has; a failed check only logs and never blocks the compile. The workaround was deleting `~/.cache/fsr_playbooks/boxes/catalog-<hash>.db` by hand.
 

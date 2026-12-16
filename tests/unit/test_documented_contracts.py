@@ -1712,6 +1712,37 @@ def v_system_settings_types() -> None:
     assert isinstance(filtered, SystemSettings) and filtered.uuid == "root-uuid"
 
 
+def v_system_settings_playbook_log_config() -> None:
+    from pyfsr.models import PlaybookLogConfig
+
+    root = {
+        "uuid": "root-uuid",
+        "name": None,
+        "parent": None,
+        "publicValues": {
+            "workflow_log_config": {"debug": False, "failed_workflow": False, "allow_pb_to_override": False}
+        },
+    }
+    stored = {"debug": False, "failed_workflow": True, "allow_pb_to_override": False}
+    client = FakeClient(
+        [
+            ("GET", "/api/3/system_settings", {"hydra:member": [dict(root)]}),
+            ("PUT", "/api/3/system_settings/root-uuid", dict(root, publicValues={"workflow_log_config": stored})),
+        ]
+    )
+    api = SystemSettingsAPI(client)
+    cfg = api.get_playbook_log_config()
+    assert isinstance(cfg, PlaybookLogConfig) and cfg.failed_workflow is False
+    got = api.set_playbook_log_config(failed_runs=True)
+    assert isinstance(got, PlaybookLogConfig) and got.failed_workflow is True
+    put = [c for c in client.calls if c[0] == "PUT"][0][3]
+    assert put["publicValues"]["workflow_log_config"] == {
+        "debug": False,
+        "failed_workflow": True,
+        "allow_pb_to_override": False,
+    }
+
+
 def v_user_settings_delete_returns_none() -> None:
     client = FakeClient(
         [
@@ -2243,6 +2274,9 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.api_keys.grants(name) / ensure_team(name)": v_small_catalog_types,
     "client.system_settings.get_root() / get_named(name) / update(...)": v_system_settings_types,
     "client.system_settings.set_development_mode(...) / get_development_mode()": v_system_settings_types,
+    (
+        "client.system_settings.get_playbook_log_config() / set_playbook_log_config(...)"
+    ): v_system_settings_playbook_log_config,
     "client.user_settings.delete(key) / clear_view_template(module)": v_user_settings_delete_returns_none,
     "client.system.version() / permissions() / feature_access() / cluster_health()": v_system_introspection_types,
     "client.system.flex_license_status() / deploy_flex_license(...)": v_system_introspection_types,

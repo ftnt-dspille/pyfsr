@@ -1626,6 +1626,24 @@ class DevelopmentMode(ApiResult):
     agents: bool = False
 
 
+class PlaybookLogConfig(ApiResult):
+    """The playbook execution-log settings: ``publicValues.workflow_log_config``.
+
+    Read by :meth:`~pyfsr.api.system_settings.SystemSettingsAPI.get_playbook_log_config`
+    and written by :meth:`~pyfsr.api.system_settings.SystemSettingsAPI.set_playbook_log_config`.
+
+    ``debug``: DEBUG instead of INFO logging for every run. ``failed_workflow``:
+    DEBUG logging for failed runs only. A step's input, output and error text
+    are stored only at DEBUG, so with both false a failed run shows no step
+    error. ``allow_pb_to_override``: a playbook's own ``debug: true`` counts;
+    without it the global setting wins and that flag is ignored.
+    """
+
+    debug: bool = False
+    failed_workflow: bool = False
+    allow_pb_to_override: bool = False
+
+
 class AuthConfigSetResult(ApiResult):
     """What a DAS auth-config ``PUT`` (``/api/auth/config``) answers.
 
