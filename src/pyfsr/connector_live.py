@@ -696,7 +696,9 @@ def _playbook_uuid(run: Run, collection: str, name: str) -> str:
     """
     key = (collection, name)
     if key not in run.playbook_uuids:
-        col = next((c for c in run.client.workflow_collections.list() if _field(c, "name") == collection), None)
+        col = next(
+            (c for c in run.client.workflow_collections.list(name=collection) if _field(c, "name") == collection), None
+        )
         if col is None:
             raise LookupError(f"collection {collection!r} is not on the box (deploy it first)")
         full = run.client.workflow_collections.get(_field(col, "uuid"), relationships=True)
