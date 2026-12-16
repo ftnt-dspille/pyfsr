@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `playbooks.wait_for_task` / `run_and_wait` raise `NoRunCreatedError` (in `pyfsr.exceptions`) when a trigger was accepted but no run is ever created for its task. The error says the playbook's trigger may be invalid, and it fires after `no_run_grace` seconds (default 60; `None` disables) instead of polling to the full timeout. It subclasses `TimeoutError`, so existing `except TimeoutError` handlers still catch it.
+
 ## [0.38.16]
 
 ### Added
