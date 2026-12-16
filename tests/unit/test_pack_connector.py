@@ -49,7 +49,7 @@ def test_excludes_venv_tests_caches_and_cruft(tmp_path):
     (src / "connector.py").write_text("# x\n")
 
     # Plant every artifact that should NOT end up in the tgz.
-    for d in (".venv", "tests", ".pytest_cache", ".git", "__pycache__", "build"):
+    for d in (".venv", "tests", ".pytest_cache", ".git", "__pycache__", "build", ".cache"):
         dpath = src / d
         dpath.mkdir()
         (dpath / "junk.py").write_text("# junk\n")
@@ -112,16 +112,14 @@ def test_clean_source_has_no_problems(tmp_path):
     assert validate_connector_source(str(_source(tmp_path)), strict=False) == []
 
 
-def test_folder_name_must_match_info_json_name(tmp_path):
-    # The appliance's installed layout is <name>_<version> (aws_3_1_2). Packing
-    # a folder named that way fails, and the server names no cause.
-    src = _source(tmp_path, name="aws-extended", folder="aws-extended_1_0_0")
-    problems = validate_connector_source(str(src), strict=False)
-    assert any("must match exactly" in p for p in problems)
-    # It is blocking, so pack_connector refuses it.
-    assert validate_connector_source(str(src), strict=False, blocking_only=True)
-    with pytest.raises(ConnectorPackageError, match="must match exactly"):
-        pack_connector(str(src), output=str(tmp_path / "out.tgz"))
+def test_folder_name_need_not_match_info_json_name(tmp_path):
+    # A checkout named connector-<name> (or the installed <name>_<version>) packs under info.json's name: the
+    # archive's top-level folder is what the appliance matches, so the checkout's own name does not matter.
+    src = _source(tmp_path, name="aws-extended", folder="connector-aws-extended")
+    assert validate_connector_source(str(src), strict=False, blocking_only=True) == []
+    out = pack_connector(str(src), output=str(tmp_path / "out.tgz"))
+    with tarfile.open(out) as tar:
+        assert {m.name.split("/")[0] for m in tar.getmembers()} == {"aws-extended"}
 
 
 def test_duplicate_operation_is_blocking(tmp_path):
