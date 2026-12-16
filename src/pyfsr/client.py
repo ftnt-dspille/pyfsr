@@ -48,6 +48,7 @@ from .api.modules_admin import ModulesAdminAPI
 from .api.multitenancy import MultitenancyAPI
 from .api.native_mcp import NativeMCPApi
 from .api.notifications import NotificationsAPI
+from .api.organizational_contexts import OrganizationalContextsAPI
 from .api.password_policy import PasswordPolicyAPI
 from .api.picklists import PicklistsAPI
 from .api.playbooks import PlaybooksAPI
@@ -475,6 +476,8 @@ class FortiSOAR:
         self.schedules: SchedulesAPI = SchedulesAPI(self)
         self.notifications: NotificationsAPI = NotificationsAPI(self)
         self.manual_input: ManualInputAPI = ManualInputAPI(self)
+        # Organization Context records (the AI features' named text blobs, addressed by category+subCategory)
+        self.organizational_contexts: OrganizationalContextsAPI = OrganizationalContextsAPI(self)
         self.users: UsersAPI = UsersAPI(self)
         self.appliances: ApplianceAPI = ApplianceAPI(self)
         self.ai: AIApi = AIApi(self)

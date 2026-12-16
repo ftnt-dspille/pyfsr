@@ -76,6 +76,7 @@ from ._ai_agent_package import (
 from ._app_config import NavItem, NavRequire, NavState
 from ._audit import AuditActivity, AuditCount, ExecutionContext, LifecycleEntry, RecordLifecycle
 from ._connector_info import ConnectorInfo
+from ._contexts import OrganizationalContext, OrgContextKeyMap
 from ._export import (
     ConnectorSelection,
     ModuleSelection,
@@ -300,6 +301,7 @@ MODEL_REGISTRY: dict[str, type[BaseRecord]] = {
     "api_keys": ApiKey,
     "system_queries": SystemQuery,
     "insight_templates": InsightTemplate,
+    "organizational_contexts": OrganizationalContext,
 }
 
 
@@ -453,6 +455,7 @@ __all__ = [
     "Incident",
     "Task",
     "Comment",
+    "OrganizationalContext",
     "Workflow",
     "DeployReport",
     "ImportZipReport",
@@ -517,6 +520,7 @@ __all__ = [
     "ModulePermission",
     "SyslogConfig",
     "TagIriMap",
+    "OrgContextKeyMap",
     "ApiKey",
     "ApiKeyGrants",
     "ApiKeyMaterial",
