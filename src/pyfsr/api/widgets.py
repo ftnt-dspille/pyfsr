@@ -728,7 +728,9 @@ def parse_edit_form(html: str) -> list[WidgetConfigField]:
     _P().feed(html)
     out = []
     for f in found.values():
-        label = labels.get(f.label or "")
+        label = (labels.get(f.label or "") or "").replace("*", "").strip()
+        if "{{" in label or "}}" in label:  # an Angular expression or translation key, not readable text
+            label = ""
         out.append(f.model_copy(update={"label": label or None}))
     return out
 

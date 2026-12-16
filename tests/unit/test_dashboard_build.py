@@ -166,13 +166,16 @@ def test_parse_edit_form_reads_models_required_and_labels():
 
     html = """
     <label for="title">Title</label><input id="title" type="text" ng-model="config.title" required>
-    <label for="res">Data Source</label><select id="res" data-ng-model="config.resource" ng-required="true"></select>
+    <label for="res">Data Source <span>*</span></label>
+    <label for="x">{{ vars.LABEL }}*</label><input id="x" ng-model="config.x">
+    <select id="res" data-ng-model="config.resource" ng-required="true"></select>
     <div ng-model="$parent.config.query.filters"></div>
     <input ng-model="other.thing">
     """
     fields = parse_edit_form(html)
     assert [(f.name, f.required, f.control, f.label) for f in fields] == [
         ("title", True, "input:text", "Title"),
+        ("x", False, "input", None),
         ("resource", True, "select", "Data Source"),
         ("query", False, "div", None),
     ]
