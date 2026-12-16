@@ -325,7 +325,10 @@
         pv(C, "data", "MEMORY_HEADROOM") + " head-room"
     );
 
-    // Disk: retention of alerts, incidents (two alert-sizes each), run logs and audit rows.
+    // Disk: retention of alerts, incidents (two alert-sizes each), run logs and audit rows. The
+    // guide's partition table sets the floor: the fixed partitions and the Elasticsearch row are
+    // the table's, and pgsql is the table's pgsql row grown to the workload if needed. The text
+    // says 500 GB / 1 TB; the table wins.
     var alertsGb = (a.alerts_per_day * a.alert_days * a.mb_per_alert) / 1024;
     var incidentsGb = (a.incidents_per_day * a.alert_days * a.mb_per_alert * 2) / 1024;
     var logsGb = (runs * a.log_days * D.RUN_LOG_KB) / 1024 / 1024;
@@ -343,7 +346,11 @@
     var diskTotal = Math.ceil(fixedGb + esGb + pgGb);
     var diskWhy;
     if (diskTotal <= a.disk_floor_gb && dbNeedGb <= a.disk_floor_gb - fixedGb - esGb) {
-      diskWhy = "guide floor " + a.disk_floor_gb + " GB; pgsql takes the rest";
+      if (a.disk_floor_gb === D.GUIDE_TABLE_TOTAL_GB) {
+        diskWhy = "guide partition table total " + a.disk_floor_gb + " GB; pgsql takes the rest";
+      } else {
+        diskWhy = "guide floor " + a.disk_floor_gb + " GB; pgsql takes the rest";
+      }
     } else {
       diskWhy = "workload needs more than the " + a.disk_floor_gb + " GB floor; partitions grown";
     }
@@ -520,8 +527,9 @@
     if (a.vcpu < D.GUIDE_MIN_VCPU || a.ram_gb < D.GUIDE_MIN_RAM_GB || a.disk_floor_gb < D.GUIDE_MIN_DISK_GB) {
       warnings.push(
         "Below the FortiSOAR 8.0.1 guide minimum (" + D.GUIDE_MIN_VCPU + " vCPU, " + D.GUIDE_MIN_RAM_GB +
-          " GB RAM, " + D.GUIDE_MIN_DISK_GB + " GB disk): the guide lists masked Elasticsearch data, restricted " +
-          "audit logs and failing services. Lab and small-profile use only."
+          " GB RAM, " + D.GUIDE_MIN_DISK_GB +
+          " GB disk, the partition table total; the guide text says 500 GB / 1 TB): the guide lists masked " +
+          "Elasticsearch data, restricted audit logs and failing services. Lab and small-profile use only."
       );
     }
 

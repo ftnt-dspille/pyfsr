@@ -37,7 +37,10 @@ def test_guide_tier_and_ha_warning():
     s = tune_size.size(tune_size.Workload(alerts_per_hour=2000, playbooks_per_alert=4))
     assert any("HA cluster" in w for w in s.warnings)
     low = tune_size.size(tune_size.Workload(alerts_per_hour=10, playbooks_per_alert=2))
-    assert low.fortinet_tier.value == "8 vCPU, 32 GB, 500 GB minimum"
+    assert low.fortinet_tier.value == "8 vCPU, 32 GB, 1,298 GB minimum"
+    # The disk figure is the guide partition table total, and the reason names the text/table split.
+    assert "partition table total 1298 GB" in low.fortinet_tier.reason
+    assert "500 GB minimum / 1 TB recommended" in low.fortinet_tier.reason
 
 
 def test_elasticsearch_adds_memory():
@@ -52,15 +55,18 @@ def test_elasticsearch_adds_memory():
 
 
 def test_disk_follows_retention():
-    # Small retention sits under the guide floor (500 GB), so use a workload that needs the disk.
+    # Small retention sits under the guide floor (the partition table total, 1,298 GB), so use a
+    # workload that needs the disk.
     a = tune_size.size(tune_size.Workload(alerts_per_hour=2000, alert_days=30))
     b = tune_size.size(tune_size.Workload(alerts_per_hour=2000, alert_days=180))
     assert int(b.disk_gb.value) > int(a.disk_gb.value)
 
 
 def test_disk_never_below_the_guide_minimum():
+    from pyfsr.cli.appliance import tune_size_data as D
+
     s = tune_size.size(tune_size.Workload(alerts_per_hour=1, alert_days=1))
-    assert int(s.disk_gb.value) >= 500
+    assert int(s.disk_gb.value) == D.GUIDE_MIN_DISK_GB == 1298
 
 
 def test_bad_input_rejected():

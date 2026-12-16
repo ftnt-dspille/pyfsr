@@ -44,7 +44,7 @@ class Advanced:
     vcpu: int = 6
     ram_gb: int = 12
     sla_run_p95_s: float = 60.0  # model: the playbook p95 a team expects
-    disk_floor_gb: int = D.GUIDE_MIN_DISK_GB  # guide minimum for a standard install; lab uses LAB_DISK_GB
+    disk_floor_gb: int = D.GUIDE_MIN_DISK_GB  # the guide partition table total; lab uses LAB_DISK_GB
     disk_mode: str = "guide"  # guide: the guide partition layout | lab: measured use plus growth (lab_disk_need_gb)
 
     def runs_per_day(self) -> float:
@@ -297,8 +297,9 @@ def advanced(a: Advanced) -> Result:
     )
 
     # Disk: retention of alerts, incidents (two alert-sizes each, model), run logs and audit. The
-    # guide's partition layout sets the floor: the fixed partitions and Elasticsearch are the guide's,
-    # pgsql takes the rest of the disk (the guide: the database needs the most volume).
+    # guide's partition table sets the floor: the fixed partitions and the Elasticsearch row are the
+    # table's, and pgsql is the table's pgsql row grown to the workload if needed, so the total stays
+    # the table's 1,298 GB until the workload needs more. The text says 500 GB / 1 TB; the table wins.
     alerts_gb = a.alerts_per_day * a.alert_days * a.mb_per_alert / 1024
     incidents_gb = a.incidents_per_day * a.alert_days * a.mb_per_alert * 2 / 1024
     logs_gb = runs * a.log_days * D.RUN_LOG_KB / 1024 / 1024
@@ -310,7 +311,10 @@ def advanced(a: Advanced) -> Result:
     pg_gb = math.ceil(max(db_need_gb, a.disk_floor_gb - fixed_gb - es_gb))
     disk_total = math.ceil(fixed_gb + es_gb + pg_gb)
     if disk_total <= a.disk_floor_gb and db_need_gb <= a.disk_floor_gb - fixed_gb - es_gb:
-        disk_why = f"guide floor {a.disk_floor_gb} GB; pgsql takes the rest"
+        if a.disk_floor_gb == D.GUIDE_TABLE_TOTAL_GB:
+            disk_why = f"guide partition table total {a.disk_floor_gb} GB; pgsql takes the rest"
+        else:
+            disk_why = f"guide floor {a.disk_floor_gb} GB; pgsql takes the rest"
     else:
         disk_why = f"workload needs more than the {a.disk_floor_gb} GB floor; partitions grown"
     disk = Item(
@@ -456,8 +460,9 @@ def advanced(a: Advanced) -> Result:
     if a.vcpu < D.GUIDE_MIN_VCPU or a.ram_gb < D.GUIDE_MIN_RAM_GB or a.disk_floor_gb < D.GUIDE_MIN_DISK_GB:
         warnings.append(
             f"Below the FortiSOAR 8.0.1 guide minimum ({D.GUIDE_MIN_VCPU} vCPU, {D.GUIDE_MIN_RAM_GB} GB RAM, "
-            f"{D.GUIDE_MIN_DISK_GB} GB disk): the guide lists masked Elasticsearch data, restricted audit logs "
-            "and failing services. Lab and small-profile use only."
+            f"{D.GUIDE_MIN_DISK_GB} GB disk, the partition table total; the guide text says 500 GB / 1 TB): "
+            "the guide lists masked Elasticsearch data, restricted audit logs and failing services. "
+            "Lab and small-profile use only."
         )
 
     base = tune_size.size(
@@ -534,7 +539,8 @@ PRESETS: dict[str, tuple[str, Advanced]] = {
         ),
     ),
     "standard": (
-        "Standard install, the guide minimum (8 vCPU, 32 GB, 500 GB): 5 users, 100 alerts/hour, Elasticsearch on.",
+        f"Standard install, the guide minimum (8 vCPU, 32 GB; disk is the guide partition table total, "
+        f"{D.GUIDE_MIN_DISK_GB:,} GB; its text says 500 GB): 5 users, 100 alerts/hour, Elasticsearch on.",
         Advanced(
             alerts_per_day=2400,
             users=5,
@@ -548,7 +554,8 @@ PRESETS: dict[str, tuple[str, Advanced]] = {
         ),
     ),
     "recommended": (
-        "Guide recommendation (12 vCPU, 48 GB, 1 TB, SSD): 10 users, 200 alerts/hour, 6 connectors, Elasticsearch on.",
+        f"Guide recommendation (12 vCPU, 48 GB, SSD; disk is the same table total, {D.GUIDE_REC_DISK_GB:,} GB; "
+        f"its text says 1 TB): 10 users, 200 alerts/hour, 6 connectors, Elasticsearch on.",
         Advanced(
             alerts_per_day=4800,
             users=10,
@@ -562,7 +569,8 @@ PRESETS: dict[str, tuple[str, Advanced]] = {
         ),
     ),
     "large-ha": (
-        "Large HA pair: active-active, two nodes, 16 vCPU, 64 GB each, 1 TB floor, 40 ms RTT between them. "
+        f"Large HA pair: active-active, two nodes, 16 vCPU, 64 GB each, {D.GUIDE_REC_DISK_GB:,} GB floor "
+        f"(the guide partition table), 40 ms RTT between them. "
         "Sized by the model above the guide recommendation.",
         Advanced(
             alerts_per_day=24000,

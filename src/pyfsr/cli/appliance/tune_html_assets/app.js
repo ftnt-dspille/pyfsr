@@ -120,8 +120,7 @@
   var BOX_SPECS = [
     { k: "vcpu", label: "vCPU", min: 2, max: 64, step: 1, help: "Virtual CPUs of the box. The guide minimum is 8." },
     { k: "ram_gb", label: "RAM (GB)", min: 8, max: 256, step: 1, help: "Memory of the box. The guide minimum is 32 GB." },
-    { k: "disk_floor_gb", label: "Disk (GB)", min: 100, max: 4000, step: 10,
-      help: "Disk of the box. The database takes the rest; the guide minimum is 500 GB." }
+    { k: "disk_floor_gb", label: "Disk (GB)", min: 100, max: 4000, step: 10, help: "" }
   ];
   var DETAIL_SPECS = [
     { k: "incidents_per_day", label: "Incidents per day", min: 0, max: 5000, step: 1,
@@ -699,6 +698,9 @@
 
   // --- Use my own box, More workload detail ----------------------------------------------------
   function buildSections() {
+    // The guide text says 500 GB minimum / 1 TB recommended; the partition table is the sizing basis.
+    BOX_SPECS[2].help = "Disk of the box. The database takes the rest; the guide partition table total is " +
+      BY["data.GUIDE_TABLE_TOTAL_GB"].default + " GB (its text says 500 GB minimum / 1 TB recommended).";
     fillFields($("#soc-fields"), SOC_SPECS);
     fillFields($("#own-fields"), BOX_SPECS);
     fillFields($("#detail-fields"), MORE_SOC_SPECS.concat(DETAIL_SPECS));
@@ -1254,13 +1256,20 @@
 
   function renderSources() {
     var g = function (k) { return BY[k].default; };
+    var fixedTotal = 0;
+    Object.keys(g("data.GUIDE_FIXED_PARTITIONS_GB")).forEach(function (k) {
+      fixedTotal += g("data.GUIDE_FIXED_PARTITIONS_GB")[k];
+    });
     var host = $("#sources");
     host.innerHTML =
       '<ul class="note" style="padding-left:18px">' +
       '<li><strong>FortiSOAR 8.0.1 deployment guide</strong>, "Recommended Resource Requirements" and the disk table: <span id="guide-link"></span>. ' +
-      "Guide minimum " + g("data.GUIDE_MIN_VCPU") + " vCPU, " + g("data.GUIDE_MIN_RAM_GB") + " GB RAM, " + g("data.GUIDE_MIN_DISK_GB") +
-      " GB disk; recommended " + g("data.GUIDE_REC_VCPU") + " vCPU, " + g("data.GUIDE_REC_RAM_GB") + " GB RAM, " + g("data.GUIDE_REC_DISK_GB") +
-      " GB disk (SSD preferred). The disk table lists Elasticsearch at 150 GB and pgsql at 1000 GB.</li>" +
+      "Guide minimum " + g("data.GUIDE_MIN_VCPU") + " vCPU, " + g("data.GUIDE_MIN_RAM_GB") + " GB RAM; recommended " +
+      g("data.GUIDE_REC_VCPU") + " vCPU, " + g("data.GUIDE_REC_RAM_GB") + " GB RAM (SSD preferred). Disk is the table's total, " +
+      g("data.GUIDE_TABLE_TOTAL_GB") + " GB: the fixed partitions " + fixedTotal + " GB, Elasticsearch " +
+      g("data.GUIDE_ES_PARTITION_GB") + " GB, pgsql " + g("data.GUIDE_PGSQL_PARTITION_GB") + " GB. The guide text says " +
+      "500 GB minimum / 1 TB recommended; the text and the table disagree, and the table is the sizing basis. " +
+      "Only the pgsql and Elasticsearch rows shrink on a lab or small install.</li>" +
       "<li><strong>HA findings</strong>: the setup reference's latency figures, cited in the Benchmarks section. The measured RTT sweep on the bench is the basis of the HA model.</li>" +
       "<li><strong>FortiSOAR alert size</strong>: a sample of 23,000 FortiSIEM alerts from a production SOC tenant averaged about 25 KB each as API records; the model stores 0.1 MB per alert (times 4 for indexes, history and search copies).</li>" +
       "<li><strong>Bench data</strong>: the run labels, dates and numbers in the Benchmarks section (sanitised; no addresses or accounts).</li>" +

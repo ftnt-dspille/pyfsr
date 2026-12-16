@@ -118,12 +118,12 @@ pyfsr appliance tune size --users 10 --instance lab --apply   # back up, set, re
 | `--users` | 5 | concurrent signed-in UI users |
 | `--playbook-seconds` | 30 | average playbook run time |
 | `--alert-days`, `--log-days`, `--audit-days` | 90, 15, 90 | retention of alerts, executed playbook logs and audit logs |
-| `--mb-per-alert` | 1.0 | stored size per alert, attachments included |
+| `--mb-per-alert` | 0.1 | stored size per alert, attachments included (measured) |
 | `--elasticsearch` | off | keep Elasticsearch (global search) on |
 
 The output has four parts:
 
-- **Box:** vCPU, RAM and disk, alongside the tier the FortiSOAR sizing guide gives for the same number of playbook runs per day.
+- **Box:** vCPU, RAM and disk. Disk is floored at the FortiSOAR 8.0.1 deployment guide's partition table total (1,298 GB; the guide text says 500 GB minimum / 1 TB recommended), with the guide's minimum and recommended vCPU/RAM lines alongside.
 - **Settings:** values that `--apply` sets on the box.
 - **Documented settings:** values that `tune profile` does not manage yet, to set by hand. These are `THREAD_POOL_WORKER`, playbook priority, log retention, pg_squeeze, autovacuum, the slow-query log and the playbook log level.
 - **Warnings:** shown when the workload is outside what was measured, or the RAM is below the sizing guide.
@@ -138,23 +138,31 @@ Outside the measured range (about 100 alerts/hour with 4 playbooks each, and 15 
 
 ## Sizing presets and calculator
 
-`tune size --preset lab|medium|enterprise|large-ha` prints a recommended size. `tune size --advanced`
-models a detailed workload. Every figure carries its basis: **measured** (a bench run on the 6 vCPU
-small-profile box, run labels below), **docs** (a FortiSOAR document), or **model** (an assumption
-of the calculator). Coefficients and their sources are in `tune_size_data.py`.
+`tune size --preset lab|standard|recommended|large-ha` prints a recommended size. `tune size --advanced`
+models a detailed workload. Every figure carries its basis: **measured** (a bench run, run labels
+below), **docs** (a FortiSOAR document), or **model** (an assumption of the calculator). Coefficients
+and their sources are in `tune_size_data.py`.
 
 ### Presets
 
-| Preset | Users | Load | vCPU / RAM | Disk split (root / pgsql / ES / opt) | Load envelope | Tunables (key values) |
-|---|---|---|---|---|---|---|
-| lab | 3 | 100 alerts/h | 6 / 12 GB (measured) | 100 / 509 / off / 30 GB | 15 users, 100 alerts/h measured on this box | celery 4,2; php 12; uwsgi 4/4; pg 1024MB; tomcat 1024M SerialGC |
-| medium | 10 | 200 alerts/h | 8 / 16 GB (model) | 100 / 1018 / off / 150 GB | 10 users on 8 vCPU: not measured | celery 4,2; php 14; uwsgi 4/4; pg 1024MB |
-| enterprise | 25 | 1,000 alerts/h, ES on | 16 / 64 GB (docs tier for 50k+ runs/day) | 100 / 9323 / 1554 / 150 GB | not measured; 25 users at 6 vCPU already fails | celery 8,3; php 29; uwsgi 8/4; pg 2GB; tomcat 2048M ParallelGC |
-| large-ha | 20 | 1,000 alerts/h, ES on, 2 active-active nodes, 40 ms RTT | 16 / 64 GB each | 100 / 9323 / 1554 / 150 GB | far node p95 15.6 s per run at 40 ms (model over measured RTT sweep) | celery 8,3; php 24; uwsgi 8/4; pg 2GB |
+| Preset | Users | Load | vCPU / RAM | Disk (fixed / ES / pgsql, model output) |
+|---|---|---|---|---|
+| lab | 3 | 100 alerts/h, search off | 4 / 12 GB (measured) | 269 GB (148 / off / 121): below the guide table, sized from measured use and 90-day retention |
+| standard | 5 | 100 alerts/h, ES on | 8 / 32 GB (guide minimum) | 1,298 GB (148 / 150 / 1,000): the guide partition table itself |
+| recommended | 10 | 200 alerts/h, ES on | 12 / 48 GB (guide recommendation) | 1,298 GB (148 / 242 / 908): the workload raises the ES row, pgsql takes the rest of the table total |
+| large-ha | 20 | 1,000 alerts/h, ES on, 2 active-active nodes, 40 ms RTT | 16 / 64 GB each | 3,268 GB (148 / 1,560 / 1,560): the table grown by 24,000 alerts/day at 180-day retention |
 
-The disk split comes from the OVA layout (docs): root 100 GB, the Elasticsearch partition about
-one sixth of pgsql, /opt 30 GB rising to 150 GB for large connector sets. The pgsql size is a
-model output, driven by 0.1 MB per alert (a production SOC tenant's alerts average about 25 KB as records, x4 for indexes, history and search); raise `--mb-per-alert` when alerts carry attachments.
+The disk comes from the FortiSOAR 8.0.1 deployment guide's partition table (Planning,
+"Recommended Resource Requirements"): the system partitions (`/`, `/boot`, `/tmp`, `/opt`, `/var`,
+rabbitmq, `/var/log`, audit, coredump, `/home`) are 148 GB, the Elasticsearch row 150 GB, the pgsql
+row 1,000 GB, so a standard install needs the table's total, 1,298 GB. The guide's text says 500 GB
+minimum and 1 TB recommended; its text and table disagree, and pyfsr follows the table (decision
+2026-12-15). Only two rows shrink on a lab or small install: pgsql, which the model sizes from your
+actual retention (lab disk mode: measured use plus growth, 80 GB floor), and Elasticsearch, which is
+zero when search is off; the system partitions keep the installer's layout. The pgsql size is a
+model output, driven by 0.08 MB per alert stored (a production SOC tenant's alerts average about
+25 KB as records, plus indexes, history and search copies); raise `--mb-per-alert` when alerts carry
+attachments.
 
 ### What drives each resource
 
@@ -191,16 +199,21 @@ run latency against its SLA.
 
 Worked examples (model output, with the basis of each figure):
 
-- **3-user lab** (`--users 3 --alerts-per-hour 100`, 6 vCPU, 12 GB): CPU 2.5 of 6 vCPU (41%, model),
-  RAM 8.1 of 12 GB (68%, measured), p50 UI 1.9 s (model: below the fitted 10 to 25 users range),
-  p50 run 2.4 s (docs). **Binding: RAM** (79% of its limit). Disk 639 GB (model).
-- **20-user HA pair at 40 ms** (`preset large-ha`, 16 vCPU, 64 GB, Elasticsearch on): CPU 8.2 of 16
-  vCPU (51%, model), RAM 15 of 64 GB (23%), p50 run 2.4 s near and **15.6 s far** (docs for the
-  near cost, measured round trips at 40 ms interpolated by the sweep fit), p50 UI 4.7 s (model, not
-  6 vCPU). **Binding: CPU** (64% of its limit).
+- **3-user lab** (`--preset lab`, 4 vCPU, 12 GB, search off): CPU 3.1 of 4 vCPU (77%, measured),
+  RAM 8.0 of 12 GB (67%, measured), p50 UI 2.8 s (model: below the fitted 10 to 20 users range),
+  p50 run 0.7 s (measured, 0.14 s per step). **Binding: CPU** (97% of its target). Disk 269 GB
+  (model: the 148 GB of system partitions plus 121 GB of pgsql from 90-day retention; a lab stays
+  below the guide partition table).
+- **20-user HA pair at 40 ms** (`--preset large-ha`, 16 vCPU, 64 GB, Elasticsearch on): CPU 13.2 of
+  16 vCPU (82%, measured), RAM 14.2 of 64 GB (22%), p50 run 1.7 s near and **28.1 s far** (measured
+  round trips at 40 ms), p50 UI 5.3 s (measured standard install). **Binding: CPU** (103% of its
+  target: the box is saturated, add nodes). Disk 3,268 GB (148 / 1,560 / 1,560, the guide partition
+  table grown by the retention).
 - **Advanced case** (`--users 10 --alerts-per-hour 300 --steps 20 --ai-per-day 200 --ha ha3 --rtt-ms 30`,
-  8 vCPU, 16 GB): one far node in three gets 20 steps x 55 round trips x 30 ms, about 33 s extra per run
-  (model over the measured sweep). Run this to get the exact binding constraint for your case.
+  8 vCPU, 16 GB): one far node in three gets 20 steps x 55 round trips x 30 ms, about 33 s extra per run,
+  so the p95 run is 35.8 s far (model over the measured sweep). CPU 7.2 of 8 vCPU (89%).
+  **Binding: CPU** (112% of its target). Disk 1,298 GB, the guide partition table total (its text
+  says 500 GB minimum / 1 TB recommended).
 
 ### Measured limits (6 vCPU, 2 client hosts, 3-minute hold)
 
