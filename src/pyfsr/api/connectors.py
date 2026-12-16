@@ -4282,6 +4282,21 @@ class ConnectorsAPI(BaseAPI):
         env = IntegrationListEnvelope.parse(resp)
         return [IngestionMetadata.model_validate(row) for row in env.data]
 
+    def _ingestion_metadata_with_orphans(self, config_id: str) -> list[IngestionMetadata]:
+        """:meth:`ingestion_metadata` plus orphaned records whose name carries ``config_id``.
+
+        A configuration deleted and re-created under the same ``config_id`` gets a new
+        internal row; its earlier ``data-import`` record still points at the old row, so
+        the ``?configuration=`` filter misses it while its name still blocks a new one.
+        """
+        found = {m.id: m for m in self.ingestion_metadata(config_id) if m.id is not None}
+        resp = self.client.get("/api/integration/data-import/")  # pyfsr-gap: this IS pyfsr's data-import listing
+        for row in IntegrationListEnvelope.parse(resp).data:
+            meta = IngestionMetadata.model_validate(row)
+            if meta.id is not None and meta.id not in found and config_id in (meta.name or ""):
+                found[meta.id] = meta
+        return list(found.values())
+
     def save_ingestion_metadata(
         self,
         config_id: str,
@@ -4891,16 +4906,28 @@ class ConnectorsAPI(BaseAPI):
         status = self.ingestion_status(connector, config=config)
         result = IngestionTeardownResult(connector=connector, config_id=config_id, dry_run=dry_run)
 
-        if status.schedule_name:
-            result.schedule_name = status.schedule_name
+        # A configuration deleted and re-created under the same config_id gets a new
+        # internal row, so its old data-import record (filtered by that row) and the
+        # schedule named in it are orphaned: ingestion_status no longer sees them, yet
+        # the record's name still blocks a fresh ensure_ingestion ("data import with
+        # this name already exists"). The wizard puts the config_id in both names, so
+        # orphans are found by name as well.
+        schedule_names = [status.schedule_name] if status.schedule_name else []
+        for task in self.client.schedules.list():
+            task_name = getattr(task, "name", None) or ""
+            if config_id in task_name and task_name not in schedule_names:
+                schedule_names.append(task_name)
+        if schedule_names:
+            result.schedule_name = schedule_names[0]
             if not dry_run:
-                try:
-                    self.client.schedules.delete(status.schedule_name)
-                    result.schedule_deleted = True
-                except ValueError:
-                    pass  # already gone -- leave schedule_deleted False
+                for task_name in schedule_names:
+                    try:
+                        self.client.schedules.delete(task_name)
+                        result.schedule_deleted = True
+                    except ValueError:
+                        pass  # already gone -- leave schedule_deleted False
 
-        for meta in self.ingestion_metadata(config_id):
+        for meta in self._ingestion_metadata_with_orphans(config_id):
             if meta.id is None:
                 continue
             result.metadata_ids.append(meta.id)
