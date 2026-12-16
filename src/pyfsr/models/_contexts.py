@@ -58,9 +58,10 @@ class OrgContextKeyMap:
     """``(category, subCategory)`` → record view over a page of org contexts.
 
     What ``existing_org_context()`` builds by hand in the workshop's
-    ``lab_setup.py``, typed: ``map_[("INFRA_INFO", "TOOL_LIST")]`` is the
-    TOOL_LIST record (or ``None``); ``.get(key)``, ``.items()`` and
-    ``model_dump()`` for a plain dict of the same shape.
+    ``lab_setup.py``, typed: ``map[("INFRA_INFO", "TOOL_LIST")]`` is the
+    TOOL_LIST record and raises ``KeyError`` when the pair is absent
+    (``.get(key)`` returns ``None`` instead); ``.items()`` and
+    ``model_dump()`` give the plain dict of the same shape.
     """
 
     def __init__(self, root: dict[tuple[str | None, str | None], OrganizationalContext]) -> None:
