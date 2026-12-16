@@ -97,7 +97,8 @@ def test_more_load_needs_more_cpu_and_more_retention_more_disk():
         return float(re.search(r"([\d.]+) of", r.cpu.value).group(1))
 
     assert demand(heavy) > demand(light)
-    # The guide floor (500 GB) masks small retention changes, so use a workload that needs the disk.
+    # The guide floor (the partition table total, 1,298 GB) masks small retention changes, so use a
+    # workload that needs the disk.
     short = M.advanced(M.Advanced(alert_days=30, alerts_per_day=24000))
     long = M.advanced(M.Advanced(alert_days=180, alerts_per_day=24000))
     assert int(long.disk.value.split()[0]) > int(short.disk.value.split()[0])
@@ -121,18 +122,37 @@ def test_render_has_every_section():
         assert part in text
 
 
+def test_disk_totals_are_the_guide_partition_table_sum():
+    # The guide text says 500 GB minimum / 1 TB recommended; the partition rows sum to 1,298 GB,
+    # and the table is the sizing basis (decision 2026-12-15, lab-task #51).
+    total = int(sum(D.GUIDE_FIXED_PARTITIONS_GB.values())) + D.GUIDE_ES_PARTITION_GB + D.GUIDE_PGSQL_PARTITION_GB
+    assert total == 1298
+    assert D.GUIDE_TABLE_TOTAL_GB == total
+    assert D.GUIDE_MIN_DISK_GB == total
+    assert D.GUIDE_REC_DISK_GB == total
+
+
 def test_standard_preset_is_the_guide_minimum():
     r = M.preset("standard")
-    assert (r.inputs.vcpu, r.inputs.ram_gb, r.inputs.disk_floor_gb) == (8, 32, 500)
-    assert int(r.disk.value.split()[0]) >= 500
+    assert (r.inputs.vcpu, r.inputs.ram_gb, r.inputs.disk_floor_gb) == (8, 32, D.GUIDE_MIN_DISK_GB)
+    assert r.inputs.disk_floor_gb == 1298
+    assert int(r.disk.value.split()[0]) >= D.GUIDE_MIN_DISK_GB
     assert not any("guide minimum" in w for w in r.warnings)  # meets the minimum: no warning
     assert not any(w.startswith("RAM 12 GB") for w in r.warnings)
 
 
 def test_recommended_preset_is_the_guide_recommendation():
     r = M.preset("recommended")
-    assert (r.inputs.vcpu, r.inputs.ram_gb, r.inputs.disk_floor_gb) == (12, 48, 1024)
-    assert int(r.disk.value.split()[0]) >= 1024
+    assert (r.inputs.vcpu, r.inputs.ram_gb, r.inputs.disk_floor_gb) == (12, 48, D.GUIDE_REC_DISK_GB)
+    assert int(r.disk.value.split()[0]) >= D.GUIDE_REC_DISK_GB
+
+
+def test_preset_descriptions_state_the_table_total_not_the_text():
+    for name in ("standard", "recommended", "large-ha"):
+        desc = M.PRESETS[name][0]
+        assert "1,298 GB" in desc and "table" in desc, name
+    assert "500 GB" in M.PRESETS["standard"][0]
+    assert "1 TB" in M.PRESETS["recommended"][0]
 
 
 def test_disk_never_below_the_guide_minimum_for_a_standard_install():
@@ -158,7 +178,10 @@ def test_partitions_grow_when_the_workload_needs_more():
 
 
 def test_guide_minimum_warning_only_below_the_minimum():
-    assert any("guide minimum" in w for w in M.advanced(M.Advanced(vcpu=6, ram_gb=12)).warnings)
+    below = M.advanced(M.Advanced(vcpu=6, ram_gb=12)).warnings
+    assert any("guide minimum" in w for w in below)
+    # The warning names the partition table total, not the text's 500 GB / 1 TB.
+    assert any("1298 GB disk, the partition table total" in w for w in below)
     assert not any("guide minimum" in w for w in M.advanced(M.Advanced(vcpu=8, ram_gb=32)).warnings)
 
 

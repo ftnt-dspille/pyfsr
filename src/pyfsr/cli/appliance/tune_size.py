@@ -36,6 +36,7 @@ MEMORY_HEADROOM = D.MEMORY_HEADROOM
 ES_MB = D.ES_MB_PROCESS
 GUIDE_MIN_VCPU = D.GUIDE_MIN_VCPU
 GUIDE_MIN_RAM_GB = D.GUIDE_MIN_RAM_GB
+GUIDE_TABLE_TOTAL_GB = D.GUIDE_TABLE_TOTAL_GB
 RUN_LOG_KB = D.RUN_LOG_KB
 AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY = D.AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY
 OS_AND_APPS_GB = D.OS_AND_APPS_GB
@@ -130,15 +131,18 @@ def size(w: Workload) -> Sizing:
     alerts_gb = alerts_day * w.alert_days * w.mb_per_alert / 1024
     logs_gb = runs_per_day * w.log_days * RUN_LOG_KB / 1024 / 1024
     audit_gb = AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY * alerts_day / 5040 * w.audit_days / 7
-    # The 8.0.1 guide's minimum disk for a standard install is the floor; the guide's fixed partitions are
-    # on top of the workload need (pgsql, Elasticsearch) and the total never drops below the floor.
+    # The 8.0.1 guide's partition-table total (1,298 GB) is the disk floor for a standard install;
+    # the workload need (alerts, playbook logs, audit, head-room, OS and apps) only raises it.
+    # The guide text says 500 GB minimum / 1 TB recommended; the table is the sizing basis.
     disk_gb = max(D.GUIDE_MIN_DISK_GB, math.ceil(OS_AND_APPS_GB + (alerts_gb + logs_gb + audit_gb) * DISK_HEADROOM))
 
-    # The 8.0.1 guide's sizes for a standard install (minimum, then recommended), not the old tier table.
+    # The 8.0.1 guide's sizes for a standard install: vCPU and RAM from its text, disk from its
+    # partition table (whose total is both the "minimum" and the "recommended" figure).
     tier_item = Item(
-        f"{D.GUIDE_MIN_VCPU} vCPU, {D.GUIDE_MIN_RAM_GB} GB, {D.GUIDE_MIN_DISK_GB} GB minimum",
-        f"8.0.1 guide; recommended {D.GUIDE_REC_VCPU} vCPU, {D.GUIDE_REC_RAM_GB} GB, {D.GUIDE_REC_DISK_GB // 1024} TB "
-        f"(this workload: {runs_per_day:,.0f} runs/day)",
+        f"{D.GUIDE_MIN_VCPU} vCPU, {D.GUIDE_MIN_RAM_GB} GB, {D.GUIDE_MIN_DISK_GB:,} GB minimum",
+        f"8.0.1 deployment guide; disk is the partition table total {GUIDE_TABLE_TOTAL_GB:g} GB "
+        f"(the text says 500 GB minimum / 1 TB recommended); recommended {D.GUIDE_REC_VCPU} vCPU, "
+        f"{D.GUIDE_REC_RAM_GB} GB, SSD (this workload: {runs_per_day:,.0f} runs/day)",
         "docs",
     )
     if runs_per_day > 150_000:
@@ -234,7 +238,8 @@ def size(w: Workload) -> Sizing:
         disk_gb=Item(
             str(disk_gb),
             f"alerts {alerts_gb:.0f} GB + playbook logs {logs_gb:.1f} GB + audit {audit_gb:.0f} GB, "
-            f"x{DISK_HEADROOM:g}, + {OS_AND_APPS_GB} GB",
+            f"x{DISK_HEADROOM:g}, + {OS_AND_APPS_GB} GB; floor is the guide partition table total "
+            f"{D.GUIDE_MIN_DISK_GB:,} GB (its text says 500 GB minimum / 1 TB recommended)",
             "fortinet",
         ),
         fortinet_tier=tier_item,

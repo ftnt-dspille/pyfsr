@@ -49,6 +49,10 @@ UI_STANDARD_LEVELS: dict[int, dict[int, tuple[float, float, float, float]]] = {
 #: at 65 to 79%: more cores do not add analysts. Raising php-fpm max_children does not lift it either: at
 #: 16 vCPU with 48 workers 40 analysts gave 5.6% errors and with 64 workers 3.7% (24 workers: 0.6%), and 60
 #: analysts 8.0% and 7.7% (bench:e92-16v-php48-ui-*, e92-16v-php64-ui-*).
+#: Repeated on 8.0.1 at 8 vCPU with the scripted suite (fsr-bench e92 2026-12-16_0808, 8 load generators, box
+#: CPU sampled): 20 analysts 5.9 / 9.3 s, 0% errors; 40: 14.6 / 28.3 s, 4.0%; 60: 19.9 / 57.1 s, 18.9%; 80:
+#: 39.4% errors. The limit holds at 40; the page times at 40 and up are about twice the 8 vCPU row above, so
+#: that row is kept as measured and this run is not averaged into it.
 UI_SUPPORTED_USERS_STANDARD = 40
 
 
@@ -128,6 +132,9 @@ VCPU_SECONDS_PER_STEP = 1.6
 #: bench host (bench:e92-8v-mix-mix, e92-12v-mix-mix); 23.8 is kept as the planning figure (conservative
 #: below 16 vCPU). Starting the runs from another host changed the cost by 1 to 4% (update and find at
 #: 12 vCPU, bench:e92-12v-mix-{update,find} against the earlier runs).
+#: Cross-check on 8.0.1 at 8 vCPU with the scripted suite (fsr-bench e92 2026-12-16_1119, 71 runs per type, no
+#: errors): trigger-only run 5.4, the 12-step playbook 14.8 per run (planning figure 23.8), create_record 2.35
+#: per step (fits its rise with size). Lower than the figures here at every type, so these stay (conservative).
 VCPU_SECONDS_PER_RUN_STANDARD = 5.7  # the trigger and end alone (mean of 6.3, 4.1, 6.5, 5.8)
 VCPU_SECONDS_PER_STEP_TYPE: dict[str, float] = {
     "set_variable": 0.24,  # Jinja-heavy: list filters, a dict built and serialised
@@ -159,7 +166,10 @@ PLAYBOOK_SIZE_STEPS = {"simple": 5, "typical": 12, "heavy": 25}
 STANDARD_MIN_VCPU = 8
 #: Busy workers still size the celery pool (Little's law), not the CPU.
 VCPU_PER_BUSY_WORKER = 0.25  # simple path only (tune_size.size); the advanced model uses the measured per-run cost
-#: vCPU-seconds per AI investigation (model; pending a measured AI run).
+#: vCPU-seconds per AI investigation (model). An 8.0.1 run through a lab OpenAI-compatible LLM was
+#: inconclusive: one batch of 3 concurrent investigations measured 16.2 each, the one completed single run
+#: 0.5, and 2 of 3 single runs failed on the model's output (investigation planning lacked a field). Kept at
+#: the model value until a repeat with a model whose output the planner accepts.
 VCPU_SECONDS_PER_AI_INVESTIGATION = 60.0
 #: vCPU-seconds per connector poll: one scheduled run (the measured base per run, 5.7 - 4.2 for its alert)
 #: plus one connector step (cyops_utilities, 0.68 measured), from the bench:e92 runs. Records a poll creates
@@ -190,18 +200,20 @@ ROUND_TRIPS_CONNECTOR_LIST = 117
 #: Fraction of runs that land on a far HA node (docs: about a third with three nodes).
 FAR_NODE_SHARE_THREE_NODES = 1 / 3
 
-# --- FortiSOAR 8.0.1 deployment guide (docs:deployment-guide, "Recommended Resource Requirements",
-# "Following is a table that contains the recommended disk sizes", and the Procedure step 2) -------
-#: Minimum for a standard install: 8 vCPU, 32 GB RAM, 500 GB disk. Below it the guide lists
-#: masked Elasticsearch data, restricted audit logs and failing services.
+# --- FortiSOAR 8.0.1 deployment guide (docs:deployment-guide, Planning, "Recommended Resource
+# Requirements"; the disk table is introduced by "Following is a table that contains the recommended
+# disk sizes" and Procedure step 2 re-quotes it) ----------------------------------------
+#: vCPU and RAM from the guide's text: minimum 8 vCPU / 32 GB (below it the guide lists masked
+#: Elasticsearch data, restricted audit logs and failing services), recommended 12 vCPU / 48 GB,
+#: SSD preferred. Disk comes from the partition table below, not the text: the text says 500 GB
+#: minimum and 1 TB recommended, but the table's rows sum to 1,298 GB, and the table is the sizing
+#: basis (decision 2026-12-15, lab-task #51).
 GUIDE_MIN_VCPU = 8
 GUIDE_MIN_RAM_GB = 32
-GUIDE_MIN_DISK_GB = 500
-#: Recommended: 12 vCPU, 48 GB RAM, 1 TB disk, SSD preferred.
 GUIDE_REC_VCPU = 12
 GUIDE_REC_RAM_GB = 48
-GUIDE_REC_DISK_GB = 1024
-#: The guide's partition table (GB). Fixed partitions are everything except pgsql and Elasticsearch.
+#: The guide's partition table (GB), Planning, "Recommended Resource Requirements".
+#: Fixed partitions are everything except pgsql and Elasticsearch.
 GUIDE_FIXED_PARTITIONS_GB = {
     "/": 30,
     "/boot": 1.5,
@@ -214,9 +226,23 @@ GUIDE_FIXED_PARTITIONS_GB = {
     "/var/log/cyops/coredump": 49,
     "/home": 10,
 }
-#: /var/lib/elasticsearch and /var/lib/pgsql rows of the guide table.
+#: /var/lib/elasticsearch and /var/lib/pgsql rows of the guide table (GB). These are the rows that
+#: shrink on a lab or small install: the pgsql row is sized from the actual retention (disk_mode
+#: "lab", measured use plus growth) and the Elasticsearch row drops to zero when search is off;
+#: the 148 GB of system partitions keeps the installer's layout.
 GUIDE_ES_PARTITION_GB = 150
 GUIDE_PGSQL_PARTITION_GB = 1000
+#: Total of the partition table, GB (docs:deployment-guide, "Recommended Resource Requirements"):
+#: the fixed rows plus the Elasticsearch and pgsql rows. The guide text says 500 GB minimum /
+#: 1 TB recommended for the disk; the table is the sizing basis, so both disk totals below are
+#: this sum.
+GUIDE_TABLE_TOTAL_GB = int(sum(GUIDE_FIXED_PARTITIONS_GB.values())) + GUIDE_ES_PARTITION_GB + GUIDE_PGSQL_PARTITION_GB
+#: Minimum disk for a standard install (docs:deployment-guide): the partition table's total,
+#: not the text's 500 GB.
+GUIDE_MIN_DISK_GB = GUIDE_TABLE_TOTAL_GB
+#: Recommended disk for a standard install (docs:deployment-guide): the same table total,
+#: not the text's 1 TB.
+GUIDE_REC_DISK_GB = GUIDE_TABLE_TOTAL_GB
 #: Lab size (below the guide minimum, labs and demos only): the bare minimum that runs FortiSOAR in a lab.
 #: Small-profile figure from the bench; NOT proven by a fresh build. Lab disk is the small profile's use
 #: (about 12 GB) plus headroom.
@@ -238,7 +264,8 @@ LAB_MIN_FREE_MB = 2723
 ROOT_GB = 100
 #: Elasticsearch disk use relative to the primary database (docs: 8.0.1 deployment guide, "ElasticSearch
 #: disk usage would be the same as the primary database sizes"). The OVA layout gave 1/6; the guide wins.
-#: pending: the bench index size at 2,000 alerts (run label: disk-per-alert) replaces this.
+#: Measured on 8.0.1 (8 vCPU, ES running): 2,000 alerts of 25 KB grew the ES indices by 47 MB (cyops_alerts
+#: 34.6, cyops_indicators 12.5) against 44 MB of primary data: 1.07. The guide's 1.0 stands.
 ES_TO_PGSQL_RATIO = 1.0
 #: /opt (connector venvs and binaries), GB (docs: 29.8 GiB OVA; 150 GiB in the 4 TB scaling table).
 OPT_GB_SMALL = 30
@@ -395,8 +422,11 @@ MEASURED_ALERTS_PER_HOUR_STANDARD = 3600
 #:   below (measured at 1,200 an hour, fixed part included): those are scaled by 8.45 / 19.5;
 #: - analysts past 40 add no CPU: the box serves about 1.1 to 1.2 pages a second at every size from 8 to
 #:   32 vCPU and with 24, 48 or 64 php-fpm workers (300 to 356 pages in 5 minutes at 40 to 60 analysts),
-#:   and 40 analysts pausing 15 to 45 s already ask for about that (40 / (30 s + 6 s) = 1.1). That page
-#:   throughput, not CPU, is the 40-analyst limit.
+#:   and 40 analysts pausing 15 to 45 s already ask for about that (40 / (30 s + 6 s) = 1.1). From 12 vCPU
+#:   up that page throughput, not CPU, is the 40-analyst limit (box CPU peaked at 65 to 91%). At 8 vCPU the
+#:   two coincide: on FortiSOAR 8.0.1 (fsr-bench e92 2026-12-16_0808, 8 load generators that stayed at or
+#:   under 59% CPU, so the clients were not the limit) 40 analysts held the box at 99% peak and 74% mean CPU
+#:   with 4.0% errors, and 60 at 89% mean with 18.9%.
 #: Validation (predicted from the figures above, measured average busy %; no combination was fitted):
 #: 20 analysts + 600/h 61% vs 62% (2.7% errors, passed; e92-8v-combo3-ui20-r600); 20 analysts + 1,200/h 84%
 #: vs 74% and 87% (5.0%, 5.7% errors); 20 analysts + 2,400/h asked 129% vs 95% busy with 7.0% errors; the
