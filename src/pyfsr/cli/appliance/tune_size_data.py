@@ -159,8 +159,14 @@ PLAYBOOK_SIZE_STEPS = {"simple": 5, "typical": 12, "heavy": 25}
 STANDARD_MIN_VCPU = 8
 #: Busy workers still size the celery pool (Little's law), not the CPU.
 VCPU_PER_BUSY_WORKER = 0.25  # simple path only (tune_size.size); the advanced model uses the measured per-run cost
-#: vCPU-seconds per AI investigation (model; pending a measured AI run).
-VCPU_SECONDS_PER_AI_INVESTIGATION = 60.0
+#: vCPU-seconds per AI investigation (net of the box's idle CPU). Measured on an 8 vCPU FortiSOAR 8.0.1 bench box
+#: with the native OpenAI-compatible LLM route, 2026-12-16. Idle baseline before the runs: 1.2 of 8 vCPU busy.
+#: Derivation: the 3 concurrent investigations shared one 51 s window; busy vCPU-s over that window (110.8) minus
+#: the idle busy rate over the window (62.4) = 48.5 vCPU-s for 3 investigations, 16.2 each. The 3 single runs were
+#: not usable: one completed in 27.5 s at 0.5 vCPU-s net, two failed after 152 s and 246 s, where baseline drift
+#: (47 and 66 vCPU-s) dominates. Run time is dominated by the LLM round trips, so this is CPU on the appliance only.
+#: n=3 (one batch); treat as provisional until repeated on a quiet box.
+VCPU_SECONDS_PER_AI_INVESTIGATION = 16.2
 #: vCPU-seconds per connector poll: one scheduled run (the measured base per run, 5.7 - 4.2 for its alert)
 #: plus one connector step (cyops_utilities, 0.68 measured), from the bench:e92 runs. Records a poll creates
 #: count as alerts.
