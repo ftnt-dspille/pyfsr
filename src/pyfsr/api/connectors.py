@@ -3316,6 +3316,14 @@ class ConnectorsAPI(BaseAPI):
         self.client.delete(f"/api/integration/configuration/{config_id}/")
         if refresh:
             self.clear_cache()
+        # The box can answer the DELETE without removing anything (seen for an agent-bound configuration on 8.0.1):
+        # read it back so a caller never goes on believing it is gone.
+        survivors = [c for c in self.list_configurations(page_size=1000) if c.config_id == config_id]
+        if survivors:
+            raise APIError(
+                f"configuration {config_id} ({survivors[0].name}) is still on the box after the DELETE"
+                + (f"; it is bound to agent {survivors[0].agent}" if getattr(survivors[0], "agent", None) else "")
+            )
 
     # --------------------------------------------------------- connector studio
     # The Connector Studio development workspace: list checked-out connectors,
