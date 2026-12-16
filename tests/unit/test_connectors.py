@@ -300,13 +300,25 @@ def test_execute_explicit_version_and_config_no_resolution():
     api.execute("acme", "op", version="9.9", config="cfg-1")
     _, body = client.post_calls[0]
     assert (body["version"], body["config"]) == ("9.9", "cfg-1")
-    # no version resolution when both are explicit; the only reads are the agent-binding
-    # lookup (is this configuration on an agent?), not the connector's configured-version listing
-    assert [ep for ep, _ in client.get_calls] == [
+    # no version resolution when both are explicit; cfg-1 is not a hub configuration,
+    # so the reads are the hub list and then the agent-binding scan
+    assert [ep for ep, _ in client.get_calls][-2:] == [
         "/api/integration/connectors/",
         "/api/integration/configuration/",
     ]
-    assert client.get_calls[0][1] == {"name": "acme", "format": "json"}
+    assert client.get_calls[-2][1] == {"name": "acme", "format": "json"}
+
+
+def test_execute_hub_config_skips_the_location_scan():
+    """A config= that names a hub configuration runs direct, without the agent scan."""
+    from pyfsr.models._integration import ConnectorConfigSummary
+
+    api, client = _api()
+    api.configurations = lambda connector: [ConnectorConfigSummary(config_id="cfg-1", name="Main")]
+    for ref in ("cfg-1", "Main"):
+        api.execute("acme", "op", version="9.9", config=ref)
+    assert client.get_calls == []
+    assert [ep for ep, _ in client.post_calls] == ["/api/integration/execute/"] * 2
 
 
 def test_execute_defaults_empty_params_and_config():
