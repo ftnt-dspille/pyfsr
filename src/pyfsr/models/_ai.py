@@ -241,7 +241,7 @@ class LLMConfig(_Lenient):
     model: str | None = None
     modelname: str | None = None
     provider: str | None = None
-    apikey: str | None = None
+    apikey: str | None = Field(default=None, repr=False)  # a provider key: never in a repr, a log line or a tool's text
     baseurl: str | None = None
     config: dict[str, Any] = Field(default_factory=dict)
 
