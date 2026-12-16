@@ -161,7 +161,7 @@ def next_fire(cron: str, after: _dt.datetime, *, horizon_days: int = 8) -> _dt.d
 class SchedulesAPI(BaseAPI):
     """List, enable/disable, create, and trigger workflow-engine periodic tasks."""
 
-    def _list_raw(self) -> list[dict[str, Any]]:
+    def _list_raw(self, name: str | None = None) -> list[dict[str, Any]]:
         """Return all scheduled periodic tasks as raw dicts.
 
         A single ``limit``-unbounded fetch (the wf API ignores ``page`` but
@@ -169,7 +169,10 @@ class SchedulesAPI(BaseAPI):
         ``delete``, ``trigger_now``) mutate the raw dict, so they use this
         rather than the public, optionally-typed :meth:`list`.
         """
-        resp = self.client.get(_ENDPOINT, params={"format": "json", "offset": 0, "limit": 2147483647})
+        params: dict[str, Any] = {"format": "json", "offset": 0, "limit": 2147483647}
+        if name is not None:
+            params["name"] = name
+        resp = self.client.get(_ENDPOINT, params=params)
         members = extract_members(resp)
         if not members and isinstance(resp, dict) and isinstance(resp.get("results"), list):
             members = resp["results"]
@@ -199,7 +202,7 @@ class SchedulesAPI(BaseAPI):
             if task is None:
                 print("no such schedule")
         """
-        for task in self._list_raw():
+        for task in self._list_raw(name=name):
             if task.get("name") == name:
                 return ScheduledTask.model_validate(task)
         return None
@@ -209,7 +212,7 @@ class SchedulesAPI(BaseAPI):
 
         Internal: the write paths mutate the raw record and PUT it back.
         """
-        for task in self._list_raw():
+        for task in self._list_raw(name=name):
             if task.get("name") == name:
                 return task
         return None
