@@ -4,7 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.15] - 2026-12-16
+
 ### Added
+- `client.dashboards.build(name, widgets, layout=..., rows=..., if_exists=..., strict=...)` makes a dashboard (or report) from widget names and a named row layout, the layout editor's Structure buttons: `one-column` to `four-columns`, `narrow-left`/`narrow-right` (25/75, 75/25) and `split-left`/`split-right` (the narrow pane collapsible). A plain name takes the newest installed version; `config_from=True` copies the settings of a tile already configured on the box (never from the record being built). `plan(...)` is the dry run: the rows, a text wireframe and `needs_config` (tiles missing required settings, or a widget built for another page); `strict=True` refuses to save them. `configured_tiles(widget)` lists configured copies.
+- `client.widgets.config_fields(name)` reads a widget's edit form: every setting (`config.<name>`), which are required, the control and label, and the pages its `info.json` says it is built for.
+- `Layout.wireframe()` draws any dashboard, report or view-template layout as text boxes sized by column width, marking collapsible panes.
+- `client.workflow_collections.list/get/exists(show_deleted=True)` also read recycled collections.
+- `pyfsr appliance diagnose` runs built-in slowness checks (php-fpm pool saturation, swap, memory, load) and applies the report's fixes after approval (`--fix`, `--yes`); `appliance php-fpm status|set-max-children`; `appliance service restart-workers` restarts playbook workers safely (drain, then a stuck unit is killed and started).
+- `client.system.deploy_flex_license` waits for this deployment's status and checks the serial.
 - `client.routers.create(name, address=, username=, password=, certificate=, ...)` adds a secure message exchange, as the Settings > Secure Message Exchange > Add form does: the SME CA, the Exchange Event Listener client pair (`client_cert`/`client_key`), API/TCP ports and the "Secure Message Exchange Type" picklist (default `External`). FortiSOAR keeps one router per address, so a second create for it answers 409. `client.routers.delete(router)` removes one by uuid, IRI or record. Together they script an external SME cluster for Access Nodes with no UI step.
 - Docs: new "Appliance tuning and sizing" guide with every FortiSOAR tunable: managed by `tune`, documented by Fortinet and set by hand, or found on the box only.
 - `pyfsr appliance tune size`: sizing calculator. It takes alerts/hour, playbooks per alert, concurrent users and retention, and gives vCPU, RAM, disk and every managed setting, each labelled with its basis (measured, extrapolated or Fortinet sizing guide). `--apply` sets the values on a box.
@@ -12,6 +20,11 @@ All notable changes to this project will be documented in this file.
 - `tune bench` records the guest every 30 s (memory, CPU, iowait, queued messages, php-fpm, celery and integration process counts, per-service memory) and the report charts them over time with per-run peaks. `--browser-channel` picks the UI audit browser (Google Chrome when installed, else the bundled Chromium); `--burst` defaults to 10 and `--rate` to 100 alerts/hour.
 - The `tune` verbs are quiet by default; `-v` (or `--debug`) shows each SSH command. php-fpm `pm.max_children` hits are reported as the all-time total and as the hits since the apply, rollback or bench started. An instance profile can hold `diagnose_script` (or `PYFSR_APPLIANCE_DIAGNOSE_SCRIPT`), a local path used by `diagnose`, `profile --apply` and `rollback` when no flag is given.
 - `pyfsr appliance diagnose --local-script <path>` uploads a local copy of `fsr_diagnose.sh` for one run (temp file on the box, removed afterwards).
+
+### Fixed
+- `playbooks.diagnose_run(run)` accepts a `RunSummary` (or pk) passed positionally instead of raising a validation error.
+- STIX models accept `kill_chain_phases` given as plain strings (FortiSOAR's TAXII feed sends `"Exploitation"`), so `taxii.objects()` no longer fails on them.
+- `tune` decode accepts a share-link blob longer than the OS file-name limit on Linux.
 
 ## [0.38.14] - 2026-12-14
 
