@@ -351,10 +351,9 @@ class AgentsAPI(BaseAPI):
         (connector, version, agent), so re-posting the same triple does not
         accumulate rows (live-verified on 8.0.0-6034).
 
-        A row that already reads ``Completed`` for this agent, name and version is checked before anything is queued.
-        When the agent answers its heartbeat, that row is trusted and nothing is posted (the result says
-        ``skipped``). When the agent does not answer, the row is stale (the agent was wiped or re-registered) and the
-        call raises, because a queued install would sit behind it. ``force=True`` queues the install regardless.
+        The install is always queued (a ``Completed`` row is not trusted: it is often stale), so calling it again
+        is the way to repair a connector missing on the agent. An agent that does not answer its heartbeat raises
+        instead; ``force=True`` queues the install for it anyway.
 
         Example:
             >>> client = demo_client()
@@ -368,25 +367,15 @@ class AgentsAPI(BaseAPI):
         # "Object with agent_id=<uuid> does not exist." otherwise).
         agent_id = resolve_agent_id(self.client, agent_id)
         version = resolve_installed_connector_version(self.client, name, version)
-        if not force:
-            completed = [
-                r for r in self.connector_install_status(name, version, agent_id=agent_id) if _is_completed(r.status)
-            ]
-            if completed:
-                if self.is_alive(agent_id, timeout=30.0):
-                    return {
-                        "result": "already installed",
-                        "skipped": True,
-                        "status": "Completed",
-                        "agent": agent_id,
-                        "name": name,
-                        "version": version,
-                    }
-                raise APIError(
-                    f"{name} {version} is marked Completed on agent {agent_id}, but that agent does not answer its "
-                    "heartbeat, so the row is stale (the agent was wiped or re-registered). Bring the agent back, or "
-                    "call install_connector(..., force=True) to queue the install anyway."
-                )
+        # The install row is an upsert keyed on (connector, version, agent), so queueing again is safe and is the
+        # only way to be sure: a "Completed" row is often stale (left from before the agent was wiped or
+        # re-registered, or written before the files landed). Only an agent that is down is refused, since the
+        # install would sit in its queue; force=True queues it anyway.
+        if not force and not self.is_alive(agent_id, timeout=30.0):
+            raise APIError(
+                f"agent {agent_id} does not answer its heartbeat, so the install of {name} {version} would only be "
+                "queued. Bring the agent back, or pass force=True to queue it anyway."
+            )
         body = {
             "name": name,
             "label": label or name,

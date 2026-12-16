@@ -124,7 +124,9 @@ def test_agents_installer_returns_bytes():
 
 def test_agents_install_connector_builds_body():
     c = RecordingClient(members=[{"agentId": "a1", "uuid": "uuid-a1", "name": "a1"}], post_payload={"ok": True})
-    AgentsAPI(c).install_connector("a1", name="cyops_utilities", version="3.7.1")
+    api = AgentsAPI(c)
+    api.is_alive = lambda *a, **k: True
+    api.install_connector("a1", name="cyops_utilities", version="3.7.1")
     method, endpoint, data = c.calls[-1]
     assert method == "POST" and endpoint == "/api/integration/install-connector/?format=json"
     assert data["agent"] == ["a1"]

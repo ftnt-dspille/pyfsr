@@ -91,35 +91,27 @@ def _api_with_rows(monkeypatch, rows, alive, client=None):
     return api
 
 
-def test_install_skips_a_completed_row_when_the_agent_answers(monkeypatch):
+def test_install_queues_even_over_a_completed_row(monkeypatch):
+    """A Completed row is often stale (files never landed), so a live agent always gets the install."""
     client = _InstallClient()
     api = _api_with_rows(monkeypatch, [AgentConnectorStatus(status="Completed")], alive=True, client=client)
-    out = api.install_connector("edge-1", name="cyops_utilities")
-    assert out["skipped"] is True
-    assert client.posts == []  # nothing queued
+    api.install_connector("edge-1", name="cyops_utilities")
+    assert client.posts and client.posts[0][1]["agent"] == [HEX]
 
 
-def test_install_refuses_a_stale_completed_row_on_an_agent_that_is_gone(monkeypatch):
+def test_install_refuses_an_agent_that_is_down(monkeypatch):
     client = _InstallClient()
-    api = _api_with_rows(monkeypatch, [AgentConnectorStatus(status="Completed")], alive=False, client=client)
-    with pytest.raises(APIError, match="stale.*force=True"):
+    api = _api_with_rows(monkeypatch, [], alive=False, client=client)
+    with pytest.raises(APIError, match="heartbeat.*force=True"):
         api.install_connector("edge-1", name="cyops_utilities")
     assert client.posts == []
 
 
-def test_install_force_queues_even_over_a_completed_row(monkeypatch):
+def test_install_force_queues_for_an_agent_that_is_down(monkeypatch):
     client = _InstallClient()
-    api = _api_with_rows(monkeypatch, [AgentConnectorStatus(status="Completed")], alive=False, client=client)
+    api = _api_with_rows(monkeypatch, [], alive=False, client=client)
     out = api.install_connector("edge-1", name="cyops_utilities", force=True)
     assert out == {"remote_status": {"status": "awaiting"}}
-    assert client.posts and client.posts[0][1]["agent"] == [HEX]
-
-
-def test_install_without_a_completed_row_queues_the_install(monkeypatch):
-    client = _InstallClient()
-    api = _api_with_rows(monkeypatch, [AgentConnectorStatus(status="in-progress")], alive=False, client=client)
-    api.install_connector("edge-1", name="cyops_utilities")
-    assert client.posts
 
 
 # ---- upgrade / uninstall on an offline agent ----------------------------------------------
