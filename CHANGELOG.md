@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.16]
+
 ### Added
 - `client.system_settings.get_playbook_log_config()` reads the playbook execution-log settings (`publicValues.workflow_log_config`) as a typed `PlaybookLogConfig`: `debug`, `failed_workflow` and `allow_pb_to_override`.
 - `client.system_settings.set_playbook_log_config(debug=, failed_runs=, allow_playbook_override=)` sets any of them independently (`failed_runs` is `failed_workflow`: DEBUG logging for failed runs only). Only the given keys are written, the others are kept, and a value already stored is not written again. It returns the stored settings.
