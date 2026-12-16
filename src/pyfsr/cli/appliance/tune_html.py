@@ -2,9 +2,10 @@
 
 The page carries three things, all generated here:
 
-- every coefficient of :mod:`tune_size_data` (and the ``tune_size`` constants the settings table uses),
+- every coefficient of :mod:`pyfsr.cli.appliance.tune_size_data`
+  (and the ``tune_size`` constants the settings table uses),
   with its basis and source read from the comment above each constant;
-- the presets of :mod:`tune_model`;
+- the presets of :mod:`pyfsr.cli.appliance.tune_model`;
 - the benchmark runs in ``tune_bench_data.json``, sanitised (no addresses, host names or accounts).
 
 The page's calculator (``tune_html_assets/calc.js``) ports ``tune_model.advanced`` and the settings of

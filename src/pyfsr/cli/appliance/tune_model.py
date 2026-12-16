@@ -1,6 +1,6 @@
 """Advanced sizing model and the presets for ``tune size``: workload in, box, latency, growth and limits out.
 
-Pure, no I/O. Coefficients come from :mod:`tune_size_data`, and each figure carries its basis:
+Pure, no I/O. Coefficients come from :mod:`pyfsr.cli.appliance.tune_size_data`, and each figure carries its basis:
 ``measured`` (bench run), ``docs`` (a FortiSOAR document), or ``model`` (an assumption).
 
 Steady-state rates use Little's law: busy playbook workers = runs per second x run seconds. A far
