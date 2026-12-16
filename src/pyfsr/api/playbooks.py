@@ -36,6 +36,7 @@ from pydantic import ValidationError
 from ..exceptions import (
     AuthenticationError,
     FortiSOARException,
+    NoRunCreatedError,
     PermissionError,
     ResourceNotFoundError,
 )
@@ -3357,6 +3358,7 @@ class PlaybooksAPI(BaseAPI):
         steps: bool = True,
         detailed: bool = False,
         on_poll: Callable[[WaitProgress], bool | None] | None = None,
+        no_run_grace: float | None = 60,
     ) -> RunNode:
         """Poll a known ``task_id`` until its run tree reaches a terminal status.
 
@@ -3372,6 +3374,11 @@ class PlaybooksAPI(BaseAPI):
             task_id: the trigger's task id (``TriggerResponse.task_ids[0]``).
             timeout: seconds to wait before raising :exc:`TimeoutError`.
             poll_interval: seconds between polls.
+            no_run_grace: seconds to wait for a run to appear at all. If no run
+                exists for the task after this long, raise
+                :exc:`~pyfsr.exceptions.NoRunCreatedError` (a ``TimeoutError``
+                subclass) at once instead of polling to ``timeout``. ``None``
+                disables the check. The default (60 s) covers a queued start.
             steps: pass through to :meth:`run_tree` -- include per-step snapshots.
             detailed: pass through to :meth:`run_tree` -- recurse child runs and
                 surface per-step timing on every node.
@@ -3428,9 +3435,20 @@ class PlaybooksAPI(BaseAPI):
         poll_count = 0
         settled_since: float | None = None
         last_fingerprint: tuple | None = None
+        no_run_since: float | None = None
         while True:
             tree = self.run_tree(task_id, steps=steps, detailed=detailed)
             poll_count += 1
+            if tree.pk is None:
+                # No run record exists for this task yet. Give it the grace period
+                # to appear, then stop: a trigger that never creates a run is dead.
+                now = time.monotonic()
+                if no_run_since is None:
+                    no_run_since = now
+                if no_run_grace is not None and now - no_run_since >= no_run_grace:
+                    raise NoRunCreatedError(task_id, no_run_grace)
+            else:
+                no_run_since = None
             is_terminal = tree.status in _TERMINAL_STATUSES
             if not is_terminal and tree.status in _SETTLING_STATUSES and steps:
                 # A run can also END wearing 'finished with error' (the
@@ -3580,6 +3598,7 @@ class PlaybooksAPI(BaseAPI):
         poll_interval: float = 3,
         step_detail: bool = True,
         collect_children: bool = True,
+        no_run_grace: float | None = 60,
     ) -> RunResult:
         """Trigger a playbook and poll until it reaches a terminal status.
 
@@ -3640,6 +3659,8 @@ class PlaybooksAPI(BaseAPI):
                 Keys match the prompt's title (the step's ``title:``) or the
                 input variable name; values are the answers to submit.
             timeout: seconds to wait before raising :exc:`TimeoutError`.
+            no_run_grace: seconds to wait for a run to appear before raising
+                :exc:`~pyfsr.exceptions.NoRunCreatedError` (see :meth:`wait_for_task`).
             poll_interval: seconds between polls.
             step_detail: when ``True`` (default), include per-step status +
                 timing in the result.
@@ -3720,9 +3741,16 @@ class PlaybooksAPI(BaseAPI):
                 poll_interval=poll_interval,
                 steps=step_detail,
                 on_poll=self._make_auto_answer(task_id, answers, answered_keys),
+                no_run_grace=no_run_grace,
             )
         else:
-            tree = self.wait_for_task(task_id, timeout=timeout, poll_interval=poll_interval, steps=step_detail)
+            tree = self.wait_for_task(
+                task_id,
+                timeout=timeout,
+                poll_interval=poll_interval,
+                steps=step_detail,
+                no_run_grace=no_run_grace,
+            )
 
         # --- build result ---
         steps = tree.steps if step_detail else []
