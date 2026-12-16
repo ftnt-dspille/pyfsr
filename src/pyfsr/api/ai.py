@@ -793,13 +793,19 @@ class AITracesAPI(BaseAPI):
 
         Example::
 
-            for call in client.ai.traces().llm_calls("<trace-id>"):  # one request per LLM call
+            for call in client.ai.traces().llm_calls("<trace-id>"):  # one request for the whole trace
                 print(call.name, call.duration_ms)
         """
-        tree = self.execution_tree(trace_id)
-        if not tree.root:
-            return []
-        return [self.span(n.span_id) for n in tree.root.find(span_type="LLM")]
+        out = []
+        for sp in self.spans(trace_id):  # one request; the per-span GET cost one call per LLM span
+            if sp.span_type != "LLM":
+                continue
+            if sp.duration_ms is None and sp.start_time and sp.end_time:
+                # the flat listing leaves duration_ms empty; derive it as the per-span GET reports it
+                start, end = (datetime.fromisoformat(str(t)) for t in (sp.start_time, sp.end_time))
+                sp = sp.model_copy(update={"duration_ms": round((end - start).total_seconds() * 1000, 0)})
+            out.append(sp)
+        return out
 
     def agent_run(self, trace_id: str) -> AgentRun:
         """One agent run (one trace) with its question, answer and labelled tool calls.

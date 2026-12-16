@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 - `client.api_keys.get_or_create()` and `ensure_usable()` look the key up by name with the server filter (`?name=`) instead of listing every API key.
 - `client.system_queries.list(name=...)` filters by exact name on the server, and `find_by_name()` uses it, so a dataset past the first 200 is no longer missed.
 - `client.schedules.get(name)` and the schedule write paths (`set_enabled`, `delete`, `trigger_now`) fetch the one schedule with the server name filter instead of every schedule.
+- `client.ai.traces.llm_calls(trace_id)` reads the trace's spans in one request instead of one request per LLM span; `duration_ms` is filled from the start and end times as before.
+- `RecordSet.where_body()` (and `where=` queries) read picklist fields from the shared `client.schema` cache instead of downloading the module metadata a second time.
+- Export-config building looks an export template up by name with the server filter instead of listing every template once per name.
 
 ## [0.38.16]
 

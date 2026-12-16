@@ -1234,7 +1234,7 @@ class ExportConfigAPI(BaseAPI):
         """
         if _is_uuid(name_or_uuid):
             return name_or_uuid
-        for tmpl in self.client.export_templates.list():
+        for tmpl in self.client.export_templates.list(params={"name": name_or_uuid}):
             if tmpl.name == name_or_uuid and tmpl.type != "SolutionPack Export" and tmpl.uuid:
                 return tmpl.uuid
         raise ValueError(f"export template {name_or_uuid!r} not found")
