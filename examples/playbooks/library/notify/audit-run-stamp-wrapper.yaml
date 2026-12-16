@@ -31,7 +31,7 @@ playbooks:
     module: audit
     fields:
       user: "{{ state.session_user | default('unknown') }}"
-      timestamp: "{{ now() }}"
+      timestamp: "{{ arrow.utcnow().int_timestamp }}"
       verdict: "{{ vars.verdict | default('unknown') }}"
       inputs_hash: "{{ vars.inputs_hash }}"
     next: Set Audit IRI
