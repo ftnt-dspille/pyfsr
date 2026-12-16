@@ -726,9 +726,11 @@ class ImportConfigAPI(BaseAPI):
                         renames.append((name, old, new))
                     else:
                         name, old = _tgz_identity(src)
+                        # One server-side name lookup per bundled connector: the full
+                        # listing (refresh=True) was re-downloaded for every row.
                         installed = [
                             str(c.version)
-                            for c in self.client.connectors.list_configured(refresh=True)
+                            for c in self.client.connectors.list_configured(name=name)
                             if c.name == name and c.version
                         ]
                         old_n = _dotless_int(old)

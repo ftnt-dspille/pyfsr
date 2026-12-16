@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `playbooks.run_and_wait(name, collection=...)` and `playbooks.resolve(..., collection=...)` no longer list every collection with its playbooks inline to find one by name: that single request took 42s on a busy 8.0.1 box, so a run that finished in under 2s took about 45s to report. The collection is now looked up with a server-side `name` filter (under 1s). `workflow_collections.list()` gains a `name=` filter, and the other by-name collection lookups (playbook import, connector cleanup, `connector_live`) use it too.
+- By-name lookups ask the server for the name instead of downloading every row and matching in Python. `workflow_collections.list(name=)` now backs the collection lookup in `export_to_yaml()` and `get`-by-name (`_resolve_collection`, about 1.6s to 0.5s on an 8.0.1 box with 91 collections) and the replace path of `import_export()`, which looked the copy up once per collection. `widgets.list(name=)` sends a server-side `name` filter (`widgets.get(name)` too): 0.9s to 0.2s on a box with 73 widgets. `connectors.list_configured(name=)` asks the server for one connector and skips the cache: 0.8s to 0.2s per call, where `import_config` re-listed every installed connector for each connector in a bundle. Each filtered result keeps an exact-name re-check.
+
 ### Added
 - `client.system_settings.get_playbook_log_config()` reads the playbook execution-log settings (`publicValues.workflow_log_config`) as a typed `PlaybookLogConfig`: `debug`, `failed_workflow` and `allow_pb_to_override`.
 - `client.system_settings.set_playbook_log_config(debug=, failed_runs=, allow_playbook_override=)` sets any of them independently (`failed_runs` is `failed_workflow`: DEBUG logging for failed runs only). Only the given keys are written, the others are kept, and a value already stored is not written again. It returns the stored settings.
