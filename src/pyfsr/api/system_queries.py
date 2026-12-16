@@ -98,7 +98,7 @@ class SystemQueriesAPI(BaseAPI):
         raise ValueError(f"no model_metadata for module {module!r}")
 
     # ------------------------------------------------------------------- CRUD
-    def list(self, *, module: str | None = None, limit: int = 200) -> list[SystemQuery]:
+    def list(self, *, module: str | None = None, name: str | None = None, limit: int = 200) -> list[SystemQuery]:
         """List datasets, optionally only those targeting ``module``.
 
         Example:
@@ -106,7 +106,10 @@ class SystemQueriesAPI(BaseAPI):
             >>> [d["name"] for d in client.system_queries.list(module="threat_intel_feeds")]
             ['Block List (IP Address)']
         """
-        r = self.client.get(_BASE, params={"$limit": limit})
+        params: dict[str, Any] = {"$limit": limit}
+        if name is not None:
+            params["name"] = name  # exact-match server filter
+        r = self.client.get(_BASE, params=params)
         out = [SystemQuery.model_validate(q) for q in extract_members(r)]
         if module is not None:
             out = [q for q in out if q.module == module]
@@ -130,7 +133,7 @@ class SystemQueriesAPI(BaseAPI):
             >>> client.system_queries.find_by_name("Block List (IP Address)")["uuid"]
             '7d245801-38d7-4400-9453-7bf7c42b7353'
         """
-        for q in self.list(module=module):
+        for q in self.list(module=module, name=name):
             if q.name == name:
                 return q
         return None

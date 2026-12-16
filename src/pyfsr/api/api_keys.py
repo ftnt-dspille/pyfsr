@@ -264,7 +264,7 @@ class ApiKeysAPI(BaseAPI):
                 teams=["SOC Team"],
             )
         """
-        for k in self.list():
+        for k in self.list(params={"name": name}):
             if k.get("name") == name:
                 return k, False
         return self.create(name=name, user_uuid=user_uuid, roles=roles, teams=teams), True
@@ -374,7 +374,7 @@ class ApiKeysAPI(BaseAPI):
                     ", ".join(sorted(role_map)),
                 )
 
-        existing = next((k for k in self.list() if k.get("name") == name), None)
+        existing = next((k for k in self.list(params={"name": name}) if k.get("name") == name), None)
         if existing:
             binding = existing
             user_uuid = existing["userId"]
@@ -421,7 +421,7 @@ class ApiKeysAPI(BaseAPI):
             >>> client.api_keys.grants("no-such-key") is None
             True
         """
-        binding = next((k for k in self.list() if k.get("name") == name), None)
+        binding = next((k for k in self.list(params={"name": name}) if k.get("name") == name), None)
         if binding is None:
             return None
         full = self.client.get(f"{_BASE}/{binding['uuid']}", params={"$relationships": "true"})

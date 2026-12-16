@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- `client.api_keys.get_or_create()` and `ensure_usable()` look the key up by name with the server filter (`?name=`) instead of listing every API key.
+- `client.system_queries.list(name=...)` filters by exact name on the server, and `find_by_name()` uses it, so a dataset past the first 200 is no longer missed.
+
 ## [0.38.16]
 
 ### Added
