@@ -54,7 +54,7 @@ from pathlib import Path
 
 from ..auth.api_key import APIKeyAuth
 from ..exceptions import APIError, WidgetIncompatible, WidgetPublishError, WidgetUploadConflict
-from ..models._widgets import WidgetRecord
+from ..models._widgets import WidgetConfigField, WidgetConfigSpec, WidgetRecord
 from ..pagination import extract_members
 from ..widget_dev import pack_widget, widget_compatibility_error, widget_info_from_tgz
 from ._solutionpacks import upload_solutionpack
@@ -436,6 +436,47 @@ class WidgetsAPI(BaseAPI):
         return self.deploy(path, replace=replace, wait=wait, interval=interval, timeout=timeout)
 
     # ---------------------------------------------------------------- export
+    def config_fields(self, name: str, *, version: str | None = None) -> WidgetConfigSpec:
+        """The settings a widget's edit form asks for, read from the installed package's ``edit.html``.
+
+        Use it before placing a widget: a tile placed without its required settings shows empty or
+        a template placeholder. ``required`` lists what the form insists on. Pair it with
+        ``client.dashboards.configured_tiles(name)`` to see real values other tiles use.
+
+        Example::
+
+            spec = client.widgets.config_fields("speedometer")
+            print(spec.required)            # ['title', 'resource', 'picklistField', 'picklistValue']
+            print(spec.pages)               # ['View Panel']: a record-page widget, not a dashboard one
+            for f in spec.fields:
+                print(f.name, f.required, f.control, f.label)
+        """
+        import io
+        import tarfile
+        import tempfile
+
+        records = [r for r in self.list(name=name) if not version or r.version == version]
+        if not records:
+            raise ValueError(f"no widget named {name!r}" + (f" at version {version}" if version else ""))
+        rec = max(records, key=lambda r: _version_key(r.version))
+        cache = self.__dict__.setdefault("_config_cache", {})
+        key = (rec.name, rec.version)
+        if key in cache:
+            return cache[key]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.export(str(rec.uuid), str(Path(tmp) / "w.tgz"))
+            data = Path(path).read_bytes()
+        html = ""
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+            member = next((m for m in tar.getmembers() if m.isfile() and m.name.endswith("edit.html")), None)
+            f = tar.extractfile(member) if member else None
+            if f is not None:
+                html = f.read().decode("utf-8", "replace")
+        pages = [str(p) for p in ((rec.metadata or {}).get("pages") or [])]
+        spec = WidgetConfigSpec(widget=name, version=rec.version, fields=parse_edit_form(html), pages=pages)
+        cache[key] = spec
+        return spec
+
     def export(self, uuid: str, dest: str, *, development: bool = False) -> str:
         """Export a widget ``.tgz`` (mirrors the connector export).
 
@@ -632,6 +673,66 @@ def _safe_filename(name: str) -> str:
     """``name`` made safe as one path component (appliance-supplied names/versions)."""
     cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", name).lstrip(".")
     return cleaned or "widget.tgz"
+
+
+_CONFIG_MODEL = re.compile(r"^(?:\$parent\.)*config\.([A-Za-z_$][\w$]*)")
+
+
+def parse_edit_form(html: str) -> list[WidgetConfigField]:
+    """The settings a widget's ``edit.html`` binds (``ng-model="config.<name>"``), in form order.
+
+    Example::
+
+        fields = parse_edit_form(Path("myWidget/edit.html").read_text())
+        print([f.name for f in fields if f.required])
+    """
+    from html.parser import HTMLParser
+
+    labels: dict[str, str] = {}
+    found: dict[str, WidgetConfigField] = {}
+
+    class _P(HTMLParser):
+        label_for: str | None = None
+        label_text: list[str] = []
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            a = {k: (v or "") for k, v in attrs}
+            if tag == "label":
+                self.label_for, self.label_text = a.get("for"), []
+            model = a.get("ng-model") or a.get("data-ng-model")
+            if not model:
+                return
+            m = _CONFIG_MODEL.match(model.strip())
+            if not m:
+                return
+            name = m.group(1)
+            required = "required" in a or bool(a.get("ng-required") or a.get("data-ng-required"))
+            control = tag + (f":{a['type']}" if tag == "input" and a.get("type") else "")
+            key = a.get("id") or a.get("name") or ""
+            prev = found.get(name)
+            if prev is None:
+                found[name] = WidgetConfigField(name=name, required=required, control=control, label=key)
+            elif required and not prev.required:
+                found[name] = prev.model_copy(update={"required": True})
+
+        def handle_data(self, data: str) -> None:
+            if self.label_for is not None:
+                self.label_text.append(data)
+
+        def handle_endtag(self, tag: str) -> None:
+            if tag == "label" and self.label_for:
+                text = " ".join("".join(self.label_text).split())
+                labels[self.label_for] = text
+                self.label_for = None
+
+    _P().feed(html)
+    out = []
+    for f in found.values():
+        label = (labels.get(f.label or "") or "").replace("*", "").strip()
+        if "{{" in label or "}}" in label:  # an Angular expression or translation key, not readable text
+            label = ""
+        out.append(f.model_copy(update={"label": label or None}))
+    return out
 
 
 def _version_key(version: str | None) -> tuple:

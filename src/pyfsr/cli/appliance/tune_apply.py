@@ -48,7 +48,11 @@ def decode(source: str) -> PageSizing:
     text = source.strip()
     if not text.startswith(("{", "http", "file:", "#")) and "#s=" not in text and len(text) < 4096:
         p = Path(text).expanduser()
-        if p.suffix == ".json" or p.is_file():
+        try:
+            is_path = p.suffix == ".json" or p.is_file()
+        except OSError:  # a bare blob longer than the OS name limit (Linux raises ENAMETOOLONG)
+            is_path = False
+        if is_path:
             text = p.read_text(encoding="utf-8").strip()
     if text.startswith("{"):
         doc = json.loads(text)

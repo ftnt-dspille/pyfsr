@@ -1640,6 +1640,20 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
 ## Widgets
 
 ```{eval-rst}
+.. autoclass:: pyfsr.models.WidgetConfigField
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.WidgetConfigSpec
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
 .. autoclass:: pyfsr.models.WidgetRecord
    :members:
    :undoc-members:

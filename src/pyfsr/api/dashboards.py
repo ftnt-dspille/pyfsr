@@ -4,11 +4,23 @@ Create, read, change and delete dashboards (``/api/3/dashboard``) without hand-w
 A dashboard is rows of columns of tiles; every tile carries a ``wid`` and a saved setting is matched
 to its tile through it, so these methods edit the stored record and never rebuild one.
 
-The tile configs the platform's own tiles use (Card Count, Chart, ...) are large and tuned, so there
-are no presets: read a tile that already exists (``client.dashboards.layout(name)``, then the tile's
-``widget["config"]``) and reuse it.
+The quick way is :meth:`~pyfsr.api.layout_records.LayoutRecordsAPI.build`: widget names plus a named
+row layout (the layout editor's Structure buttons: ``one-column`` ... ``four-columns``, ``narrow-left``,
+``narrow-right``, ``split-left``, ``split-right``). Widget settings are large and specific to each widget, so
+there are no presets: pass ``config``, or ``config_from=True`` to copy a tile already configured on the box.
 
 Example:
+    .. code-block:: python
+
+        client.dashboards.build("SOC wall", rows=[
+            {"layout": "full", "widgets": [{"widget": "systemOverview", "config_from": True}]},
+            {"layout": "split-right", "widgets": [
+                {"widget": "recordDistribution", "config_from": True},
+                {"widget": "recordSummaryTile", "config_from": True},
+            ]},
+        ])
+
+Lower level:
     .. code-block:: python
 
         dash = client.dashboards.create("SOC wall", [

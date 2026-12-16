@@ -275,7 +275,7 @@ from ._taxii import (
     TaxiiObjectsEnvelope,
 )
 from ._wf import DynamicVariable, JinjaRender
-from ._widgets import WidgetRecord
+from ._widgets import WidgetConfigField, WidgetConfigSpec, WidgetRecord
 from .base import BaseRecord, HydraCollection, NameUuidMap, Projection, RecordPage
 from .types import PicklistIRI, RecordIRI
 
@@ -546,6 +546,8 @@ __all__ = [
     "ContentHubConnector",
     "Widget",
     "WidgetInfo",
+    "WidgetConfigField",
+    "WidgetConfigSpec",
     "WidgetRecord",
     "RepoConnectorEntry",
     "ConnectorOperation",
