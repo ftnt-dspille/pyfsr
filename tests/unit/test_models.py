@@ -305,3 +305,12 @@ def test_getitem_unknown_key_still_raises():
     with pytest.raises(KeyError):
         alert["no_such_key"]
     assert alert.get("no_such_key") is None
+
+
+def test_llm_config_repr_never_shows_the_api_key():
+    from pyfsr.models._ai import LLMConfig
+
+    secret = "sk" + "-ant-" + "x" * 40  # built at runtime: a fake key, not a literal
+    cfg = LLMConfig(name="Claude", provider="anthropic", apikey=secret)
+    assert secret not in repr(cfg) and secret not in str(cfg)
+    assert cfg.apikey == secret  # still readable for code that sends it
