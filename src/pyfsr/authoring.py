@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import time
@@ -76,6 +77,9 @@ class _AuthoringClient(Protocol):
     def connectors(self) -> _ConnectorsLike: ...
 
     @property
+    def agents(self) -> _AgentsLike: ...
+
+    @property
     def workflow_collections(self) -> _WorkflowCollectionsLike: ...
 
 
@@ -97,6 +101,10 @@ class _ConnectorsLike(Protocol):
     def definition(self, connector: str, *, version: str | None = None) -> ConnectorDefinition | None: ...
 
     def list_configurations(self, *, connector: str | int | None = None) -> list[ConnectorConfig]: ...
+
+
+class _AgentsLike(Protocol):
+    def list(self, *, active_only: bool = ..., limit: int = ...) -> list[Any]: ...
 
 
 class _WorkflowCollectionsLike(Protocol):
@@ -929,12 +937,105 @@ def _library_box_catalog() -> Any:
     return None
 
 
+#: A step line that binds the step to an agent: ``on_remote: <name>`` (the friendly
+#: sugar) or ``agent: <name>`` (the canonical key). Indented at any step depth; the
+#: capture is everything up to a comment or end of line.
+_AGENT_REF_RE = re.compile(r"^[ \t]*(?:-[ \t]+)?(?:on_remote|agent):[ \t]*([^#\n]+?)\s*$", re.MULTILINE)
+
+#: Values of ``on_remote:``/``agent:`` that do not name an agent record: FSR's
+#: record-ownership magic value (spelled three ways, as the compiler accepts it) and
+#: a Jinja expression (resolves at run time, nothing to check statically).
+_AGENT_NON_NAMES = ("pick_from_record", "pick_from_record_ownership", "pick from record ownership")
+
+#: A hex agentId passed instead of a name passes the compiler verbatim -- nothing in
+#: the agents table can go stale for it.
+_AGENT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def _referenced_agent_names(text: str | None) -> list[str]:
+    """The agent names a playbook's steps bind to, de-duplicated in order.
+
+    Scans for ``on_remote:``/``agent:`` step keys. Skips the record-ownership
+    magic values, Jinja expressions (they resolve at run time) and bare hex
+    agentIds (they pass the compiler verbatim). Names are returned as written,
+    stripped of quoting; a step key whose value is empty contributes nothing.
+    """
+    names: list[str] = []
+    for m in _AGENT_REF_RE.finditer(text or ""):
+        value = m.group(1).strip().strip("'\"")
+        if not value or value.lower() in _AGENT_NON_NAMES or "{{" in value or _AGENT_ID_RE.match(value):
+            continue
+        if value not in names:
+            names.append(value)
+    return names
+
+
+def _reconcile_agents(client: _AuthoringClient, catalog: Path, names: list[str]) -> int:
+    """Re-read the box's agents and fix catalog rows a recreate has left behind.
+
+    A deleted agent recreated under the same name gets a new ``agentId``, but the
+    catalog's ``agents`` table can keep the dead one: the warm rewrites agents
+    only when the connector-config fingerprint changes (fsr_playbooks'
+    ``warm_for_playbook``) or the agents section's max age lapses
+    (:func:`warm_catalog`) -- and an agent carrying no connector configs moves
+    that fingerprint not at all. A compile then binds ``agent: <name>`` to the
+    dead id and the step fails "No agent found" at run time.
+
+    This is the compile-time safety net: fetch the live agents (one
+    ``GET /api/3/agents``) and, when any name the playbook binds to is missing
+    from the table or cached under an id the box no longer has, rewrite the
+    table from the live listing with fsr_playbooks' own ``write_agents`` (the
+    hub's ``self`` row is carried over untouched). Returns how many of ``names``
+    were stale or missing; 0 means the table already agreed with the box (or
+    there was nothing to check -- no names, no agents API, library too old to
+    write the table, or no agents table yet).
+
+    Raises whatever the live fetch raises -- the caller decides whether a
+    failed check may block the compile (in :func:`_warm_cache` it may not).
+    """
+    if not names:
+        return 0
+    try:
+        from fsr_playbooks.warmup import write_agents  # type: ignore[import-not-found, unused-ignore]
+    except ImportError:  # library too old for agents: nothing to reconcile with
+        return 0
+    live_rows = client.agents.list()
+    live = {a.name: a.agentId for a in live_rows if getattr(a, "name", None) and getattr(a, "agentId", None)}
+    conn = sqlite3.connect(catalog)
+    try:
+        try:
+            rows = {
+                n: (aid, bool(is_self))
+                for n, aid, is_self in conn.execute("SELECT name, agent_id, is_self FROM agents")
+            }
+        except sqlite3.OperationalError:  # catalog predates the agents table: the warm owns it
+            return 0
+        stale = [n for n in names if n not in rows or (not rows[n][1] and rows[n][0] != live.get(n))]
+        if not stale:
+            return 0
+        self_id = next((aid for aid, is_self in rows.values() if is_self), None)
+        write_agents(conn, live, self_id)
+        conn.commit()
+        logger.info(
+            "reconciled %d stale agent(s) in %s from the live box: %s", len(stale), catalog, ", ".join(sorted(stale))
+        )
+        return len(stale)
+    finally:
+        conn.close()
+
+
 def _warm_cache(client: _AuthoringClient, *, full: bool = False, playbook: str | None = None) -> tuple[Path, bool]:
     """Warm the client's per-instance cache; returns (path, may_be_incomplete).
 
     With a library that supports warm levels, a playbook warms only the connectors,
     modules and picklists it uses; ``full`` reads everything. Older libraries use
     pyfsr's own section warm.
+
+    After the warm, a playbook that binds steps to agents gets its cached agent
+    ids reconciled against the live box (see :func:`_reconcile_agents`): the warm
+    itself can leave a recreated agent's old id in place, and the compile would
+    trust it. A failed reconciliation only logs -- it must never stop a compile
+    that the stale-but-present cache could still serve.
     """
     box_catalog = _library_box_catalog()
     if box_catalog is not None:
@@ -943,10 +1044,31 @@ def _warm_cache(client: _AuthoringClient, *, full: bool = False, playbook: str |
         except Exception as exc:  # a failed warm must not stop the compile
             logger.warning("box_catalog warm failed, using pyfsr's section warm: %s", exc)
         else:
-            return Path(path), not full
+            resolved = Path(path)
+            _reconcile_referenced_agents(client, resolved, playbook)
+            return resolved, not full
     cache = _default_cache_db(client)
     summary = warm_catalog(client, cache, max_age=None if full else _catalog_max_age())
+    _reconcile_referenced_agents(client, cache, playbook)
     return cache, any(k.endswith("_skipped") and v for k, v in summary.items())
+
+
+def _reconcile_referenced_agents(client: _AuthoringClient, catalog: Path, playbook: str | None) -> None:
+    """Reconcile the catalog's agent ids for the agents ``playbook`` binds to.
+
+    Swallows every failure (log + carry on): the agents table stays as the warm
+    left it and the compile proceeds -- an id that went stale fails the same way
+    it would have without the check, never worse.
+    """
+    if not playbook:
+        return
+    names = _referenced_agent_names(playbook)
+    if not names:
+        return
+    try:
+        _reconcile_agents(client, catalog, names)
+    except Exception as exc:
+        logger.warning("agent reconcile against %s failed; compiling with the cached agents: %s", client.base_url, exc)
 
 
 def compile_playbook_yaml(
