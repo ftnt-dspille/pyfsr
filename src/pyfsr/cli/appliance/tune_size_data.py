@@ -200,18 +200,20 @@ ROUND_TRIPS_CONNECTOR_LIST = 117
 #: Fraction of runs that land on a far HA node (docs: about a third with three nodes).
 FAR_NODE_SHARE_THREE_NODES = 1 / 3
 
-# --- FortiSOAR 8.0.1 deployment guide (docs:deployment-guide, "Recommended Resource Requirements",
-# "Following is a table that contains the recommended disk sizes", and the Procedure step 2) -------
-#: Minimum for a standard install: 8 vCPU, 32 GB RAM, 500 GB disk. Below it the guide lists
-#: masked Elasticsearch data, restricted audit logs and failing services.
+# --- FortiSOAR 8.0.1 deployment guide (docs:deployment-guide, Planning, "Recommended Resource
+# Requirements"; the disk table is introduced by "Following is a table that contains the recommended
+# disk sizes" and Procedure step 2 re-quotes it) ----------------------------------------
+#: vCPU and RAM from the guide's text: minimum 8 vCPU / 32 GB (below it the guide lists masked
+#: Elasticsearch data, restricted audit logs and failing services), recommended 12 vCPU / 48 GB,
+#: SSD preferred. Disk comes from the partition table below, not the text: the text says 500 GB
+#: minimum and 1 TB recommended, but the table's rows sum to 1,298 GB, and the table is the sizing
+#: basis (decision 2026-12-15, lab-task #51).
 GUIDE_MIN_VCPU = 8
 GUIDE_MIN_RAM_GB = 32
-GUIDE_MIN_DISK_GB = 500
-#: Recommended: 12 vCPU, 48 GB RAM, 1 TB disk, SSD preferred.
 GUIDE_REC_VCPU = 12
 GUIDE_REC_RAM_GB = 48
-GUIDE_REC_DISK_GB = 1024
-#: The guide's partition table (GB). Fixed partitions are everything except pgsql and Elasticsearch.
+#: The guide's partition table (GB), Planning, "Recommended Resource Requirements".
+#: Fixed partitions are everything except pgsql and Elasticsearch.
 GUIDE_FIXED_PARTITIONS_GB = {
     "/": 30,
     "/boot": 1.5,
@@ -224,9 +226,23 @@ GUIDE_FIXED_PARTITIONS_GB = {
     "/var/log/cyops/coredump": 49,
     "/home": 10,
 }
-#: /var/lib/elasticsearch and /var/lib/pgsql rows of the guide table.
+#: /var/lib/elasticsearch and /var/lib/pgsql rows of the guide table (GB). These are the rows that
+#: shrink on a lab or small install: the pgsql row is sized from the actual retention (disk_mode
+#: "lab", measured use plus growth) and the Elasticsearch row drops to zero when search is off;
+#: the 148 GB of system partitions keeps the installer's layout.
 GUIDE_ES_PARTITION_GB = 150
 GUIDE_PGSQL_PARTITION_GB = 1000
+#: Total of the partition table, GB (docs:deployment-guide, "Recommended Resource Requirements"):
+#: the fixed rows plus the Elasticsearch and pgsql rows. The guide text says 500 GB minimum /
+#: 1 TB recommended for the disk; the table is the sizing basis, so both disk totals below are
+#: this sum.
+GUIDE_TABLE_TOTAL_GB = int(sum(GUIDE_FIXED_PARTITIONS_GB.values())) + GUIDE_ES_PARTITION_GB + GUIDE_PGSQL_PARTITION_GB
+#: Minimum disk for a standard install (docs:deployment-guide): the partition table's total,
+#: not the text's 500 GB.
+GUIDE_MIN_DISK_GB = GUIDE_TABLE_TOTAL_GB
+#: Recommended disk for a standard install (docs:deployment-guide): the same table total,
+#: not the text's 1 TB.
+GUIDE_REC_DISK_GB = GUIDE_TABLE_TOTAL_GB
 #: Lab size (below the guide minimum, labs and demos only): the bare minimum that runs FortiSOAR in a lab.
 #: Small-profile figure from the bench; NOT proven by a fresh build. Lab disk is the small profile's use
 #: (about 12 GB) plus headroom.
