@@ -74,7 +74,8 @@ class ConfiguredTile(BaseModel):
 
 
 class TileCheck(BaseModel):
-    """A placed tile whose widget form requires settings the tile does not have."""
+    """A placed tile that would show empty: settings its widget's form requires are ``missing``, or
+    ``wrong_page`` is set (the pages the widget is built for, which do not include this kind of record)."""
 
     row: int
     column: int
@@ -82,7 +83,6 @@ class TileCheck(BaseModel):
     title: str | None
     missing: list[str]
     wrong_page: list[str] | None = None
-    """Set when the widget is not built for this kind of page: the pages it does support."""
 
 
 class LayoutPlan(BaseModel):
