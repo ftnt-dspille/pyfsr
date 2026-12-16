@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Compiling a playbook whose steps bind to an agent (`on_remote:` / `agent:`) no longer trusts a stale box catalog: an agent deleted and recreated under the same name kept its old `agentId` in the catalog's `agents` table (the warm's freshness signals miss an agent that carries no connector configs), and the step compiled to the dead id and failed "No agent found" at run time. The compile now reconciles the agents the playbook binds to against the live box (one `GET /api/3/agents`) and rewrites the table from the live listing when a bound name is missing or cached under an id the box no longer has; a failed check only logs and never blocks the compile. The workaround was deleting `~/.cache/fsr_playbooks/boxes/catalog-<hash>.db` by hand.
+
 ### Changed
 - `pyfsr appliance tune size` now sizes disk from the FortiSOAR 8.0.1 deployment guide's partition table (1,298 GB total), not its text: the guide says 500 GB minimum / 1 TB recommended in prose, but its partition rows sum to 1,298 GB, and the table is the sizing basis (decision 2026-12-15, lab-task #51). `GUIDE_MIN_DISK_GB` and `GUIDE_REC_DISK_GB` are the table total (`GUIDE_TABLE_TOTAL_GB`, derived from the partition rows); the guide's text/table split is stated in the calculator's output, presets, warnings and the HTML page, which also say which rows shrink on a lab or small install (pgsql from actual retention, Elasticsearch to zero when search is off).
 
