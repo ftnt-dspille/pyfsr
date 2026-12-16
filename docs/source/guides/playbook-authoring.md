@@ -222,6 +222,13 @@ references), `vars`, `value`, `picklist` (drift between your YAML and the
 box's picklist), `param_type`, `snippet`, `effect`, `structure`. The CLI
 `fsrpb verify` always runs the full gate.
 
+Every check, with its stage, severity, what it reads (offline, the reference
+store, a box-warmed catalog, or a live call) and the source it comes from, is
+listed in the fsrpb checks catalogue:
+[docs/CHECKS.md](https://github.com/ftnt-dspille/fsr-playbook-framework/blob/main/docs/CHECKS.md).
+It is generated from the source, and the framework's test suite fails when a
+new check is not listed there.
+
 The same gate backs the higher-level entry points: the
 {doc}`agent-workflows` authoring workflows call it, and
 `pyfsr playbook validate` is its compile-only prefix.
