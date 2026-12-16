@@ -86,6 +86,7 @@ _GROUP_RULES: tuple[tuple[str, Any], ...] = (
                 "GUIDE_ES_PARTITION_GB",
                 "GUIDE_PGSQL_PARTITION_GB",
                 "GUIDE_FIXED_PARTITIONS_GB",
+                "GUIDE_TABLE_TOTAL_GB",
             }
             or n.startswith(("OPT_GB_", "AUDIT_GB_"))
         ),
