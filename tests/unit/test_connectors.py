@@ -229,9 +229,9 @@ def test_healthcheck_resolves_version_and_hits_path():
 
 def test_healthcheck_with_config_param():
     api, client = _api()
-    api.healthcheck("virustotal", config="vt-default")
+    api.healthcheck("virustotal", config="Default")
     hc = [c for c in client.get_calls if "healthcheck" in c[0]][0]
-    assert hc[1] == {"config": "vt-default"}
+    assert hc[1] == {"config": "Default"}
 
 
 def test_healthcheck_unconfigured_connector():
@@ -2139,9 +2139,9 @@ def test_execute_config_name_kwarg_warns():
 def test_healthcheck_config_id_kwarg_warns():
     api, client = _api()
     with pytest.deprecated_call(match="config="):
-        api.healthcheck("virustotal", config_id="vt-default")
+        api.healthcheck("virustotal", config_id="Default")
     hc = [c for c in client.get_calls if "healthcheck" in c[0]][0]
-    assert hc[1] == {"config": "vt-default"}
+    assert hc[1] == {"config": "Default"}
 
 
 def test_execute_config_kwarg_is_canonical_no_warning():
@@ -2160,7 +2160,7 @@ def test_healthcheck_config_kwarg_is_canonical_no_warning():
     api, _ = _api()
     with _w.catch_warnings():
         _w.simplefilter("error", DeprecationWarning)
-        api.healthcheck("virustotal", config="vt-default")
+        api.healthcheck("virustotal", config="Default")
 
 
 @pytest.mark.parametrize(

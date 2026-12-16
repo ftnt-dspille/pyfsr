@@ -428,3 +428,28 @@ def test_excludes_dev_only_root_folders_that_break_the_import(tmp_path):
         "demo/lib/tools/util.py",
     ):
         assert kept in names, kept
+
+
+def test_credentials_docubot_coverage_and_scratch_never_ship(tmp_path):
+    # Dev and secret files a connector folder carries next to its code: none may reach a bundle.
+    src = _source(tmp_path)
+    (src / ".env").write_text("SECRET=1\n")
+    (src / ".env.prod").write_text("FSR_PASSWORD='x'\n")
+    (src / ".env.example").write_text("FSR_PASSWORD=\n")
+    (src / ".coverage").write_text("db\n")
+    (src / ".coverage.host.1234.567").write_text("db\n")
+    (src / ".docubot").mkdir()
+    (src / ".docubot" / "state.json").write_text("{}\n")
+    (src / "scratch").mkdir()
+    (src / "scratch" / "notes.py").write_text("# notes\n")
+    out = pack_connector(str(src), output=str(tmp_path / "out.tgz"))
+    with tarfile.open(out) as tar:
+        names = tar.getnames()
+    leaked = [
+        n
+        for n in names
+        if any(part in (".env", ".docubot", "scratch") for part in n.split("/"))
+        or n.split("/")[-1].startswith((".env", ".coverage"))
+    ]
+    assert leaked == []
+    assert any(n.endswith("/info.json") for n in names)  # the connector itself still ships
