@@ -48,6 +48,8 @@ def api(monkeypatch):
     a.clear_cache = lambda: None
     a.installed = None
     a.resolve_version = lambda name: a.installed
+    # The configuration snapshot needs a live client; these tests cover the version bump, so take none.
+    a._snapshot_configurations = lambda name: []
     return a, sent
 
 

@@ -229,9 +229,9 @@ def test_healthcheck_resolves_version_and_hits_path():
 
 def test_healthcheck_with_config_param():
     api, client = _api()
-    api.healthcheck("virustotal", config="vt-default")
+    api.healthcheck("virustotal", config="Default")
     hc = [c for c in client.get_calls if "healthcheck" in c[0]][0]
-    assert hc[1] == {"config": "vt-default"}
+    assert hc[1] == {"config": "Default"}
 
 
 def test_healthcheck_unconfigured_connector():
@@ -2139,9 +2139,9 @@ def test_execute_config_name_kwarg_warns():
 def test_healthcheck_config_id_kwarg_warns():
     api, client = _api()
     with pytest.deprecated_call(match="config="):
-        api.healthcheck("virustotal", config_id="vt-default")
+        api.healthcheck("virustotal", config_id="Default")
     hc = [c for c in client.get_calls if "healthcheck" in c[0]][0]
-    assert hc[1] == {"config": "vt-default"}
+    assert hc[1] == {"config": "Default"}
 
 
 def test_execute_config_kwarg_is_canonical_no_warning():
@@ -2160,7 +2160,7 @@ def test_healthcheck_config_kwarg_is_canonical_no_warning():
     api, _ = _api()
     with _w.catch_warnings():
         _w.simplefilter("error", DeprecationWarning)
-        api.healthcheck("virustotal", config="vt-default")
+        api.healthcheck("virustotal", config="Default")
 
 
 @pytest.mark.parametrize(
@@ -2725,3 +2725,41 @@ def test_ingestion_rewrite_pins_agent_and_version():
         "config": "cfg-1",
         "agent": "abc123",
     }
+
+
+def test_create_configuration_refuses_to_move_another_agents_config_id(monkeypatch):
+    """The endpoint upserts on config_id: reusing another agent's id would move that configuration."""
+    from types import SimpleNamespace
+
+    api, client = _api(post_resp={"config_id": "cfg-1"})
+    monkeypatch.setattr(api, "_agent_id", lambda agent: agent)
+    monkeypatch.setattr(api, "_install_id", lambda connector, version, agent: 99)
+    monkeypatch.setattr(
+        api,
+        "list_configurations",
+        lambda **kw: [SimpleNamespace(config_id="cfg-1", name="prod", agent="agent-a")],
+    )
+    with pytest.raises(ValueError, match="would move it there"):
+        api.create_configuration(
+            "virustotal",
+            {"key": "v"},
+            name="c",
+            version="3.1.0",
+            agent="agent-b",
+            config_id="cfg-1",
+            validate=False,
+            autofill=False,
+        )
+    assert client.post_calls == []
+    # the same id on its own agent (the re-create after a safe upgrade) is allowed
+    api.create_configuration(
+        "virustotal",
+        {"key": "v"},
+        name="c",
+        version="3.1.0",
+        agent="agent-a",
+        config_id="cfg-1",
+        validate=False,
+        autofill=False,
+    )
+    assert client.post_calls

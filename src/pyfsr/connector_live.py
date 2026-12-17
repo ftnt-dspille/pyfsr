@@ -832,6 +832,9 @@ def run_branch(run: Run, spec: dict[str, Any]) -> dict[str, Any]:
 
 _STAGE_IGNORE = (
     "scratch",
+    ".docubot",
+    ".env",
+    ".env.*",
     ".git",
     ".venv",
     "venv",
