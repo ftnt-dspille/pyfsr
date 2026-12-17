@@ -800,6 +800,27 @@ def _rebundle_with_version(tgz: str | Path, version: str) -> str:
     return str(out)
 
 
+# FortiSOAR stores connector secrets as ``AK<7>.0x<8 hex>.<ciphertext>``; the part before the second dot names
+# the appliance key that encrypted it. A read returns secrets in this form.
+_CIPHERTEXT = re.compile(r"^(AK[A-Za-z0-9]{7}\.0x[0-9a-f]{8})\.")
+
+
+def _ciphertext_fields(value: Any, path: str = "") -> list[tuple[str, str]]:
+    """``(field path, key id)`` for every string in ``value`` that is FortiSOAR ciphertext."""
+    found: list[tuple[str, str]] = []
+    if isinstance(value, str):
+        m = _CIPHERTEXT.match(value)
+        if m:
+            found.append((path or "<value>", m.group(1)))
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            found.extend(_ciphertext_fields(v, f"{path}.{k}" if path else str(k)))
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            found.extend(_ciphertext_fields(v, f"{path}[{i}]"))
+    return found
+
+
 class ConnectorsAPI(BaseAPI):
     """Live connector listing, healthcheck, and operation execution."""
 
@@ -2477,6 +2498,7 @@ class ConnectorsAPI(BaseAPI):
                 else f"{connector!r} is not installed; install it before configuring "
                 "(client.connectors.install(name, version))"
             )
+        self._refuse_foreign_ciphertext(connector, config)
         if refuse_unknown is not None:
             validate = True  # an explicit stance implies the schema check the gate needs
         if autofill:
@@ -2636,6 +2658,7 @@ class ConnectorsAPI(BaseAPI):
                 else f"{connector!r} is not installed"
             )
         self._refuse_location_move(config_id, connector_id, agent)
+        self._refuse_foreign_ciphertext(connector, config)
         if refuse_unknown is not None:
             validate = True  # an explicit stance implies the schema check the gate needs
         if autofill:
@@ -2672,6 +2695,46 @@ class ConnectorsAPI(BaseAPI):
         # instead of 7.x's int active-flag. ``ConnectorConfig.status`` tolerates
         # this (coerced to None) -- see its validator in models/_integration.py.
         return ConnectorConfig.model_validate(raw)
+
+    def _box_key_ids(self) -> set[str]:
+        """The key ids this appliance's own stored secrets carry (read from its configurations)."""
+        keys: set[str] = set()
+        page = 1
+        while True:
+            try:
+                rows = self.list_configurations(page=page, page_size=100)
+            except ResourceNotFoundError:  # "Invalid page": the previous page was the last, and exactly full
+                return keys
+            for row in rows:
+                cfg = row.get("config") if isinstance(row, dict) else getattr(row, "config", None)
+                keys.update(k for _, k in _ciphertext_fields(cfg or {}))
+            if len(rows) < 100:
+                return keys
+            page += 1
+
+    def _refuse_foreign_ciphertext(self, connector: str, config: dict[str, Any]) -> None:
+        """Refuse a config whose secret was encrypted by ANOTHER appliance.
+
+        Reading a configuration returns its secrets encrypted with that box's key. Re-sending them to the SAME
+        box is a safe read-modify-write. Sending them to another box is not: the appliance stores the
+        ciphertext as-is, cannot decrypt it, and from then on cannot update or delete that configuration
+        (both decrypt first), while every connector export on the box fails with HTTP 500 -- which breaks
+        Content Hub installs. Seen live: a configuration copied from one lab box to another. Supply the
+        plaintext secret (from the vault) instead.
+        """
+        found = _ciphertext_fields(config)
+        if not found:
+            return
+        own = self._box_key_ids()
+        foreign = [(f, k) for f, k in found if k not in own]
+        if foreign:
+            fields = ", ".join(f"{f} (key {k})" for f, k in foreign)
+            raise ValueError(
+                f"{connector}: refusing a configuration whose secret was encrypted by another FortiSOAR: "
+                f"{fields}. This appliance cannot decrypt it, and once stored the configuration cannot be "
+                "updated or deleted and every connector export fails. Pass the plaintext secret (from the "
+                "vault), never a value read from another box's configuration."
+            )
 
     def _refuse_location_move(self, config_id: str, connector_id: int, agent: str | None) -> None:
         """Refuse a PUT that would move an existing configuration onto another agent.

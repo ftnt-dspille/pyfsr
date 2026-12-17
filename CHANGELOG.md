@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `connectors.create_configuration` / `update_configuration` (and the upsert and default paths that use them) refuse a configuration whose secret was encrypted by another FortiSOAR. A read returns secrets as ciphertext (`AK<7>.0x<8 hex>.<data>`) encrypted with that appliance's key; written to a different box, the appliance stored it as-is and could never decrypt it. That configuration then could not be updated or deleted (both decrypt first), and every connector export on the box failed with HTTP 500, which broke Content Hub installs. The check runs only when a value looks like ciphertext: it reads the box's own key ids from its configurations and raises `ValueError` naming each foreign field, before anything is sent. Re-sending a box's own ciphertext (a read-modify-write on the same box) still works.
+
 ## [0.38.18]
 
 ### Added
