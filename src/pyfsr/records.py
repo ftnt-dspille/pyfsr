@@ -386,6 +386,32 @@ class RecordSet(Generic[T]):
             query["$orderby"] = orderby
         return extract_members(self.client.get(path, params=query))
 
+    def owners(self, ref: str, *, select_fields: list[str] | None = None) -> list[dict[str, Any]]:
+        """List the teams that own a record (``POST /api/3/<module>/<uuid>/owners/query``).
+
+        New in FortiSOAR 8.0.1 (the 8.0.1 API guide, "Get Owners of an Entity"); an
+        8.0.0 appliance has no such route. Only team-ownable modules answer: on an
+        8.0.1 box ``tasks`` does and ``alerts``/``incidents`` are refused with "does
+        not support ownership". ``ref`` is a uuid, ``module:uuid`` or IRI.
+        ``select_fields`` sends ``__selectFields`` so each team carries only the
+        listed columns (``["name"]`` is enough to show who owns it). Returns the
+        ``hydra:member`` array of team rows.
+
+        Example::
+
+            client.records("tasks").owners("6c1f0e2a-6b3d-4a52-9f0e-2d6a7b1c9e10", select_fields=["name"])
+            # -> [{"@id": "/api/3/teams/...", "@type": "Team", "name": "SOC Team"}]
+        """
+        from .pagination import extract_members
+
+        if not isinstance(ref, str) or not ref.strip():
+            raise ValueError("owners() requires a non-empty record reference")
+        path = resolve_record_path(self.module, ref.strip()).rstrip("/") + "/owners/query"
+        body: dict[str, Any] = {}
+        if select_fields:
+            body["__selectFields"] = list(select_fields)
+        return extract_members(self.client.post(path, data=body))
+
     @overload
     def list(
         self,

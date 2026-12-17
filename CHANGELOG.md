@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `client.records("<module>").owners(ref, select_fields=[...])` lists the teams that own a record (`POST /api/3/<module>/<uuid>/owners/query`, FortiSOAR 8.0.1 API guide "Get Owners of an Entity"). It returns the team rows as dicts, and `select_fields` sends `__selectFields`. Only team-ownable modules answer (on an 8.0.1 box `tasks` does; `alerts`, `incidents` and `indicators` are refused with "does not support ownership"). Read-only; verified against an 8.0.1 box.
+
 ## [0.38.18]
 
 ### Added
