@@ -34,7 +34,10 @@ def test_path_matches(endpoint, op, code, expected):
 def test_collection_wide_routes_are_generic():
     assert api_coverage._is_generic("/api/3/*")
     assert api_coverage._is_generic("/api/query/*")
+    assert api_coverage._is_generic("/api/3/*/*")
     assert not api_coverage._is_generic("/api/3/picklists")
+    # a literal suffix is a named capability, not the generic CRUD route
+    assert not api_coverage._is_generic("/api/3/*/*/owners/query")
 
 
 def test_collection_wide_catalogue_row_is_not_named_coverage():

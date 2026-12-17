@@ -278,10 +278,13 @@ _CONFIDENCE = {
 
 
 def _is_generic(code: str) -> bool:
-    """A collection-wide route (``/api/3/<any collection>``): the RecordSet and most named
-    CRUD methods build one, so it covers every module without naming a method."""
+    """A bare collection route (``/api/3/<any>`` or ``/api/3/<any>/<uuid>``): the RecordSet's CRUD
+    builds these for every module, so they cover any collection without naming a method. A
+    route with a literal suffix (``/api/3/<any>/<uuid>/owners/query``) is a named capability."""
     segs = _segments(_norm(code))
-    return len(segs) >= 3 and segs[0] == "api" and (segs[1] == "3" or segs[1] == "query") and segs[2] == _PLACEHOLDER
+    if len(segs) < 3 or segs[0] != "api" or segs[1] not in ("3", "query") or segs[2] != _PLACEHOLDER:
+        return False
+    return all(seg == _PLACEHOLDER for seg in segs[3:]) and len(segs) - 3 <= 1
 
 
 def path_matches(endpoint: str, op: str, code: str) -> bool:
