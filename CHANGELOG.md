@@ -5,10 +5,6 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- Roles and teams of an existing user or appliance can be read and changed without the UI or a hand-written call. `client.users` gains `get_roles(user)`, `add_roles`, `remove_roles`, `set_roles` and the same four for teams (`get_teams`, `add_teams`, `remove_teams`, `set_teams`). `client.appliances` (new) gains `list()`, `get(ref)` (uuid, IRI or name), and the same role and team methods for appliances, such as the built-in `Playbook` appliance that runs scheduled playbooks. A user is named by login ID or People UUID; an appliance by uuid, IRI or name. Names are matched case-sensitively, and an unknown name fails before anything is written with the close matches listed.
-- Each write is a read-modify-write: `add_*` and `remove_*` keep every value they were not asked to change, `set_*` replaces the whole list, and the box is read back afterwards. The result is a typed `MembershipChange` (`before`, `after`, `added`, `removed`, `changed`) built from that read-back, so it reports what FortiSOAR holds. A write the box accepts but does not keep raises `MembershipVerificationError`.
-- Guard rail: removing the last role or team of a user or appliance (including `set_*([])`) is refused unless `force=True`. Writes need a username/password client, as the other People and appliance writes do.
-
 ### Changed
 - `records("appliances").update(...)` and `records("people").update(...)` still refuse a `roles` or `teams` key (it is a relationship list, not a column, so `records().update()` cannot write it), but the refusal now names the method that does: `client.appliances.set_roles(...)` / `add_roles` / `remove_roles`, or `client.users.*` for people.
 

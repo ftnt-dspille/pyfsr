@@ -58,6 +58,22 @@ class RunSummary(ApiResult):
     source: str | None = None
 
 
+class ArchivedRun(ApiResult):
+    """One archived playbook run (:meth:`~pyfsr.api.playbooks.PlaybooksAPI.historical_run`).
+
+    The row ``GET /api/wf/api/historical-workflows/<id>/`` returns. Fields the box sends
+    beyond these stay reachable by key (``extra``).
+    """
+
+    name: str | None = None
+    status: str | None = None
+    task_id: str | None = None
+    created: str | None = None
+    modified: str | None = None
+    node_name: str | None = None
+    result: Any = None
+
+
 class RunOrigin(ApiResult):
     """Who or what started one playbook run (:meth:`~pyfsr.api.playbooks.PlaybooksAPI.run_origin`).
 
