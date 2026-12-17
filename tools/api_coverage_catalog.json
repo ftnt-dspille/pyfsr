@@ -1,0 +1,2174 @@
+{
+  "catalog_version": 1,
+  "sources": {
+    "guide-8.0.1": "FortiSOAR 8.0.1 API Guide (official, docs.fortinet.com)",
+    "canonical-docs": "FortiSOAR canonical notes in the lab knowledge base (soardocs), named per row",
+    "live-box-docs": "read-only JSON-LD docs (GET /api/3/docs.jsonld) and entrypoint of a live 8.0.x appliance: the collection exists and carries these verbs",
+    "backend-inventory": "route table found by inspecting a running appliance (Symfony/Java), not in the public guide: unverified as a supported API",
+    "pyfsr-only": "seen only in pyfsr source; no documented source found"
+  },
+  "areas": [
+    {
+      "id": "records",
+      "title": "Records and modules (CRUD, fields, $-params)",
+      "priority": "customer-facing core",
+      "confidence": "documented",
+      "note": "Generic CRUD on every collection. pyfsr serves it through the generic records(module) RecordSet, so every module is covered without a named method."
+    },
+    {
+      "id": "bulk",
+      "title": "Bulk insert, update, delete, upsert",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "query",
+      "title": "Query, aggregate, persisted queries, search",
+      "priority": "customer-facing core",
+      "confidence": "documented"
+    },
+    {
+      "id": "relationships",
+      "title": "Relationships, links, owners",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "picklists",
+      "title": "Picklists and picklist names",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "modules_meta",
+      "title": "Module metadata, staging, publish, view templates",
+      "priority": "lab-automation (module build)",
+      "confidence": "documented"
+    },
+    {
+      "id": "comments_files",
+      "title": "Comments, attachments, files",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "playbooks",
+      "title": "Playbooks, collections, steps, routes, versions, groups",
+      "priority": "customer-facing core",
+      "confidence": "documented"
+    },
+    {
+      "id": "playbook_runs",
+      "title": "Playbook execution: start, resume, retry, logs, history, triggers",
+      "priority": "customer-facing core",
+      "confidence": "documented"
+    },
+    {
+      "id": "manual_input",
+      "title": "Manual input and approvals (awaiting runs)",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "schedules",
+      "title": "Scheduled playbooks",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "connectors",
+      "title": "Connectors: install, configurations, execute, healthcheck",
+      "priority": "customer-facing core",
+      "confidence": "documented"
+    },
+    {
+      "id": "agents",
+      "title": "FortiSOAR agents, heartbeat, connector install per agent",
+      "priority": "customer-facing (agents), lab-automation",
+      "confidence": "documented"
+    },
+    {
+      "id": "solution_packs",
+      "title": "Solution packs and Content Hub",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "export_import",
+      "title": "Export and import of configuration",
+      "priority": "lab-automation core",
+      "confidence": "documented"
+    },
+    {
+      "id": "api_keys",
+      "title": "API keys (create, scopes, revoke, activate, regenerate)",
+      "priority": "customer-facing core",
+      "confidence": "documented"
+    },
+    {
+      "id": "auth",
+      "title": "Authentication, tokens, permissions introspection",
+      "priority": "customer-facing core",
+      "confidence": "documented"
+    },
+    {
+      "id": "identity",
+      "title": "Users, roles, teams, appliances, actors (out of scope: feat/set-roles)",
+      "priority": "customer-facing core",
+      "confidence": "documented"
+    },
+    {
+      "id": "sso_mfa",
+      "title": "SSO (SAML), LDAP/RADIUS, MFA (NFA)",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "licensing",
+      "title": "Licensing (deploy, status, flex)",
+      "priority": "lab-automation core",
+      "confidence": "documented"
+    },
+    {
+      "id": "system_settings",
+      "title": "System settings, config sections, cache, user settings, branding",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "rules_notifications",
+      "title": "Rules, channels, system notifications, purge",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "preprocessing",
+      "title": "Pre-processing rules (ingest filters)",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "dashboards_reports",
+      "title": "Dashboards, reports, widgets, view templates, navigation",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "audit",
+      "title": "Audit log: query, count, TTL, purge, operations",
+      "priority": "customer-facing (compliance)",
+      "confidence": "documented"
+    },
+    {
+      "id": "log_collection",
+      "title": "Log collection bundle (support)",
+      "priority": "lab-automation",
+      "confidence": "documented"
+    },
+    {
+      "id": "log_forwarding",
+      "title": "Log forwarding (syslog)",
+      "priority": "customer-facing",
+      "confidence": "backend-inventory"
+    },
+    {
+      "id": "ha_cluster",
+      "title": "HA cluster health and cluster commands",
+      "priority": "customer-facing (HA)",
+      "confidence": "documented"
+    },
+    {
+      "id": "tenants",
+      "title": "Tenants and MSSP multitenancy",
+      "priority": "customer-facing (MSSP)",
+      "confidence": "live-box-docs"
+    },
+    {
+      "id": "ai",
+      "title": "AI agents, LLM configs, MCP servers, investigations",
+      "priority": "customer-facing (FortiAI) and lab-automation",
+      "confidence": "canonical-docs"
+    },
+    {
+      "id": "threat_intel",
+      "title": "TAXII, threat-intel feeds, indicator ingestion, MITRE",
+      "priority": "customer-facing",
+      "confidence": "documented"
+    },
+    {
+      "id": "tasks_approvals",
+      "title": "Tasks and approvals",
+      "priority": "customer-facing",
+      "confidence": "live-box-docs"
+    },
+    {
+      "id": "system_status",
+      "title": "System status, statistics, version, feature access",
+      "priority": "lab-automation",
+      "confidence": "documented"
+    },
+    {
+      "id": "jinja",
+      "title": "Jinja render and validation",
+      "priority": "lab-automation",
+      "confidence": "canonical-docs"
+    }
+  ],
+  "endpoints": [
+    {
+      "area": "records",
+      "op": "GET",
+      "path": "/api/3/{collection}",
+      "source": "guide-8.0.1",
+      "note": "List, with $limit/$page/$orderby/$relationships/$fields/$partial."
+    },
+    {
+      "area": "records",
+      "op": "POST",
+      "path": "/api/3/{collection}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "records",
+      "op": "GET",
+      "path": "/api/3/{collection}/{uuid}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "records",
+      "op": "PUT",
+      "path": "/api/3/{collection}/{uuid}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "records",
+      "op": "PATCH",
+      "path": "/api/3/{collection}/{uuid}",
+      "source": "live-box-docs",
+      "note": "Listed on one collection only in live-box docs; PUT is the documented update verb."
+    },
+    {
+      "area": "records",
+      "op": "DELETE",
+      "path": "/api/3/{collection}/{uuid}",
+      "source": "guide-8.0.1",
+      "note": "Soft delete unless a hard-delete option is used."
+    },
+    {
+      "area": "records",
+      "op": "POST",
+      "path": "/api/3/{collection}/{uuid}/restore",
+      "source": "pyfsr-only",
+      "note": "Restore a soft-deleted record; the path is in pyfsr source."
+    },
+    {
+      "area": "records",
+      "op": "GET",
+      "path": "/api/3/collections/{collection}",
+      "source": "live-box-docs",
+      "note": "Hydra collection listing with contexts (/api/3/contexts/{Model} also documented)."
+    },
+    {
+      "area": "records",
+      "op": "GET",
+      "path": "/api/3/contexts/{Model}",
+      "source": "guide-8.0.1",
+      "note": "Hydra @context per model."
+    },
+    {
+      "area": "records",
+      "op": "GET",
+      "path": "/api/3/docs.jsonld",
+      "source": "live-box-docs",
+      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). No pyfsr method reads it."
+    },
+    {
+      "area": "bulk",
+      "op": "POST",
+      "path": "/api/3/insert/{moduleType}",
+      "source": "guide-8.0.1",
+      "note": "Bulk insert; does not skip on-create triggers."
+    },
+    {
+      "area": "bulk",
+      "op": "PUT",
+      "path": "/api/3/update/{moduleType}",
+      "source": "guide-8.0.1",
+      "note": "Bulk update, body {data:[{@id,...}]}."
+    },
+    {
+      "area": "bulk",
+      "op": "DELETE",
+      "path": "/api/3/delete/{moduleType}",
+      "source": "guide-8.0.1",
+      "note": "Bulk delete, body {ids:[...]}. Guide also shows the DELETE verb."
+    },
+    {
+      "area": "bulk",
+      "op": "POST",
+      "path": "/api/3/delete-with-query/{moduleType}",
+      "source": "canonical-docs",
+      "note": "Delete by query body (documented in the playbook import internals and used by pyfsr)."
+    },
+    {
+      "area": "bulk",
+      "op": "POST",
+      "path": "/api/3/upsert/{moduleType}",
+      "source": "guide-8.0.1",
+      "note": "Single upsert by natural key."
+    },
+    {
+      "area": "bulk",
+      "op": "PUT",
+      "path": "/api/3/bulkupsert/{moduleType}",
+      "source": "guide-8.0.1",
+      "note": "Bulk upsert; failures come back as bare text (see records.bulk_upsert)."
+    },
+    {
+      "area": "bulk",
+      "op": "POST",
+      "path": "/api/ingest-feeds/{recordType}",
+      "source": "guide-8.0.1",
+      "note": "Feed insert with trigger bypass; picky body shape."
+    },
+    {
+      "area": "bulk",
+      "op": "POST",
+      "path": "/api/insert-feeds/{recordType}",
+      "source": "guide-8.0.1",
+      "note": "Feed insert with trigger bypass."
+    },
+    {
+      "area": "query",
+      "op": "POST",
+      "path": "/api/query/{collection}",
+      "source": "guide-8.0.1",
+      "note": "Ad hoc query: filters, nested logic, sort, aggregates, __selectFields/__ignoreFields."
+    },
+    {
+      "area": "query",
+      "op": "POST",
+      "path": "/api/query/{collection}/{queryId}",
+      "source": "guide-8.0.1",
+      "note": "Documented in the guide, but the direct route answers 404 on an 8.0.1 box (probe). pyfsr search.run_persisted posts the saved query body to /api/query/<collection> instead.",
+      "status": "partial"
+    },
+    {
+      "area": "query",
+      "op": "POST",
+      "path": "/api/search",
+      "source": "canonical-docs",
+      "note": "Elasticsearch global search, min 3 chars, index list required."
+    },
+    {
+      "area": "query",
+      "op": "GET",
+      "path": "/api/3/queries",
+      "source": "canonical-docs",
+      "note": "Ad hoc query records (architecture doc)."
+    },
+    {
+      "area": "query",
+      "op": "GET",
+      "path": "/api/3/query_objects",
+      "source": "guide-8.0.1",
+      "note": "Persisted Query Object records the guide names."
+    },
+    {
+      "area": "query",
+      "op": "GET",
+      "path": "/api/3/system_queries",
+      "source": "live-box-docs",
+      "note": "System-owned saved queries (live collection systemQuery)."
+    },
+    {
+      "area": "query",
+      "op": "GET",
+      "path": "/api/3/user_queries",
+      "source": "live-box-docs",
+      "note": "Per-user saved queries (live collection userQuery)."
+    },
+    {
+      "area": "query",
+      "op": "POST",
+      "path": "/api/query/{collection}?$limit&$page",
+      "source": "guide-8.0.1",
+      "note": "Pagination rides on the query string, not the body."
+    },
+    {
+      "area": "query",
+      "op": "POST",
+      "path": "/api/query/{collection}/{uuid}/{relationship}",
+      "source": "canonical-docs",
+      "note": "Relationship walk on one record (the entity-query route)."
+    },
+    {
+      "area": "relationships",
+      "op": "GET",
+      "path": "/api/3/{collection}/{uuid}/{relationship}",
+      "source": "guide-8.0.1",
+      "note": "Related collection of a record."
+    },
+    {
+      "area": "relationships",
+      "op": "PUT",
+      "path": "/api/3/{collection}/{uuid}",
+      "source": "guide-8.0.1",
+      "note": "Body __link / __unlink add or remove related IRIs."
+    },
+    {
+      "area": "relationships",
+      "op": "POST",
+      "path": "/api/3/{collection}/{uuid}/owners/query",
+      "source": "guide-8.0.1",
+      "note": "Owners of a record (introduced in 8.0.1)."
+    },
+    {
+      "area": "relationships",
+      "op": "GET",
+      "path": "/api/3/{collection}/{uuid}/comments",
+      "source": "canonical-docs",
+      "note": "Comments on a record (used by pyfsr comments.list)."
+    },
+    {
+      "area": "picklists",
+      "op": "GET",
+      "path": "/api/3/picklists",
+      "source": "guide-8.0.1",
+      "note": "Picklist values; filter by listName.name and itemValue."
+    },
+    {
+      "area": "picklists",
+      "op": "GET",
+      "path": "/api/3/picklist_names",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "picklists",
+      "op": "POST",
+      "path": "/api/3/picklists",
+      "source": "live-box-docs",
+      "note": "Add a value to a picklist (live collection picklist accepts POST)."
+    },
+    {
+      "area": "picklists",
+      "op": "POST",
+      "path": "/api/3/picklist_names",
+      "source": "live-box-docs",
+      "note": "Create a picklist."
+    },
+    {
+      "area": "picklists",
+      "op": "DELETE",
+      "path": "/api/3/picklists/{uuid}",
+      "source": "live-box-docs",
+      "note": "Remove a value."
+    },
+    {
+      "area": "picklists",
+      "op": "DELETE",
+      "path": "/api/3/picklist_names/{uuid}",
+      "source": "live-box-docs",
+      "note": "Remove a picklist."
+    },
+    {
+      "area": "modules_meta",
+      "op": "GET",
+      "path": "/api/3/model_metadatas",
+      "source": "guide-8.0.1",
+      "note": "Module definitions."
+    },
+    {
+      "area": "modules_meta",
+      "op": "POST",
+      "path": "/api/3/model_metadatas",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "modules_meta",
+      "op": "PUT",
+      "path": "/api/3/staging_model_metadatas/{uuid}",
+      "source": "guide-8.0.1",
+      "note": "Edit before publish; also holds replication config."
+    },
+    {
+      "area": "modules_meta",
+      "op": "GET",
+      "path": "/api/3/attrib_model_metadatas",
+      "source": "guide-8.0.1",
+      "note": "Field definitions; PUT /api/3/attribute_metadatas/{id} edits one."
+    },
+    {
+      "area": "modules_meta",
+      "op": "PUT",
+      "path": "/api/publish",
+      "source": "guide-8.0.1",
+      "note": "Publish staged module changes (needs Application UPDATE)."
+    },
+    {
+      "area": "modules_meta",
+      "op": "POST",
+      "path": "/api/3/system_view_templates",
+      "source": "guide-8.0.1",
+      "note": "List and detail view templates."
+    },
+    {
+      "area": "modules_meta",
+      "op": "GET",
+      "path": "/api/3/staging_model_metadatas",
+      "source": "live-box-docs",
+      "note": "Live collection stagingModelMetadata."
+    },
+    {
+      "area": "modules_meta",
+      "op": "GET",
+      "path": "/api/3/modules",
+      "source": "live-box-docs",
+      "note": "Module list (live collection module)."
+    },
+    {
+      "area": "modules_meta",
+      "op": "GET",
+      "path": "/api/3/module_permissions",
+      "source": "live-box-docs",
+      "note": "Live collection modulePermission."
+    },
+    {
+      "area": "modules_meta",
+      "op": "GET",
+      "path": "/api/3/field_permissions",
+      "source": "live-box-docs",
+      "note": "Live collection fieldPermission."
+    },
+    {
+      "area": "modules_meta",
+      "op": "GET",
+      "path": "/api/module/moduleMetadata",
+      "source": "backend-inventory",
+      "note": "Module metadata operations."
+    },
+    {
+      "area": "modules_meta",
+      "op": "GET",
+      "path": "/api/system/fixtures/{moduletype}",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "comments_files",
+      "op": "GET",
+      "path": "/api/3/comments",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "comments_files",
+      "op": "POST",
+      "path": "/api/3/comments",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "comments_files",
+      "op": "PUT",
+      "path": "/api/3/comments/{uuid}/mark-important",
+      "source": "backend-inventory",
+      "note": "Flag a comment; not in the public guide."
+    },
+    {
+      "area": "comments_files",
+      "op": "POST",
+      "path": "/api/3/files",
+      "source": "guide-8.0.1",
+      "note": "Multipart upload; the record references it as /api/3/files/<uuid>."
+    },
+    {
+      "area": "comments_files",
+      "op": "GET",
+      "path": "/api/3/files/{uuid}",
+      "source": "guide-8.0.1",
+      "note": "Download metadata; the raw bytes route is box-verified (files download)."
+    },
+    {
+      "area": "comments_files",
+      "op": "GET",
+      "path": "/api/3/attachments",
+      "source": "live-box-docs",
+      "note": "Live collection attachment (attachments on records)."
+    },
+    {
+      "area": "comments_files",
+      "op": "POST",
+      "path": "/api/3/attachments",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "comments_files",
+      "op": "DELETE",
+      "path": "/api/3/attachments/{uuid}",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "playbooks",
+      "op": "GET",
+      "path": "/api/3/workflows",
+      "source": "guide-8.0.1",
+      "note": "Playbooks (records)."
+    },
+    {
+      "area": "playbooks",
+      "op": "POST",
+      "path": "/api/3/workflows",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "playbooks",
+      "op": "PUT",
+      "path": "/api/3/workflows/{uuid}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "playbooks",
+      "op": "GET",
+      "path": "/api/3/workflow_collections",
+      "source": "guide-8.0.1",
+      "note": "Collections; name is unique instance-wide."
+    },
+    {
+      "area": "playbooks",
+      "op": "POST",
+      "path": "/api/3/workflow_collections",
+      "source": "guide-8.0.1",
+      "note": "Strict create (409 on UUID collision)."
+    },
+    {
+      "area": "playbooks",
+      "op": "PUT",
+      "path": "/api/3/workflow_collections/{uuid}",
+      "source": "canonical-docs",
+      "note": "Used by the importer in append mode."
+    },
+    {
+      "area": "playbooks",
+      "op": "GET",
+      "path": "/api/3/workflow_steps",
+      "source": "live-box-docs",
+      "note": "Live collection workflowStep."
+    },
+    {
+      "area": "playbooks",
+      "op": "PUT",
+      "path": "/api/3/workflow_steps/{uuid}",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "playbooks",
+      "op": "GET",
+      "path": "/api/3/workflow_routes",
+      "source": "live-box-docs",
+      "note": "Live collection workflowRoute."
+    },
+    {
+      "area": "playbooks",
+      "op": "GET",
+      "path": "/api/3/workflow_step_types",
+      "source": "live-box-docs",
+      "note": "Step type catalogue (live collection workflowStepType)."
+    },
+    {
+      "area": "playbooks",
+      "op": "GET",
+      "path": "/api/3/step_type_collections",
+      "source": "live-box-docs",
+      "note": "Live collection stepTypeCollection."
+    },
+    {
+      "area": "playbooks",
+      "op": "GET",
+      "path": "/api/3/workflow_versions",
+      "source": "live-box-docs",
+      "note": "Playbook version history (live collection workflowVersion)."
+    },
+    {
+      "area": "playbooks",
+      "op": "GET",
+      "path": "/api/3/workflow_groups",
+      "source": "live-box-docs",
+      "note": "Playbook groups (live collection workflowGroup)."
+    },
+    {
+      "area": "playbooks",
+      "op": "GET",
+      "path": "/api/workflows/actions",
+      "source": "backend-inventory",
+      "note": "All step/action types."
+    },
+    {
+      "area": "playbooks",
+      "op": "POST",
+      "path": "/api/3/import_jobs",
+      "source": "guide-8.0.1",
+      "note": "Playbook/collection import via a file reference, see export_import."
+    },
+    {
+      "area": "playbooks",
+      "op": "POST",
+      "path": "/api/3/delete-with-query/workflows",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/workflows/{pk}/start/",
+      "source": "canonical-docs",
+      "note": "Manually queue a playbook run."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/workflows/{pk}/resume/",
+      "source": "canonical-docs",
+      "note": "Resume a paused run (not awaiting)."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/workflows/{pk}/retry/",
+      "source": "canonical-docs",
+      "note": "Retry from the failed step."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/workflows/{pk}/approval/",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "playbook_runs",
+      "op": "GET",
+      "path": "/api/wf/api/workflows/",
+      "source": "guide-8.0.1",
+      "note": "Recent execution logs; filters status, template_iri, records, created_after."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "GET",
+      "path": "/api/wf/api/workflows/{id}/",
+      "source": "guide-8.0.1",
+      "note": "Detail, with step_detail=true for step rows."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "GET",
+      "path": "/api/wf/api/historical-workflows/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "playbook_runs",
+      "op": "GET",
+      "path": "/api/wf/api/historical-workflows/{id}/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/workflows/log_list/",
+      "source": "guide-8.0.1",
+      "note": "Log list by task or template."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "GET",
+      "path": "/api/wf/api/workflows/count",
+      "source": "guide-8.0.1",
+      "note": "Counts, logs=all for recent and historical."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/query/workflow_logs/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "playbook_runs",
+      "op": "GET",
+      "path": "/api/wf/api/historical-steps",
+      "source": "canonical-docs",
+      "note": "Step rows of historical runs."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/workflows/delete/",
+      "source": "guide-8.0.1",
+      "note": "Delete run logs before a date (filters: date, user, exclude_awaiting_wf)."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/workflows/auto_vacuum/",
+      "source": "guide-8.0.1",
+      "note": "Clean up the workflow table and related tables."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "GET",
+      "path": "/api/wf/workflow/config",
+      "source": "backend-inventory",
+      "note": "Daily action count and workflow config."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/jinja-editor/",
+      "source": "backend-inventory",
+      "note": "Render a Jinja template against values."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/triggers/1/{name}",
+      "source": "guide-8.0.1",
+      "note": "Custom API endpoint trigger (returns task_id)."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/triggers/1/deferred/{name}",
+      "source": "guide-8.0.1",
+      "note": "Async trigger (202)."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/triggers/1/notrigger/{workflowId}",
+      "source": "guide-8.0.1",
+      "note": "Run a playbook by uuid, bypassing trigger conditions."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/triggers/1/action/{workflowId}",
+      "source": "backend-inventory",
+      "note": "Direct execution by id (not in the guide)."
+    },
+    {
+      "area": "playbook_runs",
+      "op": "GET",
+      "path": "/api/wf/api/workflows/{id}/?step_detail=true",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "playbook_runs",
+      "op": "POST",
+      "path": "/api/wf/api/scheduled/trigger-now/",
+      "source": "guide-8.0.1",
+      "note": "Trigger a scheduled playbook ad hoc."
+    },
+    {
+      "area": "manual_input",
+      "op": "POST",
+      "path": "/api/wf/api/manual-wf-input/list_wfinput/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "manual_input",
+      "op": "POST",
+      "path": "/api/wf/api/manual-wf-input/{id}/retrieve_wfinput/",
+      "source": "guide-8.0.1",
+      "note": "Returns the buttons (response_mapping.options)."
+    },
+    {
+      "area": "manual_input",
+      "op": "POST",
+      "path": "/api/wf/api/workflows/{run_pk}/wfinput_resume/",
+      "source": "guide-8.0.1",
+      "note": "The real resume path for awaiting runs."
+    },
+    {
+      "area": "manual_input",
+      "op": "PUT",
+      "path": "/api/wf/api/manual-wf-input/{id}/",
+      "source": "guide-8.0.1",
+      "note": "Documented as returning 200 without advancing the run."
+    },
+    {
+      "area": "schedules",
+      "op": "GET",
+      "path": "/api/wf/api/scheduled/",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "connectors",
+      "op": "GET",
+      "path": "/api/integration/connectors/",
+      "source": "guide-8.0.1",
+      "note": "Installed connectors."
+    },
+    {
+      "area": "connectors",
+      "op": "GET",
+      "path": "/api/integration/connectors/{id}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "connectors",
+      "op": "DELETE",
+      "path": "/api/integration/connectors/{id}",
+      "source": "guide-8.0.1",
+      "note": "Uninstall."
+    },
+    {
+      "area": "connectors",
+      "op": "GET",
+      "path": "/api/integration/connectors/{name}/{version}",
+      "source": "guide-8.0.1",
+      "note": "Definition and config schema."
+    },
+    {
+      "area": "connectors",
+      "op": "GET",
+      "path": "/api/integration/connectors/{name}/{version}/operations",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "connectors",
+      "op": "POST",
+      "path": "/api/integration/import-connector",
+      "source": "canonical-docs",
+      "note": "Install from a .tgz file."
+    },
+    {
+      "area": "connectors",
+      "op": "POST",
+      "path": "/api/integration/connectors/dependencies_check",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "connectors",
+      "op": "POST",
+      "path": "/api/integration/connectors/operations/{id}/roles",
+      "source": "canonical-docs",
+      "note": "Operation role mapping."
+    },
+    {
+      "area": "connectors",
+      "op": "POST",
+      "path": "/api/integration/connector/development/list/",
+      "source": "guide-8.0.1",
+      "note": "Connectors under development on the instance."
+    },
+    {
+      "area": "connectors",
+      "op": "GET",
+      "path": "/api/integration/configuration/",
+      "source": "guide-8.0.1",
+      "note": "Connector configurations (list)."
+    },
+    {
+      "area": "connectors",
+      "op": "POST",
+      "path": "/api/integration/configuration/",
+      "source": "guide-8.0.1",
+      "note": "Create a configuration for any connector."
+    },
+    {
+      "area": "connectors",
+      "op": "PUT",
+      "path": "/api/integration/configuration/{id}",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "connectors",
+      "op": "DELETE",
+      "path": "/api/integration/configuration/{id}/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "connectors",
+      "op": "GET",
+      "path": "/api/integration/connectors/healthcheck/{name}/{version}/?config={id}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "connectors",
+      "op": "POST",
+      "path": "/api/integration/execute",
+      "source": "guide-8.0.1",
+      "note": "Execute an action of an installed connector."
+    },
+    {
+      "area": "connectors",
+      "op": "GET",
+      "path": "/api/integration/connector_output_schema/{name}/{version}",
+      "source": "canonical-docs",
+      "note": "Output schema of an operation."
+    },
+    {
+      "area": "connectors",
+      "op": "POST",
+      "path": "/api/integration/data-import",
+      "source": "canonical-docs",
+      "note": "Connector ingestion metadata (data ingestion wizard)."
+    },
+    {
+      "area": "connectors",
+      "op": "GET",
+      "path": "/api/integration/connector_details",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "connectors",
+      "op": "GET",
+      "path": "/api/integration/static/version.json",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "agents",
+      "op": "GET",
+      "path": "/api/3/agents",
+      "source": "live-box-docs",
+      "note": "Agent records (live collection agent)."
+    },
+    {
+      "area": "agents",
+      "op": "POST",
+      "path": "/api/3/agents",
+      "source": "backend-inventory",
+      "note": "Federated/distributed FortiSOAR agents."
+    },
+    {
+      "area": "agents",
+      "op": "PUT",
+      "path": "/api/integration/agent-heartbeat/{agent}",
+      "source": "canonical-docs",
+      "note": "Agent heartbeat (is-alive)."
+    },
+    {
+      "area": "agents",
+      "op": "GET",
+      "path": "/api/integration/connectors/agents",
+      "source": "canonical-docs",
+      "note": "Per-agent connector install status."
+    },
+    {
+      "area": "agents",
+      "op": "GET",
+      "path": "/api/3/agent_lab_assets",
+      "source": "live-box-docs",
+      "note": "Live collection agentLabAssets."
+    },
+    {
+      "area": "agents",
+      "op": "GET",
+      "path": "/api/3/routers",
+      "source": "backend-inventory",
+      "note": "Agent routers; secure message exchange (pyfsr routers.create)."
+    },
+    {
+      "area": "agents",
+      "op": "GET",
+      "path": "/api/3/cluster_commands",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "solution_packs",
+      "op": "GET",
+      "path": "/api/3/solutionpacks",
+      "source": "live-box-docs",
+      "note": "Installed solution packs (live collection solutionPack)."
+    },
+    {
+      "area": "solution_packs",
+      "op": "POST",
+      "path": "/api/3/solutionpacks",
+      "source": "canonical-docs",
+      "note": "Create a pack record."
+    },
+    {
+      "area": "solution_packs",
+      "op": "POST",
+      "path": "/api/3/solutionpacks/install",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "solution_packs",
+      "op": "POST",
+      "path": "/api/3/solutionpacks/update",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "solution_packs",
+      "op": "DELETE",
+      "path": "/api/3/solutionpacks/{uuid}",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "solution_packs",
+      "op": "POST",
+      "path": "/api/query/solutionpacks",
+      "source": "canonical-docs",
+      "note": "Content Hub catalogue search (pyfsr content_hub uses it)."
+    },
+    {
+      "area": "export_import",
+      "op": "POST",
+      "path": "/api/3/export_templates",
+      "source": "guide-8.0.1",
+      "note": "Export template with options (modules, views, picklistNames...)."
+    },
+    {
+      "area": "export_import",
+      "op": "GET",
+      "path": "/api/3/export_templates",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "export_import",
+      "op": "DELETE",
+      "path": "/api/3/export_templates/{uuid}",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "export_import",
+      "op": "PUT",
+      "path": "/api/export?fileName=...&template={uuid}",
+      "source": "guide-8.0.1",
+      "note": "Trigger an export by template."
+    },
+    {
+      "area": "export_import",
+      "op": "GET",
+      "path": "/api/3/export_jobs/{uuid}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "export_import",
+      "op": "POST",
+      "path": "/api/3/import_jobs",
+      "source": "guide-8.0.1",
+      "note": "Create an import job from an uploaded file."
+    },
+    {
+      "area": "export_import",
+      "op": "GET",
+      "path": "/api/import/{uuid}",
+      "source": "guide-8.0.1",
+      "note": "Generate or read import options."
+    },
+    {
+      "area": "export_import",
+      "op": "PUT",
+      "path": "/api/import/{uuid}",
+      "source": "guide-8.0.1",
+      "note": "Trigger the import."
+    },
+    {
+      "area": "export_import",
+      "op": "PUT",
+      "path": "/api/3/import_jobs/{uuid}",
+      "source": "guide-8.0.1",
+      "note": "Set the options object."
+    },
+    {
+      "area": "api_keys",
+      "op": "POST",
+      "path": "/api/3/api_keys",
+      "source": "guide-8.0.1",
+      "note": "Create (name, roles, teams)."
+    },
+    {
+      "area": "api_keys",
+      "op": "GET",
+      "path": "/api/3/api_keys",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "api_keys",
+      "op": "GET",
+      "path": "/api/3/api_keys/{uuid}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "api_keys",
+      "op": "PUT",
+      "path": "/api/3/api_keys/{uuid}",
+      "source": "guide-8.0.1",
+      "note": "Update name, roles, teams."
+    },
+    {
+      "area": "api_keys",
+      "op": "PUT",
+      "path": "/api/auth/users",
+      "source": "guide-8.0.1",
+      "note": "Key operations REVOKE, ACTIVATE, DEACTIVATE, REGENERATE, RESET_VALIDITY via key_type API_KEY."
+    },
+    {
+      "area": "api_keys",
+      "op": "GET",
+      "path": "/api/auth/config?section=API-KEYS",
+      "source": "guide-8.0.1",
+      "note": "API key settings (retrievable mode)."
+    },
+    {
+      "area": "api_keys",
+      "op": "PUT",
+      "path": "/api/auth/config",
+      "source": "guide-8.0.1",
+      "note": "Set retrievable_mode."
+    },
+    {
+      "area": "api_keys",
+      "op": "GET",
+      "path": "/api/3/api_keys/{uuid}/scopes",
+      "source": "guide-8.0.1",
+      "note": "Scopes of one key (guide shows the get-scope call)."
+    },
+    {
+      "area": "api_keys",
+      "op": "POST",
+      "path": "/api/auth/users",
+      "source": "guide-8.0.1",
+      "note": "Create the API-key user (type 9)."
+    },
+    {
+      "area": "api_keys",
+      "op": "POST",
+      "path": "/api/auth/query/users",
+      "source": "guide-8.0.1",
+      "note": "Search users (used for key binding)."
+    },
+    {
+      "area": "auth",
+      "op": "POST",
+      "path": "/auth/authenticate",
+      "source": "guide-8.0.1",
+      "note": "Login; returns a JWT."
+    },
+    {
+      "area": "auth",
+      "op": "POST",
+      "path": "/api/auth/token",
+      "source": "guide-8.0.1",
+      "note": "Token endpoint (guide lists it under the authentication examples)."
+    },
+    {
+      "area": "auth",
+      "op": "POST",
+      "path": "/api/3/logout",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "auth",
+      "op": "PUT",
+      "path": "/api/3/changepassword",
+      "source": "backend-inventory",
+      "note": "Change own password."
+    },
+    {
+      "area": "auth",
+      "op": "POST",
+      "path": "/api/3/resetpassword",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "auth",
+      "op": "GET",
+      "path": "/api/actors/permission/{actorUuid}",
+      "source": "guide-8.0.1",
+      "note": "Consolidated permissions of a user or appliance."
+    },
+    {
+      "area": "auth",
+      "op": "GET",
+      "path": "/api/permissions/current",
+      "source": "backend-inventory",
+      "note": "Current user's effective permissions."
+    },
+    {
+      "area": "auth",
+      "op": "GET",
+      "path": "/api/permissions/{module}/{action}",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "auth",
+      "op": "GET",
+      "path": "/api/userteam",
+      "source": "backend-inventory",
+      "note": "Current user's team and role memberships."
+    },
+    {
+      "area": "auth",
+      "op": "POST",
+      "path": "/api/auth/users/forced-logout",
+      "source": "guide-8.0.1",
+      "note": "Forced logout of users (admin API)."
+    },
+    {
+      "area": "auth",
+      "op": "POST",
+      "path": "/api/3/insert/people",
+      "source": "guide-8.0.1",
+      "note": "Bulk user create (identity area; excluded from this PR)."
+    },
+    {
+      "area": "identity",
+      "op": "GET",
+      "path": "/api/3/people",
+      "source": "guide-8.0.1",
+      "note": "Users (out of scope for this PR: feat/set-roles)."
+    },
+    {
+      "area": "identity",
+      "op": "GET",
+      "path": "/api/3/roles",
+      "source": "guide-8.0.1",
+      "note": "Roles (out of scope: feat/set-roles)."
+    },
+    {
+      "area": "identity",
+      "op": "GET",
+      "path": "/api/3/teams",
+      "source": "guide-8.0.1",
+      "note": "Teams (out of scope: feat/set-roles)."
+    },
+    {
+      "area": "identity",
+      "op": "GET",
+      "path": "/api/3/appliances",
+      "source": "live-box-docs",
+      "note": "Appliances (out of scope: feat/set-roles)."
+    },
+    {
+      "area": "identity",
+      "op": "GET",
+      "path": "/api/3/actors",
+      "source": "live-box-docs",
+      "note": "Actors (users, appliances, api keys union)."
+    },
+    {
+      "area": "identity",
+      "op": "GET",
+      "path": "/api/3/actors/current",
+      "source": "backend-inventory",
+      "note": "Current actor."
+    },
+    {
+      "area": "identity",
+      "op": "GET",
+      "path": "/api/auth/users",
+      "source": "guide-8.0.1",
+      "note": "Users including api-key users (show_api_key)."
+    },
+    {
+      "area": "identity",
+      "op": "POST",
+      "path": "/api/auth/users",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "sso_mfa",
+      "op": "GET",
+      "path": "/api/auth/config",
+      "source": "guide-8.0.1",
+      "note": "LDAP/AD, RADIUS, SAML settings (consolidated object since 7.6.5)."
+    },
+    {
+      "area": "sso_mfa",
+      "op": "PUT",
+      "path": "/api/auth/config",
+      "source": "guide-8.0.1",
+      "note": "Pre-7.6.5 option/value pairs or the consolidated object."
+    },
+    {
+      "area": "sso_mfa",
+      "op": "GET",
+      "path": "/api/auth/nfamethod",
+      "source": "guide-8.0.1",
+      "note": "MFA (NFA) methods."
+    },
+    {
+      "area": "sso_mfa",
+      "op": "POST",
+      "path": "/api/auth/nfamethod",
+      "source": "guide-8.0.1",
+      "note": "Create an NFA method (file completion is manual)."
+    },
+    {
+      "area": "sso_mfa",
+      "op": "PUT",
+      "path": "/api/auth/nfamethod",
+      "source": "guide-8.0.1",
+      "note": "Enable or disable."
+    },
+    {
+      "area": "sso_mfa",
+      "op": "DELETE",
+      "path": "/api/auth/nfamethod",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "sso_mfa",
+      "op": "GET",
+      "path": "/api/auth/nfaconfig",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "sso_mfa",
+      "op": "POST",
+      "path": "/api/auth/nfaconfig",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "sso_mfa",
+      "op": "GET",
+      "path": "/api/auth/nfauser",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "sso_mfa",
+      "op": "POST",
+      "path": "/api/auth/nfauser",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "sso_mfa",
+      "op": "PUT",
+      "path": "/api/auth/nfauser",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "licensing",
+      "op": "GET",
+      "path": "/api/auth/license",
+      "source": "guide-8.0.1",
+      "note": "License details (JWT only on a live appliance)."
+    },
+    {
+      "area": "licensing",
+      "op": "POST",
+      "path": "/api/auth/license",
+      "source": "guide-8.0.1",
+      "note": "Deploy a license (with an authorization token)."
+    },
+    {
+      "area": "licensing",
+      "op": "POST",
+      "path": "/api/public/license",
+      "source": "guide-8.0.1",
+      "note": "Deploy or read license (license_key, action get_status / get_info, nodeId)."
+    },
+    {
+      "area": "licensing",
+      "op": "GET",
+      "path": "/api/product/feature-access",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "system_settings",
+      "op": "GET",
+      "path": "/api/3/system_settings",
+      "source": "live-box-docs",
+      "note": "Live collection systemSettings: publicValues and keys."
+    },
+    {
+      "area": "system_settings",
+      "op": "PUT",
+      "path": "/api/3/system_settings/{uuid}",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "system_settings",
+      "op": "GET",
+      "path": "/api/gateway/config/{section}/{key}",
+      "source": "backend-inventory",
+      "note": "Java ConfigController (section, key)."
+    },
+    {
+      "area": "system_settings",
+      "op": "POST",
+      "path": "/api/gateway/config",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "system_settings",
+      "op": "PUT",
+      "path": "/api/gateway/configs",
+      "source": "backend-inventory",
+      "note": "Bulk config update."
+    },
+    {
+      "area": "system_settings",
+      "op": "DELETE",
+      "path": "/api/gateway/config/{section}/{key}",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "system_settings",
+      "op": "DELETE",
+      "path": "/api/gateway/cache/{cacheName}",
+      "source": "backend-inventory",
+      "note": "Clear a named server-side cache."
+    },
+    {
+      "area": "system_settings",
+      "op": "GET",
+      "path": "/api/3/user_settings",
+      "source": "live-box-docs",
+      "note": "Live collection userSettings."
+    },
+    {
+      "area": "system_settings",
+      "op": "GET",
+      "path": "/api/3/user_preferences",
+      "source": "live-box-docs",
+      "note": "Live collection userPreference."
+    },
+    {
+      "area": "rules_notifications",
+      "op": "GET",
+      "path": "/api/rule/api/rules/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "POST",
+      "path": "/api/rule/api/rules",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "PUT",
+      "path": "/api/rule/api/rules/{uuid}/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "DELETE",
+      "path": "/api/rule/api/rules/{uuid}/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "POST",
+      "path": "/api/rule/api/rules/bulk/clone",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "POST",
+      "path": "/api/rule/api/rules/bulk/update",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "POST",
+      "path": "/api/rule/api/rules/bulk/delete",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "GET",
+      "path": "/api/rule/api/channel/",
+      "source": "guide-8.0.1",
+      "note": "Notification channels."
+    },
+    {
+      "area": "rules_notifications",
+      "op": "POST",
+      "path": "/api/rule/api/channel/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "PUT",
+      "path": "/api/rule/api/channel/{uuid}/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "DELETE",
+      "path": "/api/rule/api/channel/{uuid}/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "GET",
+      "path": "/api/rule/api/system-notification/notifications/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "POST",
+      "path": "/api/rule/api/system-notification/read/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "POST",
+      "path": "/api/rule/api/system-notification/purge/",
+      "source": "guide-8.0.1",
+      "note": "Purge read or all notifications."
+    },
+    {
+      "area": "rules_notifications",
+      "op": "POST",
+      "path": "/api/rule/api/pending-notification/purge",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "rules_notifications",
+      "op": "GET",
+      "path": "/api/rules/context/",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "preprocessing",
+      "op": "GET",
+      "path": "/api/3/preprocessing_rules",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "preprocessing",
+      "op": "POST",
+      "path": "/api/3/preprocessing_rules",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "preprocessing",
+      "op": "GET",
+      "path": "/api/3/preprocessing_rules/{uuid}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "preprocessing",
+      "op": "PUT",
+      "path": "/api/3/preprocessing_rules/{uuid}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "preprocessing",
+      "op": "DELETE",
+      "path": "/api/3/preprocessing_rules/{uuid}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "preprocessing",
+      "op": "PUT",
+      "path": "/api/3/update/preprocessing_rules",
+      "source": "guide-8.0.1",
+      "note": "Bulk update (isActive)."
+    },
+    {
+      "area": "preprocessing",
+      "op": "DELETE",
+      "path": "/api/3/delete/preprocessing_rules",
+      "source": "guide-8.0.1",
+      "note": "Bulk delete by ids."
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/3/dashboards",
+      "source": "live-box-docs",
+      "note": "Live collection dashboard."
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "POST",
+      "path": "/api/3/dashboards",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "PUT",
+      "path": "/api/3/dashboards/{uuid}",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "DELETE",
+      "path": "/api/3/dashboards/{uuid}",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/3/reporting",
+      "source": "canonical-docs",
+      "note": "Report definitions (live collection reporting)."
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/3/saved_reports",
+      "source": "live-box-docs",
+      "note": "Live collection savedReport."
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/3/widgets",
+      "source": "live-box-docs",
+      "note": "Installed widgets (live collection widget)."
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/3/system_view_templates",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/3/user_view_templates",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/3/user_default_templates",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/views/1/{name}",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/3/template/{type}/default",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "audit",
+      "op": "POST",
+      "path": "/api/gateway/audit/activities",
+      "source": "canonical-docs",
+      "note": "Audit log query: slice pagination, limit only, no totals."
+    },
+    {
+      "area": "audit",
+      "op": "POST",
+      "path": "/api/gateway/audit/activities/count",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "audit",
+      "op": "GET",
+      "path": "/api/gateway/audit/operations",
+      "source": "canonical-docs",
+      "note": "Operation enum (45 values)."
+    },
+    {
+      "area": "audit",
+      "op": "GET",
+      "path": "/api/gateway/audit/activities/{id}",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "audit",
+      "op": "GET",
+      "path": "/api/gateway/audit/activities/ttl",
+      "source": "backend-inventory",
+      "note": "Read TTL."
+    },
+    {
+      "area": "audit",
+      "op": "POST",
+      "path": "/api/gateway/audit/activities/ttl",
+      "source": "backend-inventory",
+      "note": "Set TTL (only referenced in backend inventory)."
+    },
+    {
+      "area": "audit",
+      "op": "DELETE",
+      "path": "/api/gateway/audit/activities/ttl",
+      "source": "guide-8.0.1",
+      "note": "Stop automatic purge (guide)."
+    },
+    {
+      "area": "audit",
+      "op": "DELETE",
+      "path": "/api/gateway/audit/activities",
+      "source": "guide-8.0.1",
+      "note": "Delete audit logs up to a date (uptoDate)."
+    },
+    {
+      "area": "log_collection",
+      "op": "POST",
+      "path": "/api/3/utils/log-collect",
+      "source": "guide-8.0.1",
+      "note": "Start a log bundle (password)."
+    },
+    {
+      "area": "log_collection",
+      "op": "GET",
+      "path": "/api/3/utils/log-collect?filename={name}",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "log_forwarding",
+      "op": "GET",
+      "path": "/api/gateway/config/syslog",
+      "source": "backend-inventory",
+      "note": "Syslog forwarding configs (documented in the Settings UI, not the guide)."
+    },
+    {
+      "area": "log_forwarding",
+      "op": "POST",
+      "path": "/api/gateway/config/syslog",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "log_forwarding",
+      "op": "PUT",
+      "path": "/api/gateway/config/syslog",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "log_forwarding",
+      "op": "DELETE",
+      "path": "/api/gateway/config/syslog/{uuid}",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "log_forwarding",
+      "op": "POST",
+      "path": "/api/gateway/config/syslog/reconcile",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "ha_cluster",
+      "op": "GET",
+      "path": "/api/auth/cluster/health",
+      "source": "guide-8.0.1",
+      "note": "All nodes, or nodeId=, or latest=True&section=cpu,disk,ram,swap,all,services."
+    },
+    {
+      "area": "ha_cluster",
+      "op": "GET",
+      "path": "/api/3/system_statuses",
+      "source": "live-box-docs",
+      "note": "Live collection systemStatus."
+    },
+    {
+      "area": "ha_cluster",
+      "op": "POST",
+      "path": "/api/3/cluster_commands",
+      "source": "backend-inventory",
+      "note": "Cluster command bus; live collection clusterCommand."
+    },
+    {
+      "area": "tenants",
+      "op": "GET",
+      "path": "/api/3/tenants",
+      "source": "live-box-docs",
+      "note": "Live collection tenant."
+    },
+    {
+      "area": "tenants",
+      "op": "POST",
+      "path": "/api/3/tenants",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "tenants",
+      "op": "DELETE",
+      "path": "/api/3/tenants/{uuid}",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/agent",
+      "source": "canonical-docs",
+      "note": "Agent list (FortiAI 8.0.1 agent builder)."
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/agent/{id}/{version}",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "POST",
+      "path": "/api/ai/agent/activate",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/agent/export/{id}",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/agent/config/default",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "PUT",
+      "path": "/api/ai/agent/config/{id}",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/llm/config",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "POST",
+      "path": "/api/ai/llm/config",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "POST",
+      "path": "/api/ai/llm/config/verify",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/llm/allowed-providers",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "POST",
+      "path": "/api/ai/agents/{id}/trigger",
+      "source": "canonical-docs",
+      "note": "Run an agent."
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/agents/{id}/status",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/agents/{id}/result",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "POST",
+      "path": "/api/ai/agents/{id}/acceptance",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "POST",
+      "path": "/api/ai/triage/alert",
+      "source": "canonical-docs",
+      "note": "Start an alert investigation."
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/mcp",
+      "source": "canonical-docs",
+      "note": "MCP server names."
+    },
+    {
+      "area": "ai",
+      "op": "POST",
+      "path": "/api/ai/mcp/validate",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/ai/mcp/status",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/3/mcp_configurations",
+      "source": "canonical-docs",
+      "note": "MCP registrations (live collection mCPConfiguration)."
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/3/llm_activity_logs",
+      "source": "canonical-docs",
+      "note": "LLM activity logs (live collection lLMActivityLog)."
+    },
+    {
+      "area": "ai",
+      "op": "GET",
+      "path": "/api/3/prompts",
+      "source": "live-box-docs",
+      "note": "Prompt records (live collection prompts)."
+    },
+    {
+      "area": "threat_intel",
+      "op": "GET",
+      "path": "/api/taxii/1/collections/{uuid}/objects",
+      "source": "guide-8.0.1",
+      "note": "TAXII 2.1 objects."
+    },
+    {
+      "area": "threat_intel",
+      "op": "GET",
+      "path": "/api/taxii/1/discovery",
+      "source": "backend-inventory"
+    },
+    {
+      "area": "threat_intel",
+      "op": "POST",
+      "path": "/api/ingest-feeds/indicators",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "threat_intel",
+      "op": "POST",
+      "path": "/api/ingest-feeds/stix-bundle",
+      "source": "canonical-docs"
+    },
+    {
+      "area": "threat_intel",
+      "op": "GET",
+      "path": "/api/3/threat_intels",
+      "source": "live-box-docs",
+      "note": "Live collection threatIntel."
+    },
+    {
+      "area": "threat_intel",
+      "op": "GET",
+      "path": "/api/3/threat_intel_reports",
+      "source": "live-box-docs",
+      "note": "Live collection threatIntelReport."
+    },
+    {
+      "area": "threat_intel",
+      "op": "GET",
+      "path": "/api/3/tactics",
+      "source": "live-box-docs",
+      "note": "MITRE tactics."
+    },
+    {
+      "area": "threat_intel",
+      "op": "GET",
+      "path": "/api/3/techniques",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "threat_intel",
+      "op": "GET",
+      "path": "/api/3/subtechniques",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "tasks_approvals",
+      "op": "GET",
+      "path": "/api/3/tasks",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "tasks_approvals",
+      "op": "POST",
+      "path": "/api/3/tasks",
+      "source": "guide-8.0.1"
+    },
+    {
+      "area": "tasks_approvals",
+      "op": "GET",
+      "path": "/api/3/approvals",
+      "source": "live-box-docs",
+      "note": "Live collection approval."
+    },
+    {
+      "area": "tasks_approvals",
+      "op": "GET",
+      "path": "/api/3/queues",
+      "source": "live-box-docs",
+      "note": "Live collection queue."
+    },
+    {
+      "area": "tasks_approvals",
+      "op": "GET",
+      "path": "/api/3/shifts",
+      "source": "live-box-docs",
+      "note": "Live collection shift."
+    },
+    {
+      "area": "system_status",
+      "op": "GET",
+      "path": "/api/version",
+      "source": "guide-8.0.1",
+      "note": "Public, no auth."
+    },
+    {
+      "area": "system_status",
+      "op": "GET",
+      "path": "/api/3/statistics",
+      "source": "backend-inventory",
+      "note": "Live collection statistic."
+    },
+    {
+      "area": "system_status",
+      "op": "GET",
+      "path": "/api/3/system_statuses",
+      "source": "live-box-docs"
+    },
+    {
+      "area": "system_status",
+      "op": "GET",
+      "path": "/api/3/docs.jsonld",
+      "source": "live-box-docs",
+      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). No pyfsr method reads it."
+    },
+    {
+      "area": "system_status",
+      "op": "GET",
+      "path": "/api/3/",
+      "source": "live-box-docs",
+      "note": "Entrypoint: 121 collections on box 92."
+    },
+    {
+      "area": "jinja",
+      "op": "POST",
+      "path": "/api/wf/api/jinja-editor/",
+      "source": "backend-inventory",
+      "note": "Render; the playbook compiler uses it for validation."
+    },
+    {
+      "area": "system_status",
+      "op": "GET",
+      "path": "/api/permissions/{module}/{action}",
+      "source": "backend-inventory",
+      "note": "Current user's effective permissions (the current route is /api/permissions/current, covered by fsr.system.permissions)."
+    },
+    {
+      "area": "system_status",
+      "op": "GET",
+      "path": "/api/permissions/current",
+      "source": "backend-inventory",
+      "note": "Current user's effective permission set."
+    }
+  ],
+  "findings": [
+    "The 8.0.1 API guide is the only official reference, and it covers only part of the surface. A live appliance exposes 121 collections (GET /api/3/docs.jsonld, live-verified verbs); the rest of the rows come from the canonical architecture notes or backend inspection (unverified as supported APIs). Every row's source says which.",
+    "Generic CRUD covers every collection: records(module) reaches any /api/3/<collection> route with no named method. Named-method coverage therefore understates what the client can do; the 'generic' column is that reach.",
+    "Documented but not working: POST/GET /api/query/{collection}/{queryId} (the guide's 'Apply Persisted Query') answers 404 on an 8.0.1 box. pyfsr search.run_persisted reproduces it by posting the saved body to /api/query/<collection>. Recorded as partial, not a gap.",
+    "Owners query (POST /api/3/<module>/<uuid>/owners/query, 8.0.1) was a gap and is now covered by records(module).owners. Only team-ownable modules answer (tasks on a live appliance; alerts, incidents, indicators, assets, people are refused).",
+    "Archived run detail (GET /api/wf/api/historical-workflows/<id>/) was a gap and is now covered by playbooks.historical_run.",
+    "Largest remaining gap by surface: the rule engine's write side (POST/PUT/DELETE on /api/rule/api/rules and /channel, bulk clone/update/delete). pyfsr reads delivery rules and channels only. Customer-facing; needs throwaway-object proof on a box.",
+    "Second gap: MFA/NFA administration (/api/auth/nfamethod, nfaconfig, nfauser; 9 routes). No pyfsr method. Documented; lower use in automation, needs a test appliance with an NFA method.",
+    "Notifications: mark-as-read (POST /api/rule/api/system-notification/read/) and pending purge are documented and not wrapped. Writes need throwaway notifications to prove.",
+    "Playbook run controls not wrapped: resume of a paused run (POST /api/wf/api/workflows/{pk}/resume/), approval shortcut, and the destructive log delete and auto_vacuum (POST .../workflows/delete/, auto_vacuum/). The destructive two stay out of the client until someone designs a guarded API.",
+    "Backend-only routes pyfsr does not wrap (unverified as supported): gateway config and cache clear (/api/gateway/config, /api/gateway/cache/{name}), syslog reconcile, audit TTL set, TAXII discovery, comment mark-important, /api/workflows/actions, module metadata and fixtures. Candidates for a lab check before any client method.",
+    "Out of scope here (feat/set-roles owns it): users, roles, teams, appliances, actors and their permission introspection (/api/actors/permission/<uuid>). They are listed so the matrix is complete."
+  ]
+}
