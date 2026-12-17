@@ -355,9 +355,15 @@ class AgentsAPI(BaseAPI):
         queues the install for it anyway.
 
         Re-queueing a version whose row already reads ``Completed`` does NOT reach the agent on 8.0.1: the upsert
-        only touches the row, nothing is sent (live-verified). A connector missing on the agent behind such a row is
-        repaired by installing a NEW version (install it on the box without replace, then here), which gets a fresh
-        row and a real install, and with it the operations the box needs to run actions on the agent.
+        only touches the row, nothing is sent (live-verified).
+
+        A DIFFERENT version over one the agent already holds is refused (``APIError``): on 8.0.1 the tenant then
+        keeps a per-agent record with no stored operations and drops the agent's configuration, so every action on
+        that agent fails with "Operation matching query does not exist" (Mantis 1381266; reproduced on Docker 8.0.1
+        and bash 7.6.6 agents). The error spells out the safe upgrade, proven on both: ``manage.py deleteconnector
+        <name> <old>`` on the agent (it also removes the tenant's record), install the new version here, then
+        re-create the configuration with ``connectors.create_configuration(..., agent=..., config_id=<old id>)``.
+        A fresh install on an agent that never had the connector is unaffected.
 
         Example:
             >>> client = demo_client()
@@ -380,6 +386,7 @@ class AgentsAPI(BaseAPI):
                 f"agent {agent_id} does not answer its heartbeat, so the install of {name} {version} would only be "
                 "queued. Bring the agent back, or pass force=True to queue it anyway."
             )
+        self._refuse_in_place_upgrade(agent_id, name, version)
         body = {
             "name": name,
             "label": label or name,
@@ -391,6 +398,41 @@ class AgentsAPI(BaseAPI):
             "agent": [agent_id],
         }
         return self.client.post(_INSTALL_CONNECTOR, data=body)
+
+    def _refuse_in_place_upgrade(self, agent_id: str, name: str, version: str) -> None:
+        """Refuse to put ``version`` of ``name`` on an agent that already has another version.
+
+        On FortiSOC/FortiSOAR 8.0.1 (Mantis 1381266, reproduced on Docker 8.0.1 and bash 7.6.6
+        agents) the tenant replaces its per-agent record for the connector but never stores the
+        new record's operations, and drops the agent-bound configuration (or moves it to a new
+        config_id). Every action on that agent then fails on the tenant with "Operation matching
+        query does not exist", and playbooks naming the old config_id fail with INTEGRATION-12.
+        The only recovery is removing the connector agent-side, so nothing here is allowed to
+        start it.
+        """
+        try:
+            rows = self.connector_install_status(name, version, agent_id=agent_id)
+        except Exception:  # an unreadable status must not block a first install
+            return
+        # The row's own version is conn_version (the connector the agent holds); version echoes the query.
+        held = {getattr(r, "conn_version", None) or r.version for r in rows}
+        others = sorted(v for v in held if v and v != version)
+        if others:
+            raise APIError(
+                f"agent {agent_id} already has {name} {', '.join(others)}; installing {version} over it breaks the "
+                "connector on that agent (FortiSOC 8.0.1, Mantis 1381266): the tenant drops the agent's configuration "
+                "and every action fails with 'Operation matching query does not exist'. Upgrade it this way instead: "
+                f"(1) on the agent run `cd /opt/cyops-integrations/integrations && sudo -u fortisoar "
+                f"../.env/bin/python "
+                f"manage.py deleteconnector {name} {others[-1]}` (Docker agent: inside the agent container), which "
+                f"also "
+                "removes the tenant's record; (2) call install_connector() again for the new version; (3) re-create "
+                "the "
+                "configuration with connectors.create_configuration(..., agent=<agent>, config_id=<the old config_id>) "
+                "so playbooks keep working. For a code-only fix, keep the version and replace the .py files in "
+                f"/opt/cyops/configs/integrations/connectors/{name}_<version>/ on the agent, then restart "
+                "cyops-integrations-agent."
+            )
 
     def upgrade_connector(
         self,
@@ -422,6 +464,7 @@ class AgentsAPI(BaseAPI):
             raise ValueError("upgrade_connector() requires a non-empty agent_id")
         agent_id = resolve_agent_id(self.client, agent_id)
         version = resolve_installed_connector_version(self.client, name, version)
+        self._refuse_in_place_upgrade(agent_id, name, version)
         body = {
             "name": name,
             "version": version,
@@ -829,12 +872,26 @@ def _agent_call(op: str, agent_id: str, name: str, version: str, call: Any) -> A
         return call()
     except FortiSOARException as err:
         status = err.status_code
-        hint = (
-            " A 5xx from this route means the appliance could not reach the agent over the message bus: the agent is "
-            "offline, or its record is stale. Check it with agents.doctor(agent) before retrying."
-            if isinstance(status, int) and status >= 500
-            else ""
-        )
+        hint = ""
+        if isinstance(status, int) and status >= 500 and op == "uninstall":
+            # Live agents answer this too (FortiSOC 8.0.1, Mantis 1381267): an uploaded (non-rpm) connector cannot be
+            # uninstalled through the tenant, and the UI's request reaches the agent with no name, never completing.
+            hint = (
+                " On 8.0.1 a connector uploaded as a .tgz cannot be uninstalled through the tenant, even from a live "
+                "agent "
+                f"(Mantis 1381267). Remove it on the agent instead: `cd /opt/cyops-integrations/integrations && sudo "
+                f"-u "
+                f"fortisoar ../.env/bin/python manage.py deleteconnector {name} {version}` (Docker agent: inside the "
+                f"agent "
+                "container); that also removes the tenant's record. If the agent is offline, agents.doctor(agent) "
+                "says so."
+            )
+        elif isinstance(status, int) and status >= 500:
+            hint = (
+                " A 5xx from this route means the appliance could not reach the agent over the message bus: the agent "
+                "is "
+                "offline, or its record is stale. Check it with agents.doctor(agent) before retrying."
+            )
         raise APIError(
             f"{op} of {name} {version} on agent {agent_id} failed (HTTP {status}): {_clean_error(err)}.{hint}",
             err.response,

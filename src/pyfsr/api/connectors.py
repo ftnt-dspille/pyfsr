@@ -1543,8 +1543,12 @@ class ConnectorsAPI(BaseAPI):
             }
         )
 
-    def connector_detail(self, connector: str) -> ConnectorDefinition:
+    def connector_detail(self, connector: str | int) -> ConnectorDefinition:
         """Fetch a connector's full record by id (operations-discovery endpoint).
+
+        ``connector`` is a name (resolved to the tenant's own install) or a record
+        id (an int, or a digit string), which also reaches an access node's
+        per-agent record (``agents.connector_install_status(...).conn_id``).
 
         ``POST /api/integration/connectors/{id}/`` with a ``{}`` body -- the
         spec-canonical way to enumerate a connector's installed operations.
@@ -1569,7 +1573,10 @@ class ConnectorsAPI(BaseAPI):
             >>> [op["operation"] for op in detail["operations"][:2]]
             ['send_email_new', 'send_email']
         """
-        connector_id = self.resolve_connector_id(connector)
+        if isinstance(connector, int) or str(connector).isdigit():
+            connector_id: int | None = int(connector)
+        else:
+            connector_id = self.resolve_connector_id(connector)
         if connector_id is None:
             raise ValueError(f"{connector!r} is not installed")
         resp = self.client.post(f"/api/integration/connectors/{connector_id}/", data={})
@@ -2695,6 +2702,20 @@ class ConnectorsAPI(BaseAPI):
                 else f"{connector!r} is not installed; install it before configuring "
                 "(client.connectors.install(name, version))"
             )
+        if config_id and agent:
+            # The endpoint upserts on config_id, so an id that already belongs to another agent's
+            # configuration silently MOVES it to this agent (live-verified on 8.0.1): the other agent
+            # loses its configuration and every playbook step naming it runs here instead.
+            held = next(
+                (c for c in self.list_configurations(page_size=1000) if c.config_id == config_id),
+                None,
+            )
+            if held is not None and held.agent and held.agent != agent:
+                raise ValueError(
+                    f"config_id {config_id} is already the configuration {held.name!r} on agent {held.agent}; "
+                    f"creating it for agent {agent} would move it there and take it away from that agent. "
+                    "Omit config_id for a new configuration, or delete the old one first if moving it is intended."
+                )
         if refuse_unknown is not None:
             validate = True  # an explicit stance implies the schema check the gate needs
         if autofill:

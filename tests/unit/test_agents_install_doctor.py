@@ -204,3 +204,50 @@ def test_host_checklist_covers_the_three_host_side_checks():
     assert "db_config.yml" in text and "verification_key" in text
     assert "write_secret_key" in text
     assert "PASSWORD_ENCRYPTION_KEY" in text
+
+
+# ---- in-place upgrade on an agent (Mantis 1381266) ---------------------------------------
+
+
+def test_install_refuses_a_different_version_over_an_installed_one(monkeypatch):
+    """Installing another version over one the agent holds drops its configuration and breaks its actions."""
+    client = _InstallClient()
+    row = AgentConnectorStatus.model_validate({"status": "Completed", "conn_version": "3.7.0"})
+    api = _api_with_rows(monkeypatch, [row], alive=True, client=client)
+    with pytest.raises(
+        APIError, match=r"already has cyops_utilities 3\.7\.0.*1381266.*deleteconnector cyops_utilities 3\.7\.0"
+    ):
+        api.install_connector("edge-1", name="cyops_utilities", version="3.7.1")
+    assert client.posts == []
+
+
+def test_install_of_the_held_version_still_queues(monkeypatch):
+    client = _InstallClient()
+    row = AgentConnectorStatus.model_validate(
+        {"status": "Completed", "conn_version": "3.7.3"}
+    )  # what the stub resolves to
+    api = _api_with_rows(monkeypatch, [row], alive=True, client=client)
+    api.install_connector("edge-1", name="cyops_utilities")
+    assert client.posts
+
+
+def test_upgrade_connector_refuses_an_agent_holding_another_version(monkeypatch):
+    client = _InstallClient()
+    row = AgentConnectorStatus.model_validate({"status": "Completed", "conn_version": "3.7.0"})
+    api = _api_with_rows(monkeypatch, [row], alive=True, client=client)
+    with pytest.raises(APIError, match="1381266"):
+        api.upgrade_connector("edge-1", name="cyops_utilities", version="3.7.1")
+
+
+def test_uninstall_500_points_at_the_agent_side_delete(monkeypatch):
+    """Mantis 1381267: the tenant cannot uninstall an uploaded connector even from a live agent."""
+    _stub_resolution(monkeypatch)
+
+    class _Client:
+        def request(self, *a, **k):
+            raise _fsr_error(500, "<html>Server Error</html>")
+
+        delete = request
+
+    with pytest.raises(APIError, match=r"1381267.*deleteconnector cyops_utilities 3\.7\.1"):
+        AgentsAPI(_Client()).uninstall_connector("edge-1", name="cyops_utilities", version="3.7.1")
