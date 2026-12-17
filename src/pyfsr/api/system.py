@@ -13,6 +13,7 @@ Example:
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..auth.base import BaseAuth
@@ -28,6 +29,19 @@ from ..models._system import (
     VersionInfo,
 )
 from .base import BaseAPI
+
+# API Platform's JSON-LD description of the appliance's own API (every collection, its verbs and fields).
+_API_DOCS = "/api/3/docs.jsonld"
+
+
+@dataclass(frozen=True)
+class ApiCollectionDoc:
+    """One collection in the appliance's own API contract (see :meth:`SystemAPI.api_docs`)."""
+
+    collection: str
+    verbs: tuple[str, ...] = ()
+    readable: tuple[str, ...] = field(default=())
+    writable: tuple[str, ...] = field(default=())
 
 
 class SystemAPI(BaseAPI):
@@ -80,6 +94,50 @@ class SystemAPI(BaseAPI):
             'FortiSOAR Enterprise'
         """
         return FeatureAccess.model_validate(self.client.get("/api/product/feature-access"))
+
+    def api_docs(self) -> dict[str, ApiCollectionDoc]:
+        """The appliance's own API contract: each collection with its verbs and fields.
+
+        Reads ``GET /api/3/docs.jsonld`` (API Platform's JSON-LD description, served by the
+        box itself, so it matches that box's version and installed modules, not the
+        8.0.1 guide). Returns ``{collection: ApiCollectionDoc}`` keyed by the collection's
+        title (``Alert``, ``Workflow``, ...). ``verbs`` are the HTTP methods the collection
+        supports; ``readable`` and ``writable`` are its field names. Read-only.
+
+        Example::
+
+            docs = client.system.api_docs()
+            docs["Alert"].verbs            # ('DELETE', 'GET', 'PUT')
+            "severity" in docs["Alert"].writable
+        """
+        resp = self.client.get(_API_DOCS)
+        classes = resp.get("hydra:supportedClass") or resp.get("@graph") or [] if isinstance(resp, dict) else []
+        out: dict[str, ApiCollectionDoc] = {}
+        for cls in classes:
+            if not isinstance(cls, dict) or cls.get("@type") != "hydra:Class":
+                continue
+            title = str(cls.get("hydra:title") or cls.get("@id", "")).lstrip("#")
+            if not title or title == "The API entrypoint":
+                continue
+            ops = cls.get("hydra:supportedOperation")
+            verbs = (
+                tuple(
+                    sorted({str(op["hydra:method"]) for op in ops if isinstance(op, dict) and op.get("hydra:method")})
+                )
+                if isinstance(ops, list)
+                else ()
+            )
+            readable: list[str] = []
+            writable: list[str] = []
+            for prop in cls.get("hydra:supportedProperty") or []:
+                if not isinstance(prop, dict) or not prop.get("hydra:title"):
+                    continue
+                if prop.get("hydra:readable"):
+                    readable.append(str(prop["hydra:title"]))
+                if prop.get("hydra:writeable"):
+                    writable.append(str(prop["hydra:title"]))
+            out[title] = ApiCollectionDoc(title, verbs, tuple(readable), tuple(writable))
+        return out
 
     @requires_jwt(BaseAuth.OPERATION_AUTH, "the DAS /api/auth routes reject API keys")
     def cluster_health(self) -> list[ClusterNodeHealth]:
