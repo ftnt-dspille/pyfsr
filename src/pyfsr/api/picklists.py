@@ -139,6 +139,23 @@ class PicklistsAPI(BaseAPI):
         self._load_bulk()
         return self._names or []
 
+    def first_name(self) -> str | None:
+        """Return one picklist name from a single-row read (``$limit=1``), or None when the catalog is empty.
+
+        Unlike :meth:`list` it does not download the catalog (every name and every value) and does not
+        cache it, so it is the cheap way to ask whether this caller may read the catalog at all: a
+        refusal raises the usual permission error, and nothing else is fetched.
+
+        Example::
+
+            client.picklists.first_name()  # "AlertStatus", or None on an empty catalog
+        """
+        resp = self.client.get(_PICKLIST_NAMES, params={"$limit": 1})
+        for m in extract_members(resp):
+            if m.get("name"):
+                return m["name"]
+        return None
+
     def all(self, *, refresh: bool = False) -> PicklistCatalog:
         """Every picklist's items, grouped by picklist name (typed, bulk-warmed).
 
