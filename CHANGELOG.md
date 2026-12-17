@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- `connectors.configurations_by_location()` labels hub configurations as hub (`agent=""`). The appliance reports its own node id as the `agent` of every hub install and configuration, so they were all listed as agent-bound; the hub catalog row carries that id, so no extra call is needed. `_configurations_anywhere()` now also keeps hub rows of another installed version.
 - `connectors.execute(..., config=<hub configuration>)` runs the action directly again. The agent lookup listed the box's own install under its node id, so a hub configuration looked agent-bound and every call went through a temporary playbook: a code-snippet run took 14.5s instead of 0.5s on an 8.0.1 box. A configuration found in the hub list now skips the agent scan entirely.
 
 ### Changed

@@ -1558,7 +1558,9 @@ class ConnectorsAPI(BaseAPI):
         hub = list(self.configurations(connector))
         seen = {c.config_id for c in hub}
         for loc in self.configurations_by_location(connector):
-            if loc.agent and loc.config_id not in seen:
+            # every row not in the hub listing: agent-bound ones, and hub rows of
+            # another installed version (now labelled hub, agent "")
+            if loc.config_id not in seen:
                 hub.append(ConnectorConfigSummary(config_id=loc.config_id, name=loc.name, default=loc.default))
                 seen.add(loc.config_id)
         return hub
@@ -1585,6 +1587,9 @@ class ConnectorsAPI(BaseAPI):
         catalog = self.client.get("/api/integration/connectors/", params={"name": connector, "format": "json"})
         rows = catalog.get("data") if isinstance(catalog, dict) else catalog
         location: dict[int, str] = {}
+        # The hub's catalog row carries the appliance's own node id in ``agent``;
+        # hub installs and hub configurations report that same id (live, 8.0.1).
+        own_ids = {str(r["agent"]) for r in rows or [] if isinstance(r, dict) and r.get("agent")}
         for row in rows or []:
             if not isinstance(row, dict) or row.get("name", connector) != connector:
                 continue
@@ -1599,18 +1604,21 @@ class ConnectorsAPI(BaseAPI):
             installs = installs.get("data") if isinstance(installs, dict) else installs
             for inst in installs or []:
                 if isinstance(inst, dict) and inst.get("conn_id") and inst.get("agent"):
-                    location[int(inst["conn_id"])] = inst["agent"]
+                    location.setdefault(int(inst["conn_id"]), inst["agent"])  # the hub's own install stays ""
+        # The appliance reports its own node as an agent too. It is the hub, not a
+        # remote agent, so it maps to "" (it made hub configurations look agent-bound).
         out: list[ConfigurationLocation] = []
         for cfg in self.list_configurations(page_size=500):
             d = cfg if isinstance(cfg, dict) else cfg.model_dump()
             conn = d.get("connector")
             if isinstance(conn, int) and conn in location:
+                agent = "" if location[conn] == "" else (d.get("agent") or location[conn])
                 out.append(
                     ConfigurationLocation(
                         name=d.get("name"),
                         config_id=d.get("config_id"),
                         default=bool(d.get("default")),
-                        agent=d.get("agent") or location[conn],
+                        agent="" if agent in own_ids else agent,
                     )
                 )
         return out
