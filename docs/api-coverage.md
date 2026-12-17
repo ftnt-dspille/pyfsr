@@ -41,7 +41,7 @@ Sources: `guide-8.0.1` FortiSOAR 8.0.1 API Guide (official, docs.fortinet.com); 
 | Dashboards, reports, widgets, view templates, navigation | customer-facing | 12 | 4 | 0 | 7 | 1 | documented |
 | Audit log: query, count, TTL, purge, operations | customer-facing (compliance) | 8 | 8 | 0 | 0 | 0 | documented |
 | Log collection bundle (support) | lab-automation | 2 | 0 | 0 | 2 | 0 | documented |
-| Log forwarding (syslog) | customer-facing | 5 | 5 | 0 | 0 | 0 | backend-inventory |
+| Log forwarding (syslog) | customer-facing | 5 | 4 | 0 | 0 | 1 | backend-inventory |
 | HA cluster health and cluster commands | customer-facing (HA) | 3 | 1 | 0 | 2 | 0 | documented |
 | Tenants and MSSP multitenancy | customer-facing (MSSP) | 3 | 3 | 0 | 0 | 0 | live-box-docs |
 | AI agents, LLM configs, MCP servers, investigations | customer-facing (FortiAI) and lab-automation | 21 | 20 | 0 | 1 | 0 | canonical-docs |
@@ -49,7 +49,7 @@ Sources: `guide-8.0.1` FortiSOAR 8.0.1 API Guide (official, docs.fortinet.com); 
 | Tasks and approvals | customer-facing | 5 | 0 | 0 | 5 | 0 | live-box-docs |
 | System status, statistics, version, feature access | lab-automation | 7 | 4 | 0 | 2 | 1 | documented |
 | Jinja render and validation | lab-automation | 1 | 1 | 0 | 0 | 0 | canonical-docs |
-| **Total** | | **293** | **191** | **1** | **55** | **46** | |
+| **Total** | | **293** | **190** | **1** | **55** | **47** | |
 
 ## Findings and ranked gaps
 
@@ -498,7 +498,7 @@ Generic CRUD on every collection. pyfsr serves it through the generic records(mo
 | `POST /api/gateway/config/syslog` | backend-inventory (unverified) | covered | `fsr.log_forwarding.create`, `fsr.log_forwarding.delete`, `fsr.log_forwarding.get`, `fsr.log_forwarding.list`, `fsr.log_forwarding.update` |  |
 | `PUT /api/gateway/config/syslog` | backend-inventory (unverified) | covered | `fsr.log_forwarding.create`, `fsr.log_forwarding.delete`, `fsr.log_forwarding.get`, `fsr.log_forwarding.list`, `fsr.log_forwarding.update` |  |
 | `DELETE /api/gateway/config/syslog/{uuid}` | backend-inventory (unverified) | covered | `fsr.log_forwarding.delete` |  |
-| `POST /api/gateway/config/syslog/reconcile` | backend-inventory (unverified) | covered | `fsr.log_forwarding.delete` |  |
+| `POST /api/gateway/config/syslog/reconcile` | backend-inventory (unverified) | none | `fsr.log_forwarding.delete` | Not wrapped. The only match is log_forwarding.delete through its {uuid} wildcard, which is a sibling route, so the row is set to none. |
 
 ### HA cluster health and cluster commands
 

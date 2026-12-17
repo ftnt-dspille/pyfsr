@@ -314,7 +314,8 @@
       "confidence": "backend-inventory",
       "endpoints": 5,
       "counts": {
-        "covered": 5
+        "covered": 4,
+        "none": 1
       }
     },
     {
@@ -9421,12 +9422,14 @@
       "op": "POST",
       "path": "/api/gateway/config/syslog/reconcile",
       "source": "backend-inventory",
+      "status": "none",
+      "note": "Not wrapped. The only match is log_forwarding.delete through its {uuid} wildcard, which is a sibling route, so the row is set to none.",
       "confidence": "unverified",
       "pyfsr_methods": [
         "fsr.log_forwarding.delete"
       ],
       "pyfsr_generic": [],
-      "coverage": "covered"
+      "coverage": "none"
     },
     {
       "area": "ha_cluster",

@@ -1836,7 +1836,9 @@
       "area": "log_forwarding",
       "op": "POST",
       "path": "/api/gateway/config/syslog/reconcile",
-      "source": "backend-inventory"
+      "source": "backend-inventory",
+      "status": "none",
+      "note": "Not wrapped. The only match is log_forwarding.delete through its {uuid} wildcard, which is a sibling route, so the row is set to none."
     },
     {
       "area": "ha_cluster",
