@@ -40,3 +40,20 @@ def test_deep_draft_check_reads_attributes_from_one_list():
     problems = ModulesAdminAPI(client).find_invalid_drafts(deep=True)
     assert [(p.module, p.field) for p in problems] == [("goodmod", "Bad Field")]
     assert client.get.call_count == 1
+
+
+def test_manual_input_get_and_still_pending():
+    from unittest.mock import MagicMock
+
+    from pyfsr.api.manual_input import ManualInputAPI
+    from pyfsr.exceptions import ResourceNotFoundError
+
+    client = MagicMock()
+    client.get.return_value = {"id": 7, "type": "DecisionBased"}
+    api = ManualInputAPI(client)
+    assert api.get(7).id == 7 and api._still_pending(7) is True
+    client.get.side_effect = ResourceNotFoundError("404")
+    assert api.get(7) is None and api._still_pending(7) is False
+    client.get.side_effect = RuntimeError("connection reset")
+    assert api._still_pending(7) is True  # ambiguous counts as pending
+    client.post.assert_not_called()  # no inbox listing, no retrieve()

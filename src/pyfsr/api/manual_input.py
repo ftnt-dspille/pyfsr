@@ -249,6 +249,20 @@ class ManualInputAPI(BaseAPI):
 
         return [ManualInput.model_validate(m) for m in members]
 
+    def get(self, input_id: int | str) -> ManualInput | None:
+        """One pending manual input by id (``GET /api/wf/api/manual-wf-input/<id>/``), or ``None``.
+
+        A plain read: unlike :meth:`retrieve` (a POST that opens the input) it has
+        no side effect, so it is safe for an "is this still pending?" check.
+        """
+        from ..exceptions import ResourceNotFoundError
+
+        try:
+            row = self.client.get(f"{_BASE}{int(input_id)}/", params={"format": "json"})
+        except ResourceNotFoundError:  # answered, timed out or never existed
+            return None
+        return ManualInput.model_validate(row) if isinstance(row, dict) and row.get("id") is not None else None
+
     def pending_for_record(
         self,
         record: str | dict[str, Any] | BaseRecord,
@@ -682,11 +696,12 @@ class ManualInputAPI(BaseAPI):
         pending, so an ambiguous case surfaces the original timeout rather than a
         false all-clear.
         """
+        # One row by id (0.4s on an 8.0.1 box) instead of the whole inbox. Not found
+        # means no longer pending; any other failure counts as pending.
         try:
-            rows = self.list(assigned_to="all")
-        except Exception:
+            return self.get(manual_input_id) is not None
+        except Exception:  # noqa: BLE001 - ambiguous: keep the original timeout error
             return True
-        return any(int(r.get("id", -1)) == int(manual_input_id) for r in rows)
 
     def answer(
         self,
