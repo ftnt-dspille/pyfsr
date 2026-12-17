@@ -620,6 +620,10 @@ def match_answer(answers: dict[str, Any], title: str | None, var_names: list[Any
     return None, None
 
 
+# Archived playbook runs (the box moves finished runs here; see historical_run()).
+_HISTORICAL_RUNS = "/api/wf/api/historical-workflows"
+
+
 class PlaybooksAPI(BaseAPI):
     """Live playbook-run history and resume."""
 
@@ -4318,6 +4322,28 @@ class PlaybooksAPI(BaseAPI):
         return TriggerResponse(**resp)
 
     # --------------------------------------------------------- step diagnostics
+    def historical_run(self, run_id: int | str) -> dict[str, Any]:
+        """Read one archived run: ``GET /api/wf/api/historical-workflows/<id>/``.
+
+        ``run_id`` is the numeric id of the archived run, as listed by
+        ``GET /api/wf/api/historical-workflows/`` (the box archives finished runs
+        there, hourly on stock schedules). Use :meth:`historical_steps` for the
+        per-step rows of the same run, keyed by ``task_id``. The live run of the
+        same name is :meth:`get` (``GET /api/wf/api/workflows/<id>/``).
+
+        Returns the run as the box sends it (a dict): ``name``, ``status``,
+        ``task_id``, ``result`` and the timing fields. It raises the usual
+        :class:`~pyfsr.exceptions.NotFoundError` when no archived run has that id.
+
+        Example::
+
+            run = client.playbooks.historical_run(29)
+            print(run["name"], run["status"], run.get("result"))
+        """
+        if isinstance(run_id, bool) or (isinstance(run_id, str) and not run_id.strip()):
+            raise ValueError("historical_run() requires a run id")
+        return self.client.get(f"{_HISTORICAL_RUNS}/{str(run_id).strip()}/", params={"format": "json"})
+
     def historical_steps(
         self,
         task_id: str,

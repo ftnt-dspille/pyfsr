@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- `client.playbooks.historical_run(run_id)` reads one archived run (`GET /api/wf/api/historical-workflows/<id>/`) as the box sends it: `name`, `status`, `task_id`, `result` and the timing fields. A blank id raises `ValueError`; an id the box does not have raises `ResourceNotFoundError`. Read-only; verified against an 8.0.1 box.
 - `client.records("<module>").owners(ref, select_fields=[...])` lists the teams that own a record (`POST /api/3/<module>/<uuid>/owners/query`, FortiSOAR 8.0.1 API guide "Get Owners of an Entity"). It returns the team rows as dicts, and `select_fields` sends `__selectFields`. Only team-ownable modules answer (on an 8.0.1 box `tasks` does; `alerts`, `incidents` and `indicators` are refused with "does not support ownership"). Read-only; verified against an 8.0.1 box.
 
 ## [0.38.18]
