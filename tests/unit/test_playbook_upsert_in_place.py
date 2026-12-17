@@ -37,6 +37,7 @@ class FakeServer:
         self.deleted_rows = {"workflow_steps": {}, "workflow_routes": {}}  # recycle bin
         self.calls = []
         self.drop_relations = drop_relations  # simulate a server that ignores the relation PUT
+        self.wf_fields = {"name": "PB"}  # the playbook's scalar fields as stored
 
     def get(self, endpoint, params=None, **kw):
         self.calls.append(("GET", endpoint))
@@ -46,10 +47,18 @@ class FakeServer:
                 raise RuntimeError("404 Not Found")
             if self.wf_state == "deleted":
                 return {"uuid": WF, "deletedAt": 1790000000.0}
+            # $relationships=true inlines each child row in full, as the box does
             return {
+                **self.wf_fields,
                 "uuid": WF,
-                "steps": [{"@id": f"/api/3/workflow_steps/{u}", "uuid": u} for u in self.attached["steps"]],
-                "routes": [{"@id": f"/api/3/workflow_routes/{u}", "uuid": u} for u in self.attached["routes"]],
+                "steps": [
+                    {**self.rows["workflow_steps"].get(u, {}), "@id": f"/api/3/workflow_steps/{u}", "uuid": u}
+                    for u in self.attached["steps"]
+                ],
+                "routes": [
+                    {**self.rows["workflow_routes"].get(u, {}), "@id": f"/api/3/workflow_routes/{u}", "uuid": u}
+                    for u in self.attached["routes"]
+                ],
             }
         for entity, rows in self.rows.items():
             prefix = f"/api/3/{entity}/"
@@ -70,6 +79,7 @@ class FakeServer:
                 self.wf_state = "live"
             return {}
         if endpoint == WF_IRI:
+            self.wf_fields.update({k: v for k, v in (data or {}).items() if k not in ("steps", "routes")})
             if self.drop_relations:
                 return {}
             for key, entity in (("steps", "workflow_steps"), ("routes", "workflow_routes")):
@@ -101,6 +111,13 @@ class FakeServer:
         raise AssertionError(f"unexpected PUT {endpoint}")
 
     def post(self, endpoint, data=None, **kw):
+        if endpoint.startswith("/api/query/"):
+            # the existence check: uuid-in filter, recycle bin only with $showDeleted
+            entity = endpoint.rsplit("/", 1)[-1]
+            self.calls.append(("QUERY", endpoint, data))
+            want = set(data["filters"][0]["value"])
+            pool = self.deleted_rows[entity] if (kw.get("params") or {}).get("$showDeleted") else self.rows[entity]
+            return {"hydra:member": [{"uuid": u} for u in pool if u in want]}
         self.calls.append(("POST", endpoint, data))
         if endpoint == "/api/3/workflows":
             assert self.wf_state is None, "409: workflow uuid already exists"
@@ -185,9 +202,25 @@ def test_unattached_leftover_is_adopted_not_recreated():
 def test_row_without_routes_leaves_routes_alone():
     srv = FakeServer(V1_STEPS, V1_ROUTES)
     PlaybooksAPI(srv).upsert_playbooks([{"uuid": WF, "name": "PB", "steps": V1_STEPS}])
-    sent = next(c[2] for c in srv.calls if c[0] == "PUT" and c[1] == WF_IRI and "steps" in (c[2] or {}))
-    assert "routes" not in sent
+    assert all("routes" not in (c[2] or {}) for c in srv.calls if c[0] == "PUT" and c[1] == WF_IRI)
     assert srv.attached["routes"] == ["r-start-a", "r-a-b"]
+
+
+def test_unchanged_playbook_writes_nothing():
+    """A redeploy of what the box already holds reads it once and sends no PUT."""
+    srv = FakeServer(V1_STEPS, V1_ROUTES)
+    PlaybooksAPI(srv).upsert_playbooks([_row(V1_STEPS, V1_ROUTES)])
+    assert [c for c in srv.calls if c[0] in ("PUT", "POST")] == []
+
+
+def test_one_changed_step_is_the_only_write():
+    srv = FakeServer(V1_STEPS, V1_ROUTES)
+    steps = [dict(s) for s in V1_STEPS]
+    steps[1]["name"] = "A v2"
+    PlaybooksAPI(srv).upsert_playbooks([_row(steps, V1_ROUTES)])
+    writes = [c[1] for c in srv.calls if c[0] in ("PUT", "POST")]
+    assert writes == ["/api/3/workflow_steps/s-a"]
+    assert srv.rows["workflow_steps"]["s-a"]["name"] == "A v2"
 
 
 def test_update_that_does_not_take_effect_raises():
