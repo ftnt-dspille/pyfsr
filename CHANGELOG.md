@@ -5,9 +5,16 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- `connectors.configurations_by_location()` labels hub configurations as hub (`agent=""`). The appliance reports its own node id as the `agent` of every hub install and configuration, so they were all listed as agent-bound; the hub catalog row carries that id, so no extra call is needed. `_configurations_anywhere()` now also keeps hub rows of another installed version.
 - `connectors.execute(..., config=<hub configuration>)` runs the action directly again. The agent lookup listed the box's own install under its node id, so a hub configuration looked agent-bound and every call went through a temporary playbook: a code-snippet run took 14.5s instead of 0.5s on an 8.0.1 box. A configuration found in the hub list now skips the agent scan entirely.
 
 ### Changed
+- `manual_input.list()` (the inbox) takes `workflow=`, `type=` and `record=`. Its docs said the inbox ignores those filters; it applies them (read from the workflow service's view on an 8.0.1 box, and `workflow`/`type` confirmed over HTTP: 18 pending inputs narrowed to the one of a run). The docs now also say there is no title filter: the server stores no title column.
+- New `manual_input.get(input_id)`: one pending input by id with a plain GET (no side effect, unlike `retrieve()`), `None` once it is answered. The submit-timeout check uses it instead of listing the whole inbox, which also no longer misses inputs that accept unauthenticated answers.
+- `modules_admin.find_invalid_drafts(deep=True)` reads every draft's attributes from one staging list instead of one GET per module: 13.0s and 50 calls to 4.5s and one call on an 8.0.1 box with 49 modules.
+- `playbooks.run_origins()` reads the playbook definitions in one query instead of one GET each (falling back per playbook for any the query does not return): 50 runs went from 47 calls / 12.0s to 39 / 10.0s, same result.
+- `playbooks.wait_for_task()` looks the run up once instead of on every poll, and a plain running poll reads only the run; the child runs are fetched for `detailed=True`, an `on_poll` callback, a settling run and the tree it returns. A parent with a 15s child run on an 8.0.1 box: 50 calls to 21, same tree.
+- `RecordSet.wait_for()` takes `fields=` (poll only those fields: 30 alerts went from 205 KB / 1.25s to 6.8 KB / 0.24s per poll on an 8.0.1 box) and `new_only=True` (only records created after the wait began, with a minute of margin). Both are opt-in; the default behaviour is unchanged.
 - `playbooks.upsert_playbooks()` (and so `workflow_collections.deploy()`) reads each playbook once and writes only what differs: unchanged steps, routes, scalars and trigger are no longer re-sent, and the steps/routes not yet attached are checked with one query per type instead of two GETs per row. On a 6-playbook, 40-step collection on an 8.0.1 box: first deploy 206 calls / 35.8s to 84 / 19.6s; unchanged redeploy 112 / 26.6s to 15 / 5.2s; one renamed step 112 / 26.6s to 17 / 5.9s.
 - An agent healthcheck polls its one configuration by id instead of paging the list of every configuration every 2s.
 - `client.api_keys.get_or_create()` and `ensure_usable()` look the key up by name with the server filter (`?name=`) instead of listing every API key.

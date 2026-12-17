@@ -134,7 +134,8 @@ def test_wait_for_task_polls_until_terminal(monkeypatch):
 
     tree = api.wait_for_task("10", timeout=5, poll_interval=0.01)
     assert tree.status == "finished"
-    assert calls["n"] == 3  # two non-terminal polls, then terminal
+    # two light non-terminal polls, the terminal poll, then one full read of the tree to return
+    assert calls["n"] == 4
 
 
 def test_wait_for_task_times_out():
