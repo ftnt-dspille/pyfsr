@@ -3527,9 +3527,26 @@ class PlaybooksAPI(BaseAPI):
         poll_count = 0
         settled_since: float | None = None
         last_fingerprint: tuple | None = None
+        # The task_id -> pk lookup is done once (it cost a log query on every
+        # poll), and a plain running poll reads the run alone: the child-run
+        # listing is fetched only when something uses it -- detailed=True, an
+        # on_poll callback, the settle fingerprint, and the tree returned.
+        pk: str | None = None
+        light = on_poll is None and not detailed
+
+        def _tree(full: bool) -> RunNode:
+            node = self.run_tree(pk or task_id, steps=steps, detailed=detailed, depth=3 if full else 0)
+            if node.task_id is None:
+                node.task_id = task_id
+            return node
+
         while True:
-            tree = self.run_tree(task_id, steps=steps, detailed=detailed)
+            if pk is None:
+                pk = self._resolve_run_pk(task_id)
+            tree = _tree(full=not light) if pk else RunNode(pk=None, task_id=task_id)
             poll_count += 1
+            if light and pk and tree.status in (_TERMINAL_STATUSES | _SETTLING_STATUSES):
+                tree = _tree(full=True)
             is_terminal = tree.status in _TERMINAL_STATUSES
             if not is_terminal and tree.status in _SETTLING_STATUSES and steps:
                 # A run can also END wearing 'finished with error' (the
