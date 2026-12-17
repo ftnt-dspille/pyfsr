@@ -29,7 +29,8 @@
       "note": "Generic CRUD on every collection. pyfsr serves it through the generic records(module) RecordSet, so every module is covered without a named method.",
       "endpoints": 10,
       "counts": {
-        "generic": 10
+        "covered": 2,
+        "generic": 8
       }
     },
     {
@@ -51,8 +52,8 @@
       "confidence": "documented",
       "endpoints": 9,
       "counts": {
-        "covered": 3,
-        "generic": 5,
+        "covered": 4,
+        "generic": 4,
         "partial": 1
       }
     },
@@ -63,7 +64,8 @@
       "confidence": "documented",
       "endpoints": 4,
       "counts": {
-        "generic": 4
+        "covered": 3,
+        "generic": 1
       }
     },
     {
@@ -376,8 +378,8 @@
       "confidence": "documented",
       "endpoints": 7,
       "counts": {
-        "covered": 3,
-        "generic": 3,
+        "covered": 4,
+        "generic": 2,
         "none": 1
       }
     },
@@ -649,6 +651,7 @@
         "fsr.solution_packs.uninstall",
         "fsr.solution_packs.wait_for_install",
         "fsr.supports_native_mcp",
+        "fsr.system.api_docs",
         "fsr.system_queries.create",
         "fsr.system_queries.delete",
         "fsr.system_queries.ensure",
@@ -986,6 +989,7 @@
         "fsr.solution_packs.uninstall",
         "fsr.solution_packs.wait_for_install",
         "fsr.supports_native_mcp",
+        "fsr.system.api_docs",
         "fsr.system_queries.create",
         "fsr.system_queries.delete",
         "fsr.system_queries.ensure",
@@ -1965,8 +1969,7 @@
       "source": "pyfsr-only",
       "note": "Restore a soft-deleted record; the path is in pyfsr source.",
       "confidence": "unverified",
-      "pyfsr_methods": [],
-      "pyfsr_generic": [
+      "pyfsr_methods": [
         "fsr.user_settings.clear_view_template",
         "fsr.user_settings.delete",
         "fsr.user_settings.get_direct",
@@ -1979,7 +1982,8 @@
         "fsr.widgets.export_dashboard",
         "fsr.widgets.publish"
       ],
-      "coverage": "generic"
+      "pyfsr_generic": [],
+      "coverage": "covered"
     },
     {
       "area": "records",
@@ -2056,9 +2060,11 @@
       "op": "GET",
       "path": "/api/3/docs.jsonld",
       "source": "live-box-docs",
-      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). No pyfsr method reads it.",
+      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs().",
       "confidence": "box-verified",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.system.api_docs"
+      ],
       "pyfsr_generic": [
         "fsr.alerts.create",
         "fsr.alerts.list",
@@ -2094,7 +2100,7 @@
         "fsr.version",
         "fsr.version_tuple"
       ],
-      "coverage": "generic"
+      "coverage": "covered"
     },
     {
       "area": "bulk",
@@ -2707,11 +2713,11 @@
       "source": "canonical-docs",
       "note": "Relationship walk on one record (the entity-query route).",
       "confidence": "documented",
-      "pyfsr_methods": [],
-      "pyfsr_generic": [
+      "pyfsr_methods": [
         "fsr.search.query_related"
       ],
-      "coverage": "generic"
+      "pyfsr_generic": [],
+      "coverage": "covered"
     },
     {
       "area": "relationships",
@@ -2720,8 +2726,7 @@
       "source": "guide-8.0.1",
       "note": "Related collection of a record.",
       "confidence": "documented",
-      "pyfsr_methods": [],
-      "pyfsr_generic": [
+      "pyfsr_methods": [
         "fsr.records(module).comments",
         "fsr.user_settings.clear_view_template",
         "fsr.user_settings.delete",
@@ -2735,7 +2740,8 @@
         "fsr.widgets.export_dashboard",
         "fsr.widgets.publish"
       ],
-      "coverage": "generic"
+      "pyfsr_generic": [],
+      "coverage": "covered"
     },
     {
       "area": "relationships",
@@ -2967,11 +2973,11 @@
       "source": "guide-8.0.1",
       "note": "Owners of a record (introduced in 8.0.1).",
       "confidence": "documented",
-      "pyfsr_methods": [],
-      "pyfsr_generic": [
+      "pyfsr_methods": [
         "fsr.records(module).owners"
       ],
-      "coverage": "generic"
+      "pyfsr_generic": [],
+      "coverage": "covered"
     },
     {
       "area": "relationships",
@@ -2980,8 +2986,7 @@
       "source": "canonical-docs",
       "note": "Comments on a record (used by pyfsr comments.list).",
       "confidence": "documented",
-      "pyfsr_methods": [],
-      "pyfsr_generic": [
+      "pyfsr_methods": [
         "fsr.records(module).comments",
         "fsr.user_settings.clear_view_template",
         "fsr.user_settings.delete",
@@ -2995,7 +3000,8 @@
         "fsr.widgets.export_dashboard",
         "fsr.widgets.publish"
       ],
-      "coverage": "generic"
+      "pyfsr_generic": [],
+      "coverage": "covered"
     },
     {
       "area": "picklists",
@@ -10765,9 +10771,11 @@
       "op": "GET",
       "path": "/api/3/docs.jsonld",
       "source": "live-box-docs",
-      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). No pyfsr method reads it.",
+      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs().",
       "confidence": "box-verified",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.system.api_docs"
+      ],
       "pyfsr_generic": [
         "fsr.alerts.create",
         "fsr.alerts.list",
@@ -10803,7 +10811,7 @@
         "fsr.version",
         "fsr.version_tuple"
       ],
-      "coverage": "generic"
+      "coverage": "covered"
     },
     {
       "area": "system_status",
@@ -15500,6 +15508,12 @@
         "/api/3/api_keys/*"
       ],
       "summary": "Partially update an API-key binding (``PUT /api/3/api_keys/{uuid}``)."
+    },
+    "fsr.system.api_docs": {
+      "paths": [
+        "/api/3/docs.jsonld"
+      ],
+      "summary": "The appliance's own API contract: each collection with its verbs and fields."
     },
     "fsr.system.cluster_health": {
       "paths": [

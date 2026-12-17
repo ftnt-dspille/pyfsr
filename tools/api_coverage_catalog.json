@@ -280,7 +280,7 @@
       "op": "GET",
       "path": "/api/3/docs.jsonld",
       "source": "live-box-docs",
-      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). No pyfsr method reads it."
+      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs()."
     },
     {
       "area": "bulk",
@@ -2127,7 +2127,7 @@
       "op": "GET",
       "path": "/api/3/docs.jsonld",
       "source": "live-box-docs",
-      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). No pyfsr method reads it."
+      "note": "API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs()."
     },
     {
       "area": "system_status",
