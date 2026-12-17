@@ -4334,7 +4334,7 @@ class PlaybooksAPI(BaseAPI):
 
         Returns a typed :class:`~pyfsr.models.ArchivedRun` (dict-compatible): ``name``,
         ``status``, ``task_id``, ``result`` and the timing fields. It raises the usual
-        :class:`~pyfsr.exceptions.NotFoundError` when no archived run has that id.
+        :class:`~pyfsr.exceptions.ResourceNotFoundError` when no archived run has that id.
 
         Example::
 
