@@ -1823,7 +1823,15 @@ class ConnectorsAPI(BaseAPI):
         """The configuration record with ``config_id``: by name when known (one
         small page), else the unfiltered listing page by page. Filtering on the
         action's ``connector`` (the agent's install id) returns NOTHING, so a
-        wait keyed on it never saw the agent's answer and always timed out."""
+        wait keyed on it never saw the agent's answer and always timed out.
+
+        The single-record GET comes first: one small call however many
+        configurations the box holds. An unknown id comes back as an empty
+        shell (no ``id``), so that falls through to the listing."""
+        if config_id:
+            cur = self.client.get(f"/api/integration/configuration/{config_id}/")
+            if isinstance(cur, dict) and cur.get("id") is not None and cur.get("config_id") == config_id:
+                return ConnectorConfig.model_validate(cur)
         if name:
             rows = self.list_configurations(name=name)
             return next((r for r in rows if getattr(r, "config_id", None) == config_id), None)

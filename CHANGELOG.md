@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 - `connectors.execute(..., config=<hub configuration>)` runs the action directly again. The agent lookup listed the box's own install under its node id, so a hub configuration looked agent-bound and every call went through a temporary playbook: a code-snippet run took 14.5s instead of 0.5s on an 8.0.1 box. A configuration found in the hub list now skips the agent scan entirely.
 
 ### Changed
+- An agent healthcheck polls its one configuration by id instead of paging the list of every configuration every 2s.
+
+### Changed
 - `client.api_keys.get_or_create()` and `ensure_usable()` look the key up by name with the server filter (`?name=`) instead of listing every API key.
 - `client.system_queries.list(name=...)` filters by exact name on the server, and `find_by_name()` uses it, so a dataset past the first 200 is no longer missed.
 - `client.schedules.get(name)` and the schedule write paths (`set_enabled`, `delete`, `trigger_now`) fetch the one schedule with the server name filter instead of every schedule.
