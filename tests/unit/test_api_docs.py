@@ -49,26 +49,28 @@ def docs_client(mock_client, mock_response, monkeypatch):
     return mock_client
 
 
-def test_api_docs_returns_collections_keyed_by_title(docs_client):
+def _by_name(docs):
+    return {doc.collection: doc for doc in docs}
+
+
+def test_api_docs_returns_one_typed_row_per_collection(docs_client):
     docs = docs_client.system.api_docs()
-    assert set(docs) == {"Alert", "Statistic"}  # the entrypoint is not a collection
-    alert = docs["Alert"]
-    assert isinstance(alert, ApiCollectionDoc)
-    assert alert.collection == "Alert"
+    assert all(isinstance(doc, ApiCollectionDoc) for doc in docs)
+    assert [doc.collection for doc in docs] == ["Alert", "Statistic"]  # sorted; no entrypoint
 
 
 def test_api_docs_verbs_are_sorted_methods(docs_client):
-    assert docs_client.system.api_docs()["Alert"].verbs == ("GET", "PUT")
+    assert _by_name(docs_client.system.api_docs())["Alert"].verbs == ("GET", "PUT")
 
 
 def test_api_docs_fields_split_readable_and_writable(docs_client):
-    alert = docs_client.system.api_docs()["Alert"]
+    alert = _by_name(docs_client.system.api_docs())["Alert"]
     assert alert.readable == ("name", "uuid")
     assert alert.writable == ("name",)
 
 
 def test_api_docs_tolerates_a_malformed_operation_list(docs_client):
-    statistic = docs_client.system.api_docs()["Statistic"]
+    statistic = _by_name(docs_client.system.api_docs())["Statistic"]
     assert statistic.verbs == ()
     assert statistic.readable == ("recordUuid",)
     assert statistic.writable == ()

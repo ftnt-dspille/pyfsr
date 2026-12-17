@@ -139,6 +139,7 @@ from ._modules_admin import (
 from ._multitenancy import PlaybookAlias, Tenant, TenantStatus
 from ._playbooks import (
     ApprovalRequest,
+    ArchivedRun,
     CreatePlaybookRequest,
     CreateVersionRequest,
     DeployReport,
@@ -460,6 +461,7 @@ __all__ = [
     "WorkflowRun",
     # playbook-run output shapes
     "RunOrigin",
+    "ArchivedRun",
     "RunSummary",
     "RunStep",
     "RunStepSnapshot",

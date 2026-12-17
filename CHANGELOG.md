@@ -5,8 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- `client.system.api_docs()` reads the appliance's own API contract (`GET /api/3/docs.jsonld`, API Platform's JSON-LD) and returns each collection as an `ApiCollectionDoc`: its HTTP `verbs` and its `readable`/`writable` field names. It describes the box it runs against, not the 8.0.1 guide, so it matches that box's version and installed modules. Read-only.
-- `client.playbooks.historical_run(run_id)` reads one archived run (`GET /api/wf/api/historical-workflows/<id>/`) as the box sends it: `name`, `status`, `task_id`, `result` and the timing fields. A blank id raises `ValueError`; an id the box does not have raises `ResourceNotFoundError`. Read-only; verified against an 8.0.1 box.
+- `client.system.api_docs()` reads the appliance's own API contract (`GET /api/3/docs.jsonld`, API Platform's JSON-LD) and returns a list with one `ApiCollectionDoc` per collection, sorted by name: its HTTP `verbs` and its `readable`/`writable` field names. It describes the box it runs against, not the 8.0.1 guide, so it matches that box's version and installed modules. Read-only.
+- `client.playbooks.historical_run(run_id)` reads one archived run (`GET /api/wf/api/historical-workflows/<id>/`) as a typed `ArchivedRun`: `name`, `status`, `task_id`, `result` and the timing fields. A blank id raises `ValueError`; an id the box does not have raises `ResourceNotFoundError`. Read-only; verified against an 8.0.1 box.
 - `client.records("<module>").owners(ref, select_fields=[...])` lists the teams that own a record (`POST /api/3/<module>/<uuid>/owners/query`, FortiSOAR 8.0.1 API guide "Get Owners of an Entity"). It returns the team rows as dicts, and `select_fields` sends `__selectFields`. Only team-ownable modules answer (on an 8.0.1 box `tasks` does; `alerts`, `incidents` and `indicators` are refused with "does not support ownership"). Read-only; verified against an 8.0.1 box.
 
 ## [0.38.18]

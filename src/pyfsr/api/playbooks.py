@@ -42,6 +42,7 @@ from ..exceptions import (
 )
 from ..jinja_validate import JinjaIssue
 from ..models import (
+    ArchivedRun,
     BaseRecord,
     CreatePlaybookRequest,
     CreateVersionRequest,
@@ -4322,7 +4323,7 @@ class PlaybooksAPI(BaseAPI):
         return TriggerResponse(**resp)
 
     # --------------------------------------------------------- step diagnostics
-    def historical_run(self, run_id: int | str) -> dict[str, Any]:
+    def historical_run(self, run_id: int | str) -> ArchivedRun:
         """Read one archived run: ``GET /api/wf/api/historical-workflows/<id>/``.
 
         ``run_id`` is the numeric id of the archived run, as listed by
@@ -4331,8 +4332,8 @@ class PlaybooksAPI(BaseAPI):
         per-step rows of the same run, keyed by ``task_id``. The live run of the
         same name is :meth:`get` (``GET /api/wf/api/workflows/<id>/``).
 
-        Returns the run as the box sends it (a dict): ``name``, ``status``,
-        ``task_id``, ``result`` and the timing fields. It raises the usual
+        Returns a typed :class:`~pyfsr.models.ArchivedRun` (dict-compatible): ``name``,
+        ``status``, ``task_id``, ``result`` and the timing fields. It raises the usual
         :class:`~pyfsr.exceptions.NotFoundError` when no archived run has that id.
 
         Example::
@@ -4342,7 +4343,8 @@ class PlaybooksAPI(BaseAPI):
         """
         if isinstance(run_id, bool) or (isinstance(run_id, str) and not run_id.strip()):
             raise ValueError("historical_run() requires a run id")
-        return self.client.get(f"{_HISTORICAL_RUNS}/{str(run_id).strip()}/", params={"format": "json"})
+        resp = self.client.get(f"{_HISTORICAL_RUNS}/{str(run_id).strip()}/", params={"format": "json"})
+        return ArchivedRun.model_validate(resp if isinstance(resp, dict) else {})
 
     def historical_steps(
         self,
