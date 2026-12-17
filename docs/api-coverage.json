@@ -29,8 +29,8 @@
       "note": "Generic CRUD on every collection. pyfsr serves it through the generic records(module) RecordSet, so every module is covered without a named method.",
       "endpoints": 10,
       "counts": {
-        "covered": 2,
-        "generic": 8
+        "covered": 1,
+        "generic": 9
       }
     },
     {
@@ -64,8 +64,9 @@
       "confidence": "documented",
       "endpoints": 4,
       "counts": {
-        "covered": 3,
-        "generic": 1
+        "covered": 2,
+        "generic": 1,
+        "none": 1
       }
     },
     {
@@ -121,8 +122,8 @@
       "confidence": "documented",
       "endpoints": 22,
       "counts": {
-        "covered": 17,
-        "none": 5
+        "covered": 16,
+        "none": 6
       }
     },
     {
@@ -379,8 +380,8 @@
       "confidence": "documented",
       "endpoints": 7,
       "counts": {
-        "covered": 4,
-        "generic": 2,
+        "covered": 3,
+        "generic": 3,
         "none": 1
       }
     },
@@ -447,6 +448,16 @@
         "fsr.api_keys.grants",
         "fsr.api_keys.list",
         "fsr.api_keys.update",
+        "fsr.appliances.add_roles",
+        "fsr.appliances.add_teams",
+        "fsr.appliances.get",
+        "fsr.appliances.get_roles",
+        "fsr.appliances.get_teams",
+        "fsr.appliances.list",
+        "fsr.appliances.remove_roles",
+        "fsr.appliances.remove_teams",
+        "fsr.appliances.set_roles",
+        "fsr.appliances.set_teams",
         "fsr.attachments.create",
         "fsr.attachments.create_from_file",
         "fsr.attachments.delete",
@@ -652,7 +663,6 @@
         "fsr.solution_packs.uninstall",
         "fsr.solution_packs.wait_for_install",
         "fsr.supports_native_mcp",
-        "fsr.system.api_docs",
         "fsr.system_queries.create",
         "fsr.system_queries.delete",
         "fsr.system_queries.ensure",
@@ -694,6 +704,8 @@
         "fsr.user_settings.set",
         "fsr.user_settings.set_view_template",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.create",
         "fsr.users.deactivate",
@@ -701,9 +713,15 @@
         "fsr.users.find_by_email",
         "fsr.users.get",
         "fsr.users.get_or_create",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.list",
         "fsr.users.lookup",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
         "fsr.users.reset_password",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.update",
         "fsr.version",
         "fsr.version_tuple",
@@ -785,6 +803,16 @@
         "fsr.api_keys.grants",
         "fsr.api_keys.list",
         "fsr.api_keys.update",
+        "fsr.appliances.add_roles",
+        "fsr.appliances.add_teams",
+        "fsr.appliances.get",
+        "fsr.appliances.get_roles",
+        "fsr.appliances.get_teams",
+        "fsr.appliances.list",
+        "fsr.appliances.remove_roles",
+        "fsr.appliances.remove_teams",
+        "fsr.appliances.set_roles",
+        "fsr.appliances.set_teams",
         "fsr.attachments.create",
         "fsr.attachments.create_from_file",
         "fsr.attachments.delete",
@@ -990,7 +1018,6 @@
         "fsr.solution_packs.uninstall",
         "fsr.solution_packs.wait_for_install",
         "fsr.supports_native_mcp",
-        "fsr.system.api_docs",
         "fsr.system_queries.create",
         "fsr.system_queries.delete",
         "fsr.system_queries.ensure",
@@ -1032,6 +1059,8 @@
         "fsr.user_settings.set",
         "fsr.user_settings.set_view_template",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.create",
         "fsr.users.deactivate",
@@ -1039,9 +1068,15 @@
         "fsr.users.find_by_email",
         "fsr.users.get",
         "fsr.users.get_or_create",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.list",
         "fsr.users.lookup",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
         "fsr.users.reset_password",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.update",
         "fsr.version",
         "fsr.version_tuple",
@@ -1102,6 +1137,14 @@
         "fsr.api_keys.get",
         "fsr.api_keys.grants",
         "fsr.api_keys.update",
+        "fsr.appliances.add_roles",
+        "fsr.appliances.add_teams",
+        "fsr.appliances.get_roles",
+        "fsr.appliances.get_teams",
+        "fsr.appliances.remove_roles",
+        "fsr.appliances.remove_teams",
+        "fsr.appliances.set_roles",
+        "fsr.appliances.set_teams",
         "fsr.attachments.create",
         "fsr.attachments.create_from_file",
         "fsr.attachments.delete",
@@ -1209,7 +1252,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -1260,11 +1302,19 @@
         "fsr.user_settings.get_view_template",
         "fsr.user_settings.get_view_template_name",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.deactivate",
         "fsr.users.delete",
         "fsr.users.get",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.identify",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.update",
         "fsr.users.whoami",
         "fsr.version",
@@ -1324,6 +1374,14 @@
         "fsr.api_keys.get",
         "fsr.api_keys.grants",
         "fsr.api_keys.update",
+        "fsr.appliances.add_roles",
+        "fsr.appliances.add_teams",
+        "fsr.appliances.get_roles",
+        "fsr.appliances.get_teams",
+        "fsr.appliances.remove_roles",
+        "fsr.appliances.remove_teams",
+        "fsr.appliances.set_roles",
+        "fsr.appliances.set_teams",
         "fsr.attachments.create",
         "fsr.attachments.create_from_file",
         "fsr.attachments.delete",
@@ -1431,7 +1489,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -1482,11 +1539,19 @@
         "fsr.user_settings.get_view_template",
         "fsr.user_settings.get_view_template_name",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.deactivate",
         "fsr.users.delete",
         "fsr.users.get",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.identify",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.update",
         "fsr.users.whoami",
         "fsr.version",
@@ -1547,6 +1612,14 @@
         "fsr.api_keys.get",
         "fsr.api_keys.grants",
         "fsr.api_keys.update",
+        "fsr.appliances.add_roles",
+        "fsr.appliances.add_teams",
+        "fsr.appliances.get_roles",
+        "fsr.appliances.get_teams",
+        "fsr.appliances.remove_roles",
+        "fsr.appliances.remove_teams",
+        "fsr.appliances.set_roles",
+        "fsr.appliances.set_teams",
         "fsr.attachments.create",
         "fsr.attachments.create_from_file",
         "fsr.attachments.delete",
@@ -1654,7 +1727,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -1705,11 +1777,19 @@
         "fsr.user_settings.get_view_template",
         "fsr.user_settings.get_view_template_name",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.deactivate",
         "fsr.users.delete",
         "fsr.users.get",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.identify",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.update",
         "fsr.users.whoami",
         "fsr.version",
@@ -1770,6 +1850,14 @@
         "fsr.api_keys.get",
         "fsr.api_keys.grants",
         "fsr.api_keys.update",
+        "fsr.appliances.add_roles",
+        "fsr.appliances.add_teams",
+        "fsr.appliances.get_roles",
+        "fsr.appliances.get_teams",
+        "fsr.appliances.remove_roles",
+        "fsr.appliances.remove_teams",
+        "fsr.appliances.set_roles",
+        "fsr.appliances.set_teams",
         "fsr.attachments.create",
         "fsr.attachments.create_from_file",
         "fsr.attachments.delete",
@@ -1877,7 +1965,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -1928,11 +2015,19 @@
         "fsr.user_settings.get_view_template",
         "fsr.user_settings.get_view_template_name",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.deactivate",
         "fsr.users.delete",
         "fsr.users.get",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.identify",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.update",
         "fsr.users.whoami",
         "fsr.version",
@@ -2008,7 +2103,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2043,7 +2137,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2063,9 +2156,7 @@
       "source": "live-box-docs",
       "note": "API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs().",
       "confidence": "box-verified",
-      "pyfsr_methods": [
-        "fsr.system.api_docs"
-      ],
+      "pyfsr_methods": [],
       "pyfsr_generic": [
         "fsr.alerts.create",
         "fsr.alerts.list",
@@ -2101,7 +2192,7 @@
         "fsr.version",
         "fsr.version_tuple"
       ],
-      "coverage": "covered"
+      "coverage": "generic"
     },
     {
       "area": "bulk",
@@ -2127,7 +2218,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2162,7 +2252,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2200,7 +2289,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2237,7 +2325,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2278,7 +2365,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2322,7 +2408,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2774,6 +2859,14 @@
         "fsr.api_keys.get",
         "fsr.api_keys.grants",
         "fsr.api_keys.update",
+        "fsr.appliances.add_roles",
+        "fsr.appliances.add_teams",
+        "fsr.appliances.get_roles",
+        "fsr.appliances.get_teams",
+        "fsr.appliances.remove_roles",
+        "fsr.appliances.remove_teams",
+        "fsr.appliances.set_roles",
+        "fsr.appliances.set_teams",
         "fsr.attachments.create",
         "fsr.attachments.create_from_file",
         "fsr.attachments.delete",
@@ -2881,7 +2974,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2932,11 +3024,19 @@
         "fsr.user_settings.get_view_template",
         "fsr.user_settings.get_view_template_name",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.deactivate",
         "fsr.users.delete",
         "fsr.users.get",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.identify",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.update",
         "fsr.users.whoami",
         "fsr.version",
@@ -2974,11 +3074,9 @@
       "source": "guide-8.0.1",
       "note": "Owners of a record (introduced in 8.0.1).",
       "confidence": "documented",
-      "pyfsr_methods": [
-        "fsr.records(module).owners"
-      ],
+      "pyfsr_methods": [],
       "pyfsr_generic": [],
-      "coverage": "covered"
+      "coverage": "none"
     },
     {
       "area": "relationships",
@@ -3289,7 +3387,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -3331,7 +3428,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -3494,7 +3590,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4029,7 +4124,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4165,7 +4259,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4387,7 +4480,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4579,7 +4671,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4664,7 +4755,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -5014,7 +5104,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -5130,7 +5219,6 @@
       "source": "guide-8.0.1",
       "confidence": "documented",
       "pyfsr_methods": [
-        "fsr.playbooks.historical_run",
         "fsr.schedules.audit"
       ],
       "pyfsr_generic": [],
@@ -5142,11 +5230,9 @@
       "path": "/api/wf/api/historical-workflows/{id}/",
       "source": "guide-8.0.1",
       "confidence": "documented",
-      "pyfsr_methods": [
-        "fsr.playbooks.historical_run"
-      ],
+      "pyfsr_methods": [],
       "pyfsr_generic": [],
-      "coverage": "covered"
+      "coverage": "none"
     },
     {
       "area": "playbook_runs",
@@ -6329,7 +6415,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6368,7 +6453,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6412,7 +6496,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6623,7 +6706,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6678,7 +6760,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6833,7 +6914,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6979,7 +7059,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -7021,7 +7100,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -7051,12 +7129,20 @@
         "fsr.api_users.reset_validity",
         "fsr.api_users.revoke",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.deactivate",
         "fsr.users.delete",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.identify",
         "fsr.users.lookup",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
         "fsr.users.reset_password",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.whoami"
       ],
       "pyfsr_generic": [],
@@ -7132,12 +7218,20 @@
         "fsr.api_users.reset_validity",
         "fsr.api_users.revoke",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.deactivate",
         "fsr.users.delete",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.identify",
         "fsr.users.lookup",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
         "fsr.users.reset_password",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.whoami"
       ],
       "pyfsr_generic": [],
@@ -7398,7 +7492,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -7420,15 +7513,23 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.create",
         "fsr.users.deactivate",
         "fsr.users.delete",
         "fsr.users.find_by_email",
         "fsr.users.get",
         "fsr.users.get_or_create",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.list",
         "fsr.users.lookup",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
         "fsr.users.reset_password",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.update"
       ],
       "pyfsr_generic": [
@@ -7601,6 +7702,16 @@
       "note": "Appliances (out of scope: feat/set-roles).",
       "confidence": "box-verified",
       "pyfsr_methods": [
+        "fsr.appliances.add_roles",
+        "fsr.appliances.add_teams",
+        "fsr.appliances.get",
+        "fsr.appliances.get_roles",
+        "fsr.appliances.get_teams",
+        "fsr.appliances.list",
+        "fsr.appliances.remove_roles",
+        "fsr.appliances.remove_teams",
+        "fsr.appliances.set_roles",
+        "fsr.appliances.set_teams",
         "fsr.supports_native_mcp",
         "fsr.version",
         "fsr.version_tuple"
@@ -7722,7 +7833,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -7752,12 +7862,20 @@
         "fsr.api_users.reset_validity",
         "fsr.api_users.revoke",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.deactivate",
         "fsr.users.delete",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.identify",
         "fsr.users.lookup",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
         "fsr.users.reset_password",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.whoami"
       ],
       "pyfsr_generic": [],
@@ -7779,12 +7897,20 @@
         "fsr.api_users.reset_validity",
         "fsr.api_users.revoke",
         "fsr.users.activate",
+        "fsr.users.add_roles",
+        "fsr.users.add_teams",
         "fsr.users.change_password",
         "fsr.users.deactivate",
         "fsr.users.delete",
+        "fsr.users.get_roles",
+        "fsr.users.get_teams",
         "fsr.users.identify",
         "fsr.users.lookup",
+        "fsr.users.remove_roles",
+        "fsr.users.remove_teams",
         "fsr.users.reset_password",
+        "fsr.users.set_roles",
+        "fsr.users.set_teams",
         "fsr.users.whoami"
       ],
       "pyfsr_generic": [],
@@ -8082,7 +8208,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8536,7 +8661,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8570,7 +8694,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8604,7 +8727,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8639,7 +8761,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8674,7 +8795,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8797,7 +8917,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8831,7 +8950,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -9309,7 +9427,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -9343,7 +9460,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -9659,7 +9775,6 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -10776,9 +10891,7 @@
       "source": "live-box-docs",
       "note": "API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs().",
       "confidence": "box-verified",
-      "pyfsr_methods": [
-        "fsr.system.api_docs"
-      ],
+      "pyfsr_methods": [],
       "pyfsr_generic": [
         "fsr.alerts.create",
         "fsr.alerts.list",
@@ -10814,7 +10927,7 @@
         "fsr.version",
         "fsr.version_tuple"
       ],
-      "coverage": "covered"
+      "coverage": "generic"
     },
     {
       "area": "system_status",
@@ -10856,7 +10969,6 @@
         "fsr.records(module).iterate",
         "fsr.records(module).link",
         "fsr.records(module).list",
-        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).search",
@@ -12797,13 +12909,6 @@
       ],
       "summary": "Whether a run dispatched async sub-playbook children."
     },
-    "fsr.playbooks.historical_run": {
-      "paths": [
-        "/api/wf/api/historical-workflows",
-        "/api/wf/api/historical-workflows/*"
-      ],
-      "summary": "Read one archived run: ``GET /api/wf/api/historical-workflows/<id>/``."
-    },
     "fsr.playbooks.historical_steps": {
       "paths": [
         "/api/wf/api/historical-steps"
@@ -13929,6 +14034,22 @@
       ],
       "summary": "Reactivate a user account; the reverse of :meth:`deactivate`."
     },
+    "fsr.users.add_roles": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/auth/users"
+      ],
+      "summary": "Add roles to a user, keeping every role the user already has."
+    },
+    "fsr.users.add_teams": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/auth/users"
+      ],
+      "summary": "Add teams to a user, keeping every team the user already has."
+    },
     "fsr.users.change_password": {
       "paths": [
         "/api/3/actors/current",
@@ -13980,6 +14101,22 @@
       ],
       "summary": "Idempotently ensure a user with ``email`` exists; return ``(user, created)``."
     },
+    "fsr.users.get_roles": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/auth/users"
+      ],
+      "summary": "The roles a user holds, as typed :class:`~pyfsr.models.Role` records."
+    },
+    "fsr.users.get_teams": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/auth/users"
+      ],
+      "summary": "The teams a user belongs to, as typed :class:`~pyfsr.models.Team` records."
+    },
     "fsr.users.identify": {
       "paths": [
         "/api/3/actors/current",
@@ -14008,6 +14145,22 @@
       ],
       "summary": "Resolve a login ID to its das user UUID and People UUID."
     },
+    "fsr.users.remove_roles": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/auth/users"
+      ],
+      "summary": "Remove the named roles from a user; every other role is kept."
+    },
+    "fsr.users.remove_teams": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/auth/users"
+      ],
+      "summary": "Remove the named teams from a user; every other team is kept."
+    },
     "fsr.users.reset_password": {
       "paths": [
         "/api/3/people",
@@ -14023,6 +14176,22 @@
     "fsr.users.role_uuid_by_name": {
       "paths": [],
       "summary": "Look up a role UUID by display name (case-sensitive); ``None`` if not found."
+    },
+    "fsr.users.set_roles": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/auth/users"
+      ],
+      "summary": "Make ``roles`` the user's complete role list (replaces the current list)."
+    },
+    "fsr.users.set_teams": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/auth/users"
+      ],
+      "summary": "Make ``teams`` the user's complete team list (replaces the current list)."
     },
     "fsr.users.team_map": {
       "paths": [],
@@ -14045,6 +14214,74 @@
         "/api/auth/users"
       ],
       "summary": "Identify the calling user (JWT clients only)."
+    },
+    "fsr.appliances.add_roles": {
+      "paths": [
+        "/api/3/appliances",
+        "/api/3/appliances/*"
+      ],
+      "summary": "Add roles to an appliance, keeping the ones it already has."
+    },
+    "fsr.appliances.add_teams": {
+      "paths": [
+        "/api/3/appliances",
+        "/api/3/appliances/*"
+      ],
+      "summary": "Add teams to an appliance, keeping the ones it already has."
+    },
+    "fsr.appliances.get": {
+      "paths": [
+        "/api/3/appliances"
+      ],
+      "summary": "One appliance by uuid, IRI or name (names are case-sensitive)."
+    },
+    "fsr.appliances.get_roles": {
+      "paths": [
+        "/api/3/appliances",
+        "/api/3/appliances/*"
+      ],
+      "summary": "The roles an appliance holds, as typed :class:`~pyfsr.models.Role` records."
+    },
+    "fsr.appliances.get_teams": {
+      "paths": [
+        "/api/3/appliances",
+        "/api/3/appliances/*"
+      ],
+      "summary": "The teams an appliance belongs to, as typed :class:`~pyfsr.models.Team` records."
+    },
+    "fsr.appliances.list": {
+      "paths": [
+        "/api/3/appliances"
+      ],
+      "summary": "Every appliance on the box as typed :class:`~pyfsr.models.Appliance` records."
+    },
+    "fsr.appliances.remove_roles": {
+      "paths": [
+        "/api/3/appliances",
+        "/api/3/appliances/*"
+      ],
+      "summary": "Remove the named roles from an appliance; every other role is kept."
+    },
+    "fsr.appliances.remove_teams": {
+      "paths": [
+        "/api/3/appliances",
+        "/api/3/appliances/*"
+      ],
+      "summary": "Remove the named teams from an appliance; the other teams are kept."
+    },
+    "fsr.appliances.set_roles": {
+      "paths": [
+        "/api/3/appliances",
+        "/api/3/appliances/*"
+      ],
+      "summary": "Make ``roles`` the appliance's complete role list (replaces the current list)."
+    },
+    "fsr.appliances.set_teams": {
+      "paths": [
+        "/api/3/appliances",
+        "/api/3/appliances/*"
+      ],
+      "summary": "Make ``teams`` the appliance's complete team list (replaces the current list)."
     },
     "fsr.ai.activate_agent": {
       "paths": [
@@ -15512,12 +15749,6 @@
       ],
       "summary": "Partially update an API-key binding (``PUT /api/3/api_keys/{uuid}``)."
     },
-    "fsr.system.api_docs": {
-      "paths": [
-        "/api/3/docs.jsonld"
-      ],
-      "summary": "The appliance's own API contract: each collection with its verbs and fields."
-    },
     "fsr.system.cluster_health": {
       "paths": [
         "/api/auth/cluster/health"
@@ -15934,15 +16165,6 @@
         "/api/3/*"
       ],
       "summary": "List one page of a module's records, unfiltered (``GET /api/3/<module>``); use :meth:`query` to filter."
-    },
-    "fsr.records(module).owners": {
-      "paths": [
-        "/api",
-        "/api/3",
-        "/api/3/*/*",
-        "POST /api/3/*/*/owners/query"
-      ],
-      "summary": "List the teams that own a record (``POST /api/3/<module>/<uuid>/owners/query``)."
     },
     "fsr.records(module).prepare_values": {
       "paths": [],
