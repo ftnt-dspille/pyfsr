@@ -1,0 +1,176 @@
+pyfsr.api.ldap_config
+=====================
+
+.. py:module:: pyfsr.api.ldap_config
+
+.. autoapi-nested-parse::
+
+   LDAP / Active Directory authentication configuration.
+
+   The UI page is Identity & Access Management > Authentication > LDAP (route
+   ``/iam/authentication/ldap-config``). The page reads
+   ``GET /api/auth/config?option=ldap_config`` and saves with
+   ``PUT /api/auth/config`` carrying ``{"option": "ldap_config", "value": {...}}``.
+   The stored record is the composite ``ldap_config`` row in the ``LDAP`` section
+   (its ``value`` is one JSON object with ``servers_ports`` as ``host:port``,
+   ``use_ssl``, ``reader_bind_name``, ``search_base``, ``search_attributes``,
+   ``search_recursive``, ``allow_user_import``, ``user_map``, ``ldap_enabled`` and
+   a few more). The page's save does not send every key, so :meth:`LdapAPI.set`
+   always writes back the full stored object with only the requested keys changed.
+
+   Enabling LDAP changes how users sign in. Turning it on with a server that is
+   unreachable or misconfigured can lock accounts out, so ``set(enabled=True)`` is
+   an explicit argument and nothing here turns it on by default.
+
+   Accessed as ``client.ldap``. Requires username/password (or JWT) auth, like
+   ``client.auth_config``, which this API wraps.
+
+   Example::
+
+       >>> cfg = client.ldap.get()                              # doctest: +SKIP
+       >>> cfg.enabled, cfg.host, cfg.port
+       (False, '', '')
+       >>> client.ldap.set(host="ldap.example.com", port="636", use_ssl=True,
+       ...                 enabled=False)                       # doctest: +SKIP
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.ldap_config.LdapSettings
+   pyfsr.api.ldap_config.LdapAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: LdapSettings(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   The LDAP configuration as stored (the composite ``ldap_config`` value).
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: enabled
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: host
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: port
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: use_ssl
+      :type:  bool
+      :value: True
+
+
+
+   .. py:attribute:: search_bind_user
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: search_base
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: search_attributes
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: search_recursive
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: allow_user_import
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: user_map
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: raw
+      :type:  dict[str, Any]
+      :value: None
+
+
+
+.. py:class:: LdapAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Read and set the LDAP / AD authentication configuration.
+
+
+   .. py:method:: get() -> LdapSettings
+
+      Return the stored LDAP configuration.
+
+      Example::
+
+          cfg = client.ldap.get()
+          print(cfg.enabled, cfg.host, cfg.port)
+
+
+
+   .. py:method:: set(*, enabled: bool | None = None, host: str | None = None, port: str | None = None, use_ssl: bool | None = None, search_bind_user: str | None = None, search_base: str | None = None, search_attributes: str | None = None, search_recursive: bool | None = None, allow_user_import: bool | None = None, user_map: str | None = None) -> LdapSettings
+
+      Write the given LDAP fields and return the read-back configuration.
+
+      Only the arguments you pass change. ``host=""`` and ``port=""`` clear the
+      server. The bind password is not handled here: the page's save does not
+      send one for a disabled configuration, so its storage was not captured.
+
+      :param enabled: LDAP authentication on or off. Passing ``True`` enables
+                      LDAP sign-in for every account the server covers.
+      :param host: directory server host name or address.
+      :param port: directory port as a string, e.g. ``"636"``.
+      :param use_ssl: use TLS/SSL to the directory.
+      :param search_bind_user: the search (reader) account, stored as ``reader_bind_name``.
+      :param search_base: base DN to search.
+      :param search_attributes: attributes to search on.
+      :param search_recursive: search sub-containers.
+      :param allow_user_import: import users from the directory on first sign-in.
+      :param user_map: the attribute mapping, a JSON string as the page stores it.
+
+      :raises ValueError: nothing was passed to change.
+      :raises RuntimeError: the read-back does not hold the requested values.
+
+      Example::
+
+          client.ldap.set(host="ldap.example.com", port="389", enabled=False)
+
+
+

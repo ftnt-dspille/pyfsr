@@ -1,0 +1,323 @@
+pyfsr.models.base
+=================
+
+.. py:module:: pyfsr.models.base
+
+.. autoapi-nested-parse::
+
+   The base for every typed FortiSOAR record model.
+
+   :class:`BaseRecord` is a Pydantic v2 model that stays *dict-compatible* on
+   purpose: FortiSOAR entities carry far more fields than any curated model
+   enumerates, so unknown keys are preserved (``extra="allow"``) and the model
+   supports ``rec["field"]`` / ``rec.get(...)`` / ``"field" in rec`` alongside
+   attribute access. That means code written against the old dict-returning API
+   keeps working while new code gets typed fields and IDE completion.
+
+   JSON-LD envelope keys (``@id`` / ``@type``) are exposed as the ``iri`` and
+   ``record_type`` properties (Python can't have ``@``-prefixed attributes), but
+   remain reachable as ``rec["@id"]`` for round-tripping.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.models.base.T
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.models.base.BaseRecord
+   pyfsr.models.base.HydraCollection
+   pyfsr.models.base.Projection
+   pyfsr.models.base.RecordPage
+   pyfsr.models.base.NameUuidMap
+
+
+Module Contents
+---------------
+
+.. py:data:: T
+
+.. py:class:: BaseRecord(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   Dict-compatible base for typed FortiSOAR records.
+
+   Every concrete entity model (Alert, Incident, Task, Comment, ...) subclasses
+   this. Modules without a registered model are parsed into a bare
+   ``BaseRecord`` so callers still get IRI/uuid helpers and dict access.
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: id_iri
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: record_type
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: uuid
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:property:: iri
+      :type: str | None
+
+
+      The record's ``@id`` IRI (e.g. ``/api/3/alerts/<uuid>``).
+
+
+   .. py:method:: picklist_uuid(field: str) -> str | None
+
+      Return the trailing uuid of a picklist/relationship IRI field.
+
+      Picklist and single-relationship fields hold an IRI like
+      ``/api/3/picklists/<uuid>``; this pulls out the ``<uuid>`` tail. Returns
+      ``None`` when the field is absent or not a string IRI.
+
+
+
+   .. py:method:: as_record(field: str, model: type[pydantic.BaseModel]) -> Any
+
+      Coerce relationship ``field`` into ``model``, whether expanded or an IRI.
+
+      A single-relationship field comes back either as a bare IRI string (not
+      expanded) or as the full nested object (relationships pulled). This
+      normalizes both into a ``model`` instance — an IRI string yields a thin
+      instance carrying only ``@id`` (so ``.iri`` works) — and returns ``None``
+      when the field is absent/null.
+
+
+
+   .. py:property:: create_user
+      :type: pyfsr.models._system.Actor | None
+
+
+      The ``createUser`` as a :class:`~pyfsr.models.User` or :class:`~pyfsr.models.Appliance`.
+
+      Dispatches on ``@type``: ``"Appliance"`` records (playbook-engine actors)
+      return an :class:`~pyfsr.models.Appliance`, ``"ApiKey"`` records (a record
+      created via an API key) return an :class:`~pyfsr.models.ApiKey`, and
+      everything else (``"Person"``) returns a :class:`~pyfsr.models.User`. All
+      share ``BaseRecord`` so ``.iri`` and ``.uuid`` always work.
+
+
+   .. py:property:: modify_user
+      :type: pyfsr.models._system.Actor | None
+
+
+      The ``modifyUser`` as a :class:`~pyfsr.models.User` or :class:`~pyfsr.models.Appliance`.
+
+      See :attr:`create_user` for dispatch logic.
+
+
+   .. py:property:: assigned_to
+      :type: pyfsr.models._system.User | None
+
+
+      The assignee as a :class:`~pyfsr.models.User`, or ``None``.
+
+      Reads ``assignedTo`` (alerts/incidents) and falls back to
+      ``assignedToPerson`` (tasks).
+
+
+   .. py:property:: owner_teams
+      :type: list[Any]
+
+
+      The ``owners`` relationship as a list of :class:`~pyfsr.models.Team`.
+
+
+   .. py:method:: get(key: str, default: Any = None) -> Any
+
+      Dict-style accessor: value for ``key`` (by name or ``@``-alias) or default.
+
+
+
+   .. py:method:: to_dict(*, by_alias: bool = True, exclude_none: bool = False, serialize_special: bool = False) -> dict[str, Any]
+
+      Serialize back to a plain FortiSOAR-shaped dict.
+
+      Defaults to ``by_alias=True`` so ``@id``/``@type`` round-trip with their
+      wire names.
+
+      When ``serialize_special=True``, object/array fields (typed as ``list[Any]``
+      or ``dict[str, Any]``) are JSON-encoded to strings for wire submission,
+      as FortiSOAR expects. When ``False`` (the default), they remain as native
+      Python objects for backward compatibility.
+
+
+
+.. py:class:: HydraCollection(/, **data: Any)
+
+   Bases: :py:obj:`BaseRecord`, :py:obj:`Generic`\ [\ :py:obj:`T`\ ]
+
+
+   The JSON-LD/hydra collection envelope of ``GET /api/3/<module>`` pages.
+
+   Generic over the member record: ``HydraCollection[Alert]`` from
+   ``alerts.list()``, ``HydraCollection[Comment]`` from ``comments.list()``.
+   ``hydra:member`` is typed as :attr:`members` and ``hydra:totalItems`` as
+   :attr:`total_items`; the keys stay reachable by their wire names
+   (``page["hydra:member"]``) and the rest of the envelope (``@context``,
+   ``hydra:view``, ...) rides through in ``extra``.
+
+   Example::
+
+       page = client.alerts.list(limit=5)
+       print(page.total_items, len(page.members))
+       for alert in page.members:
+           print(alert.name)
+
+
+   .. py:attribute:: members
+      :type:  list[T]
+      :value: None
+
+
+
+   .. py:attribute:: total_items
+      :type:  int | None
+      :value: None
+
+
+
+.. py:class:: Projection(/, **data: Any)
+
+   Bases: :py:obj:`pyfsr.models._integration.ApiResult`
+
+
+   The token-efficient projection envelope :func:`pyfsr.projection.project` builds for a page.
+
+   ``members`` holds the projected (trimmed/summarized) records as plain
+   dicts, alongside the page's ``total``/``page``/``has_next``. Returned by
+   projection-aware queries -- e.g.
+   :meth:`pyfsr.api.playbooks.PlaybooksAPI.query` with ``fields``/``summary``
+   -- instead of a bare dict. Dict-compatible: ``projected["members"]``
+   keeps working.
+
+
+   .. py:attribute:: members
+      :type:  list[Any]
+      :value: None
+
+
+
+   .. py:attribute:: total
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: page
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: has_next
+      :type:  bool | None
+      :value: None
+
+
+
+.. py:class:: RecordPage(/, **data: Any)
+
+   Bases: :py:obj:`BaseRecord`, :py:obj:`Generic`\ [\ :py:obj:`T`\ ]
+
+
+   One page of records from an endpoint that pages with ``{"content": [...]}``.
+
+   Endpoints outside the JSON-LD/hydra convention (:class:`HydraCollection`)
+   answer a plainer envelope: the audit-log gateway
+   (``POST /api/gateway/audit/activities``) returns
+   ``{"number": <page>, "content": [...]}`` (plus ``first`` and, on some
+   versions, ``size``/``totalElements``/``totalPages``). Generic over the row
+   record: ``RecordPage[AuditActivity]`` from
+   :meth:`~pyfsr.api.audit.AuditAPI.activities`. The keys stay reachable by
+   their wire names (``page["content"]``); anything unrecognized rides
+   through in ``extra``.
+
+   Example::
+
+       page = client.audit.activities(entity_uuid=alert_uuid)
+       print(page.number, len(page.content))
+       for entry in page.content:
+           print(entry.operation, entry.timestamp_iso)
+
+
+   .. py:attribute:: content
+      :type:  list[T]
+      :value: None
+
+
+
+   .. py:attribute:: number
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: size
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: total_elements
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: total_pages
+      :type:  int | None
+      :value: None
+
+
+
+.. py:class:: NameUuidMap(/, root=PydanticUndefined, **data)
+
+   Bases: :py:obj:`pydantic.RootModel`
+
+
+   A ``{name: uuid}`` lookup view over a fixed system catalog (roles, teams).
+
+   Mapping-style: ``roles["SOC Analyst"]``, ``len(roles)``, ``"x" in roles``,
+   iteration over the names, ``.keys()``/``.items()``/``.get()``.
+   ``model_dump()`` gives the plain dict.
+
+
+   .. py:attribute:: root
+      :type:  dict[str, str]
+
+
+   .. py:method:: keys() -> collections.abc.KeysView[str]
+
+
+   .. py:method:: items() -> collections.abc.ItemsView[str, str]
+
+
+   .. py:method:: get(name: str, default: str | None = None) -> str | None
+
+

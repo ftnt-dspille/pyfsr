@@ -1,0 +1,130 @@
+pyfsr.api.password_policy
+=========================
+
+.. py:module:: pyfsr.api.password_policy
+
+.. autoapi-nested-parse::
+
+   Password policy and account lockout (``client.password_policy``).
+
+   Both halves live in the DAS auth config (``/api/auth/config``), so this API is a
+   typed front for :attr:`client.auth_config <pyfsr.api.auth_config.AuthConfigAPI>`:
+
+   * ``PASSWORD`` section: ``history`` (previous passwords a user may not reuse),
+     ``min_password_age`` (how long a password must stand before it can change
+     again), ``max_reset_attempts`` and ``reset_locktime`` (the forgot-password
+     throttle).
+   * ``CSDATA`` section: ``max_failed`` (failed logins before the account locks)
+     and ``lock_minutes`` (how long the lock lasts). Authentication > Account shows
+     these as *Maximum Failed Login Attempts* and *Account Unlock Time*.
+
+   Live on 8.0.1 the Authentication pages expose only the lockout pair. The four
+   ``PASSWORD`` keys are stored and read back, but no UI control was found for
+   them on that build, so they are API-only here. Password complexity (minimum
+   length, character classes) is not in either section; there is no typed method
+   for it.
+
+   Writes go through :meth:`~pyfsr.api.auth_config.AuthConfigAPI.set` and need
+   username/password (JWT) auth, like every ``/api/auth`` route.
+
+   .. rubric:: Example
+
+   >>> client.password_policy.get()                              # doctest: +SKIP
+   PasswordPolicy(history=10, ..., max_failed_logins=5, lock_minutes=30)
+   >>> client.password_policy.set(max_failed_logins=5, lock_minutes=30)  # doctest: +SKIP
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.password_policy.PasswordPolicy
+   pyfsr.api.password_policy.PasswordPolicyAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: PasswordPolicy
+
+   The password and lockout values as the box stores them.
+
+   ``min_password_age`` and ``reset_locktime`` are kept in the server's own
+   units; the UI does not show them on 8.0.1, so no unit conversion is done.
+
+
+   .. py:attribute:: history
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: min_password_age
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: max_reset_attempts
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: reset_locktime
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: max_failed_logins
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: lock_minutes
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:method:: as_dict() -> dict[str, int | None]
+
+
+.. py:class:: PasswordPolicyAPI(client: pyfsr.client.FortiSOAR)
+
+   Password policy and lockout settings (``client.password_policy``).
+
+
+   .. py:attribute:: client
+
+
+   .. py:method:: get() -> PasswordPolicy
+
+      Read every policy and lockout value from the DAS config.
+
+      .. rubric:: Example
+
+      >>> client.password_policy.get().max_failed_logins   # doctest: +SKIP
+      5
+
+
+
+   .. py:method:: set(*, history: int | None = None, min_password_age: int | None = None, max_reset_attempts: int | None = None, reset_locktime: int | None = None, max_failed_logins: int | None = None, lock_minutes: int | None = None) -> PasswordPolicy
+
+      Set the given values, read them back, and return the stored policy.
+
+      Only the arguments you pass are considered; ``None`` leaves a value
+      alone. A value that already matches is not written. Raises
+      ``ValueError`` when nothing is given or a value is not a non-negative
+      integer, and ``RuntimeError`` when a value does not read back as set.
+
+      .. rubric:: Example
+
+      >>> client.password_policy.set(lock_minutes=30)   # doctest: +SKIP
+
+
+

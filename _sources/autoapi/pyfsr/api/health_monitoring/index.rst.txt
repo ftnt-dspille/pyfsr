@@ -1,0 +1,176 @@
+pyfsr.api.health_monitoring
+===========================
+
+.. py:module:: pyfsr.api.health_monitoring
+
+.. autoapi-nested-parse::
+
+   System and cluster health monitoring: the notification switch and the health thresholds.
+
+   Accessed as ``client.health_monitoring``.
+
+   Where the UI shows them (FortiSOAR 8.0.x): System Configuration > General,
+   block "System & Cluster Health Monitoring". The values are the ``HA`` section of
+   the DAS auth config (``client.auth_config``, ``/api/auth/config``), not
+   ``system_settings``. Keyword -> HA key (range), with the UI label:
+
+   * ``notifications_enabled`` -> ``enabled`` (bool). "Enable Notification".
+   * ``email`` -> ``email`` (string, required while enabled). "Email".
+   * ``service`` -> ``service`` (``"smtp"`` or ``"exchange"``). "Service" select, shown as SMTP / Exchange.
+     The page says Exchange needs an Exchange connector configured and available.
+   * ``monitoring_interval_minutes`` -> ``heartbeat_interval`` (5-120). "Monitoring Interval (Minutes)".
+   * ``memory_threshold`` -> ``memory_threshold`` (10-100). "Memory Utilization (%)".
+   * ``cpu_threshold`` -> ``cpu_threshold`` (10-100). "CPU Utilization (%)".
+   * ``disk_threshold`` -> ``disk_threshold`` (10-100). "Disk Utilization (%)".
+   * ``workflow_threshold`` -> ``workflow_threshold`` (10-10000, default 100). "Workflow Queue". The page shows
+     no unit. The range and the System Monitoring widget's "Queued Workflows" suggest a count of queued workflows.
+   * ``wal_threshold_gb`` -> ``wal_threshold`` (10-1000). "WAL Files Size (GB)".
+
+   The page saves the whole ``HA`` value on every change, including three keys it
+   does not show (``missed_heartbeat_count``, ``swap_memory_threshold``,
+   ``pg_replication_lag_threshold``). :meth:`HealthMonitoringAPI.update` keeps them
+   as read. The General page's Save also PUTs the root ``system_settings`` record
+   (with the page's own fields); this API does not, so it changes only the ``HA``
+   section. That PUT can add ``publicValues`` keys the record did not hold before
+   (seen on a live box: ``dateFormat``, ``datetimeFormat`` and ``user.view.language``,
+   the values the page shows). Remove them with
+   ``client.system_settings.update(unset=["dateFormat", "datetimeFormat", "user.view.language"])``
+   if the record must stay as it was.
+
+   The page does not let notifications be enabled without an email address; so
+   does :meth:`HealthMonitoringAPI.update`.
+
+   Who acts on these values: the HA service (``cyops-ha``), which runs on cluster
+   nodes. On a standalone node that service is disabled, so the settings are saved
+   but no health check runs and no notification is sent.
+
+   .. rubric:: Example
+
+   >>> client.health_monitoring.get().memory_threshold          # doctest: +SKIP
+   80
+   >>> client.health_monitoring.set_notifications_enabled(True, email="ops@example.com")  # doctest: +SKIP
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.health_monitoring.SECTION
+   pyfsr.api.health_monitoring.SERVICES
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.health_monitoring.HealthMonitoring
+   pyfsr.api.health_monitoring.HealthMonitoringAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: SECTION
+   :value: 'HA'
+
+
+.. py:data:: SERVICES
+   :value: ('smtp', 'exchange')
+
+
+.. py:class:: HealthMonitoring
+
+   The system and cluster health monitoring settings, as stored in the ``HA`` section.
+
+
+   .. py:attribute:: notifications_enabled
+      :type:  bool
+
+
+   .. py:attribute:: email
+      :type:  str | None
+
+
+   .. py:attribute:: service
+      :type:  str | None
+
+
+   .. py:attribute:: monitoring_interval_minutes
+      :type:  int | None
+
+
+   .. py:attribute:: memory_threshold
+      :type:  int | None
+
+
+   .. py:attribute:: cpu_threshold
+      :type:  int | None
+
+
+   .. py:attribute:: disk_threshold
+      :type:  int | None
+
+
+   .. py:attribute:: workflow_threshold
+      :type:  int | None
+
+
+   .. py:attribute:: wal_threshold_gb
+      :type:  int | None
+
+
+.. py:class:: HealthMonitoringAPI(client: pyfsr.client.FortiSOAR)
+
+   System and cluster health monitoring settings (``client.health_monitoring``).
+
+
+   .. py:attribute:: client
+
+
+   .. py:method:: get() -> HealthMonitoring
+
+      Read the health monitoring settings from the ``HA`` auth-config section.
+
+      Example::
+
+          hm = client.health_monitoring.get()
+          print(hm.notifications_enabled, hm.memory_threshold)
+
+
+
+   .. py:method:: update(*, notifications_enabled: bool | None = None, email: str | None = None, service: str | None = None, monitoring_interval_minutes: int | None = None, memory_threshold: int | None = None, cpu_threshold: int | None = None, disk_threshold: int | None = None, workflow_threshold: int | None = None, wal_threshold_gb: int | None = None) -> HealthMonitoring
+
+      Set the given settings (``None`` leaves one as it is), read them back and return them.
+
+      ``email=""`` clears the address (stored as null, as the page does). ``service``
+      is ``"smtp"`` or ``"exchange"``, the two the page offers. Writes
+      the whole ``HA`` section once, only when a value changes; a value already
+      stored is not written again. Raises ``ValueError`` when nothing is given,
+      a threshold is out of range, or notifications would be enabled with no
+      email address. Raises ``TypeError`` for a wrong type, and ``RuntimeError``
+      when the read-back does not hold what was written.
+
+      Example::
+
+          client.health_monitoring.update(notifications_enabled=True, email="ops@example.com")
+          client.health_monitoring.update(memory_threshold=85, cpu_threshold=90)
+          client.health_monitoring.update(service="exchange")
+
+
+
+   .. py:method:: set_notifications_enabled(enabled: bool, email: str | None = None) -> HealthMonitoring
+
+      Turn the system-notifications switch ("Enable Notification") on or off.
+
+      Turning it on needs an email address, given here or already stored.
+
+      Example::
+
+          client.health_monitoring.set_notifications_enabled(True, email="ops@example.com")
+          client.health_monitoring.set_notifications_enabled(False, email="")  # clears the address too
+
+
+

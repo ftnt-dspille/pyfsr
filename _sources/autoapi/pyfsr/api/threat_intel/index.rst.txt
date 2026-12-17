@@ -1,0 +1,172 @@
+pyfsr.api.threat_intel
+======================
+
+.. py:module:: pyfsr.api.threat_intel
+
+.. autoapi-nested-parse::
+
+   Threat Intel Management (TIM) setup state.
+
+   Accessed as ``client.threat_intel``.
+
+   The Intelligence > Feed Configurations page shows the "Setup Threat Intel
+   Management" wizard until TIM is configured. The page decides that from one
+   record in the ``keys`` module: ``key == "threat-intel-management-configuration"``
+   with ``value == "Configured"`` (``"Not Configured"`` until then). Its
+   ``jSONValue`` holds the TIM options (feed-to-indicator linking, unstructured
+   feeds and so on) and is left as it is.
+
+   Feed ingestion itself is set up per connector with
+   :meth:`pyfsr.api.connectors.ConnectorsAPI.data_ingest_wizard`; this API only
+   reads and sets the flag the wizard's Finish step sets.
+
+   .. rubric:: Example
+
+   >>> client.threat_intel.setup_status()          # doctest: +SKIP
+   'Not Configured'
+   >>> client.threat_intel.mark_configured()        # doctest: +SKIP
+   'Configured'
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.threat_intel.TIM_CONFIG_KEY
+   pyfsr.api.threat_intel.CONFIGURED
+   pyfsr.api.threat_intel.NOT_CONFIGURED
+   pyfsr.api.threat_intel.DEFAULT_FEED_CONNECTORS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.threat_intel.ThreatIntelSetupResult
+   pyfsr.api.threat_intel.ThreatIntelAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: TIM_CONFIG_KEY
+   :value: 'threat-intel-management-configuration'
+
+
+.. py:data:: CONFIGURED
+   :value: 'Configured'
+
+
+.. py:data:: NOT_CONFIGURED
+   :value: 'Not Configured'
+
+
+.. py:data:: DEFAULT_FEED_CONNECTORS
+   :value: ('fortinet-fortiguard-threat-intelligence',)
+
+
+.. py:class:: ThreatIntelSetupResult
+
+   What :meth:`ThreatIntelAPI.setup` did and found, read back from the box.
+
+
+   .. py:attribute:: taxii_enabled
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: feeds
+      :type:  dict[str, Any]
+
+
+   .. py:attribute:: skipped
+      :type:  dict[str, str]
+
+
+   .. py:attribute:: status
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: dry_run
+      :type:  bool
+      :value: False
+
+
+
+   .. py:property:: ok
+      :type: bool
+
+
+
+.. py:class:: ThreatIntelAPI(client: pyfsr.client.FortiSOAR)
+
+   Threat Intel Management setup flag (``client.threat_intel``).
+
+
+   .. py:attribute:: client
+
+
+   .. py:method:: setup_status() -> str | None
+
+      The TIM configuration key's value: ``"Configured"``, ``"Not Configured"``,
+      or ``None`` when the key does not exist (TIM content not installed).
+
+      Example::
+
+          client.threat_intel.setup_status()  # "Configured" or "Not Configured"
+
+
+
+   .. py:method:: is_configured() -> bool
+
+      True when the Feed Configurations page no longer offers the setup wizard.
+
+      Example::
+
+          if not client.threat_intel.is_configured():
+              client.threat_intel.setup()
+
+
+
+   .. py:method:: mark_configured(configured: bool = True) -> str
+
+      Set the TIM configuration key to ``"Configured"`` (or back to
+      ``"Not Configured"``), read it back, and return the stored value.
+
+      :raises LookupError: the key record does not exist on this box.
+      :raises RuntimeError: the read-back does not hold the requested value.
+
+      Example::
+
+          client.threat_intel.mark_configured()
+
+
+
+   .. py:method:: setup(connectors: list[str] | tuple[str, ...] = DEFAULT_FEED_CONNECTORS, *, cron: str = '0 */6 * * *', taxii: bool | None = True, mark_configured: bool = True, dry_run: bool = False) -> ThreatIntelSetupResult
+
+      Do what the "Setup Threat Intel Management" wizard does, in one call.
+
+      For each feed connector: set up its data ingestion (ingestion collection,
+      active playbooks, a schedule on ``cron``) with
+      :meth:`~pyfsr.api.connectors.ConnectorsAPI.data_ingest_wizard`, which also
+      repairs what a half-finished UI wizard leaves behind. Then switch the TAXII
+      server on (``taxii=True``; ``None`` leaves it) and set the TIM flag so the
+      Feed Configurations page stops offering the wizard.
+
+      A connector that is not installed, has no configuration, or whose
+      configuration is not healthy is skipped with its reason, and the flag is
+      then not set (``result.ok`` is False). ``dry_run`` writes nothing.
+
+      Example::
+
+          result = client.threat_intel.setup(cron="0 */6 * * *")
+          print(result.ok, result.status, result.skipped)
+
+
+

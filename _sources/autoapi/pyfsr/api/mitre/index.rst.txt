@@ -1,0 +1,210 @@
+pyfsr.api.mitre
+===============
+
+.. py:module:: pyfsr.api.mitre
+
+.. autoapi-nested-parse::
+
+   MITRE ATT&CK content: the connector, its ingestion, and a loaded data set (``client.mitre``).
+
+   Setting MITRE up on FortiSOAR is three things, in order:
+
+   1. the ``mitre-attack`` connector is installed from Content Hub and healthy;
+   2. its data ingestion is set up (a per-configuration collection, the
+      ``Fetch``/``Ingest``/``Create`` playbooks, and a schedule that runs ``Ingest``);
+   3. the data is loaded: ``Ingest`` has run and finished.
+
+   :meth:`MitreAPI.status` reads all three without writing. :meth:`MitreAPI.ensure`
+   makes the first two true (through
+   :meth:`~pyfsr.api.connectors.ConnectorsAPI.data_ingest_wizard`, which is a no-op
+   when the setup is already complete) and, with ``load=True``, runs ``Ingest`` now
+   and waits for it to finish. Installing the connector is not done here: install it from Content
+   Hub first. ``ensure`` raises if it is missing.
+
+   .. rubric:: Example
+
+   >>> client.mitre.status().ready                     # doctest: +SKIP
+   True
+   >>> client.mitre.ensure(load=True).loaded          # doctest: +SKIP
+   True
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.mitre.CONNECTOR
+   pyfsr.api.mitre.INGEST_ROLE
+   pyfsr.api.mitre.LOADED_STATUS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.mitre.MitreStatus
+   pyfsr.api.mitre.MitreSetupResult
+   pyfsr.api.mitre.MitreAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: CONNECTOR
+   :value: 'mitre-attack'
+
+
+.. py:data:: INGEST_ROLE
+   :value: 'ingest'
+
+
+.. py:data:: LOADED_STATUS
+   :value: 'finished'
+
+
+.. py:class:: MitreStatus
+
+   Connector, ingestion and load state of MITRE ATT&CK on one box.
+
+
+   .. py:attribute:: installed
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: version
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: healthy
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: dependencies_installed
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: ingestion_configured
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: schedule_enabled
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: inactive_playbooks
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:attribute:: last_ingest_status
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:property:: ready
+      :type: bool
+
+
+      Installed, healthy, and ingestion set up with an enabled schedule and an active ``Ingest``.
+
+
+   .. py:property:: loaded
+      :type: bool
+
+
+      The last ``Ingest`` run finished. ``False`` when it never ran or did not finish.
+
+
+.. py:class:: MitreSetupResult
+
+   What :meth:`MitreAPI.ensure` found and did.
+
+
+   .. py:attribute:: before
+      :type:  MitreStatus
+
+
+   .. py:attribute:: after
+      :type:  MitreStatus
+
+
+   .. py:attribute:: setup_written
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: run_task_id
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: run_status
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:property:: loaded
+      :type: bool
+
+
+
+.. py:class:: MitreAPI(client: pyfsr.client.FortiSOAR)
+
+   MITRE ATT&CK connector, ingestion and data load (``client.mitre``).
+
+
+   .. py:attribute:: client
+
+
+   .. py:method:: status() -> MitreStatus
+
+      Read the connector, ingestion and last-run state. Writes nothing.
+
+      Example::
+
+          st = client.mitre.status()
+          print(st.installed, st.ready, st.loaded)
+
+
+
+   .. py:method:: ensure(*, cron: str = '0 3 * * 0', load: bool = False, timeout: float = 900) -> MitreSetupResult
+
+      Make MITRE ingestion set up and healthy; with ``load=True``, also load the data.
+
+      Ingestion is written only when :meth:`status` is not ``ready``; an
+      already-ready setup is left as it is, so the call is safe to repeat. An
+      existing schedule keeps its cron (the wizard reuses it), so ``cron``
+      applies when the schedule is first created. ``load=True`` triggers
+      ``Ingest`` (the *Trigger Ingestion Now* button) and waits for it.
+
+      Example::
+
+          client.mitre.ensure()                  # set up ingestion if missing; no-op otherwise
+          client.mitre.ensure(load=True)         # also run Ingest now and wait for it to finish
+
+      :raises LookupError: the ``mitre-attack`` connector is not installed.
+      :raises RuntimeError: the connector is not healthy, the setup does not read
+          back as ready, or the load run did not finish.
+
+
+
