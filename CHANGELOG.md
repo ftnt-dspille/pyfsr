@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - `connectors.execute(..., config=<hub configuration>)` runs the action directly again. The agent lookup listed the box's own install under its node id, so a hub configuration looked agent-bound and every call went through a temporary playbook: a code-snippet run took 14.5s instead of 0.5s on an 8.0.1 box. A configuration found in the hub list now skips the agent scan entirely.
 
 ### Changed
+- `manual_input.list()` (the inbox) takes `workflow=`, `type=` and `record=`. Its docs said the inbox ignores those filters; it applies them (read from the workflow service's view on an 8.0.1 box, and `workflow`/`type` confirmed over HTTP: 18 pending inputs narrowed to the one of a run). The docs now also say there is no title filter: the server stores no title column.
 - New `manual_input.get(input_id)`: one pending input by id with a plain GET (no side effect, unlike `retrieve()`), `None` once it is answered. The submit-timeout check uses it instead of listing the whole inbox, which also no longer misses inputs that accept unauthenticated answers.
 - `modules_admin.find_invalid_drafts(deep=True)` reads every draft's attributes from one staging list instead of one GET per module: 13.0s and 50 calls to 4.5s and one call on an 8.0.1 box with 49 modules.
 - `playbooks.run_origins()` reads the playbook definitions in one query instead of one GET each (falling back per playbook for any the query does not return): 50 runs went from 47 calls / 12.0s to 39 / 10.0s, same result.

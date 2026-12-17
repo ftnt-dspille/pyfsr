@@ -57,3 +57,16 @@ def test_manual_input_get_and_still_pending():
     client.get.side_effect = RuntimeError("connection reset")
     assert api._still_pending(7) is True  # ambiguous counts as pending
     client.post.assert_not_called()  # no inbox listing, no retrieve()
+
+
+def test_inbox_list_sends_run_record_type_filters_in_the_query_string():
+    from unittest.mock import MagicMock
+
+    from pyfsr.api.manual_input import ManualInputAPI
+
+    client = MagicMock()
+    client.post.return_value = {"hydra:member": []}
+    ManualInputAPI(client).list(workflow=42, type="DecisionBased", record="/api/3/alerts/a1", limit=5)
+    params = client.post.call_args.kwargs["params"]
+    assert (params["workflow"], params["type"], params["record"]) == (42, "DecisionBased", "/api/3/alerts/a1")
+    assert client.post.call_args.kwargs["data"] == {"assigned_to": "all"}  # body keeps only the inbox keys
