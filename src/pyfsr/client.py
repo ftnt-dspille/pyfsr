@@ -22,6 +22,7 @@ from .api.api_keys import ApiKeysAPI
 from .api.api_users import ApiKeyUsersAPI
 from .api.app_config import AppConfigAPI
 from .api.app_settings import AppSettingsAPI
+from .api.appliances import ApplianceAPI
 from .api.attachments import AttachmentsAPI
 from .api.audit import AuditAPI
 from .api.auth_config import AuthConfigAPI
@@ -475,6 +476,7 @@ class FortiSOAR:
         self.notifications: NotificationsAPI = NotificationsAPI(self)
         self.manual_input: ManualInputAPI = ManualInputAPI(self)
         self.users: UsersAPI = UsersAPI(self)
+        self.appliances: ApplianceAPI = ApplianceAPI(self)
         self.ai: AIApi = AIApi(self)
         self.mcp: NativeMCPApi = NativeMCPApi(self)
 

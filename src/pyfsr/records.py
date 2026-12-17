@@ -214,7 +214,7 @@ class RecordSet(Generic[T]):
         forms = {f["name"]: f.get("form_type") or "" for f in fields if isinstance(f, dict) and f.get("name")}
         from .field_values import check_record, unknown_fields_problem
 
-        if forms and (problem := unknown_fields_problem(forms, data)):
+        if forms and (problem := unknown_fields_problem(forms, data, self.module)):
             raise ValidationError(f"refused before writing for {self.module}: {problem}")
         out, self.last_conversions = check_record(forms, data, module=self.module)
         return out
