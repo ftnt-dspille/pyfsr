@@ -12,6 +12,9 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - `records("appliances").update(...)` and `records("people").update(...)` still refuse a `roles` or `teams` key (it is a relationship list, not a column, so `records().update()` cannot write it), but the refusal now names the method that does: `client.appliances.set_roles(...)` / `add_roles` / `remove_roles`, or `client.users.*` for people.
 
+### Fixed
+- `connectors.create_configuration` / `update_configuration` (and the upsert and default paths that use them) refuse a configuration whose secret was encrypted by another FortiSOAR. A read returns secrets as ciphertext (`AK<7>.0x<8 hex>.<data>`) encrypted with that appliance's key; written to a different box, the appliance stored it as-is and could never decrypt it. That configuration then could not be updated or deleted (both decrypt first), and every connector export on the box failed with HTTP 500, which broke Content Hub installs. The check runs only when a value looks like ciphertext: it reads the box's own key ids from its configurations and raises `ValueError` naming each foreign field, before anything is sent. Re-sending a box's own ciphertext (a read-modify-write on the same box) still works.
+
 ## [0.38.18]
 
 ### Added
