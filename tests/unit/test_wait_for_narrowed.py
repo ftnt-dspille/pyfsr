@@ -1,0 +1,26 @@
+"""RecordSet.wait_for(fields=, new_only=): the poll asks for less, and never mutates the caller's query."""
+
+from pyfsr import Query
+from pyfsr.records import RecordSet
+
+
+def test_fields_and_new_only_on_a_dict_query():
+    q = {"logic": "AND", "filters": [{"field": "name", "operator": "eq", "value": "x"}]}
+    out = RecordSet._narrowed(q, fields=["uuid", "name"], created_after=0)
+    assert out["__selectFields"] == ["uuid", "name"]
+    assert out["filters"][-1] == {"field": "createDate", "operator": "gte", "value": "1970-01-01T00:00:00.000Z"}
+    assert len(q["filters"]) == 1 and "__selectFields" not in q  # caller's query untouched
+
+
+def test_no_query_becomes_newest_first_with_select():
+    out = RecordSet._narrowed(None, fields=["uuid"], created_after=None)
+    assert isinstance(out, Query)
+    built = out.to_body()
+    assert built["__selectFields"] == ["uuid"]
+    assert built["sort"][0]["field"] == "createDate"
+
+
+def test_query_object_is_copied():
+    q = Query().eq("name", "x")
+    RecordSet._narrowed(q, fields=["uuid"], created_after=None)
+    assert q._select is None
