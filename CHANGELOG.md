@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.19]
+
 ### Added
 ### Changed
 - `records("appliances").update(...)` and `records("people").update(...)` still refuse a `roles` or `teams` key (it is a relationship list, not a column, so `records().update()` cannot write it), but the refusal now names the method that does: `client.appliances.set_roles(...)` / `add_roles` / `remove_roles`, or `client.users.*` for people.
