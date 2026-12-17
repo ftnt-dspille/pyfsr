@@ -294,14 +294,22 @@ class AgentsAPI(BaseAPI):
         *,
         connectors: list[Any] | None = None,
         include_last_known_configurations: bool = False,
+        wait_for_certificate: bool = True,
+        certificate_timeout: float = 90.0,
     ) -> bytes:
         """Download the per-agent install bundle (a binary ``.bin``) as ``bytes``.
 
-        ``POST /api/integration/agent-installer/?format=json``. ``agent_id`` is the agent's
-        ``agentId`` (not its record uuid). ``connectors`` is an optional list of connectors to
+        ``POST /api/integration/agent-installer/?format=json``. ``agent_id`` is the agent's name, ``agentId``
+        or record uuid. ``connectors`` is an optional list of connectors to
         bake into the bundle; ``include_last_known_configurations`` ships the agent's last
         known connector configs. Returns the raw bytes - write them to a ``.bin`` and run it
         on the agent host.
+
+        A new agent has no client certificate for its first ~10 s on FortiSOC 8.0.1, yet the route answers 200
+        with a bundle that carries the CA only (Mantis 1381380): an agent installed from it never connects
+        (``TLSV13_ALERT_CERTIFICATE_REQUIRED``). So this waits, up to ``certificate_timeout`` seconds, for the
+        agent record to hold its client certificate before downloading (``wait_for_certificate=False`` skips),
+        and logs a warning when it never appears.
 
         Example:
             >>> client = demo_client()
@@ -311,6 +319,14 @@ class AgentsAPI(BaseAPI):
         """
         if not isinstance(agent_id, str) or not agent_id.strip():
             raise ValueError("installer() requires a non-empty agent_id")
+        agent_id = resolve_agent_id(self.client, agent_id)
+        if wait_for_certificate and not self._wait_for_certificate(agent_id, certificate_timeout):
+            _logger.warning(
+                "agents.installer: agent %s has no client certificate after %.0fs; an agent installed from this "
+                "bundle may never connect (Mantis 1381380)",
+                agent_id,
+                certificate_timeout,
+            )
         body = {
             "agent": agent_id,
             "connectors": list(connectors or []),
@@ -318,6 +334,20 @@ class AgentsAPI(BaseAPI):
         }
         resp = self.client.request("POST", _AGENT_INSTALLER, data=body)
         return resp.content
+
+    def _wait_for_certificate(self, agent_id: str, timeout: float, interval: float = 3.0) -> bool:
+        """True once the agent record holds its client certificate (it is issued a few seconds after creation)."""
+        deadline = time.monotonic() + timeout
+        while True:
+            try:
+                record = self.get(agent_id)
+                if (record.model_dump() if hasattr(record, "model_dump") else dict(record)).get("clientCert"):
+                    return True
+            except Exception:  # noqa: BLE001 - an unreadable record must not block a download
+                return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(interval)
 
     def install_connector(
         self,

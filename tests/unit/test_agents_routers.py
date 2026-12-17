@@ -109,9 +109,14 @@ def test_agents_delete_uses_no_body():
     assert c.calls[-1] == ("DELETE", "/api/3/agents/ag-1", None)
 
 
-def test_agents_installer_returns_bytes():
+def test_agents_installer_returns_bytes(monkeypatch):
+    from pyfsr.api import agents as agents_mod
+
+    monkeypatch.setattr(agents_mod, "resolve_agent_id", lambda client, a: a)
     c = RecordingClient(raw=b"MZ\x00binary-bundle")
-    out = AgentsAPI(c).installer("a1", connectors=["cyops_utilities"])
+    api = AgentsAPI(c)
+    api._wait_for_certificate = lambda agent_id, timeout, interval=3.0: True
+    out = api.installer("a1", connectors=["cyops_utilities"])
     assert out == b"MZ\x00binary-bundle"
     method, endpoint, data = c.calls[-1]
     assert method == "POST" and endpoint == "/api/integration/agent-installer/?format=json"
@@ -277,3 +282,36 @@ def test_routers_delete_accepts_iri_uuid_and_record():
     assert [call[1].rsplit("/", 1)[-1] for call in c.calls] == ["abc", "def", "ghi"]
     with pytest.raises(ValueError):
         RoutersAPI(c).delete("")
+
+
+def test_installer_waits_for_the_client_certificate_before_downloading(monkeypatch):
+    """Mantis 1381380: a bundle fetched before the certificate exists carries the CA only and never connects."""
+    from types import SimpleNamespace
+
+    from pyfsr.api import agents as agents_mod
+
+    monkeypatch.setattr(agents_mod, "resolve_agent_id", lambda client, a: a)
+    monkeypatch.setattr(agents_mod.time, "sleep", lambda s: None)
+    c = RecordingClient(raw=b"bundle")
+    api = AgentsAPI(c)
+    records = iter([SimpleNamespace(model_dump=lambda: {}), SimpleNamespace(model_dump=lambda: {"clientCert": "PEM"})])
+    reads = []
+    api.get = lambda ref: reads.append(ref) or next(records)
+    assert api.installer("edge-1") == b"bundle"
+    assert len(reads) == 2  # first read had no certificate, so it polled again before the download
+    assert c.calls[-1][0] == "POST"
+
+
+def test_installer_warns_but_still_downloads_when_no_certificate_appears(monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    from pyfsr.api import agents as agents_mod
+
+    monkeypatch.setattr(agents_mod, "resolve_agent_id", lambda client, a: a)
+    monkeypatch.setattr(agents_mod.time, "sleep", lambda s: None)
+    c = RecordingClient(raw=b"bundle")
+    api = AgentsAPI(c)
+    api.get = lambda ref: SimpleNamespace(model_dump=lambda: {})
+    with caplog.at_level("WARNING"):
+        assert api.installer("edge-1", certificate_timeout=0.0) == b"bundle"
+    assert "1381380" in caplog.text

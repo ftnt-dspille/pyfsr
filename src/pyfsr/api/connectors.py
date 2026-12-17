@@ -2708,7 +2708,7 @@ class ConnectorsAPI(BaseAPI):
             )
         if config_id and agent:
             # The endpoint upserts on config_id, so an id that already belongs to another agent's
-            # configuration silently MOVES it to this agent (live-verified on 8.0.1): the other agent
+            # configuration silently MOVES it to this agent (live-verified on 8.0.1, Mantis 1381379): the other agent
             # loses its configuration and every playbook step naming it runs here instead.
             held = next(
                 (c for c in self.list_configurations(page_size=1000) if c.config_id == config_id),
