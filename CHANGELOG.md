@@ -9,6 +9,9 @@ All notable changes to this project will be documented in this file.
 - `client.playbooks.historical_run(run_id)` reads one archived run (`GET /api/wf/api/historical-workflows/<id>/`) as a typed `ArchivedRun`: `name`, `status`, `task_id`, `result` and the timing fields. A blank id raises `ValueError`; an id the box does not have raises `ResourceNotFoundError`. Read-only; verified against an 8.0.1 box.
 - `client.records("<module>").owners(ref, select_fields=[...])` lists the teams that own a record (`POST /api/3/<module>/<uuid>/owners/query`, FortiSOAR 8.0.1 API guide "Get Owners of an Entity"). It returns the team rows as dicts, and `select_fields` sends `__selectFields`. Only team-ownable modules answer (on an 8.0.1 box `tasks` does; `alerts`, `incidents` and `indicators` are refused with "does not support ownership"). Read-only; verified against an 8.0.1 box.
 
+### Fixed
+- `connectors.create_configuration` / `update_configuration` (and the upsert and default paths that use them) refuse a configuration whose secret was encrypted by another FortiSOAR. A read returns secrets as ciphertext (`AK<7>.0x<8 hex>.<data>`) encrypted with that appliance's key; written to a different box, the appliance stored it as-is and could never decrypt it. That configuration then could not be updated or deleted (both decrypt first), and every connector export on the box failed with HTTP 500, which broke Content Hub installs. The check runs only when a value looks like ciphertext: it reads the box's own key ids from its configurations and raises `ValueError` naming each foreign field, before anything is sent. Re-sending a box's own ciphertext (a read-modify-write on the same box) still works.
+
 ## [0.38.18]
 
 ### Added
