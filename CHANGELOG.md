@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `client.picklists.first_name()` reads one picklist name with a single-row request (`picklist_names?$limit=1`) and returns it, or `None` on an empty catalog. Unlike `list()` it downloads no values and caches nothing, so a caller can check that it may read the picklist catalog (a refusal raises the usual `PermissionError`) without the full bulk load (about 1.3 s on an 8.0.1 box with 91 picklists).
+
 ## [0.38.17]
 
 ### Added
