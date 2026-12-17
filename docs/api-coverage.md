@@ -15,15 +15,15 @@ Sources: `guide-8.0.1` FortiSOAR 8.0.1 API Guide (official, docs.fortinet.com); 
 
 | Area | Priority | Endpoints | covered | partial | generic | none | Confidence |
 |---|---|---:|---:|---:|---:|---:|---|
-| Records and modules (CRUD, fields, $-params) | customer-facing core | 10 | 1 | 0 | 9 | 0 | documented |
+| Records and modules (CRUD, fields, $-params) | customer-facing core | 10 | 2 | 0 | 8 | 0 | documented |
 | Bulk insert, update, delete, upsert | customer-facing | 8 | 6 | 0 | 1 | 1 | documented |
 | Query, aggregate, persisted queries, search | customer-facing core | 9 | 4 | 1 | 4 | 0 | documented |
-| Relationships, links, owners | customer-facing | 4 | 2 | 0 | 1 | 1 | documented |
+| Relationships, links, owners | customer-facing | 4 | 3 | 0 | 1 | 0 | documented |
 | Picklists and picklist names | customer-facing | 6 | 6 | 0 | 0 | 0 | documented |
 | Module metadata, staging, publish, view templates | lab-automation (module build) | 12 | 7 | 0 | 3 | 2 | documented |
 | Comments, attachments, files | customer-facing | 8 | 5 | 0 | 2 | 1 | documented |
 | Playbooks, collections, steps, routes, versions, groups | customer-facing core | 16 | 12 | 0 | 3 | 1 | documented |
-| Playbook execution: start, resume, retry, logs, history, triggers | customer-facing core | 22 | 16 | 0 | 0 | 6 | documented |
+| Playbook execution: start, resume, retry, logs, history, triggers | customer-facing core | 22 | 17 | 0 | 0 | 5 | documented |
 | Manual input and approvals (awaiting runs) | customer-facing | 4 | 4 | 0 | 0 | 0 | documented |
 | Scheduled playbooks | customer-facing | 1 | 1 | 0 | 0 | 0 | documented |
 | Connectors: install, configurations, execute, healthcheck | customer-facing core | 19 | 17 | 0 | 0 | 2 | documented |
@@ -47,9 +47,9 @@ Sources: `guide-8.0.1` FortiSOAR 8.0.1 API Guide (official, docs.fortinet.com); 
 | AI agents, LLM configs, MCP servers, investigations | customer-facing (FortiAI) and lab-automation | 21 | 20 | 0 | 1 | 0 | canonical-docs |
 | TAXII, threat-intel feeds, indicator ingestion, MITRE | customer-facing | 9 | 3 | 0 | 5 | 1 | documented |
 | Tasks and approvals | customer-facing | 5 | 0 | 0 | 5 | 0 | live-box-docs |
-| System status, statistics, version, feature access | lab-automation | 7 | 3 | 0 | 3 | 1 | documented |
+| System status, statistics, version, feature access | lab-automation | 7 | 4 | 0 | 2 | 1 | documented |
 | Jinja render and validation | lab-automation | 1 | 1 | 0 | 0 | 0 | canonical-docs |
-| **Total** | | **293** | **186** | **1** | **57** | **49** | |
+| **Total** | | **293** | **190** | **1** | **55** | **47** | |
 
 ## Findings and ranked gaps
 
@@ -82,7 +82,7 @@ Generic CRUD on every collection. pyfsr serves it through the generic records(mo
 | `POST /api/3/{collection}/{uuid}/restore` | pyfsr-only (unverified) | covered | `fsr.user_settings.clear_view_template`, `fsr.user_settings.delete`, `fsr.user_settings.get_direct`, `fsr.user_settings.set`, `fsr.user_settings.set_view_template`, `fsr.widgets.config_fields`, `fsr.widgets.deploy`, `fsr.widgets.ensure_deployed`, `fsr.widgets.export`, `fsr.widgets.export_dashboard`, `fsr.widgets.publish` | Restore a soft-deleted record; the path is in pyfsr source. |
 | `GET /api/3/collections/{collection}` | live-box-docs (box-verified) | generic | generic: `fsr.alerts.delete`, `fsr.alerts.get` | Hydra collection listing with contexts (/api/3/contexts/{Model} also documented). |
 | `GET /api/3/contexts/{Model}` | guide-8.0.1 (documented) | generic | generic: `fsr.alerts.delete`, `fsr.alerts.get` | Hydra @context per model. |
-| `GET /api/3/docs.jsonld` | live-box-docs (box-verified) | generic | generic: `fsr.alerts.create`, `fsr.alerts.list` | API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs(). |
+| `GET /api/3/docs.jsonld` | live-box-docs (box-verified) | covered | `fsr.system.api_docs` | API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs(). |
 
 ### Bulk insert, update, delete, upsert
 
@@ -123,7 +123,7 @@ Generic CRUD on every collection. pyfsr serves it through the generic records(mo
 |---|---|---|---|---|
 | `GET /api/3/{collection}/{uuid}/{relationship}` | guide-8.0.1 (documented) | covered | `fsr.records(module).comments`, `fsr.user_settings.clear_view_template`, `fsr.user_settings.delete`, `fsr.user_settings.get_direct`, `fsr.user_settings.set`, `fsr.user_settings.set_view_template`, `fsr.widgets.config_fields`, `fsr.widgets.deploy`, `fsr.widgets.ensure_deployed`, `fsr.widgets.export`, `fsr.widgets.export_dashboard`, `fsr.widgets.publish` | Related collection of a record. |
 | `PUT /api/3/{collection}/{uuid}` | guide-8.0.1 (documented) | generic | generic: `fsr.agents.create`, `fsr.agents.delete` | Body __link / __unlink add or remove related IRIs. |
-| `POST /api/3/{collection}/{uuid}/owners/query` | guide-8.0.1 (documented) | none | - | Owners of a record (introduced in 8.0.1). |
+| `POST /api/3/{collection}/{uuid}/owners/query` | guide-8.0.1 (documented) | covered | `fsr.records(module).owners` | Owners of a record (introduced in 8.0.1). |
 | `GET /api/3/{collection}/{uuid}/comments` | canonical-docs (documented) | covered | `fsr.records(module).comments`, `fsr.user_settings.clear_view_template`, `fsr.user_settings.delete`, `fsr.user_settings.get_direct`, `fsr.user_settings.set`, `fsr.user_settings.set_view_template`, `fsr.widgets.config_fields`, `fsr.widgets.deploy`, `fsr.widgets.ensure_deployed`, `fsr.widgets.export`, `fsr.widgets.export_dashboard`, `fsr.widgets.publish` | Comments on a record (used by pyfsr comments.list). |
 
 ### Picklists and picklist names
@@ -208,8 +208,8 @@ Generic CRUD on every collection. pyfsr serves it through the generic records(mo
 | `POST /api/wf/api/workflows/{pk}/approval/` | canonical-docs (documented) | none | - |  |
 | `GET /api/wf/api/workflows/` | guide-8.0.1 (documented) | covered | `fsr.manual_input.answer`, `fsr.manual_input.approve`, `fsr.manual_input.reject`, `fsr.manual_input.resume`, `fsr.playbooks.resume`, `fsr.playbooks.retry`, `fsr.playbooks.start`, `fsr.schedules.audit` | Recent execution logs; filters status, template_iri, records, created_after. |
 | `GET /api/wf/api/workflows/{id}/` | guide-8.0.1 (documented) | covered | `fsr.playbooks.child_runs`, `fsr.playbooks.count`, `fsr.playbooks.diagnose_run`, `fsr.playbooks.has_async_children`, `fsr.playbooks.log_list`, `fsr.playbooks.run_and_wait`, `fsr.playbooks.run_env`, `fsr.playbooks.run_failure`, `fsr.playbooks.run_tree`, `fsr.playbooks.search_executions`, `fsr.playbooks.status`, `fsr.playbooks.step_status`, `fsr.playbooks.step_timeline`, `fsr.playbooks.terminate`, `fsr.playbooks.trigger`, `fsr.playbooks.wait`, `fsr.playbooks.wait_for_task` | Detail, with step_detail=true for step rows. |
-| `GET /api/wf/api/historical-workflows/` | guide-8.0.1 (documented) | covered | `fsr.schedules.audit` |  |
-| `GET /api/wf/api/historical-workflows/{id}/` | guide-8.0.1 (documented) | none | - |  |
+| `GET /api/wf/api/historical-workflows/` | guide-8.0.1 (documented) | covered | `fsr.playbooks.historical_run`, `fsr.schedules.audit` |  |
+| `GET /api/wf/api/historical-workflows/{id}/` | guide-8.0.1 (documented) | covered | `fsr.playbooks.historical_run` |  |
 | `POST /api/wf/api/workflows/log_list/` | guide-8.0.1 (documented) | covered | `fsr.playbooks.child_runs`, `fsr.playbooks.diagnose_run`, `fsr.playbooks.has_async_children`, `fsr.playbooks.log_list`, `fsr.playbooks.run_and_wait`, `fsr.playbooks.run_env`, `fsr.playbooks.run_failure`, `fsr.playbooks.run_tree`, `fsr.playbooks.search_executions`, `fsr.playbooks.status`, `fsr.playbooks.step_status`, `fsr.playbooks.step_timeline`, `fsr.playbooks.terminate`, `fsr.playbooks.trigger`, `fsr.playbooks.wait`, `fsr.playbooks.wait_for_task` | Log list by task or template. |
 | `GET /api/wf/api/workflows/count` | guide-8.0.1 (documented) | covered | `fsr.playbooks.count` | Counts, logs=all for recent and historical. |
 | `POST /api/wf/api/query/workflow_logs/` | guide-8.0.1 (documented) | covered | `fsr.playbooks.query_logs` |  |
@@ -585,8 +585,8 @@ Generic CRUD on every collection. pyfsr serves it through the generic records(mo
 | `GET /api/version` | guide-8.0.1 (documented) | covered | `fsr.supports_native_mcp`, `fsr.system.version`, `fsr.version`, `fsr.version_tuple` | Public, no auth. |
 | `GET /api/3/statistics` | backend-inventory (unverified) | generic | generic: `fsr.alerts.create`, `fsr.alerts.list` | Live collection statistic. |
 | `GET /api/3/system_statuses` | live-box-docs (box-verified) | generic | generic: `fsr.alerts.create`, `fsr.alerts.list` |  |
-| `GET /api/3/docs.jsonld` | live-box-docs (box-verified) | generic | generic: `fsr.alerts.create`, `fsr.alerts.list` | API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs(). |
-| `GET /api/3/` | live-box-docs (box-verified) | covered | `fsr.alerts.create`, `fsr.alerts.delete`, `fsr.alerts.get`, `fsr.alerts.list`, `fsr.alerts.update`, `fsr.api_keys.ensure_team`, `fsr.api_keys.grants`, `fsr.comments.create`, `fsr.comments.delete`, `fsr.comments.get`, `fsr.comments.list`, `fsr.comments.update`, `fsr.modules_admin.delete_module`, `fsr.modules_admin.get_or_create_module`, `fsr.modules_admin.get_or_create_module_from_metadata`, `fsr.modules_admin.publish`, `fsr.modules_admin.wait_for_settle`, `fsr.playbooks.upsert_playbooks`, `fsr.records(module).comments`, `fsr.records(module).count`, `fsr.records(module).create`, `fsr.records(module).create_and_wait`, `fsr.records(module).delete`, `fsr.records(module).delete_many`, `fsr.records(module).exists`, `fsr.records(module).first`, `fsr.records(module).get`, `fsr.records(module).get_many`, `fsr.records(module).get_or_create`, `fsr.records(module).iterate`, `fsr.records(module).link`, `fsr.records(module).list`, `fsr.records(module).restore`, `fsr.records(module).restore_if_deleted`, `fsr.records(module).search`, `fsr.records(module).unlink`, `fsr.records(module).update`, `fsr.records(module).upsert`, `fsr.records(module).verify_write`, `fsr.records(module).wait_for`, `fsr.saml.set_defaults`, `fsr.saml.set_role_mapping`, `fsr.search.search`, `fsr.supports_native_mcp`, `fsr.version`, `fsr.version_tuple` | Entrypoint: 121 collections on box 92. |
+| `GET /api/3/docs.jsonld` | live-box-docs (box-verified) | covered | `fsr.system.api_docs` | API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs(). |
+| `GET /api/3/` | live-box-docs (box-verified) | covered | `fsr.alerts.create`, `fsr.alerts.delete`, `fsr.alerts.get`, `fsr.alerts.list`, `fsr.alerts.update`, `fsr.api_keys.ensure_team`, `fsr.api_keys.grants`, `fsr.comments.create`, `fsr.comments.delete`, `fsr.comments.get`, `fsr.comments.list`, `fsr.comments.update`, `fsr.modules_admin.delete_module`, `fsr.modules_admin.get_or_create_module`, `fsr.modules_admin.get_or_create_module_from_metadata`, `fsr.modules_admin.publish`, `fsr.modules_admin.wait_for_settle`, `fsr.playbooks.upsert_playbooks`, `fsr.records(module).comments`, `fsr.records(module).count`, `fsr.records(module).create`, `fsr.records(module).create_and_wait`, `fsr.records(module).delete`, `fsr.records(module).delete_many`, `fsr.records(module).exists`, `fsr.records(module).first`, `fsr.records(module).get`, `fsr.records(module).get_many`, `fsr.records(module).get_or_create`, `fsr.records(module).iterate`, `fsr.records(module).link`, `fsr.records(module).list`, `fsr.records(module).owners`, `fsr.records(module).restore`, `fsr.records(module).restore_if_deleted`, `fsr.records(module).search`, `fsr.records(module).unlink`, `fsr.records(module).update`, `fsr.records(module).upsert`, `fsr.records(module).verify_write`, `fsr.records(module).wait_for`, `fsr.saml.set_defaults`, `fsr.saml.set_role_mapping`, `fsr.search.search`, `fsr.supports_native_mcp`, `fsr.version`, `fsr.version_tuple` | Entrypoint: 121 collections on box 92. |
 | `GET /api/permissions/{module}/{action}` | backend-inventory (unverified) | none | - | Current user's effective permissions (the current route is /api/permissions/current, covered by fsr.system.permissions). |
 | `GET /api/permissions/current` | backend-inventory (unverified) | covered | `fsr.system.permissions` | Current user's effective permission set. |
 

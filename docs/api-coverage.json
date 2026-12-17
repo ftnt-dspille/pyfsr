@@ -29,8 +29,8 @@
       "note": "Generic CRUD on every collection. pyfsr serves it through the generic records(module) RecordSet, so every module is covered without a named method.",
       "endpoints": 10,
       "counts": {
-        "covered": 1,
-        "generic": 9
+        "covered": 2,
+        "generic": 8
       }
     },
     {
@@ -64,9 +64,8 @@
       "confidence": "documented",
       "endpoints": 4,
       "counts": {
-        "covered": 2,
-        "generic": 1,
-        "none": 1
+        "covered": 3,
+        "generic": 1
       }
     },
     {
@@ -122,8 +121,8 @@
       "confidence": "documented",
       "endpoints": 22,
       "counts": {
-        "covered": 16,
-        "none": 6
+        "covered": 17,
+        "none": 5
       }
     },
     {
@@ -380,8 +379,8 @@
       "confidence": "documented",
       "endpoints": 7,
       "counts": {
-        "covered": 3,
-        "generic": 3,
+        "covered": 4,
+        "generic": 2,
         "none": 1
       }
     },
@@ -663,6 +662,7 @@
         "fsr.solution_packs.uninstall",
         "fsr.solution_packs.wait_for_install",
         "fsr.supports_native_mcp",
+        "fsr.system.api_docs",
         "fsr.system_queries.create",
         "fsr.system_queries.delete",
         "fsr.system_queries.ensure",
@@ -1018,6 +1018,7 @@
         "fsr.solution_packs.uninstall",
         "fsr.solution_packs.wait_for_install",
         "fsr.supports_native_mcp",
+        "fsr.system.api_docs",
         "fsr.system_queries.create",
         "fsr.system_queries.delete",
         "fsr.system_queries.ensure",
@@ -1252,6 +1253,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -1489,6 +1491,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -1727,6 +1730,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -1965,6 +1969,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2103,6 +2108,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2137,6 +2143,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2156,7 +2163,9 @@
       "source": "live-box-docs",
       "note": "API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs().",
       "confidence": "box-verified",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.system.api_docs"
+      ],
       "pyfsr_generic": [
         "fsr.alerts.create",
         "fsr.alerts.list",
@@ -2192,7 +2201,7 @@
         "fsr.version",
         "fsr.version_tuple"
       ],
-      "coverage": "generic"
+      "coverage": "covered"
     },
     {
       "area": "bulk",
@@ -2218,6 +2227,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2252,6 +2262,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2289,6 +2300,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2325,6 +2337,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2365,6 +2378,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2408,6 +2422,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -2974,6 +2989,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -3074,9 +3090,11 @@
       "source": "guide-8.0.1",
       "note": "Owners of a record (introduced in 8.0.1).",
       "confidence": "documented",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.records(module).owners"
+      ],
       "pyfsr_generic": [],
-      "coverage": "none"
+      "coverage": "covered"
     },
     {
       "area": "relationships",
@@ -3387,6 +3405,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -3428,6 +3447,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -3590,6 +3610,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4124,6 +4145,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4259,6 +4281,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4480,6 +4503,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4671,6 +4695,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -4755,6 +4780,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -5104,6 +5130,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -5219,6 +5246,7 @@
       "source": "guide-8.0.1",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.playbooks.historical_run",
         "fsr.schedules.audit"
       ],
       "pyfsr_generic": [],
@@ -5230,9 +5258,11 @@
       "path": "/api/wf/api/historical-workflows/{id}/",
       "source": "guide-8.0.1",
       "confidence": "documented",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.playbooks.historical_run"
+      ],
       "pyfsr_generic": [],
-      "coverage": "none"
+      "coverage": "covered"
     },
     {
       "area": "playbook_runs",
@@ -6415,6 +6445,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6453,6 +6484,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6496,6 +6528,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6706,6 +6739,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6760,6 +6794,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -6914,6 +6949,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -7059,6 +7095,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -7100,6 +7137,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -7492,6 +7530,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -7833,6 +7872,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8208,6 +8248,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8661,6 +8702,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8694,6 +8736,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8727,6 +8770,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8761,6 +8805,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8795,6 +8840,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8917,6 +8963,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -8950,6 +8997,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -9427,6 +9475,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -9460,6 +9509,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -9775,6 +9825,7 @@
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).unlink",
@@ -10891,7 +10942,9 @@
       "source": "live-box-docs",
       "note": "API Platform JSON-LD docs (every collection, its properties and verbs). Read by system.api_docs().",
       "confidence": "box-verified",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.system.api_docs"
+      ],
       "pyfsr_generic": [
         "fsr.alerts.create",
         "fsr.alerts.list",
@@ -10927,7 +10980,7 @@
         "fsr.version",
         "fsr.version_tuple"
       ],
-      "coverage": "generic"
+      "coverage": "covered"
     },
     {
       "area": "system_status",
@@ -10969,6 +11022,7 @@
         "fsr.records(module).iterate",
         "fsr.records(module).link",
         "fsr.records(module).list",
+        "fsr.records(module).owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).search",
@@ -12908,6 +12962,13 @@
         "/api/wf/api/workflows/log_list"
       ],
       "summary": "Whether a run dispatched async sub-playbook children."
+    },
+    "fsr.playbooks.historical_run": {
+      "paths": [
+        "/api/wf/api/historical-workflows",
+        "/api/wf/api/historical-workflows/*"
+      ],
+      "summary": "Read one archived run: ``GET /api/wf/api/historical-workflows/<id>/``."
     },
     "fsr.playbooks.historical_steps": {
       "paths": [
@@ -15749,6 +15810,12 @@
       ],
       "summary": "Partially update an API-key binding (``PUT /api/3/api_keys/{uuid}``)."
     },
+    "fsr.system.api_docs": {
+      "paths": [
+        "/api/3/docs.jsonld"
+      ],
+      "summary": "The appliance's own API contract: each collection with its verbs and fields."
+    },
     "fsr.system.cluster_health": {
       "paths": [
         "/api/auth/cluster/health"
@@ -16165,6 +16232,15 @@
         "/api/3/*"
       ],
       "summary": "List one page of a module's records, unfiltered (``GET /api/3/<module>``); use :meth:`query` to filter."
+    },
+    "fsr.records(module).owners": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*/*",
+        "POST /api/3/*/*/owners/query"
+      ],
+      "summary": "List the teams that own a record (``POST /api/3/<module>/<uuid>/owners/query``)."
     },
     "fsr.records(module).prepare_values": {
       "paths": [],
