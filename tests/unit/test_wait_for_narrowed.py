@@ -24,3 +24,19 @@ def test_query_object_is_copied():
     q = Query().eq("name", "x")
     RecordSet._narrowed(q, fields=["uuid"], created_after=None)
     assert q._select is None
+
+
+def test_deep_draft_check_reads_attributes_from_one_list():
+    from unittest.mock import MagicMock
+
+    from pyfsr.api.modules_admin import ModulesAdminAPI
+
+    client = MagicMock()
+    client.get.return_value = {
+        "hydra:member": [
+            {"type": "goodmod", "uuid": "u1", "attributes": [{"name": "ok_field"}, {"name": "Bad Field"}]},
+        ]
+    }
+    problems = ModulesAdminAPI(client).find_invalid_drafts(deep=True)
+    assert [(p.module, p.field) for p in problems] == [("goodmod", "Bad Field")]
+    assert client.get.call_count == 1
