@@ -38,15 +38,20 @@ Example:
 
 from __future__ import annotations
 
+import json
 import logging
 import re
+import time
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel
 
 from ..exceptions import APIError, FortiSOARException
-from ..models._agents import Agent, AgentConnectorStatus, AgentHeartbeat, Router
+from ..models._agents import Agent, AgentConnectorHotpatch, AgentConnectorStatus, AgentHeartbeat, Router
 from ..pagination import extract_members
+from .agent_host import AgentHost
 from .api_keys import DEFAULT_TEAM
 from .base import BaseAPI
 
@@ -421,17 +426,13 @@ class AgentsAPI(BaseAPI):
             raise APIError(
                 f"agent {agent_id} already has {name} {', '.join(others)}; installing {version} over it breaks the "
                 "connector on that agent (FortiSOC 8.0.1, Mantis 1381266): the tenant drops the agent's configuration "
-                "and every action fails with 'Operation matching query does not exist'. Upgrade it this way instead: "
-                f"(1) on the agent run `cd /opt/cyops-integrations/integrations && sudo -u fortisoar "
-                f"../.env/bin/python "
-                f"manage.py deleteconnector {name} {others[-1]}` (Docker agent: inside the agent container), which "
-                f"also "
-                "removes the tenant's record; (2) call install_connector() again for the new version; (3) re-create "
-                "the "
-                "configuration with connectors.create_configuration(..., agent=<agent>, config_id=<the old config_id>) "
-                "so playbooks keep working. For a code-only fix, keep the version and replace the .py files in "
-                f"/opt/cyops/configs/integrations/connectors/{name}_<version>/ on the agent, then restart "
-                "cyops-integrations-agent."
+                "and every action fails with 'Operation matching query does not exist'. Upgrade it through the agent "
+                "instead: agents.upgrade_connector(agent, name=..., version=..., host=AgentHost.ssh(<agent host>, "
+                "container=<docker container or None>)) snapshots the configurations, removes the old version on the "
+                "agent, installs the new one and re-creates the configurations under their config_id. For a code-only "
+                "fix keep the version and use agents.hotpatch_connector(...). By hand: run `manage.py deleteconnector "
+                f"{name} {others[-1]}` on the agent, then install the new version, then re-create the configuration "
+                "with its old config_id."
             )
 
     def upgrade_connector(
@@ -441,8 +442,38 @@ class AgentsAPI(BaseAPI):
         name: str,
         version: str | None = None,
         rpm_full_name: str | None = None,
+        host: AgentHost | None = None,
+        reinstall: bool = False,
+        dry_run: bool = False,
+        timeout: float = 300.0,
+        interval: float = 5.0,
     ) -> dict[str, Any]:
         """Upgrade an installed connector on a remote agent to ``version``.
+
+        **Pass ``host=`` on 8.0.1.** The tenant's own upgrade route leaves the agent's connector broken there
+        (Mantis 1381266), so with an :class:`~pyfsr.api.agent_host.AgentHost` (SSH to the agent, or to the Docker
+        host that runs it) this does the upgrade that works, proven on Docker 8.0.1 and bash 7.6.6 agents:
+
+        1. snapshot the connector's configurations on that agent (secrets stay encrypted);
+        2. ``manage.py deleteconnector`` on the agent for the old version(s) (this also drops the tenant's record);
+        3. install ``version`` on the agent from the tenant and wait for its operations to be stored;
+        4. re-create every configuration under its original ``config_id`` so playbooks keep working.
+
+        Nothing is deleted until the agent, the tenant's copy of ``version`` and the SSH route all check out. If
+        a step after the delete fails, the snapshot is written to a 0600 file named in the error. ``dry_run=True``
+        returns the plan and changes nothing. ``reinstall=True`` also replaces ``version`` itself when the agent
+        already holds it: the recovery for an agent an earlier in-place upgrade broke. Returns a summary dict.
+
+        Without ``host`` this calls the tenant's route, which is refused when the agent already holds another
+        version (see :meth:`install_connector`).
+
+        Example:
+            >>> client = demo_client()
+            >>> host = AgentHost.ssh("svc-01.example.com", user="admin", container="edge-1_agent")  # doctest: +SKIP
+            >>> client.agents.upgrade_connector(
+            ...     "edge-1", name="cyops_utilities", version="3.8.0", host=host
+            ... )  # doctest: +SKIP
+            {'agent': '...', 'connector': 'cyops_utilities', 'from': ['3.7.1'], 'to': '3.8.0', 'upgraded': True}
 
         ``PUT /api/integration/install-connector/``. On 8.0.0 the route rejects a
         body without an rpm name -- 400 ``Invalid Input :: No connector rpm name
@@ -464,6 +495,17 @@ class AgentsAPI(BaseAPI):
             raise ValueError("upgrade_connector() requires a non-empty agent_id")
         agent_id = resolve_agent_id(self.client, agent_id)
         version = resolve_installed_connector_version(self.client, name, version)
+        if host is not None:
+            return self._upgrade_via_host(
+                agent_id,
+                name,
+                version,
+                host,
+                reinstall=reinstall,
+                dry_run=dry_run,
+                timeout=timeout,
+                interval=interval,
+            )
         self._refuse_in_place_upgrade(agent_id, name, version)
         body = {
             "name": name,
@@ -473,6 +515,203 @@ class AgentsAPI(BaseAPI):
         }
         return _agent_call("upgrade", agent_id, name, version, lambda: self.client.put(_INSTALL_CONNECTOR, data=body))
 
+    # ---------------------------------------------------------- agent-side stopgap (SSH to the agent)
+    def _agent_rows(self, agent_id: str, name: str, version: str) -> list[AgentConnectorStatus]:
+        try:
+            return self.connector_install_status(name, version, agent_id=agent_id)
+        except Exception:  # noqa: BLE001 - an unreadable status is treated as "no record"
+            return []
+
+    @staticmethod
+    def _wait_until(check: Callable[[], bool], what: str, *, timeout: float, interval: float) -> None:
+        deadline = time.monotonic() + timeout
+        while not check():
+            if time.monotonic() > deadline:
+                raise APIError(f"timed out after {timeout:.0f}s waiting for {what}")
+            time.sleep(interval)
+
+    def _versions_on_agent(self, agent_id: str, name: str, version: str, host: AgentHost) -> list[str]:
+        """Versions of ``name`` the agent holds: the tenant's records plus the folders on the agent's disk."""
+        held = {r.conn_version for r in self._agent_rows(agent_id, name, version) if r.conn_version}
+        listing = host.run(f"ls {host.connectors_dir}")
+        prefix = re.compile(rf"^{re.escape(name)}_(\d+(?:_\d+)*)$")
+        for entry in listing.stdout.split() if listing.ok else []:
+            m = prefix.match(entry)
+            if m:
+                held.add(m.group(1).replace("_", "."))
+        return sorted(held)
+
+    def _upgrade_via_host(
+        self,
+        agent_id: str,
+        name: str,
+        version: str,
+        host: AgentHost,
+        *,
+        reinstall: bool,
+        dry_run: bool,
+        timeout: float,
+        interval: float,
+    ) -> dict[str, Any]:
+        from .connectors import _save_config_snapshot  # local: connectors imports this module
+
+        connectors = self.client.connectors
+        # Preflight: everything that can be checked without changing anything.
+        if not host.run("test -x ../.env/bin/python && test -f manage.py").ok:
+            raise APIError(f"{host.label} does not look like an agent (no integrations environment found)")
+        if not self.is_alive(agent_id, timeout=30.0):
+            raise APIError(f"agent {agent_id} does not answer its heartbeat; bring it back before upgrading {name}")
+        held = self._versions_on_agent(agent_id, name, version, host)
+        old = [v for v in held if v != version or reinstall]
+        snapshot = [c for c in connectors._snapshot_configurations(name) if c.get("agent") == agent_id]
+        plan = {
+            "agent": agent_id,
+            "connector": name,
+            "from": old,
+            "to": version,
+            "configurations": [c["name"] for c in snapshot],
+        }
+        if dry_run:
+            return {**plan, "dry_run": True}
+        if not old:
+            if version in held:
+                return {
+                    **plan,
+                    "upgraded": False,
+                    "note": f"agent already has {name} {version}; reinstall=True replaces it",
+                }
+            self.install_connector(agent_id, name=name, version=version)
+            self._wait_stored(agent_id, name, version, timeout=timeout, interval=interval)
+            return {**plan, "upgraded": True, "restored_configurations": []}
+
+        removed: list[str] = []
+        try:
+            for v in old:
+                host.delete_connector(name, v)
+                removed.append(v)
+            self._wait_until(
+                lambda: not self._agent_rows(agent_id, name, version),
+                "the tenant to drop its record of the old version",
+                timeout=timeout,
+                interval=interval,
+            )
+            if version in removed:
+                # A reinstall of the same version: the agent's workers still hold the old module under the same
+                # name, so restart the agent service or the new files are never imported.
+                host.restart_agent()
+                if not self.is_alive(agent_id, timeout=180.0):
+                    raise APIError(f"agent {agent_id} did not answer its heartbeat after the restart")
+            self.install_connector(agent_id, name=name, version=version)
+            operations = self._wait_stored(agent_id, name, version, timeout=timeout, interval=interval)
+            restored = []
+            for cfg in snapshot:
+                connectors._recreate_snapshot_configuration(name, version, cfg)
+                restored.append(cfg["config_id"])
+            connectors.clear_cache()
+        except Exception as err:  # noqa: BLE001 - whatever failed, the configurations must not be lost
+            path = _save_config_snapshot(name, snapshot) if snapshot else None
+            backup = f" The agent's configurations are saved in {path}." if path else ""
+            raise APIError(
+                f"upgrading {name} on agent {agent_id} stopped after removing {removed or 'nothing'}: {err}.{backup}"
+            ) from err
+        return {
+            **plan,
+            "upgraded": True,
+            "removed": removed,
+            "restored_configurations": restored,
+            "operations": operations,
+        }
+
+    def _wait_stored(self, agent_id: str, name: str, version: str, *, timeout: float, interval: float) -> int:
+        """Wait until the tenant has the agent's ``version`` row Completed WITH its operations; returns their count."""
+        found: dict[str, int] = {}
+
+        def stored() -> bool:
+            for row in self._agent_rows(agent_id, name, version):
+                if row.conn_version == version and row.status == "Completed" and row.conn_id is not None:
+                    ops = dict(self.client.connectors.connector_detail(row.conn_id)).get("operations") or []
+                    if ops:
+                        found["ops"] = len(ops)
+                        return True
+            return False
+
+        self._wait_until(
+            stored,
+            f"{name} {version} to be installed on the agent with its operations stored on the tenant",
+            timeout=timeout,
+            interval=interval,
+        )
+        return found["ops"]
+
+    def hotpatch_connector(
+        self,
+        agent_id: str,
+        *,
+        name: str,
+        version: str,
+        source: str | Path,
+        host: AgentHost,
+        restart: bool = True,
+    ) -> AgentConnectorHotpatch:
+        """Ship a code-only fix to a connector already on an agent, keeping its version number.
+
+        Copies the ``.py`` files of ``source`` (the connector's folder) over the agent's copy of ``name``
+        ``version`` and restarts the agent service. The tenant sees nothing, so the agent's record, its
+        configurations and their ``config_id`` s stay as they are: the safe way to deliver a fix on 8.0.1.
+
+        Refused (``ValueError``) when ``source`` is not that version, when the agent does not hold it, or when
+        ``info.json`` operations / configuration fields or ``requirements.txt`` differ from the agent's copy:
+        those need a real new version (:meth:`upgrade_connector` with ``host=``).
+
+        Example:
+            >>> client = demo_client()
+            >>> host = AgentHost.ssh("svc-01.example.com", user="admin", container="edge-1_agent")  # doctest: +SKIP
+            >>> client.agents.hotpatch_connector(
+            ...     "edge-1", name="fortinet-socaas", version="1.1.11", source="./connector-fortinet-socaas", host=host
+            ... )  # doctest: +SKIP
+            AgentConnectorHotpatch(agent='...', connector='fortinet-socaas', version='1.1.11', ...)
+        """
+        agent_id = resolve_agent_id(self.client, agent_id)
+        src = Path(source).expanduser()
+        local_info = json.loads((src / "info.json").read_text())
+        if local_info.get("version") != version or local_info.get("name") != name:
+            raise ValueError(
+                f"{src} is {local_info.get('name')} {local_info.get('version')}, not {name} {version}; "
+                "a hot-patch keeps the installed version number"
+            )
+        held = {r.conn_version for r in self._agent_rows(agent_id, name, version)}
+        if version not in held or not host.has_connector(name, version):
+            raise ValueError(f"agent {agent_id} does not hold {name} {version}; install it first")
+        agent_info = host.read_info(name, version)
+        changed = [k for k in ("operations", "configuration") if local_info.get(k) != agent_info.get(k)]
+        if changed:
+            raise ValueError(
+                f"info.json {', '.join(changed)} differ from the agent's copy of {name} {version}: new actions, "
+                "parameters or configuration fields cannot be hot-patched. Use upgrade_connector(..., host=...) "
+                "with a new version."
+            )
+        local_req = src / "requirements.txt"
+        if local_req.is_file():
+            remote_req = host.run(f"cat {host.connector_dir(name, version)}/requirements.txt")
+            if remote_req.ok and remote_req.stdout.strip() != local_req.read_text().strip():
+                raise ValueError(
+                    "requirements.txt differs from the agent's copy; a hot-patch cannot install dependencies"
+                )
+        skip = {"tests", "test", "__pycache__", "scripts", "tools", "docs"}
+        files = {
+            str(p.relative_to(src)): p.read_bytes()
+            for p in sorted(src.rglob("*.py"))
+            if not (set(p.relative_to(src).parts) & skip) and not p.name.startswith("test_")
+        }
+        if not files:
+            raise ValueError(f"no .py files under {src}")
+        written = host.put_files(name, version, files)
+        if restart:
+            host.restart_agent()
+            if not self.is_alive(agent_id, timeout=180.0):
+                raise APIError(f"agent {agent_id} did not answer its heartbeat after the restart")
+        return AgentConnectorHotpatch(agent=agent_id, connector=name, version=version, files=written, restarted=restart)
+
     def uninstall_connector(
         self,
         agent_id: str,
@@ -480,8 +719,19 @@ class AgentsAPI(BaseAPI):
         name: str,
         version: str,
         rpm_full_name: str | None = None,
+        host: AgentHost | None = None,
+        restart: bool = True,
+        timeout: float = 300.0,
+        interval: float = 5.0,
     ) -> dict[str, Any]:
         """Uninstall a connector from a remote agent.
+
+        On 8.0.1 the tenant's route cannot uninstall a connector that was uploaded as a ``.tgz`` (Mantis 1381267:
+        the request reaches the agent without a name and the row hangs in "Uninstallation in Progress"). Pass
+        ``host=`` (an :class:`~pyfsr.api.agent_host.AgentHost`) to do it on the agent instead:
+        ``manage.py deleteconnector``, which also removes the tenant's record, then restarts the agent service
+        (``restart=False`` skips that) so installing the same version again later imports fresh code. Without
+        ``host`` the route below is used.
 
         ``DELETE /api/integration/install-connector/`` with ``{name, version,
         agent_id, rpm_full_name}``. On 8.0.0 the route rejects a body without an
@@ -505,6 +755,26 @@ class AgentsAPI(BaseAPI):
         if not isinstance(version, str) or not version.strip() or not name:
             raise ValueError("uninstall_connector() requires name and a non-empty version")
         agent_id = resolve_agent_id(self.client, agent_id)
+        if host is not None:
+            if not host.has_connector(name, version):
+                raise ValueError(f"{host.label} does not hold {name} {version}")
+            out = host.delete_connector(name, version)
+            if restart:
+                host.restart_agent()  # a later install of this version would otherwise import the cached module
+            self._wait_until(
+                lambda: not any(r.conn_version == version for r in self._agent_rows(agent_id, name, version)),
+                "the tenant to drop its record of the connector",
+                timeout=timeout,
+                interval=interval,
+            )
+            return {
+                "result": "Success",
+                "via": "agent",
+                "agent": agent_id,
+                "connector": name,
+                "version": version,
+                "output": out,
+            }
         body = {
             "name": name,
             "version": version,

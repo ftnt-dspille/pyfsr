@@ -1096,6 +1096,22 @@ class ConnectorsAPI(BaseAPI):
             page += 1
         return out
 
+    def _recreate_snapshot_configuration(self, connector: str, version: str, cfg: dict[str, Any]) -> Any:
+        """Re-create one snapshot record (:meth:`_snapshot_configurations`) under its original ``config_id``."""
+        return self.create_configuration(
+            connector,
+            cfg["config"],
+            name=cfg["name"] or cfg["config_id"],
+            version=version,
+            default=bool(cfg["default"]),
+            config_id=cfg["config_id"],
+            agent=cfg["agent"],
+            teams=cfg["teams"] or None,
+            validate=False,
+            autofill=False,
+            refuse_unknown=False,
+        )
+
     def _restore_missing_configurations(
         self,
         connector: str,
@@ -1133,19 +1149,7 @@ class ConnectorsAPI(BaseAPI):
             if cfg["config_id"] in present:
                 continue
             try:
-                self.create_configuration(
-                    connector,
-                    cfg["config"],
-                    name=cfg["name"] or cfg["config_id"],
-                    version=version,
-                    default=bool(cfg["default"]),
-                    config_id=cfg["config_id"],
-                    agent=cfg["agent"],
-                    teams=cfg["teams"] or None,
-                    validate=False,
-                    autofill=False,
-                    refuse_unknown=False,
-                )
+                self._recreate_snapshot_configuration(connector, version, cfg)
                 restored.append(cfg["config_id"])
             except Exception as err:  # noqa: BLE001 - collect every failure, then report them together
                 failed.append(f"{cfg['name']} ({cfg['config_id']}): {err}")

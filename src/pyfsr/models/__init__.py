@@ -12,7 +12,7 @@ falling back to ``BaseRecord`` for modules without a curated model.
 
 from __future__ import annotations
 
-from ._agents import Agent, AgentConnectorStatus, AgentHeartbeat, Router
+from ._agents import Agent, AgentConnectorHotpatch, AgentConnectorStatus, AgentHeartbeat, Router
 from ._ai import (
     AgentActivateResult,
     AgentConfig,
@@ -370,6 +370,7 @@ __all__ = [
     "TenantStatus",
     # agent records
     "Agent",
+    "AgentConnectorHotpatch",
     "AgentConnectorStatus",
     "AgentHeartbeat",
     "AgentInfo",
