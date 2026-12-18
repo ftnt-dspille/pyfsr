@@ -1810,6 +1810,22 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
    :show-inheritance:
 ```
 
+## _contexts
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.OrgContextKeyMap
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.OrganizationalContext
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
 ## _modules
 
 ```{eval-rst}

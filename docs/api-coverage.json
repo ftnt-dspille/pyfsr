@@ -553,6 +553,9 @@
         "fsr.multitenancy.status",
         "fsr.multitenancy.tenant_id",
         "fsr.multitenancy.wait_for_health",
+        "fsr.organizational_contexts.by_key",
+        "fsr.organizational_contexts.create",
+        "fsr.organizational_contexts.list",
         "fsr.picklists.add_option",
         "fsr.picklists.all",
         "fsr.picklists.create_picklist",
@@ -909,6 +912,9 @@
         "fsr.multitenancy.status",
         "fsr.multitenancy.tenant_id",
         "fsr.multitenancy.wait_for_health",
+        "fsr.organizational_contexts.by_key",
+        "fsr.organizational_contexts.create",
+        "fsr.organizational_contexts.list",
         "fsr.picklists.add_option",
         "fsr.picklists.all",
         "fsr.picklists.create_picklist",
@@ -14086,6 +14092,36 @@
         "/api/wf/api/manual-wf-input/*/retrieve_wfinput"
       ],
       "summary": "Open one manual input (``POST .../<id>/retrieve_wfinput/``)."
+    },
+    "fsr.organizational_contexts.by_key": {
+      "paths": [
+        "/api/3/organizational_contexts"
+      ],
+      "summary": "Map ``(category, subCategory)`` \u2192 record for every listed context."
+    },
+    "fsr.organizational_contexts.create": {
+      "paths": [
+        "/api/3/organizational_contexts"
+      ],
+      "summary": "Create a context from its field dict (``category``, ``subCategory``,"
+    },
+    "fsr.organizational_contexts.delete": {
+      "paths": [],
+      "summary": "Delete one context by uuid, ``module:uuid`` or ``@id`` IRI."
+    },
+    "fsr.organizational_contexts.get": {
+      "paths": [],
+      "summary": "Get one context by uuid, ``organizational_contexts:<uuid>`` or ``@id`` IRI."
+    },
+    "fsr.organizational_contexts.list": {
+      "paths": [
+        "/api/3/organizational_contexts"
+      ],
+      "summary": "List Organization Context records, optionally narrowed to one pair."
+    },
+    "fsr.organizational_contexts.update": {
+      "paths": [],
+      "summary": "Update one context, addressed by uuid, ``module:uuid`` or its ``@id`` IRI."
     },
     "fsr.users.activate": {
       "paths": [
