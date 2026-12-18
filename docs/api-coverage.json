@@ -271,8 +271,8 @@
       "confidence": "documented",
       "endpoints": 7,
       "counts": {
-        "covered": 2,
-        "generic": 5
+        "covered": 5,
+        "generic": 2
       }
     },
     {
@@ -369,7 +369,8 @@
       "confidence": "live-box-docs",
       "endpoints": 5,
       "counts": {
-        "generic": 5
+        "covered": 2,
+        "generic": 3
       }
     },
     {
@@ -464,6 +465,7 @@
         "fsr.comments.create",
         "fsr.comments.list",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_configured",
@@ -542,6 +544,7 @@
         "fsr.modules_admin.reverse_field",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.add_shared_tenant",
@@ -553,9 +556,6 @@
         "fsr.multitenancy.status",
         "fsr.multitenancy.tenant_id",
         "fsr.multitenancy.wait_for_health",
-        "fsr.organizational_contexts.by_key",
-        "fsr.organizational_contexts.create",
-        "fsr.organizational_contexts.list",
         "fsr.picklists.add_option",
         "fsr.picklists.all",
         "fsr.picklists.create_picklist",
@@ -606,6 +606,7 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -615,6 +616,7 @@
         "fsr.proxy.clear",
         "fsr.proxy.get",
         "fsr.proxy.set",
+        "fsr.records(module).add_owners",
         "fsr.records(module).bulk_insert",
         "fsr.records(module).bulk_upsert",
         "fsr.records(module).count",
@@ -629,32 +631,46 @@
         "fsr.records(module).iterate",
         "fsr.records(module).link",
         "fsr.records(module).list",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).search",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).upsert",
         "fsr.records(module).wait_for",
         "fsr.reporting.get",
         "fsr.reporting.list",
+        "fsr.roles.clear_field_permissions",
         "fsr.roles.create",
         "fsr.roles.delete",
         "fsr.roles.get",
+        "fsr.roles.get_field_permissions",
         "fsr.roles.get_or_create",
         "fsr.roles.grant_module_permissions",
         "fsr.roles.list",
         "fsr.roles.module_permissions",
         "fsr.roles.role_map",
         "fsr.roles.role_uuid_by_name",
+        "fsr.roles.set_field_permissions",
         "fsr.roles.update",
         "fsr.routers.create",
         "fsr.routers.delete",
         "fsr.routers.first",
         "fsr.routers.list",
+        "fsr.rules.create_drop_rule",
+        "fsr.rules.create_preprocessing_rule",
+        "fsr.rules.create_update_rule",
+        "fsr.rules.delete_preprocessing_rule",
         "fsr.rules.get_preprocessing_rule",
         "fsr.rules.list_preprocessing_rules",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.search.run_persisted",
         "fsr.solution_packs.create",
         "fsr.solution_packs.ensure_installed",
@@ -732,6 +748,7 @@
         "fsr.view_templates.get_or_create_template",
         "fsr.view_templates.list_templates",
         "fsr.view_templates.update_layout",
+        "fsr.view_templates.widget_types",
         "fsr.widgets.config_fields",
         "fsr.widgets.deploy",
         "fsr.widgets.ensure_deployed",
@@ -752,7 +769,30 @@
         "fsr.workflow_collections.import_from_yaml",
         "fsr.workflow_collections.list",
         "fsr.workflow_collections.list_reusable_blocks",
-        "fsr.workflow_collections.update"
+        "fsr.workflow_collections.update",
+        "fsr.workload.available_analysts",
+        "fsr.workload.create_leave",
+        "fsr.workload.create_queue",
+        "fsr.workload.create_shift",
+        "fsr.workload.create_shift_series",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.list_approvals",
+        "fsr.workload.list_leave",
+        "fsr.workload.list_queues",
+        "fsr.workload.list_shifts",
+        "fsr.workload.on_leave",
+        "fsr.workload.person_iri",
+        "fsr.workload.reassign_approvals",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.team_iri",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -823,6 +863,7 @@
         "fsr.comments.create",
         "fsr.comments.list",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_configured",
@@ -901,6 +942,7 @@
         "fsr.modules_admin.reverse_field",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.add_shared_tenant",
@@ -912,9 +954,6 @@
         "fsr.multitenancy.status",
         "fsr.multitenancy.tenant_id",
         "fsr.multitenancy.wait_for_health",
-        "fsr.organizational_contexts.by_key",
-        "fsr.organizational_contexts.create",
-        "fsr.organizational_contexts.list",
         "fsr.picklists.add_option",
         "fsr.picklists.all",
         "fsr.picklists.create_picklist",
@@ -965,6 +1004,7 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -974,6 +1014,7 @@
         "fsr.proxy.clear",
         "fsr.proxy.get",
         "fsr.proxy.set",
+        "fsr.records(module).add_owners",
         "fsr.records(module).bulk_insert",
         "fsr.records(module).bulk_upsert",
         "fsr.records(module).count",
@@ -988,32 +1029,46 @@
         "fsr.records(module).iterate",
         "fsr.records(module).link",
         "fsr.records(module).list",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).search",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).upsert",
         "fsr.records(module).wait_for",
         "fsr.reporting.get",
         "fsr.reporting.list",
+        "fsr.roles.clear_field_permissions",
         "fsr.roles.create",
         "fsr.roles.delete",
         "fsr.roles.get",
+        "fsr.roles.get_field_permissions",
         "fsr.roles.get_or_create",
         "fsr.roles.grant_module_permissions",
         "fsr.roles.list",
         "fsr.roles.module_permissions",
         "fsr.roles.role_map",
         "fsr.roles.role_uuid_by_name",
+        "fsr.roles.set_field_permissions",
         "fsr.roles.update",
         "fsr.routers.create",
         "fsr.routers.delete",
         "fsr.routers.first",
         "fsr.routers.list",
+        "fsr.rules.create_drop_rule",
+        "fsr.rules.create_preprocessing_rule",
+        "fsr.rules.create_update_rule",
+        "fsr.rules.delete_preprocessing_rule",
         "fsr.rules.get_preprocessing_rule",
         "fsr.rules.list_preprocessing_rules",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.search.run_persisted",
         "fsr.solution_packs.create",
         "fsr.solution_packs.ensure_installed",
@@ -1091,6 +1146,7 @@
         "fsr.view_templates.get_or_create_template",
         "fsr.view_templates.list_templates",
         "fsr.view_templates.update_layout",
+        "fsr.view_templates.widget_types",
         "fsr.widgets.config_fields",
         "fsr.widgets.deploy",
         "fsr.widgets.ensure_deployed",
@@ -1111,7 +1167,30 @@
         "fsr.workflow_collections.import_from_yaml",
         "fsr.workflow_collections.list",
         "fsr.workflow_collections.list_reusable_blocks",
-        "fsr.workflow_collections.update"
+        "fsr.workflow_collections.update",
+        "fsr.workload.available_analysts",
+        "fsr.workload.create_leave",
+        "fsr.workload.create_queue",
+        "fsr.workload.create_shift",
+        "fsr.workload.create_shift_series",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.list_approvals",
+        "fsr.workload.list_leave",
+        "fsr.workload.list_queues",
+        "fsr.workload.list_shifts",
+        "fsr.workload.on_leave",
+        "fsr.workload.person_iri",
+        "fsr.workload.reassign_approvals",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.team_iri",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -1160,6 +1239,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_configured",
@@ -1213,6 +1293,7 @@
         "fsr.modules_admin.reverse_field",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.add_shared_tenant",
@@ -1244,12 +1325,14 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
         "fsr.proxy.set",
+        "fsr.records(module).add_owners",
         "fsr.records(module).bulk_insert",
         "fsr.records(module).bulk_upsert",
         "fsr.records(module).comments",
@@ -1260,21 +1343,32 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
+        "fsr.roles.clear_field_permissions",
         "fsr.roles.delete",
         "fsr.roles.get",
+        "fsr.roles.get_field_permissions",
         "fsr.roles.get_or_create",
         "fsr.roles.grant_module_permissions",
         "fsr.roles.module_permissions",
+        "fsr.roles.set_field_permissions",
         "fsr.roles.update",
         "fsr.routers.delete",
+        "fsr.rules.delete_preprocessing_rule",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.search.run_persisted",
         "fsr.search.search",
         "fsr.solution_packs.ensure_installed",
@@ -1349,7 +1443,28 @@
         "fsr.workflow_collections.import_from_file",
         "fsr.workflow_collections.import_from_yaml",
         "fsr.workflow_collections.update",
-        "fsr.workflow_collections.upsert"
+        "fsr.workflow_collections.upsert",
+        "fsr.workload.available_analysts",
+        "fsr.workload.create_leave",
+        "fsr.workload.create_queue",
+        "fsr.workload.create_shift",
+        "fsr.workload.create_shift_series",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.list_approvals",
+        "fsr.workload.list_leave",
+        "fsr.workload.on_leave",
+        "fsr.workload.person_iri",
+        "fsr.workload.reassign_approvals",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.team_iri",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -1398,6 +1513,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_configured",
@@ -1451,6 +1567,7 @@
         "fsr.modules_admin.reverse_field",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.add_shared_tenant",
@@ -1482,12 +1599,14 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
         "fsr.proxy.set",
+        "fsr.records(module).add_owners",
         "fsr.records(module).bulk_insert",
         "fsr.records(module).bulk_upsert",
         "fsr.records(module).comments",
@@ -1498,21 +1617,32 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
+        "fsr.roles.clear_field_permissions",
         "fsr.roles.delete",
         "fsr.roles.get",
+        "fsr.roles.get_field_permissions",
         "fsr.roles.get_or_create",
         "fsr.roles.grant_module_permissions",
         "fsr.roles.module_permissions",
+        "fsr.roles.set_field_permissions",
         "fsr.roles.update",
         "fsr.routers.delete",
+        "fsr.rules.delete_preprocessing_rule",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.search.run_persisted",
         "fsr.search.search",
         "fsr.solution_packs.ensure_installed",
@@ -1587,7 +1717,28 @@
         "fsr.workflow_collections.import_from_file",
         "fsr.workflow_collections.import_from_yaml",
         "fsr.workflow_collections.update",
-        "fsr.workflow_collections.upsert"
+        "fsr.workflow_collections.upsert",
+        "fsr.workload.available_analysts",
+        "fsr.workload.create_leave",
+        "fsr.workload.create_queue",
+        "fsr.workload.create_shift",
+        "fsr.workload.create_shift_series",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.list_approvals",
+        "fsr.workload.list_leave",
+        "fsr.workload.on_leave",
+        "fsr.workload.person_iri",
+        "fsr.workload.reassign_approvals",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.team_iri",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -1637,6 +1788,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_configured",
@@ -1690,6 +1842,7 @@
         "fsr.modules_admin.reverse_field",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.add_shared_tenant",
@@ -1721,12 +1874,14 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
         "fsr.proxy.set",
+        "fsr.records(module).add_owners",
         "fsr.records(module).bulk_insert",
         "fsr.records(module).bulk_upsert",
         "fsr.records(module).comments",
@@ -1737,21 +1892,32 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
+        "fsr.roles.clear_field_permissions",
         "fsr.roles.delete",
         "fsr.roles.get",
+        "fsr.roles.get_field_permissions",
         "fsr.roles.get_or_create",
         "fsr.roles.grant_module_permissions",
         "fsr.roles.module_permissions",
+        "fsr.roles.set_field_permissions",
         "fsr.roles.update",
         "fsr.routers.delete",
+        "fsr.rules.delete_preprocessing_rule",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.search.run_persisted",
         "fsr.search.search",
         "fsr.solution_packs.ensure_installed",
@@ -1826,7 +1992,28 @@
         "fsr.workflow_collections.import_from_file",
         "fsr.workflow_collections.import_from_yaml",
         "fsr.workflow_collections.update",
-        "fsr.workflow_collections.upsert"
+        "fsr.workflow_collections.upsert",
+        "fsr.workload.available_analysts",
+        "fsr.workload.create_leave",
+        "fsr.workload.create_queue",
+        "fsr.workload.create_shift",
+        "fsr.workload.create_shift_series",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.list_approvals",
+        "fsr.workload.list_leave",
+        "fsr.workload.on_leave",
+        "fsr.workload.person_iri",
+        "fsr.workload.reassign_approvals",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.team_iri",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -1876,6 +2063,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_configured",
@@ -1929,6 +2117,7 @@
         "fsr.modules_admin.reverse_field",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.add_shared_tenant",
@@ -1960,12 +2149,14 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
         "fsr.proxy.set",
+        "fsr.records(module).add_owners",
         "fsr.records(module).bulk_insert",
         "fsr.records(module).bulk_upsert",
         "fsr.records(module).comments",
@@ -1976,21 +2167,32 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
+        "fsr.roles.clear_field_permissions",
         "fsr.roles.delete",
         "fsr.roles.get",
+        "fsr.roles.get_field_permissions",
         "fsr.roles.get_or_create",
         "fsr.roles.grant_module_permissions",
         "fsr.roles.module_permissions",
+        "fsr.roles.set_field_permissions",
         "fsr.roles.update",
         "fsr.routers.delete",
+        "fsr.rules.delete_preprocessing_rule",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.search.run_persisted",
         "fsr.search.search",
         "fsr.solution_packs.ensure_installed",
@@ -2065,7 +2267,28 @@
         "fsr.workflow_collections.import_from_file",
         "fsr.workflow_collections.import_from_yaml",
         "fsr.workflow_collections.update",
-        "fsr.workflow_collections.upsert"
+        "fsr.workflow_collections.upsert",
+        "fsr.workload.available_analysts",
+        "fsr.workload.create_leave",
+        "fsr.workload.create_queue",
+        "fsr.workload.create_shift",
+        "fsr.workload.create_shift_series",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.list_approvals",
+        "fsr.workload.list_leave",
+        "fsr.workload.on_leave",
+        "fsr.workload.person_iri",
+        "fsr.workload.reassign_approvals",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.team_iri",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -2108,6 +2331,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -2115,15 +2339,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "generic"
     },
@@ -2143,6 +2370,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -2150,15 +2378,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "generic"
     },
@@ -2183,6 +2414,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -2205,7 +2437,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -2227,6 +2470,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -2234,15 +2478,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -2262,6 +2509,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -2269,15 +2517,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "generic"
     },
@@ -2300,6 +2551,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -2307,15 +2559,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -2338,21 +2593,25 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -2378,6 +2637,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -2385,14 +2645,17 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -2422,6 +2685,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -2429,15 +2693,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -2479,6 +2746,7 @@
       "confidence": "documented",
       "pyfsr_methods": [],
       "pyfsr_generic": [
+        "fsr.ai.investigation_error",
         "fsr.ai.investigation_report",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
@@ -2577,6 +2845,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -2599,7 +2868,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -2622,6 +2902,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -2644,7 +2925,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -2677,6 +2969,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -2699,7 +2992,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -2711,6 +3015,9 @@
       "note": "Per-user saved queries (live collection userQuery).",
       "confidence": "box-verified",
       "pyfsr_methods": [
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.search.run_persisted"
       ],
       "pyfsr_generic": [
@@ -2724,6 +3031,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -2746,7 +3054,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -2759,6 +3078,7 @@
       "confidence": "documented",
       "pyfsr_methods": [],
       "pyfsr_generic": [
+        "fsr.ai.investigation_error",
         "fsr.ai.investigation_report",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
@@ -2896,6 +3216,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_configured",
@@ -2949,6 +3270,7 @@
         "fsr.modules_admin.reverse_field",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.add_shared_tenant",
@@ -2980,12 +3302,14 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
         "fsr.proxy.set",
+        "fsr.records(module).add_owners",
         "fsr.records(module).bulk_insert",
         "fsr.records(module).bulk_upsert",
         "fsr.records(module).comments",
@@ -2996,21 +3320,32 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
+        "fsr.roles.clear_field_permissions",
         "fsr.roles.delete",
         "fsr.roles.get",
+        "fsr.roles.get_field_permissions",
         "fsr.roles.get_or_create",
         "fsr.roles.grant_module_permissions",
         "fsr.roles.module_permissions",
+        "fsr.roles.set_field_permissions",
         "fsr.roles.update",
         "fsr.routers.delete",
+        "fsr.rules.delete_preprocessing_rule",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.search.run_persisted",
         "fsr.search.search",
         "fsr.solution_packs.ensure_installed",
@@ -3085,7 +3420,28 @@
         "fsr.workflow_collections.import_from_file",
         "fsr.workflow_collections.import_from_yaml",
         "fsr.workflow_collections.update",
-        "fsr.workflow_collections.upsert"
+        "fsr.workflow_collections.upsert",
+        "fsr.workload.available_analysts",
+        "fsr.workload.create_leave",
+        "fsr.workload.create_queue",
+        "fsr.workload.create_shift",
+        "fsr.workload.create_shift_series",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.list_approvals",
+        "fsr.workload.list_leave",
+        "fsr.workload.on_leave",
+        "fsr.workload.person_iri",
+        "fsr.workload.reassign_approvals",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.team_iri",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -3164,6 +3520,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -3186,7 +3543,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -3229,6 +3597,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -3251,7 +3620,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -3293,6 +3673,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -3315,7 +3696,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -3359,6 +3751,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -3381,7 +3774,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -3405,6 +3809,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -3412,15 +3817,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -3447,6 +3855,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -3454,15 +3863,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -3485,7 +3897,17 @@
         "fsr.modules_admin.is_published",
         "fsr.modules_admin.pending_changes",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
+        "fsr.picklists.for_field",
+        "fsr.picklists.remove_option",
+        "fsr.picklists.resolve",
+        "fsr.picklists.resolve_record_fields",
+        "fsr.picklists.reverse_resolve_record_fields",
+        "fsr.picklists.validate_record_fields",
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.system_queries.create",
         "fsr.system_queries.ensure",
         "fsr.system_queries.model_iri"
@@ -3518,7 +3940,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -3540,7 +3973,17 @@
         "fsr.modules_admin.is_published",
         "fsr.modules_admin.pending_changes",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
+        "fsr.picklists.for_field",
+        "fsr.picklists.remove_option",
+        "fsr.picklists.resolve",
+        "fsr.picklists.resolve_record_fields",
+        "fsr.picklists.reverse_resolve_record_fields",
+        "fsr.picklists.validate_record_fields",
+        "fsr.saved_filters.create",
+        "fsr.saved_filters.delete",
+        "fsr.saved_filters.list",
         "fsr.system_queries.create",
         "fsr.system_queries.ensure",
         "fsr.system_queries.model_iri"
@@ -3573,7 +4016,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -3600,7 +4054,8 @@
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
         "fsr.modules_admin.set_field_type",
-        "fsr.modules_admin.set_module_settings"
+        "fsr.modules_admin.set_module_settings",
+        "fsr.modules_admin.set_ownable"
       ],
       "pyfsr_generic": [
         "fsr.alerts.delete",
@@ -3610,6 +4065,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -3617,15 +4073,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -3648,6 +4107,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -3670,7 +4130,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -3685,7 +4156,8 @@
         "fsr.modules_admin.delete_module",
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
-        "fsr.modules_admin.publish"
+        "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable"
       ],
       "pyfsr_generic": [],
       "coverage": "covered"
@@ -3708,7 +4180,8 @@
         "fsr.view_templates.get_default_template",
         "fsr.view_templates.get_or_create_template",
         "fsr.view_templates.list_templates",
-        "fsr.view_templates.update_layout"
+        "fsr.view_templates.update_layout",
+        "fsr.view_templates.widget_types"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -3718,6 +4191,7 @@
         "fsr.comments.create",
         "fsr.comments.list",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -3740,7 +4214,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -3779,6 +4264,7 @@
         "fsr.modules_admin.reverse_field",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.picklists.for_field",
         "fsr.picklists.remove_option",
@@ -3815,7 +4301,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -3827,7 +4324,10 @@
       "note": "Module list (live collection module).",
       "confidence": "box-verified",
       "pyfsr_methods": [
-        "fsr.roles.grant_module_permissions"
+        "fsr.roles.clear_field_permissions",
+        "fsr.roles.get_field_permissions",
+        "fsr.roles.grant_module_permissions",
+        "fsr.roles.set_field_permissions"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -3840,6 +4340,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -3862,7 +4363,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -3885,6 +4397,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -3907,7 +4420,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -3930,6 +4454,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -3952,7 +4477,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -3995,6 +4531,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4017,7 +4554,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -4039,6 +4587,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4061,7 +4610,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -4100,6 +4660,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4122,7 +4683,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -4145,6 +4717,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -4152,15 +4725,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -4188,6 +4764,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4210,7 +4787,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -4237,6 +4825,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4259,7 +4848,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -4281,6 +4881,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -4288,15 +4889,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -4336,6 +4940,7 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -4358,6 +4963,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4380,7 +4986,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -4419,6 +5036,7 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -4441,6 +5059,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4463,7 +5082,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -4488,6 +5118,7 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.tags",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
@@ -4503,6 +5134,7 @@
         "fsr.comments.delete",
         "fsr.comments.get",
         "fsr.comments.update",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -4510,15 +5142,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -4566,6 +5201,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4588,7 +5224,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -4636,6 +5283,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4658,7 +5306,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -4695,6 +5354,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -4702,15 +5362,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -4736,6 +5399,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4758,7 +5422,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -4780,6 +5455,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -4787,15 +5463,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -4818,6 +5497,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4840,7 +5520,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -4863,6 +5554,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4885,7 +5577,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -4908,6 +5611,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4930,7 +5634,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -4960,6 +5675,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -4982,7 +5698,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -5007,6 +5734,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -5029,7 +5757,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -5087,6 +5826,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -5109,7 +5849,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -5131,21 +5882,25 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).get",
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -5585,6 +6340,7 @@
         "fsr.agents.upgrade_connector",
         "fsr.connectors.action_ui_schema",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.config_schema",
         "fsr.connectors.configurations",
         "fsr.connectors.configurations_by_location",
@@ -5640,6 +6396,7 @@
       "pyfsr_methods": [
         "fsr.agents.connector_install_status",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
         "fsr.connectors.connector_detail",
         "fsr.connectors.create_configuration",
@@ -5676,6 +6433,7 @@
       "pyfsr_methods": [
         "fsr.agents.connector_install_status",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
         "fsr.connectors.connector_detail",
         "fsr.connectors.create_configuration",
@@ -5711,6 +6469,7 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.connectors.action_ui_schema",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.config_schema",
         "fsr.connectors.create_configuration",
         "fsr.connectors.default_config",
@@ -5734,6 +6493,7 @@
       "pyfsr_methods": [
         "fsr.agents.connector_install_status",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
@@ -5778,6 +6538,7 @@
       "source": "canonical-docs",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.connector_detail",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
@@ -5827,6 +6588,7 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
@@ -5859,6 +6621,7 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
         "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
@@ -5890,6 +6653,7 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.delete_configuration",
         "fsr.connectors.ensure_configured",
@@ -5909,6 +6673,7 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.delete_configuration",
         "fsr.connectors.ensure_configured",
@@ -5927,10 +6692,14 @@
       "source": "guide-8.0.1",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.connectors.code_snippet_allow_imports",
+        "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
+        "fsr.connectors.ensure_configured",
         "fsr.connectors.ensure_ingestion",
         "fsr.connectors.healthcheck",
-        "fsr.connectors.healthcheck_all"
+        "fsr.connectors.healthcheck_all",
+        "fsr.connectors.upsert_configuration"
       ],
       "pyfsr_generic": [],
       "coverage": "covered"
@@ -6042,6 +6811,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6064,7 +6834,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -6108,6 +6889,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6130,7 +6912,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -6158,6 +6951,7 @@
       "pyfsr_methods": [
         "fsr.agents.connector_install_status",
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
         "fsr.connectors.connector_detail",
         "fsr.connectors.create_configuration",
@@ -6200,6 +6994,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6222,7 +7017,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -6254,6 +7060,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6276,7 +7083,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -6298,6 +7116,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6320,7 +7139,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -6347,6 +7177,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6369,7 +7200,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -6396,6 +7238,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6418,7 +7261,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -6445,6 +7299,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -6452,15 +7307,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -6484,6 +7342,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -6491,15 +7350,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -6528,6 +7390,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -6535,15 +7398,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -6633,6 +7499,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6655,7 +7522,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -6691,6 +7569,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6713,7 +7592,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -6739,6 +7629,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -6746,15 +7637,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -6794,6 +7688,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -6801,15 +7696,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -6856,6 +7754,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -6878,7 +7777,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -6949,6 +7859,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -6956,15 +7867,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -6995,6 +7909,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7017,7 +7932,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -7047,6 +7973,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7069,7 +7996,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -7095,6 +8033,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -7102,15 +8041,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -7137,6 +8079,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -7144,15 +8087,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -7335,6 +8281,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7357,7 +8304,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -7382,6 +8340,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7404,7 +8363,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -7430,6 +8400,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7452,7 +8423,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -7530,6 +8512,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -7537,15 +8520,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -7575,7 +8561,21 @@
         "fsr.users.reset_password",
         "fsr.users.set_roles",
         "fsr.users.set_teams",
-        "fsr.users.update"
+        "fsr.users.update",
+        "fsr.workload.available_analysts",
+        "fsr.workload.create_leave",
+        "fsr.workload.create_queue",
+        "fsr.workload.create_shift",
+        "fsr.workload.create_shift_series",
+        "fsr.workload.eligible_members",
+        "fsr.workload.handover",
+        "fsr.workload.list_approvals",
+        "fsr.workload.list_leave",
+        "fsr.workload.on_leave",
+        "fsr.workload.person_iri",
+        "fsr.workload.reassign_approvals",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -7588,6 +8588,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7610,7 +8611,13 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift"
       ],
       "coverage": "covered"
     },
@@ -7622,15 +8629,18 @@
       "note": "Roles (out of scope: feat/set-roles).",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.roles.clear_field_permissions",
         "fsr.roles.create",
         "fsr.roles.delete",
         "fsr.roles.get",
+        "fsr.roles.get_field_permissions",
         "fsr.roles.get_or_create",
         "fsr.roles.grant_module_permissions",
         "fsr.roles.list",
         "fsr.roles.module_permissions",
         "fsr.roles.role_map",
         "fsr.roles.role_uuid_by_name",
+        "fsr.roles.set_field_permissions",
         "fsr.roles.update"
       ],
       "pyfsr_generic": [
@@ -7644,6 +8654,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7666,7 +8677,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -7679,6 +8701,7 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.connectors.clear_default_configuration",
+        "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.ensure_configured",
         "fsr.connectors.resolve_default_conflict",
@@ -7692,6 +8715,9 @@
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.add_shared_tenant",
         "fsr.multitenancy.configure_master",
+        "fsr.records(module).add_owners",
+        "fsr.records(module).remove_owners",
+        "fsr.records(module).set_owners",
         "fsr.teams.add_parents",
         "fsr.teams.create",
         "fsr.teams.delete",
@@ -7701,7 +8727,9 @@
         "fsr.teams.list",
         "fsr.teams.team_map",
         "fsr.teams.team_uuid_by_name",
-        "fsr.teams.update"
+        "fsr.teams.update",
+        "fsr.workload.create_queue",
+        "fsr.workload.team_iri"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -7713,6 +8741,7 @@
         "fsr.modules_admin.delete_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7735,7 +8764,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -7772,6 +8812,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7791,7 +8832,18 @@
         "fsr.records(module).upsert",
         "fsr.records(module).wait_for",
         "fsr.saml.set_defaults",
-        "fsr.saml.set_role_mapping"
+        "fsr.saml.set_role_mapping",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -7818,6 +8870,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -7840,7 +8893,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -7872,6 +8936,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -7879,15 +8944,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -8198,6 +9266,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -8220,7 +9289,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -8248,6 +9328,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -8255,15 +9336,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -8349,6 +9433,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -8371,7 +9456,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -8394,6 +9490,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -8416,7 +9513,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -8600,8 +9708,14 @@
       "source": "guide-8.0.1",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.rules.create_drop_rule",
+        "fsr.rules.create_preprocessing_rule",
+        "fsr.rules.create_update_rule",
+        "fsr.rules.delete_preprocessing_rule",
         "fsr.rules.get_preprocessing_rule",
-        "fsr.rules.list_preprocessing_rules"
+        "fsr.rules.list_preprocessing_rules",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -8614,6 +9728,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -8636,7 +9751,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -8647,8 +9773,14 @@
       "source": "guide-8.0.1",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.rules.create_drop_rule",
+        "fsr.rules.create_preprocessing_rule",
+        "fsr.rules.create_update_rule",
+        "fsr.rules.delete_preprocessing_rule",
         "fsr.rules.get_preprocessing_rule",
-        "fsr.rules.list_preprocessing_rules"
+        "fsr.rules.list_preprocessing_rules",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -8661,6 +9793,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -8683,7 +9816,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -8693,7 +9837,11 @@
       "path": "/api/3/preprocessing_rules/{uuid}",
       "source": "guide-8.0.1",
       "confidence": "documented",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.rules.delete_preprocessing_rule",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule"
+      ],
       "pyfsr_generic": [
         "fsr.alerts.delete",
         "fsr.alerts.get",
@@ -8702,6 +9850,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -8709,17 +9858,20 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
-      "coverage": "generic"
+      "coverage": "covered"
     },
     {
       "area": "preprocessing",
@@ -8727,7 +9879,11 @@
       "path": "/api/3/preprocessing_rules/{uuid}",
       "source": "guide-8.0.1",
       "confidence": "documented",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.rules.delete_preprocessing_rule",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule"
+      ],
       "pyfsr_generic": [
         "fsr.alerts.delete",
         "fsr.alerts.get",
@@ -8736,6 +9892,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -8743,17 +9900,20 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
-      "coverage": "generic"
+      "coverage": "covered"
     },
     {
       "area": "preprocessing",
@@ -8761,7 +9921,11 @@
       "path": "/api/3/preprocessing_rules/{uuid}",
       "source": "guide-8.0.1",
       "confidence": "documented",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.rules.delete_preprocessing_rule",
+        "fsr.rules.set_preprocessing_rule_active",
+        "fsr.rules.update_preprocessing_rule"
+      ],
       "pyfsr_generic": [
         "fsr.alerts.delete",
         "fsr.alerts.get",
@@ -8770,6 +9934,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -8777,17 +9942,20 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
-      "coverage": "generic"
+      "coverage": "covered"
     },
     {
       "area": "preprocessing",
@@ -8805,6 +9973,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -8812,15 +9981,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "generic"
     },
@@ -8840,6 +10012,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -8847,15 +10020,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "generic"
     },
@@ -8878,6 +10054,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -8900,7 +10077,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -8922,6 +10110,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -8944,7 +10133,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -8963,6 +10163,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -8970,15 +10171,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "generic"
     },
@@ -8997,6 +10201,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -9004,15 +10209,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "generic"
     },
@@ -9038,6 +10246,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9060,7 +10269,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -9083,6 +10303,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9105,7 +10326,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -9137,6 +10369,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9159,7 +10392,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -9180,7 +10424,8 @@
         "fsr.view_templates.get_default_template",
         "fsr.view_templates.get_or_create_template",
         "fsr.view_templates.list_templates",
-        "fsr.view_templates.update_layout"
+        "fsr.view_templates.update_layout",
+        "fsr.view_templates.widget_types"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -9190,6 +10435,7 @@
         "fsr.comments.create",
         "fsr.comments.list",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9212,7 +10458,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -9234,6 +10491,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9256,7 +10514,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -9278,6 +10547,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9300,7 +10570,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -9475,6 +10756,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -9482,15 +10764,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "generic"
     },
@@ -9509,6 +10794,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -9516,15 +10802,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "generic"
     },
@@ -9635,6 +10924,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9657,7 +10947,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -9680,6 +10981,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9702,7 +11004,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -9731,6 +11044,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9753,7 +11067,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -9781,6 +11106,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -9803,7 +11129,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -9825,6 +11162,7 @@
         "fsr.comments.get",
         "fsr.comments.update",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).delete",
         "fsr.records(module).delete_many",
@@ -9832,15 +11170,18 @@
         "fsr.records(module).get_many",
         "fsr.records(module).link",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
         "fsr.records(module).verify_write",
         "fsr.saml.set_defaults",
         "fsr.saml.set_role_mapping",
-        "fsr.search.search"
+        "fsr.search.search",
+        "fsr.workload.handover"
       ],
       "coverage": "covered"
     },
@@ -10219,6 +11560,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10241,7 +11583,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -10270,6 +11623,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10292,7 +11646,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -10315,6 +11680,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10337,7 +11703,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10409,6 +11786,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10431,7 +11809,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10454,6 +11843,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10476,7 +11866,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10499,6 +11900,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10521,7 +11923,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10543,6 +11956,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10565,7 +11979,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10587,6 +12012,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10609,7 +12035,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10631,6 +12068,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10653,7 +12091,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10675,6 +12124,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10697,7 +12147,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10708,7 +12169,10 @@
       "source": "live-box-docs",
       "note": "Live collection approval.",
       "confidence": "box-verified",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.workload.list_approvals",
+        "fsr.workload.reassign_approvals"
+      ],
       "pyfsr_generic": [
         "fsr.alerts.create",
         "fsr.alerts.list",
@@ -10720,6 +12184,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10742,9 +12207,20 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
-      "coverage": "generic"
+      "coverage": "covered"
     },
     {
       "area": "tasks_approvals",
@@ -10765,6 +12241,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10787,7 +12264,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10798,7 +12286,17 @@
       "source": "live-box-docs",
       "note": "Live collection shift.",
       "confidence": "box-verified",
-      "pyfsr_methods": [],
+      "pyfsr_methods": [
+        "fsr.workload.available_analysts",
+        "fsr.workload.create_shift",
+        "fsr.workload.create_shift_series",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.list_shifts"
+      ],
       "pyfsr_generic": [
         "fsr.alerts.create",
         "fsr.alerts.list",
@@ -10810,6 +12308,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10832,9 +12331,14 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.get_queue",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
-      "coverage": "generic"
+      "coverage": "covered"
     },
     {
       "area": "system_status",
@@ -10871,6 +12375,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10893,7 +12398,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10915,6 +12431,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10937,7 +12454,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "generic"
     },
@@ -10962,6 +12490,7 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -10984,7 +12513,18 @@
         "fsr.saml.set_role_mapping",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "coverage": "covered"
     },
@@ -11012,8 +12552,10 @@
         "fsr.modules_admin.get_or_create_module",
         "fsr.modules_admin.get_or_create_module_from_metadata",
         "fsr.modules_admin.publish",
+        "fsr.modules_admin.set_ownable",
         "fsr.modules_admin.wait_for_settle",
         "fsr.playbooks.upsert_playbooks",
+        "fsr.records(module).add_owners",
         "fsr.records(module).comments",
         "fsr.records(module).count",
         "fsr.records(module).create",
@@ -11029,9 +12571,11 @@
         "fsr.records(module).link",
         "fsr.records(module).list",
         "fsr.records(module).owners",
+        "fsr.records(module).remove_owners",
         "fsr.records(module).restore",
         "fsr.records(module).restore_if_deleted",
         "fsr.records(module).search",
+        "fsr.records(module).set_owners",
         "fsr.records(module).unlink",
         "fsr.records(module).update",
         "fsr.records(module).upsert",
@@ -11042,7 +12586,18 @@
         "fsr.search.search",
         "fsr.supports_native_mcp",
         "fsr.version",
-        "fsr.version_tuple"
+        "fsr.version_tuple",
+        "fsr.workload.available_analysts",
+        "fsr.workload.current_shifts",
+        "fsr.workload.delete_leave",
+        "fsr.workload.delete_queue",
+        "fsr.workload.delete_shift",
+        "fsr.workload.eligible_members",
+        "fsr.workload.get_queue",
+        "fsr.workload.get_shift",
+        "fsr.workload.handover",
+        "fsr.workload.set_queue_active",
+        "fsr.workload.update_queue"
       ],
       "pyfsr_generic": [],
       "coverage": "covered"
@@ -11888,6 +13443,21 @@
       ],
       "summary": "Edit a staged module's **Additional Settings** (and display template / sort)."
     },
+    "fsr.modules_admin.set_ownable": {
+      "paths": [
+        "/api/3",
+        "/api/3/(",
+        "/api/3/*",
+        "/api/3/_metadata_",
+        "/api/3/model_metadatas",
+        "/api/3/model_metadatas/*",
+        "/api/3/staging_model_metadatas",
+        "/api/3/staging_model_metadatas/*",
+        "/api/publish",
+        "/api/publish/error"
+      ],
+      "summary": "Turn a module's **Team Ownable** setting on or off and (by default) publish it."
+    },
     "fsr.modules_admin.wait_for_settle": {
       "paths": [
         "/api/3",
@@ -12002,6 +13572,12 @@
       ],
       "summary": "Update an existing named view template (``PUT /api/views/1/{name}``)."
     },
+    "fsr.view_templates.widget_types": {
+      "paths": [
+        "/api/3/system_view_templates"
+      ],
+      "summary": "Which widget types the default ``kind`` templates use, and on which modules."
+    },
     "fsr.app_config.add_navigation_item": {
       "paths": [
         "/api/views/1/app"
@@ -12085,6 +13661,7 @@
     },
     "fsr.picklists.for_field": {
       "paths": [
+        "/api/3/model_metadatas",
         "/api/3/staging_model_metadatas"
       ],
       "summary": "Return the picklist name a ``(module, field)`` binds to, or ``None``."
@@ -12134,6 +13711,7 @@
     "fsr.picklists.remove_option": {
       "paths": [
         "/api",
+        "/api/3/model_metadatas",
         "/api/3/picklist_names",
         "/api/3/picklists",
         "/api/3/picklists/*",
@@ -12152,6 +13730,7 @@
     "fsr.picklists.resolve": {
       "paths": [
         "/api",
+        "/api/3/model_metadatas",
         "/api/3/picklist_names",
         "/api/3/picklists",
         "/api/3/staging_model_metadatas"
@@ -12161,6 +13740,7 @@
     "fsr.picklists.resolve_record_fields": {
       "paths": [
         "/api",
+        "/api/3/model_metadatas",
         "/api/3/picklist_names",
         "/api/3/picklists",
         "/api/3/staging_model_metadatas"
@@ -12176,6 +13756,7 @@
     },
     "fsr.picklists.reverse_resolve_record_fields": {
       "paths": [
+        "/api/3/model_metadatas",
         "/api/3/picklist_names",
         "/api/3/picklists",
         "/api/3/staging_model_metadatas"
@@ -12185,6 +13766,7 @@
     "fsr.picklists.validate_record_fields": {
       "paths": [
         "/api",
+        "/api/3/model_metadatas",
         "/api/3/picklist_names",
         "/api/3/picklists",
         "/api/3/staging_model_metadatas"
@@ -12220,6 +13802,22 @@
         "/api/integration/connectors/agents/*/*"
       ],
       "summary": "Unset a configuration's default flag, changing nothing else."
+    },
+    "fsr.connectors.code_snippet_allow_imports": {
+      "paths": [
+        "/api/3/teams",
+        "/api/3/teams/*",
+        "/api/integration/configuration",
+        "/api/integration/configuration/*",
+        "/api/integration/connectors",
+        "/api/integration/connectors/*",
+        "/api/integration/connectors/*/*",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*"
+      ],
+      "summary": "Save a Code Snippet configuration that allows ``import`` in snippets."
     },
     "fsr.connectors.config_schema": {
       "paths": [
@@ -12260,7 +13858,9 @@
         "/api/integration/connectors/*",
         "/api/integration/connectors/*/*",
         "/api/integration/connectors/agents",
-        "/api/integration/connectors/agents/*/*"
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*"
       ],
       "summary": "Create (or update) a connector configuration -- write its credentials."
     },
@@ -12366,7 +13966,9 @@
         "/api/integration/connectors/*",
         "/api/integration/connectors/*/*",
         "/api/integration/connectors/agents",
-        "/api/integration/connectors/agents/*/*"
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*"
       ],
       "summary": "Make sure ``connector`` is installed and its named configuration exists, as the connector's default."
     },
@@ -12700,7 +14302,9 @@
         "/api/integration/connectors/*",
         "/api/integration/connectors/*/*",
         "/api/integration/connectors/agents",
-        "/api/integration/connectors/agents/*/*"
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*"
       ],
       "summary": "Create a named configuration, or update it in place if one already"
     },
@@ -13176,6 +14780,14 @@
         "/api/wf/api/workflows/log_list"
       ],
       "summary": "Return a run's steps sorted by start time, with timing + slow flags."
+    },
+    "fsr.playbooks.tags": {
+      "paths": [
+        "/api",
+        "/api/3/workflows",
+        "/api/3/workflows/*"
+      ],
+      "summary": "The designer tags of one playbook (name or uuid), such as ``[\"MCP Tool\"]``."
     },
     "fsr.playbooks.terminate": {
       "paths": [
@@ -14005,11 +15617,27 @@
       ],
       "summary": "Return the caller's notifications, newest first."
     },
+    "fsr.notifications.mute_email": {
+      "paths": [],
+      "summary": "Calling user: email off, in-app bell on. Returns the previous preferences."
+    },
+    "fsr.notifications.preferences": {
+      "paths": [],
+      "summary": "The calling user's notification preferences (``user/notifications`` in the settings blob)."
+    },
     "fsr.notifications.purge": {
       "paths": [
         "/api/rule/api/system-notification/purge"
       ],
       "summary": "Bulk-delete notifications (``POST .../system-notification/purge/``)."
+    },
+    "fsr.notifications.set_preferences": {
+      "paths": [],
+      "summary": "Change preferences and read them back."
+    },
+    "fsr.notifications.use_in_app_only": {
+      "paths": [],
+      "summary": "Calling user: email off, in-app bell on. Returns the previous preferences."
     },
     "fsr.manual_input.answer": {
       "paths": [
@@ -14092,36 +15720,6 @@
         "/api/wf/api/manual-wf-input/*/retrieve_wfinput"
       ],
       "summary": "Open one manual input (``POST .../<id>/retrieve_wfinput/``)."
-    },
-    "fsr.organizational_contexts.by_key": {
-      "paths": [
-        "/api/3/organizational_contexts"
-      ],
-      "summary": "Map ``(category, subCategory)`` \u2192 record for every listed context."
-    },
-    "fsr.organizational_contexts.create": {
-      "paths": [
-        "/api/3/organizational_contexts"
-      ],
-      "summary": "Create a context from its field dict (``category``, ``subCategory``,"
-    },
-    "fsr.organizational_contexts.delete": {
-      "paths": [],
-      "summary": "Delete one context by uuid, ``module:uuid`` or ``@id`` IRI."
-    },
-    "fsr.organizational_contexts.get": {
-      "paths": [],
-      "summary": "Get one context by uuid, ``organizational_contexts:<uuid>`` or ``@id`` IRI."
-    },
-    "fsr.organizational_contexts.list": {
-      "paths": [
-        "/api/3/organizational_contexts"
-      ],
-      "summary": "List Organization Context records, optionally narrowed to one pair."
-    },
-    "fsr.organizational_contexts.update": {
-      "paths": [],
-      "summary": "Update one context, addressed by uuid, ``module:uuid`` or its ``@id`` IRI."
     },
     "fsr.users.activate": {
       "paths": [
@@ -14612,6 +16210,12 @@
       ],
       "summary": "Start an investigation and (optionally) block until it finishes."
     },
+    "fsr.ai.investigation_error": {
+      "paths": [
+        "/api/query/llm_activity_logs"
+      ],
+      "summary": "The error text of the investigation's failed LLM calls, or ``None`` when none failed."
+    },
     "fsr.ai.investigation_questions": {
       "paths": [
         "/api/ai/agents",
@@ -14725,6 +16329,10 @@
         "/api/ai/mcp/validate"
       ],
       "summary": "Map every advertised tool to the MCP server that owns it."
+    },
+    "fsr.ai.mcp_tool_playbooks": {
+      "paths": [],
+      "summary": "The active playbooks carrying the ``MCP Tool`` tag, which the platform exposes as MCP tools."
     },
     "fsr.ai.orchestrate": {
       "paths": [],
@@ -15047,6 +16655,15 @@
       ],
       "summary": "Upgrade an installed connector on a remote agent to ``version``."
     },
+    "fsr.roles.clear_field_permissions": {
+      "paths": [
+        "/api",
+        "/api/3/modules",
+        "/api/3/roles",
+        "/api/3/roles/*"
+      ],
+      "summary": "Remove every field-level rule a role sets on ``module`` (all fields follow the module permission)."
+    },
     "fsr.roles.create": {
       "paths": [
         "/api/3/roles"
@@ -15066,6 +16683,15 @@
         "/api/3/roles/*"
       ],
       "summary": "Fetch one role by uuid or name as a :class:`~pyfsr.models.Role`."
+    },
+    "fsr.roles.get_field_permissions": {
+      "paths": [
+        "/api",
+        "/api/3/modules",
+        "/api/3/roles",
+        "/api/3/roles/*"
+      ],
+      "summary": "The field-level permissions a role sets on ``module``."
     },
     "fsr.roles.get_or_create": {
       "paths": [
@@ -15111,6 +16737,15 @@
         "/api/3/roles"
       ],
       "summary": "Look up a role UUID by display name (case-sensitive); ``None`` if absent."
+    },
+    "fsr.roles.set_field_permissions": {
+      "paths": [
+        "/api",
+        "/api/3/modules",
+        "/api/3/roles",
+        "/api/3/roles/*"
+      ],
+      "summary": "Set field-level permissions on a role's existing module permission."
     },
     "fsr.roles.update": {
       "paths": [
@@ -15431,6 +17066,63 @@
       "paths": [],
       "summary": "Change a record by actions, applied to the stored record."
     },
+    "fsr.dashboards.url": {
+      "paths": [],
+      "summary": "The UI address of a dashboard: ``<base>/dashboard?module=<uuid>``."
+    },
+    "fsr.rules.assert_no_email_on_assignment": {
+      "paths": [],
+      "summary": "Raise unless no active delivery rule emails on assignment of ``modules`` (default alerts, incidents, tasks)."
+    },
+    "fsr.rules.create_delivery_rule": {
+      "paths": [],
+      "summary": "Create a delivery rule (``POST <rule-engine>/rules/``)."
+    },
+    "fsr.rules.create_drop_rule": {
+      "paths": [
+        "/api",
+        "/api/3/preprocessing_rules"
+      ],
+      "summary": "Create a **Drop** rule: matching records are refused at create (``FSR_CH_0000018``)."
+    },
+    "fsr.rules.create_preprocessing_rule": {
+      "paths": [
+        "/api",
+        "/api/3/preprocessing_rules"
+      ],
+      "summary": "Create a preprocessing rule (``POST /api/3/preprocessing_rules``), as the UI saves it."
+    },
+    "fsr.rules.create_update_rule": {
+      "paths": [
+        "/api",
+        "/api/3/preprocessing_rules"
+      ],
+      "summary": "Create an **Update** rule (always compares with existing records)."
+    },
+    "fsr.rules.delete_delivery_rule": {
+      "paths": [],
+      "summary": "Delete a delivery rule by name, uuid or model (``DELETE <rule-engine>/rules/<uuid>/``)."
+    },
+    "fsr.rules.delete_preprocessing_rule": {
+      "paths": [
+        "/api",
+        "/api/3/preprocessing_rules",
+        "/api/3/preprocessing_rules/*"
+      ],
+      "summary": "Delete a rule by uuid, IRI, record or exact name."
+    },
+    "fsr.rules.delivery_action": {
+      "paths": [],
+      "summary": "Build an action dict for ``channel`` (``\"email\"`` or ``\"in_app\"``), its id read from the channel list."
+    },
+    "fsr.rules.email_rules": {
+      "paths": [],
+      "summary": "Which delivery rules email, and on which event: as :class:`~pyfsr.models.EmailRule` rows"
+    },
+    "fsr.rules.email_to_in_app": {
+      "paths": [],
+      "summary": "Email off and in-app bell on for the chosen rules (see :meth:`mute_email`); returns the snapshot."
+    },
     "fsr.rules.get_channel": {
       "paths": [
         "GET /api/rule/api/channel/*"
@@ -15467,11 +17159,338 @@
       ],
       "summary": "List preprocessing rules (``GET /api/3/preprocessing_rules``)."
     },
+    "fsr.rules.mute_email": {
+      "paths": [],
+      "summary": "Turn the email channel off on delivery rules and return a snapshot for :meth:`restore_delivery_rules`."
+    },
+    "fsr.rules.preprocessing_hits": {
+      "paths": [],
+      "summary": "Audit rows preprocessing wrote: records dropped, updated, or a rule that failed."
+    },
+    "fsr.rules.quiet_notifications": {
+      "paths": [],
+      "summary": "Run a block with delivery-rule emails off (in-app on), then restore them, even on error."
+    },
+    "fsr.rules.resolve_action_type": {
+      "paths": [],
+      "summary": "The IRI of a preprocessing action type by name (``\"Drop\"`` or ``\"Update\"``)."
+    },
+    "fsr.rules.restore_delivery_rules": {
+      "paths": [],
+      "summary": "Put back the ``actions`` a :meth:`mute_email` snapshot recorded."
+    },
     "fsr.rules.rule_engine_get": {
       "paths": [
         "GET /api/rule/api/*"
       ],
       "summary": "GET a rule-engine collection, tolerating either front-door root."
+    },
+    "fsr.rules.set_delivery_rule_channel": {
+      "paths": [],
+      "summary": "Switch one channel of a delivery rule on or off, as the Delivery Rules page checkboxes do."
+    },
+    "fsr.rules.set_preprocessing_rule_active": {
+      "paths": [
+        "/api",
+        "/api/3/preprocessing_rules",
+        "/api/3/preprocessing_rules/*"
+      ],
+      "summary": "Enable or disable a rule."
+    },
+    "fsr.rules.update_delivery_rule": {
+      "paths": [],
+      "summary": "Change fields of a delivery rule (``PUT <rule-engine>/rules/<uuid>/``) and read it back."
+    },
+    "fsr.rules.update_preprocessing_rule": {
+      "paths": [
+        "/api",
+        "/api/3/preprocessing_rules",
+        "/api/3/preprocessing_rules/*"
+      ],
+      "summary": "Change fields of a rule (``PUT``): ``priority``, ``isActive``, ``endDate``, ``criteria``, ..."
+    },
+    "fsr.rules.use_in_app_only": {
+      "paths": [],
+      "summary": "Email off and in-app bell on for the chosen rules (see :meth:`mute_email`); returns the snapshot."
+    },
+    "fsr.workload.available_analysts": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/leave_schedules",
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/3/shifts",
+        "/api/3/shifts/*"
+      ],
+      "summary": "People IRIs on a current shift and not on leave: who round robin can pick."
+    },
+    "fsr.workload.create_leave": {
+      "paths": [
+        "/api/3/leave_schedules",
+        "/api/3/people",
+        "/api/3/people/*"
+      ],
+      "summary": "Record leave for an analyst (``POST /api/3/leave_schedules``)."
+    },
+    "fsr.workload.create_queue": {
+      "paths": [
+        "/api/3/fsr_queues",
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/3/teams",
+        "/api/3/teams/*"
+      ],
+      "summary": "Create a queue, as the Create New Queue wizard saves it (``POST /api/3/fsr_queues``)."
+    },
+    "fsr.workload.create_shift": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/3/shifts"
+      ],
+      "summary": "Create one shift window (``POST /api/3/shifts``)."
+    },
+    "fsr.workload.create_shift_series": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/3/shifts"
+      ],
+      "summary": "The shift generator: one shift per chosen weekday for ``weeks`` weeks."
+    },
+    "fsr.workload.current_shifts": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/shifts",
+        "/api/3/shifts/*"
+      ],
+      "summary": "Shifts running at ``at`` (default now), each with ``users`` and ``leader``."
+    },
+    "fsr.workload.delete_leave": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/leave_schedules",
+        "/api/3/leave_schedules/*"
+      ],
+      "summary": "Delete a leave record by uuid, IRI or record."
+    },
+    "fsr.workload.delete_queue": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/fsr_queues",
+        "/api/3/fsr_queues/*"
+      ],
+      "summary": "Delete a queue by uuid, IRI or exact name."
+    },
+    "fsr.workload.delete_shift": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/shifts",
+        "/api/3/shifts/*"
+      ],
+      "summary": "Delete a shift by uuid, IRI or exact name."
+    },
+    "fsr.workload.eligible_members": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/fsr_queues",
+        "/api/3/fsr_queues/*",
+        "/api/3/leave_schedules",
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/3/shifts",
+        "/api/3/shifts/*"
+      ],
+      "summary": "People IRIs the queue could assign to now: members, minus anyone on leave, and"
+    },
+    "fsr.workload.get_queue": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/fsr_queues",
+        "/api/3/fsr_queues/*"
+      ],
+      "summary": "One queue with ``members``, ``leader`` and ``owners``, by uuid, IRI or exact name."
+    },
+    "fsr.workload.get_shift": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/shifts",
+        "/api/3/shifts/*"
+      ],
+      "summary": "One shift with ``users`` and ``leader``, by uuid, IRI or exact name."
+    },
+    "fsr.workload.handover": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/*/*",
+        "/api/3/leave_schedules",
+        "/api/3/people",
+        "/api/3/people/*",
+        "/api/3/shifts",
+        "/api/3/shifts/*"
+      ],
+      "summary": "Initiate a shift handover: move the outgoing shift's records to the incoming shift."
+    },
+    "fsr.workload.list_approvals": {
+      "paths": [
+        "/api/3/approvals",
+        "/api/3/people",
+        "/api/3/people/*"
+      ],
+      "summary": "Approval records (the ``approvals`` module), by default only ``Pending`` ones."
+    },
+    "fsr.workload.list_leave": {
+      "paths": [
+        "/api/3/leave_schedules",
+        "/api/3/people",
+        "/api/3/people/*"
+      ],
+      "summary": "Leave records, optionally only one analyst's."
+    },
+    "fsr.workload.list_queues": {
+      "paths": [
+        "/api/3/fsr_queues"
+      ],
+      "summary": "Every queue (raw records; ``members`` and ``owners`` need :meth:`get_queue`)."
+    },
+    "fsr.workload.list_shifts": {
+      "paths": [
+        "/api/3/shifts"
+      ],
+      "summary": "Every shift (raw records, without ``users``)."
+    },
+    "fsr.workload.on_leave": {
+      "paths": [
+        "/api/3/leave_schedules",
+        "/api/3/people",
+        "/api/3/people/*"
+      ],
+      "summary": "Is ``analyst`` on leave at ``at`` (default now)?"
+    },
+    "fsr.workload.person_iri": {
+      "paths": [
+        "/api/3/people",
+        "/api/3/people/*"
+      ],
+      "summary": "A People IRI from an IRI, uuid, email address or login ID."
+    },
+    "fsr.workload.reassign_approvals": {
+      "paths": [
+        "/api/3/approvals",
+        "/api/3/approvals/*",
+        "/api/3/people",
+        "/api/3/people/*"
+      ],
+      "summary": "Move one person's pending approvals to another (an approval follows the shift)."
+    },
+    "fsr.workload.set_queue_active": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/fsr_queues",
+        "/api/3/fsr_queues/*",
+        "/api/3/people",
+        "/api/3/people/*"
+      ],
+      "summary": "Enable or disable a queue (a disabled queue assigns nothing)."
+    },
+    "fsr.workload.team_iri": {
+      "paths": [
+        "/api/3/teams",
+        "/api/3/teams/*"
+      ],
+      "summary": "A team IRI from an IRI, uuid or team name."
+    },
+    "fsr.workload.update_queue": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*",
+        "/api/3/fsr_queues",
+        "/api/3/fsr_queues/*",
+        "/api/3/people",
+        "/api/3/people/*"
+      ],
+      "summary": "Change queue fields. ``members`` / ``leader`` accept friendly person references."
+    },
+    "fsr.sla.breached": {
+      "paths": [],
+      "summary": "Records whose ack or response due date has passed while still ``Awaiting Action``."
+    },
+    "fsr.sla.due_dates": {
+      "paths": [],
+      "summary": "``(ack_due, resp_due)`` epoch seconds: created + the template's minutes."
+    },
+    "fsr.sla.get_template": {
+      "paths": [],
+      "summary": "The template row for one severity (``Minimal`` .. ``Critical``)."
+    },
+    "fsr.sla.installed": {
+      "paths": [],
+      "summary": "Is the SLA Management pack installed (does ``sla_template`` exist)?"
+    },
+    "fsr.sla.list_templates": {
+      "paths": [],
+      "summary": "Every SLA template row (one per severity), picklists as friendly values."
+    },
+    "fsr.sla.mark_missed": {
+      "paths": [],
+      "summary": "Set a record's ack or response SLA status to ``Missed`` (the breach step)."
+    },
+    "fsr.sla.minutes": {
+      "paths": [],
+      "summary": "``(ack_minutes, resp_minutes)`` the template sets for a severity and module."
+    },
+    "fsr.sla.set_template": {
+      "paths": [
+        "/api"
+      ],
+      "summary": "Set a module's SLA minutes and tracked statuses on one severity's template."
+    },
+    "fsr.saved_filters.create": {
+      "paths": [
+        "/api/3/model_metadatas",
+        "/api/3/model_metadatas/*",
+        "/api/3/user_queries"
+      ],
+      "summary": "Save a filter for ``module`` under ``name``."
+    },
+    "fsr.saved_filters.delete": {
+      "paths": [
+        "/api",
+        "/api/3/model_metadatas",
+        "/api/3/model_metadatas/*",
+        "/api/3/user_queries",
+        "/api/3/user_queries/*"
+      ],
+      "summary": "Delete a saved filter by uuid, IRI or exact name (the caller's own)."
+    },
+    "fsr.saved_filters.list": {
+      "paths": [
+        "/api/3/model_metadatas",
+        "/api/3/model_metadatas/*",
+        "/api/3/user_queries"
+      ],
+      "summary": "The calling user's saved filters, optionally only those of one module."
     },
     "fsr.feeds.indicators": {
       "paths": [
@@ -16114,8 +18133,19 @@
       ],
       "summary": "``(major, minor, patch)`` parsed from :meth:`version`, or ``None`` if"
     },
+    "fsr.records(module).add_owners": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*/*",
+        "/api/3/teams",
+        "/api/3/teams/*"
+      ],
+      "summary": "Add teams to a record's owners, keeping the current ones."
+    },
     "fsr.records(module).aggregate": {
       "paths": [
+        "/api",
         "/api/query",
         "/api/query/*"
       ],
@@ -16289,6 +18319,16 @@
       ],
       "summary": "Filter records by field conditions (structured query, ``POST /api/query/<module>``)."
     },
+    "fsr.records(module).remove_owners": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*/*",
+        "/api/3/teams",
+        "/api/3/teams/*"
+      ],
+      "summary": "Remove teams from a record's owners, keeping the others."
+    },
     "fsr.records(module).restore": {
       "paths": [
         "/api",
@@ -16313,6 +18353,16 @@
         "/api/3/*"
       ],
       "summary": "Free-text search via ``GET /api/3/<module>?$search=<term>``."
+    },
+    "fsr.records(module).set_owners": {
+      "paths": [
+        "/api",
+        "/api/3",
+        "/api/3/*/*",
+        "/api/3/teams",
+        "/api/3/teams/*"
+      ],
+      "summary": "Replace the teams that own a record (team-based record isolation)."
     },
     "fsr.records(module).unlink": {
       "paths": [

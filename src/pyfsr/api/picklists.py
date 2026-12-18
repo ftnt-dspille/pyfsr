@@ -26,8 +26,10 @@ Example:
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+from ..exceptions import PermissionError as FSRPermissionError
 from ..models._system import (
     PicklistCatalog,
     PicklistFieldMiss,
@@ -38,9 +40,13 @@ from ..models._system import (
 from ..pagination import extract_members
 from .base import BaseAPI
 
+logger = logging.getLogger(__name__)
+
 # staging_model_metadatas needs $relationships=true to expose each attribute's
 # dataSource (where the bound picklist listName lives).
 _META_PATH = "/api/3/staging_model_metadatas?$limit=2147483647&$orderby=type&$relationships=true"
+# A non-admin role cannot read staging metadata (403); the published copy answers it.
+_PUBLISHED_META_PATH = "/api/3/model_metadatas?$limit=2147483647&$orderby=type&$relationships=true"
 
 # Wire endpoints (live-verified on 8.0.0):
 #   POST   /api/3/picklist_names  {name, system}          -> 201 PicklistName
@@ -204,7 +210,18 @@ class PicklistsAPI(BaseAPI):
                 fmap_live = {name: f.picklist for name, f in schema.fields.items()}
                 self._module_fields[want] = fmap_live
                 return fmap_live
-        data = self.client.get(_META_PATH)
+        try:
+            data = self.client.get(_META_PATH)
+        except FSRPermissionError:
+            try:
+                data = self.client.get(_PUBLISHED_META_PATH)
+            except FSRPermissionError:
+                # No schema read at all: send values as given instead of failing the whole call.
+                logger.warning(
+                    "picklist metadata is not readable by this user; friendly picklist values are not resolved"
+                )
+                self._module_fields[want] = {}
+                return {}
         members = extract_members(data)
         hit = next(
             (m for m in members if str(m.get("type", "")).lower() == want or str(m.get("module", "")).lower() == want),

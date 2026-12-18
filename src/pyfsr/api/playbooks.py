@@ -768,6 +768,26 @@ class PlaybooksAPI(BaseAPI):
         query["$limit"] = limit
         return [Workflow.model_validate(m) for m in extract_members(self.client.get(_WORKFLOWS, params=query))]
 
+    def tags(self, playbook: str, *, collection: str | None = None) -> builtins.list[str]:
+        """The designer tags of one playbook (name or uuid), such as ``["MCP Tool"]``.
+
+        Read from the playbook's ``recordTags``; to go the other way (which playbooks carry a
+        tag) use ``find(tag=...)``.
+
+        Example::
+
+            client.playbooks.tags("Block IP", collection="Response")
+        """
+        if collection:
+            found = self.resolve(playbook, collection=collection)
+            uuid = found.get("uuid") if found else None
+        else:
+            uuid = self._resolve_uuid(playbook)
+        if not uuid:
+            raise ValueError(f"no playbook named {playbook!r}")
+        row = self.get_definition(uuid)
+        return [str(t) for t in (row.get("recordTags") or [])]
+
     def find(
         self,
         *,
@@ -3557,10 +3577,33 @@ class PlaybooksAPI(BaseAPI):
                         iv = getattr(schema, "inputVariables", None)
                         if iv:
                             input_vars = iv
-                var_names = [
-                    (getattr(var, "name", None) if not isinstance(var, dict) else var.get("name")) for var in input_vars
-                ]
-                matched_key, value = match_answer(answers, title, var_names)
+                # A summary row (pending_for_run) can carry the rendered title but no schema, and a
+                # title written with {{ ... }} shows rendered on the prompt: try every spelling.
+                titles = [t for t in (title, getattr(mi, "title", None)) if t]
+                matched_key, value = None, None
+                for candidate in titles or [None]:
+                    var_names = [
+                        (getattr(var, "name", None) if not isinstance(var, dict) else var.get("name"))
+                        for var in input_vars
+                    ]
+                    matched_key, value = match_answer(answers, candidate, var_names)
+                    if matched_key is not None:
+                        break
+                if matched_key is None and not input_vars:
+                    try:  # the full row has the schema (title and input variable names)
+                        full = self.client.manual_input.retrieve(mi_id)
+                        schema = getattr(getattr(full, "input", None), "schema_", None)
+                        extra = [getattr(schema, "title", None)] + [
+                            getattr(v, "name", None) if not isinstance(v, dict) else v.get("name")
+                            for v in (getattr(schema, "inputVariables", None) or [])
+                        ]
+                        names = [x for x in extra[1:] if x]
+                        for candidate in [t for t in (extra[0], getattr(full, "title", None)) if t] or [None]:
+                            matched_key, value = match_answer(answers, candidate, names)
+                            if matched_key is not None:
+                                break
+                    except Exception:  # noqa: BLE001 - an unreadable row just stays unanswered this poll
+                        pass
                 if matched_key is None:
                     continue
                 print(
@@ -4262,7 +4305,8 @@ class PlaybooksAPI(BaseAPI):
         route_uuid: str,
         *,
         module: str,
-        record_uuid: str,
+        record_uuid: str | None = None,
+        record_uuids: list[str] | None = None,
         playbook_uuid: str | None = None,
         env: dict[str, Any] | None = None,
         request_timeout: float | None = None,
@@ -4280,6 +4324,10 @@ class PlaybooksAPI(BaseAPI):
             route_uuid: the trigger step's route uuid.
             module: the module name (e.g. ``"alerts"``).
             record_uuid: uuid of the record to run against.
+            record_uuids: instead of ``record_uuid``, several records at once: the grid's
+                bulk *Execute* on selected rows (``singleRecordExecution: false``). Pass
+                exactly one of the two. A playbook meant for that (``run_mode: once_for_all``)
+                sees every record in ``vars.input.records``.
             playbook_uuid: added to the body as ``__uuid`` (the playbook being
                 triggered). Live-verified on 8.0.1: the route REFUSES a body
                 without it -- ``Workflow UUID Not Found In Request`` -- so pass
@@ -4315,6 +4363,7 @@ class PlaybooksAPI(BaseAPI):
             "trigger_action",
             module=module,
             record_uuid=record_uuid,
+            record_uuids=record_uuids,
             playbook_uuid=playbook_uuid,
             env=env or {},
         )

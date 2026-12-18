@@ -2152,6 +2152,36 @@ class ModulesAdminAPI(BaseAPI):
             raise FortiSOARException(f"module settings did not apply for {module!r}: {sorted(not_applied)}")
         return StagingModelMetadata.model_validate(updated)
 
+    def set_ownable(self, module: str, ownable: bool = True, *, publish: bool = True) -> StagingModelMetadata:
+        """Turn a module's **Team Ownable** setting on or off and (by default) publish it.
+
+        ``set_module_settings(module, ownable=...)`` plus :meth:`publish`; the publish waits out the
+        box's transient "Schema Update" / "Clearing Cache" answers (about 2 minutes) and is
+        appliance-wide, so check :meth:`pending_changes` first.
+
+        What ownership then does (live-verified 8.0.1, alerts and incidents):
+
+        * records that exist already have no owner rows and **stay visible to everyone**; only
+          records created afterwards are isolated by team;
+        * a new record gets the owner teams you pass plus the creator's teams; a user in team A
+          cannot read or update a team B record, and an admin outside the owning team is refused
+          too (admin is no bypass);
+        * records a playbook creates are owned by the Playbook appliance's teams, so team users do
+          not see them unless that team is their parent;
+        * turning it off makes every record visible again (owner rows stay on the records).
+
+        Read a record's owners with ``client.records(module).owners(uuid)``; change them with
+        ``set_owners`` / ``add_owners`` / ``remove_owners``.
+
+        Example::
+
+            client.modules_admin.set_ownable("alerts", True)  # about 2 minutes, appliance-wide publish
+        """
+        staged = self.set_module_settings(module, ownable=ownable)
+        if publish:
+            self.publish()
+        return staged
+
     def _appliance_version(self) -> tuple[int, int, int] | None:
         """The appliance's ``(major, minor, patch)``, fetched once and cached, or ``None``.
 

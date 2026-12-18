@@ -714,6 +714,21 @@ class ExecuteResult(ApiResult):
         """
         return str(self.status).strip().lower() == "success"
 
+    @property
+    def error(self) -> str | None:
+        """Why the operation failed, or ``None`` when it succeeded.
+
+        A failing connector action answers with no ``status`` or ``data`` and the reason under an
+        ``"Error message"`` key (kept in ``extra``); ``message`` is used when that is absent.
+        """
+        if self.ok:
+            return None
+        extra = self.model_extra or {}
+        text = extra.get("Error message") or extra.get("error") or self.message
+        if text:
+            return str(text)
+        return f"status {self.status!r}" if self.status else "no status returned"
+
 
 # ---------------------------------------------------------------------------
 # Install job status
