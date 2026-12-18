@@ -6,6 +6,8 @@
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
+# git exports GIT_DIR (and friends) to hooks in a linked worktree; tests that run git in a temp dir would then rewrite THIS repo (core.bare, index). cwd is the work tree, so discovery still works.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 command -v uv >/dev/null || { echo "pre-push: uv is not installed (CI uses it)" >&2; exit 1; }
 echo "pre-push: uv lock --check" >&2
 uv lock --check || { echo "pre-push: uv.lock is stale; run 'uv lock' and commit it (CI's --locked would fail)" >&2; exit 1; }
