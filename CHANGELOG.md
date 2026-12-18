@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.21]
+
+### Added
+- `examples/sla_extend_module.py` ends every run with a summary table of what it did (object | added/updated/unchanged | detail; a dry run says "would be") and a "Check these now" list: the SLA Templates page, the module's detail/form view SLA section, the schedule, the playbook collection and a test record to create. `--json` prints both as one JSON document on stdout (progress goes to stderr).
+- `--escalate` (off by default) makes the breach playbook `[04] Mark breached` also comment on the record and email its owner (`--owner-field`, default the first of assignedTo, assignee, incidentLead, launchedBy, else createUser). `--mail-config NAME` (and `--mail-agent NODE`) sends that mail through an SMTP connector configuration instead of the platform's Send Email step; the script resolves the configuration to its id because the compiler cannot find an access-node configuration by name.
+
 ## [0.38.20]
 
 ### Added
