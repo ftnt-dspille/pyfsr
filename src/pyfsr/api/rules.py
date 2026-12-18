@@ -20,9 +20,13 @@ Two rule-engine quirks are absorbed here so callers never meet them:
 
 from __future__ import annotations
 
+import copy
+import re
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
-from ..models import AuditActivity, DeliveryRule, PreprocessingRule, RuleChannel
+from ..models import AuditActivity, DeliveryRule, EmailRule, PreprocessingRule, RuleChannel
 from ..pagination import extract_members
 from ..preprocessing import RuleCondition, drop_action, to_end_date, update_action
 from .base import BaseAPI
@@ -35,6 +39,13 @@ _RULE_ROOTS = ("/rule/api/", "/api/rule/api/")
 
 #: Rule-engine collections take no paging params; ask for everything at once.
 _ALL = 2147483647
+
+#: Delivery-rule action ``type`` per notification channel: the UI's "Email Notification" column
+#: is an action of type ``email``, its "In-App Notifications" column one of type ``system``.
+_ACTION_TYPE = {"email": "email", "in_app": "system"}
+_CHANNEL_NAME = {"email": "Email", "in_app": "In-App Notifications"}
+#: Entities whose emails carry approvals / manual input; ``quiet_notifications`` leaves them on.
+APPROVAL_ENTITY_TYPES = ("approvals", "manualinput")
 
 _PREPROCESSING = "/api/3/preprocessing_rules"
 _ACTION_TYPE_PICKLIST = "Preprocessing Action Types"
@@ -456,6 +467,294 @@ class RulesAPI(BaseAPI):
         rows.sort(key=lambda r: r.transaction_date or 0)
         return rows
 
+    # -------------------------------------------------- delivery rules: write
+
+    def _rule_engine_call(self, method: str, subpath: str, body: Any = None) -> Any:
+        """POST/PUT/DELETE below the rule-engine root that :meth:`rule_engine_get` found."""
+        if not self._root:
+            self.rule_engine_get("rules/")
+        return (
+            getattr(self.client, method)(f"{self._root}{subpath}", data=body)
+            if body is not None
+            else getattr(self.client, method)(f"{self._root}{subpath}")
+        )
+
+    def _delivery_raw(self) -> list[dict[str, Any]]:
+        return [m for m in extract_members(self.rule_engine_get("rules/")) if isinstance(m, dict)]
+
+    def _raw_rule(self, rule: str | DeliveryRule | dict[str, Any]) -> dict[str, Any]:
+        """The rule's full stored JSON (a deep copy) from a name, uuid, model or dict."""
+        key = rule.get("uuid") or rule.get("name") if isinstance(rule, dict) else getattr(rule, "uuid", None) or rule
+        for raw in self._delivery_raw():
+            if key in (raw.get("uuid"), raw.get("name")):
+                return copy.deepcopy(raw)
+        raise ValueError(f"delivery rule {key!r} not found")
+
+    def create_delivery_rule(
+        self,
+        name: str,
+        entity_type: str,
+        event_type: str,
+        actions: list[dict[str, Any]],
+        *,
+        trigger_condition: dict[str, Any] | None = None,
+        priority: int = 10,
+        is_active: bool = True,
+        **extra: Any,
+    ) -> DeliveryRule:
+        """Create a delivery rule (``POST <rule-engine>/rules/``).
+
+        ``actions`` are the stored action dicts (``type`` ``email`` or ``system`` plus
+        ``enabled`` and ``channel_uuid``); build one per channel with :meth:`delivery_action`.
+
+        Example::
+
+            client.rules.create_delivery_rule("Notify high alerts", "alerts", "create",
+                [client.rules.delivery_action("in_app")])
+        """
+        body = {
+            "name": name,
+            "entity_type": entity_type,
+            "event_type": event_type,
+            "event_source": "crudhub",
+            "trigger_condition": trigger_condition,
+            "actions": actions,
+            "priority": priority,
+            "is_active": is_active,
+            "visible": True,
+            "category": "generic",
+            **extra,
+        }
+        created = self._rule_engine_call("post", "rules/", body)
+        return DeliveryRule.model_validate(created if isinstance(created, dict) else body)
+
+    def update_delivery_rule(self, rule: str | DeliveryRule, **fields: Any) -> DeliveryRule:
+        """Change fields of a delivery rule (``PUT <rule-engine>/rules/<uuid>/``) and read it back.
+
+        The rule's other fields are sent unchanged (read, change, write), so nothing else moves.
+
+        Example::
+
+            client.rules.update_delivery_rule("Alert - Notify Updates", priority=20)
+        """
+        raw = self._raw_rule(rule)
+        raw.update(fields)
+        self._rule_engine_call("put", f"rules/{raw['uuid']}/", raw)
+        return self.get_delivery_rule(raw["name"])
+
+    def delete_delivery_rule(self, rule: str | DeliveryRule) -> None:
+        """Delete a delivery rule by name, uuid or model (``DELETE <rule-engine>/rules/<uuid>/``).
+
+        Example::
+
+            client.rules.delete_delivery_rule("Notify high alerts")
+        """
+        self._rule_engine_call("delete", f"rules/{self._raw_rule(rule)['uuid']}/")
+
+    def delivery_action(self, channel: str, *, enabled: bool = True, **fields: Any) -> dict[str, Any]:
+        """Build an action dict for ``channel`` (``"email"`` or ``"in_app"``), its id read from the channel list.
+
+        Example::
+
+            email = client.rules.delivery_action("email", enabled=False)
+        """
+        _check_channel(channel)
+        uuid = self.get_channel(_CHANNEL_NAME[channel]).uuid
+        return {"type": _ACTION_TYPE[channel], "enabled": enabled, "channel_uuid": uuid, **fields}
+
+    def set_delivery_rule_channel(self, rule: str | DeliveryRule, channel: str, enabled: bool) -> DeliveryRule:
+        """Switch one channel of a delivery rule on or off, as the Delivery Rules page checkboxes do.
+
+        ``channel`` is ``"email"`` or ``"in_app"``. Turning in-app on for a rule that has no in-app
+        action yet adds one that notifies the assignee the email goes to. Nothing else in the rule changes.
+
+        Example::
+
+            client.rules.set_delivery_rule_channel("Alert - Notify Updates", "email", False)
+        """
+        _check_channel(channel)
+        raw = self._raw_rule(rule)
+        actions = raw.get("actions") or []
+        hit = [a for a in actions if a.get("type") == _ACTION_TYPE[channel]]
+        if not hit and not enabled:
+            return DeliveryRule.model_validate(raw)
+        if hit:
+            if all(bool(a.get("enabled")) == enabled for a in hit):
+                return DeliveryRule.model_validate(raw)
+            for a in hit:
+                a["enabled"] = enabled
+        else:
+            actions.append(self._new_action(raw, channel))
+        raw["actions"] = actions
+        self._rule_engine_call("put", f"rules/{raw['uuid']}/", raw)
+        return self.get_delivery_rule(raw["name"])
+
+    def _new_action(self, raw: dict[str, Any], channel: str) -> dict[str, Any]:
+        if channel == "email":
+            raise ValueError("a missing email action needs recipients and a body: use update_delivery_rule")
+        email = next((a for a in raw.get("actions") or [] if a.get("type") == "email"), {})
+        to = str((email.get("params") or {}).get("to_recipients") or "")
+        m = re.search(r"vars\.input\.record\.(\w+)", to)
+        field = m.group(1) if m else None
+        name = (raw.get("entity_type") or "record").rstrip("s")
+        return self.delivery_action(
+            "in_app",
+            content=f"<p>A {name}, {{{{vars.input.record.name}}}}, has been assigned to you.</p>",
+            owner_detail={"isAssigned": True, "assignedToTeam": [], "assignedToField": field, "assignedToPerson": []},
+            params={},
+        )
+
+    def email_rules(self) -> list[EmailRule]:
+        """Which delivery rules email, and on which event: as :class:`~pyfsr.models.EmailRule` rows
+        (``email`` / ``in_app`` are the enabled flags, ``recipients`` the email's ``to_recipients``).
+
+        Example::
+
+            for r in client.rules.email_rules():
+                print(r.name, r.entity_type, r.event_type, r.email, r.in_app)
+        """
+        out: list[EmailRule] = []
+        for raw in self._delivery_raw():
+            acts = raw.get("actions") or []
+            if not any(a.get("type") == "email" for a in acts):
+                continue
+            out.append(
+                EmailRule(
+                    name=raw.get("name"),
+                    entity_type=raw.get("entity_type"),
+                    event_type=raw.get("event_type"),
+                    email=any(a.get("type") == "email" and bool(a.get("enabled")) for a in acts),
+                    in_app=any(a.get("type") == "system" and bool(a.get("enabled")) for a in acts),
+                    active=raw.get("is_active"),
+                    recipients=next(
+                        ((a.get("params") or {}).get("to_recipients") for a in acts if a.get("type") == "email"), None
+                    ),
+                )
+            )
+        return out
+
+    def _targets(
+        self, rules: Iterable[str] | None, module: str | None, exclude_approvals: bool
+    ) -> list[dict[str, Any]]:
+        names = set(rules) if rules is not None else None
+        picked = []
+        for raw in self._delivery_raw():
+            if names is not None and raw.get("name") not in names and raw.get("uuid") not in names:
+                continue
+            if names is None and exclude_approvals and raw.get("entity_type") in APPROVAL_ENTITY_TYPES:
+                continue
+            if module and raw.get("entity_type") != module:
+                continue
+            if any(a.get("type") == "email" and a.get("enabled") for a in raw.get("actions") or []):
+                picked.append(raw)
+        if names is not None:
+            missing = names - {r.get("name") for r in picked} - {r.get("uuid") for r in picked}
+            known = {r.get("name") for r in self._delivery_raw()} | {r.get("uuid") for r in self._delivery_raw()}
+            unknown = missing - known
+            if unknown:
+                raise ValueError(f"delivery rule(s) not found: {sorted(unknown)}")
+        return picked
+
+    def mute_email(
+        self,
+        rules: Iterable[str] | None = None,
+        *,
+        module: str | None = None,
+        in_app: bool = False,
+        exclude_approvals: bool = True,
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Turn the email channel off on delivery rules and return a snapshot for :meth:`restore_delivery_rules`.
+
+        ``rules`` are names/uuids (default: every rule that emails, except approval and manual-input
+        rules); ``module`` limits by entity type (``"alerts"``); ``in_app=True`` also switches the
+        in-app bell on (this is :meth:`use_in_app_only`). Nothing is sent. Records the old ``actions``.
+
+        Example::
+
+            snap = client.rules.mute_email(module="alerts")
+            client.rules.restore_delivery_rules(snap)
+        """
+        snapshot: dict[str, list[dict[str, Any]]] = {}
+        for raw in self._targets(rules, module, exclude_approvals):
+            snapshot[raw["uuid"]] = copy.deepcopy(raw.get("actions") or [])
+            self.set_delivery_rule_channel(raw["uuid"], "email", False)
+            if in_app:
+                self.set_delivery_rule_channel(raw["uuid"], "in_app", True)
+        return snapshot
+
+    def use_in_app_only(
+        self, rules: Iterable[str] | None = None, *, module: str | None = None, exclude_approvals: bool = True
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Email off and in-app bell on for the chosen rules (see :meth:`mute_email`); returns the snapshot.
+
+        Example::
+
+            snap = client.rules.use_in_app_only(["Alert - Notify Updates", "Case - Notify Updates"])
+        """
+        return self.mute_email(rules, module=module, in_app=True, exclude_approvals=exclude_approvals)
+
+    email_to_in_app = use_in_app_only
+
+    def restore_delivery_rules(self, snapshot: dict[str, list[dict[str, Any]]]) -> None:
+        """Put back the ``actions`` a :meth:`mute_email` snapshot recorded.
+
+        Example::
+
+            snap = client.rules.mute_email(module="alerts")
+            client.rules.restore_delivery_rules(snap)
+        """
+        for uuid, actions in snapshot.items():
+            raw = self._raw_rule(uuid)
+            if raw.get("actions") != actions:
+                raw["actions"] = actions
+                self._rule_engine_call("put", f"rules/{uuid}/", raw)
+
+    @contextmanager
+    def quiet_notifications(
+        self,
+        rules: Iterable[str] | None = None,
+        *,
+        module: str | None = None,
+        in_app: bool = True,
+        exclude_approvals: bool = True,
+    ) -> Iterator[dict[str, list[dict[str, Any]]]]:
+        """Run a block with delivery-rule emails off (in-app on), then restore them, even on error.
+
+        Wrap demo and test runs that assign many records so none of them sends mail. Approval and
+        manual-input rules stay on by default.
+
+        Example::
+
+            with client.rules.quiet_notifications():
+                reassign_everything()
+        """
+        snapshot = self.mute_email(rules, module=module, in_app=in_app, exclude_approvals=exclude_approvals)
+        try:
+            yield snapshot
+        finally:
+            self.restore_delivery_rules(snapshot)
+
+    def assert_no_email_on_assignment(self, *modules: str) -> None:
+        """Raise unless no active delivery rule emails on assignment of ``modules`` (default alerts, incidents, tasks).
+
+        Call before any run that assigns records. Reads settings only.
+
+        Example::
+
+            client.rules.assert_no_email_on_assignment("alerts", "incidents")
+        """
+        mods = set(modules) or {"alerts", "incidents", "tasks"}
+        fields = ("assignedTo", "incidentLead", "assignedToPerson", "owners")
+        bad = [
+            r.name
+            for r in self.email_rules()
+            if r.email and r.active and r.entity_type in mods and any(f in str(r.recipients) for f in fields)
+        ]
+        if bad:
+            raise RuntimeError(
+                f"assignment emails are on: {sorted(set(bad))}; run client.rules.mute_email() or quiet_notifications()"
+            )
+
     @staticmethod
     def _by_name(records: list[Any], name: str, kind: str) -> Any:
         """Exact-match ``name`` over already-fetched records (typed or dict)."""
@@ -464,3 +763,8 @@ class RulesAPI(BaseAPI):
             if found == name:
                 return record
         raise ValueError(f"{kind} {name!r} not found")
+
+
+def _check_channel(channel: str) -> None:
+    if channel not in _ACTION_TYPE:
+        raise ValueError(f"channel must be 'email' or 'in_app', got {channel!r}")

@@ -24,6 +24,7 @@ from . import hub as hub_cmds
 from . import instances as instances_cmds
 from . import jinja as jinja_cmds
 from . import llm as llm_cmds
+from . import notifications as notifications_cmds
 from . import playbook as playbook_cmds
 from . import repo as repo_cmds
 from . import schema as schema_cmds
@@ -880,6 +881,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_api = sub.add_parser("api", help="search pyfsr's own methods for a task (offline): find, show, groups")
     api_sub = p_api.add_subparsers(dest="api_command", required=True)
     api_cmds.build_subparser(api_sub)
+
+    # --- notifications group (top-level; which delivery rules send email) ---
+    p_notif = sub.add_parser("notifications", help="see and quiet the delivery rules that send email")
+    notif_sub = p_notif.add_subparsers(dest="notifications_command", required=True)
+    notifications_cmds.build_subparser(notif_sub)
 
     # --- jinja group (top-level; offline reference DB query, no appliance) ---
     p_jinja = sub.add_parser(

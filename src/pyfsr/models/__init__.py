@@ -170,7 +170,7 @@ from ._playbooks import (
     WaitProgress,
     WorkflowStep,
 )
-from ._rules import DeliveryRule, PreprocessingRule, RuleChannel
+from ._rules import DeliveryRule, EmailRule, NotificationPreferences, PreprocessingRule, RuleChannel
 from ._schedules import CrontabScheduleModel, ScheduleAudit, ScheduleAuditRun, ScheduledTask, TriggerNowResult
 from ._stix import (
     StixAttackPattern,
@@ -546,6 +546,8 @@ __all__ = [
     "Report",
     "NavigationView",
     "DeliveryRule",
+    "EmailRule",
+    "NotificationPreferences",
     "RuleChannel",
     "PreprocessingRule",
     "FieldPermissionRule",

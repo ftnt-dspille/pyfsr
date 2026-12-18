@@ -15617,11 +15617,27 @@
       ],
       "summary": "Return the caller's notifications, newest first."
     },
+    "fsr.notifications.mute_email": {
+      "paths": [],
+      "summary": "Calling user: email off, in-app bell on. Returns the previous preferences."
+    },
+    "fsr.notifications.preferences": {
+      "paths": [],
+      "summary": "The calling user's notification preferences (``user/notifications`` in the settings blob)."
+    },
     "fsr.notifications.purge": {
       "paths": [
         "/api/rule/api/system-notification/purge"
       ],
       "summary": "Bulk-delete notifications (``POST .../system-notification/purge/``)."
+    },
+    "fsr.notifications.set_preferences": {
+      "paths": [],
+      "summary": "Change preferences and read them back."
+    },
+    "fsr.notifications.use_in_app_only": {
+      "paths": [],
+      "summary": "Calling user: email off, in-app bell on. Returns the previous preferences."
     },
     "fsr.manual_input.answer": {
       "paths": [
@@ -17054,6 +17070,14 @@
       "paths": [],
       "summary": "The UI address of a dashboard: ``<base>/dashboard?module=<uuid>``."
     },
+    "fsr.rules.assert_no_email_on_assignment": {
+      "paths": [],
+      "summary": "Raise unless no active delivery rule emails on assignment of ``modules`` (default alerts, incidents, tasks)."
+    },
+    "fsr.rules.create_delivery_rule": {
+      "paths": [],
+      "summary": "Create a delivery rule (``POST <rule-engine>/rules/``)."
+    },
     "fsr.rules.create_drop_rule": {
       "paths": [
         "/api",
@@ -17075,6 +17099,10 @@
       ],
       "summary": "Create an **Update** rule (always compares with existing records)."
     },
+    "fsr.rules.delete_delivery_rule": {
+      "paths": [],
+      "summary": "Delete a delivery rule by name, uuid or model (``DELETE <rule-engine>/rules/<uuid>/``)."
+    },
     "fsr.rules.delete_preprocessing_rule": {
       "paths": [
         "/api",
@@ -17082,6 +17110,18 @@
         "/api/3/preprocessing_rules/*"
       ],
       "summary": "Delete a rule by uuid, IRI, record or exact name."
+    },
+    "fsr.rules.delivery_action": {
+      "paths": [],
+      "summary": "Build an action dict for ``channel`` (``\"email\"`` or ``\"in_app\"``), its id read from the channel list."
+    },
+    "fsr.rules.email_rules": {
+      "paths": [],
+      "summary": "Which delivery rules email, and on which event: as :class:`~pyfsr.models.EmailRule` rows"
+    },
+    "fsr.rules.email_to_in_app": {
+      "paths": [],
+      "summary": "Email off and in-app bell on for the chosen rules (see :meth:`mute_email`); returns the snapshot."
     },
     "fsr.rules.get_channel": {
       "paths": [
@@ -17119,19 +17159,35 @@
       ],
       "summary": "List preprocessing rules (``GET /api/3/preprocessing_rules``)."
     },
+    "fsr.rules.mute_email": {
+      "paths": [],
+      "summary": "Turn the email channel off on delivery rules and return a snapshot for :meth:`restore_delivery_rules`."
+    },
     "fsr.rules.preprocessing_hits": {
       "paths": [],
       "summary": "Audit rows preprocessing wrote: records dropped, updated, or a rule that failed."
     },
+    "fsr.rules.quiet_notifications": {
+      "paths": [],
+      "summary": "Run a block with delivery-rule emails off (in-app on), then restore them, even on error."
+    },
     "fsr.rules.resolve_action_type": {
       "paths": [],
       "summary": "The IRI of a preprocessing action type by name (``\"Drop\"`` or ``\"Update\"``)."
+    },
+    "fsr.rules.restore_delivery_rules": {
+      "paths": [],
+      "summary": "Put back the ``actions`` a :meth:`mute_email` snapshot recorded."
     },
     "fsr.rules.rule_engine_get": {
       "paths": [
         "GET /api/rule/api/*"
       ],
       "summary": "GET a rule-engine collection, tolerating either front-door root."
+    },
+    "fsr.rules.set_delivery_rule_channel": {
+      "paths": [],
+      "summary": "Switch one channel of a delivery rule on or off, as the Delivery Rules page checkboxes do."
     },
     "fsr.rules.set_preprocessing_rule_active": {
       "paths": [
@@ -17141,6 +17197,10 @@
       ],
       "summary": "Enable or disable a rule."
     },
+    "fsr.rules.update_delivery_rule": {
+      "paths": [],
+      "summary": "Change fields of a delivery rule (``PUT <rule-engine>/rules/<uuid>/``) and read it back."
+    },
     "fsr.rules.update_preprocessing_rule": {
       "paths": [
         "/api",
@@ -17148,6 +17208,10 @@
         "/api/3/preprocessing_rules/*"
       ],
       "summary": "Change fields of a rule (``PUT``): ``priority``, ``isActive``, ``endDate``, ``criteria``, ..."
+    },
+    "fsr.rules.use_in_app_only": {
+      "paths": [],
+      "summary": "Email off and in-app bell on for the chosen rules (see :meth:`mute_email`); returns the snapshot."
     },
     "fsr.workload.available_analysts": {
       "paths": [
