@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Local copy of the cheap CI gates. uv.lock must match pyproject.toml (CI installs with --locked), then ruff.
-# The full gate is `make ci`. Install with `make hooks`.
+# Local copy of the CI gates: uv.lock, ruff, mypy, unit tests and every docs gate (Sphinx -W -n, doctests).
+# This file REPLACES the pre-commit framework's pre-push hook (`make hooks` moves that one to
+# pre-push.previous and nothing runs it), so every gate defined for pre-push there must be here too.
+# Install with `make hooks`. Skip only the slow docs gates, deliberately: PYFSR_PUSH_FAST=1 git push.
 set -euo pipefail
 root="$(git rev-parse --show-toplevel)"
 cd "$root"
@@ -10,3 +12,11 @@ uv lock --check || { echo "pre-push: uv.lock is stale; run 'uv lock' and commit 
 echo "pre-push: ruff check + format" >&2
 uv run --frozen ruff check . || { echo "pre-push: ruff check failed (CI's lint would too)" >&2; exit 1; }
 uv run --frozen ruff format --check . || { echo "pre-push: ruff format needed (CI's lint would fail)" >&2; exit 1; }
+echo "pre-push: mypy" >&2
+uv run --frozen mypy || { echo "pre-push: mypy failed (CI's typecheck would too)" >&2; exit 1; }
+echo "pre-push: pytest tests/unit" >&2
+uv run --frozen pytest tests/unit -q -p no:cacheprovider || { echo "pre-push: unit tests failed (CI would too)" >&2; exit 1; }
+if [ "${PYFSR_PUSH_FAST:-0}" != "1" ]; then
+  echo "pre-push: docs gates (Sphinx -W -n, doctest, examples); slow, PYFSR_PUSH_FAST=1 skips" >&2
+  make docs-check || { echo "pre-push: a docs gate failed (CI's docs job would too)" >&2; exit 1; }
+fi
