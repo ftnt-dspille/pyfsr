@@ -69,6 +69,9 @@ _INSTALLER_PICKLISTS = {
     "docker": "/api/3/picklists/d9f874be-3068-4282-9aed-100eba51e61b",
 }
 
+# configurationHealth "Remote Node Connected" (the UI enables the upgrade only for this value)
+_HEALTHY_PICKLIST = "/api/3/picklists/ab6a1713-9280-4619-9fbd-7694edad2159"
+
 _ALL_LIMIT = 2147483647
 _UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
@@ -819,6 +822,59 @@ class AgentsAPI(BaseAPI):
         except ValueError:
             return {}
 
+    def upgrade(self, agent: str, *, wait: bool = True, timeout: float = 900.0, interval: float = 10.0) -> Agent:
+        """Upgrade a bash (RPM) access node to the tenant's version, as Settings > Access Nodes > Upgrade does.
+
+        ``POST /api/integration/agent-installer/?format=json`` with ``{"agent": <agentId>, "remote_upgrade": true,
+        "config_only": false}``; the node answers ``{"message": "Agent upgrade initiated"}`` and upgrades itself
+        (about a minute measured on a bash 7.6.6 node, 8.0.1 target; the UI quotes 5 to 10 minutes of downtime).
+        Its connector configurations are kept.
+
+        The UI disables the Start button for a Docker node (replace the container instead, Mantis 1381383), for an
+        agent whose ``configurationHealth`` is not "Remote Node Connected", and for one already on the tenant's
+        version; this refuses the first two, because the record's ``installerType`` says what the tenant believes,
+        whatever is installed on the host. A node registered with the wrong installer type is refused too: fix the
+        record first (``create(..., installer_type="bash")``).
+
+        With ``wait=True`` (default) it polls the record until ``version`` changes, then asks for a heartbeat
+        (:meth:`is_alive`) and returns the refreshed record. ``timeout`` (seconds) bounds that wait and raises
+        :class:`~pyfsr.exceptions.FortiSOARException` if the version never changes.
+
+        Example:
+            >>> client = demo_client()
+            >>> client.agents.upgrade("edge-1", wait=False).agentId  # doctest: +SKIP
+            'edge-1'
+        """
+        agent_id = resolve_agent_id(self.client, agent)
+        record = self._find_record(agent_id)
+        name = record.get("name") or agent_id
+        installer = _iri(record.get("installerType"))
+        if installer == _INSTALLER_PICKLISTS["docker"]:
+            raise FortiSOARException(
+                f"agent {name!r} is registered as a Docker node: the product does not upgrade those in place "
+                "(Mantis 1381383). Replace the container with the new installer. If it really runs the bash "
+                "installer, its installerType is wrong; recreate the record with installer_type='bash'."
+            )
+        if _iri(record.get("configurationHealth")) != _HEALTHY_PICKLIST:
+            raise FortiSOARException(f"agent {name!r} is not Remote Node Connected; the upgrade needs a connected node")
+        before = record.get("version")
+        self.client.post(_AGENT_INSTALLER, data={"agent": agent_id, "remote_upgrade": True, "config_only": False})
+        if not wait:
+            return Agent.model_validate(record)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            time.sleep(interval)
+            try:
+                record = self._find_record(agent_id)
+            except FortiSOARException:
+                continue  # the record can be briefly unreadable while the node migrates
+            if record.get("version") and record.get("version") != before:
+                self.is_alive(agent_id, timeout=max(interval * 6, 60.0))
+                return Agent.model_validate(self._find_record(agent_id))
+        raise FortiSOARException(
+            f"agent {name!r} still reports version {before} after {timeout:.0f}s; see its upgradeMessage"
+        )
+
     def heartbeat(self, agent_id: str) -> AgentHeartbeat:
         """Probe a remote agent's liveness over the secure-message bus.
 
@@ -1047,6 +1103,11 @@ class AgentsAPI(BaseAPI):
             if len(rows) < 500:
                 return found
             page += 1
+
+
+def _iri(v: Any) -> str:
+    """The ``@id`` of a picklist value that came back as an IRI string or an expanded object."""
+    return v.get("@id", "") if isinstance(v, dict) else str(v or "")
 
 
 def _version_key(v: str) -> tuple[int, ...]:
