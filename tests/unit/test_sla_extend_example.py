@@ -82,6 +82,7 @@ def test_pick_owner_field():
         sla.pick_owner_field({"title"}, "nope")
 
 
+@pytest.mark.skipif(importlib.util.find_spec("fsr_playbooks") is None, reason="needs the fsr_playbooks extra")
 def test_default_yaml_has_no_escalation_and_compiles():
     text = sla.render_yaml("warrooms", "status", "severity", IRIS)
     assert "Comment Breach" not in text and "Notify Owner" not in text
@@ -89,6 +90,7 @@ def test_default_yaml_has_no_escalation_and_compiles():
     assert compile_playbook_yaml(text).ok
 
 
+@pytest.mark.skipif(importlib.util.find_spec("fsr_playbooks") is None, reason="needs the fsr_playbooks extra")
 def test_escalate_yaml_comments_and_mails_the_owner_and_compiles():
     text = sla.render_yaml("warrooms", "status", "severity", IRIS, escalate=True, owner_field="launchedBy")
     assert "parameters: [record_iri, kind, owner_email, record_name]" in text
