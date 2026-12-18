@@ -30,6 +30,16 @@ supporting another module means cloning the pattern. This script does that, idem
    is saved under ``--backup-dir`` before it changes (once; a rerun keeps the original) and a rerun
    changes nothing. ``--remove-views`` takes the sections out again.
 
+7. Ends with a summary table of every change (object | added/updated/unchanged | detail) and a
+   "Check these now" list (SLA Templates page, the module's detail/form view, the schedule, the
+   playbook collection, a test record to create). ``--json`` prints both as one JSON document on
+   stdout (progress goes to stderr).
+8. ``--escalate`` (off by default) makes ``[04] Mark breached`` also comment on the record and email
+   its owner (``--owner-field``, default the first of assignedTo, assignee, incidentLead,
+   launchedBy that the module has, else createUser). The mail uses the platform's Send Email step;
+   ``--mail-config NAME`` sends it through that SMTP connector configuration instead (needed when the
+   system email settings are not the relay you want, for example an agent-bound configuration).
+
 Differences from the pack, on purpose: business hours / holidays (the pack calls the SLA
 Calculator connector) are not used, due = create time + minutes; pause/resume on a
 "pause" status and multi-tenant templates are not copied. Add them to ``[01]``/``[02]``
@@ -68,8 +78,68 @@ from pyfsr.authoring import compile_playbook_yaml, format_diagnostic
 SEVERITIES = ("Minimal", "Low", "Medium", "High", "Critical")
 
 
+_JSON = False  # --json: progress goes to stderr so stdout stays one JSON document
+
+
+def log(text: str = "") -> None:
+    print(text, file=sys.stderr if _JSON else sys.stdout)
+
+
 def say(dry: bool, text: str) -> None:
-    print(("[dry-run] would " if dry else "") + text)
+    log(("[dry-run] would " if dry else "") + text)
+
+
+class Summary:
+    """What the run did, one row per object: added, updated or unchanged (in a dry run: would be)."""
+
+    CHANGES = ("added", "updated", "unchanged")
+
+    def __init__(self, module: str, dry: bool) -> None:
+        self.module, self.dry = module, dry
+        self.rows: list[dict[str, str]] = []
+        self.checks: list[dict[str, str]] = []
+
+    def add(self, obj: str, change: str, detail: str = "") -> None:
+        if change not in self.CHANGES:
+            raise ValueError(f"change must be one of {self.CHANGES}, got {change!r}")
+        self.rows.append({"object": obj, "change": change, "detail": detail})
+
+    def counts(self) -> dict[str, int]:
+        return {c: sum(1 for r in self.rows if r["change"] == c) for c in self.CHANGES}
+
+    def table(self) -> str:
+        head = ("object", "change (dry run: would be)" if self.dry else "change", "detail")
+        width = [
+            max(len(str(r)) for r in col) for col in zip(head, *[tuple(r.values()) for r in self.rows], strict=True)
+        ]
+        fmt = " | ".join(f"{{:<{w}}}" for w in width)
+        lines = [fmt.format(*head), "-+-".join("-" * w for w in width)]
+        lines += [fmt.format(*r.values()) for r in self.rows]
+        c = self.counts()
+        lines.append(f"{c['added']} added, {c['updated']} updated, {c['unchanged']} unchanged")
+        return "\n".join(lines)
+
+    def check_list(self) -> str:
+        return "\n".join(f"  {i}. {c['where']}: {c['what']}" for i, c in enumerate(self.checks, 1))
+
+    def to_json(self) -> str:
+        doc = {
+            "module": self.module,
+            "dry_run": self.dry,
+            "changes": self.rows,
+            "counts": self.counts(),
+            "check_now": self.checks,
+        }
+        return json.dumps(doc, indent=2)
+
+    def finish(self, as_json: bool) -> None:
+        if as_json:
+            print(self.to_json())
+            return
+        log("\nSummary" + (" (dry run, nothing was changed)" if self.dry else ""))
+        log(self.table())
+        log("\nCheck these now")
+        log(self.check_list())
 
 
 # --------------------------------------------------------------------------- playbooks
@@ -199,6 +269,8 @@ playbooks:
     child_args:
       record_iri: "{{vars.item['@id']}}"
       kind: ack
+#ESC#      owner_email: "{{vars.item['__OWNERFIELD__'].email if vars.item['__OWNERFIELD__'] else ''}}"
+#ESC#      record_name: "{{vars.item.title or vars.item.name or vars.item.uuid}}"
     next: find_response_breaches
   - type: find_record
     name: Find Response Breaches
@@ -224,11 +296,14 @@ playbooks:
     child_args:
       record_iri: "{{vars.item['@id']}}"
       kind: resp
+#ESC#      owner_email: "{{vars.item['__OWNERFIELD__'].email if vars.item['__OWNERFIELD__'] else ''}}"
+#ESC#      record_name: "{{vars.item.title or vars.item.name or vars.item.uuid}}"
 - name: __MODULE__ - SLA [04] Mark breached
   uuid: __PB4__
   tags: [SLA, Subroutine]
   is_active: true
-  parameters: [record_iri, kind]
+#STD#  parameters: [record_iri, kind]
+#ESC#  parameters: [record_iri, kind, owner_email, record_name]
   trigger_step_id: start
   steps:
   - type: start
@@ -251,6 +326,32 @@ playbooks:
     when: "{{vars.input.params.kind == 'resp'}}"
     fields:
       slaRespStatus: '__MISSED__'
+#ESC#    next: comment_breach
+#ESC#  - type: create_record
+#ESC#    name: Comment Breach
+#ESC#    module: comments
+#ESC#    fields:
+#ESC#      content: "SLA breach: the {{'acknowledge' if vars.input.params.kind == 'ack' else 'response'}} SLA of {{vars.input.params.record_name}} was missed."
+#ESC#      __MODULE__:
+#ESC#      - "{{vars.input.params.record_iri}}"
+#ESC#    next: notify_owner
+#MAIL#  - type: send_email
+#MAIL#    name: Notify Owner
+#MAIL#    when: "{{vars.input.params.owner_email}}"
+#MAIL#    to: ["{{vars.input.params.owner_email}}"]
+#MAIL#    subject: "SLA breach: {{vars.input.params.record_name}}"
+#MAIL#    body: "The {{'acknowledge' if vars.input.params.kind == 'ack' else 'response'}} SLA of {{vars.input.params.record_name}} was missed. Open it: {{vars.input.params.record_iri}}"
+#CONN#  - type: connector
+#CONN#    name: Notify Owner
+#CONN#    connector: smtp
+#CONN#    operation: send_email
+#CONN#    config: __MAILCONFIG__
+#AGENT#    on_remote: __MAILAGENT__
+#CONN#    when: "{{vars.input.params.owner_email}}"
+#CONN#    params:
+#CONN#      to_recipients: "{{vars.input.params.owner_email}}"
+#CONN#      subject: "SLA breach: {{vars.input.params.record_name}}"
+#CONN#      body: "The {{'acknowledge' if vars.input.params.kind == 'ack' else 'response'}} SLA of {{vars.input.params.record_name}} was missed. Open it: {{vars.input.params.record_iri}}"
 """
 
 # alert SLA field -> the extended module's field, used when copying the alert detail "SLA Details" section
@@ -307,7 +408,7 @@ def _backup(template: object, module: str, kind: str, backup_dir: Path) -> None:
     path = backup_dir / f"{module}-{kind}-{template.uuid}.json"  # type: ignore[attr-defined]
     if not path.exists():
         path.write_text(json.dumps(dict(template), indent=2, default=str))  # type: ignore[call-overload]
-        print(f"  backup: {path}")
+        log(f"  backup: {path}")
 
 
 def _tile_spec(widget: dict, rename: dict[str, str]) -> dict:
@@ -322,7 +423,15 @@ def _tile_spec(widget: dict, rename: dict[str, str]) -> dict:
     return out
 
 
-def sla_views(fsr: FortiSOAR, mod: str, label: str, dry: bool, backup_dir: Path, remove: bool = False) -> None:
+def sla_views(
+    fsr: FortiSOAR,
+    mod: str,
+    label: str,
+    dry: bool,
+    backup_dir: Path,
+    remove: bool = False,
+    summary: Summary | None = None,
+) -> None:
     """Show the SLA fields in the UI: three edits, each skipped when already there, each backed up.
 
     * ``sla_template`` detail and form get a "<label> SLA" section with the four per-module fields,
@@ -331,7 +440,9 @@ def sla_views(fsr: FortiSOAR, mod: str, label: str, dry: bool, backup_dir: Path,
       two countdown clocks) in a row under the header.
 
     Only each module's default template is edited. ``remove=True`` takes those sections out again.
+    Each outcome is also recorded in ``summary`` when one is given.
     """
+    summary = summary or Summary(mod, dry)
     vt = fsr.view_templates
     title = f"{label} SLA"
     ack, res = f"{mod}_ackTime", f"{mod}_resTime"
@@ -349,26 +460,31 @@ def sla_views(fsr: FortiSOAR, mod: str, label: str, dry: bool, backup_dir: Path,
     def edit(module: str, kind: str, mine, actions_add: list[dict]) -> None:
         tpl = vt.get_default_template(module, kind)
         if tpl is None:
-            print(f"  {module} {kind}: no default template, skipped")
+            log(f"  {module} {kind}: no default template, skipped")
+            summary.add(f"{module} {kind} view", "unchanged", "no default template, skipped")
             return
         present = [t for t in _tiles(tpl) if mine(t)]
         if remove:
             rows = {t.row["wid"] for t in present}
             if not rows:
-                print(f"  {module} {kind}: nothing to remove")
+                log(f"  {module} {kind}: nothing to remove")
+                summary.add(f"{module} {kind} view", "unchanged", "no SLA section to remove")
                 return
             say(dry, f"remove the SLA section from {module} {kind} template {tpl.name!r}")
             if not dry:
                 _backup(tpl, module, kind, backup_dir)
                 vt.update_layout(tpl.uuid, [{"action": "remove_row", "wid": w} for w in rows])
+            summary.add(f"{module} {kind} view", "updated", f"SLA section removed from {tpl.name!r}")
             return
         if present:
-            print(f"  {module} {kind}: SLA section already there")
+            log(f"  {module} {kind}: SLA section already there")
+            summary.add(f"{module} {kind} view", "unchanged", "SLA section already there")
             return
         say(dry, f"add the SLA section to {module} {kind} template {tpl.name!r}")
         if not dry:
             _backup(tpl, module, kind, backup_dir)
             vt.update_layout(tpl.uuid, actions_add)
+        summary.add(f"{module} {kind} view", "added", f"SLA section added to {tpl.name!r}")
 
     for kind in ("detail", "form"):
         edit(
@@ -381,7 +497,8 @@ def sla_views(fsr: FortiSOAR, mod: str, label: str, dry: bool, backup_dir: Path,
     alert = vt.get_default_template("alerts", "detail")
     block = next((t for t in _tiles(alert) if t.title == "SLA Details"), None) if alert else None
     if block is None:
-        print("  alerts detail has no 'SLA Details' section to copy; module view skipped")
+        log("  alerts detail has no 'SLA Details' section to copy; module view skipped")
+        summary.add(f"{mod} detail view", "unchanged", "alerts detail has no 'SLA Details' section to copy")
         return
     columns = [
         {"style": c.get("style"), "widgets": [_tile_spec(w, ALERT_TO_MODULE) for w in c.get("widgets") or []]}
@@ -395,7 +512,52 @@ def sla_views(fsr: FortiSOAR, mod: str, label: str, dry: bool, backup_dir: Path,
     )
 
 
-def render_yaml(module: str, status_field: str, severity_field: str, iris: dict[str, str]) -> str:
+OWNER_FIELDS = ("assignedTo", "assignee", "incidentLead", "launchedBy")
+
+
+def pick_owner_field(fields: object, wanted: str | None = None) -> str:
+    """The person field ``--escalate`` mails: ``--owner-field``, else the first usual one the module has."""
+    names = set(fields)  # type: ignore[call-overload]
+    if wanted:
+        if wanted not in names:
+            raise SystemExit(f"--owner-field {wanted!r} is not a field of the module")
+        return wanted
+    return next((f for f in OWNER_FIELDS if f in names), "createUser")
+
+
+def resolve_mail_config(fsr: FortiSOAR, name: str, agent: str | None) -> str:
+    """The SMTP configuration's id: the compiler cannot find an agent-bound configuration by name.
+
+    ``name`` may already be an id. With ``agent`` (an access node name) only that node's configurations count.
+    """
+    if len(name) == 36 and name.count("-") == 4:
+        return name
+    agent_id = None
+    if agent:
+        agent_id = next(
+            (a.get("agent_id") or a.get("agentId") for a in map(dict, fsr.agents.list()) if a.get("name") == agent),
+            None,
+        )
+        if agent_id is None:
+            raise SystemExit(f"--mail-agent {agent!r} is not a known access node")
+    hits = [
+        c for c in fsr.connectors.list_configurations() if c.name == name and (agent_id is None or c.agent == agent_id)
+    ]
+    if not hits:
+        raise SystemExit(f"--mail-config {name!r} not found" + (f" on {agent!r}" if agent else ""))
+    return str(hits[0].config_id)
+
+
+def render_yaml(
+    module: str,
+    status_field: str,
+    severity_field: str,
+    iris: dict[str, str],
+    escalate: bool = False,
+    owner_field: str = "createUser",
+    mail_config: str | None = None,
+    mail_agent: str | None = None,
+) -> str:
     ns = uuid.UUID("5d1c1d52-8c6b-4f7e-a0d6-2d5b0f0e7a10")  # fixed so re-runs map to the same ids
     subs = {
         "__COLL_UUID__": str(uuid.uuid5(ns, f"{module}:collection")),
@@ -410,13 +572,68 @@ def render_yaml(module: str, status_field: str, severity_field: str, iris: dict[
         "__MET__": iris["Met"],
         "__MISSED__": iris["Missed"],
     }
-    text = YAML
+    subs["__OWNERFIELD__"] = owner_field
+    subs["__MAILCONFIG__"] = mail_config or ""
+    keep = ["#ESC#", "#CONN#" if mail_config else "#MAIL#"] if escalate else ["#STD#"]
+    subs["__MAILAGENT__"] = mail_agent or ""
+    if escalate and mail_config and mail_agent:
+        keep.append("#AGENT#")
+    marks = ("#ESC#", "#STD#", "#MAIL#", "#CONN#", "#AGENT#")
+    lines = []
+    for ln in YAML.splitlines():
+        mark = next((m for m in marks if ln.startswith(m)), None)
+        if mark is None:
+            lines.append(ln)
+        elif mark in keep:
+            lines.append(ln.removeprefix(mark))
+    text = "\n".join(lines) + "\n"
     for k, v in sorted(subs.items(), key=lambda kv: -len(kv[0])):
         text = text.replace(k, v)
     return text.replace("__MODULE__", module)
 
 
 # --------------------------------------------------------------------------- main
+def check_list(mod: str, label: str, args: argparse.Namespace, owner_field: str) -> list[dict[str, str]]:
+    """What to open in the UI after the run, in the order it is worth looking."""
+    checks = [
+        {
+            "where": "SLA Templates (module list, one row per severity)",
+            "what": f"open a row: the '{label} SLA' section shows ack/response minutes and 'tracked on' "
+            f"({args.ack_status} / {args.resp_status})",
+        },
+        {
+            "where": f"{label} detail view (and the SLA Templates form view)",
+            "what": "the SLA Details block: due dates, actual dates, status, two countdown clocks"
+            if not args.no_views
+            else "views were left alone (--no-views): add the SLA block yourself or rerun without it",
+        },
+        {
+            "where": "Automation > Schedules" if not args.no_schedule else "Automation > Schedules (none created)",
+            "what": f"'SLA - {mod} - Check for SLA violations' is enabled, cron {args.cron}"
+            if not args.no_schedule
+            else "run '[03] Check for SLA violations' by hand or create your own schedule",
+        },
+        {
+            "where": "Automation > Playbooks",
+            "what": f"collection 'SLA - {mod}' with [01] to [04], all active"
+            + (f"; [04] comments and mails the record's {owner_field}" if args.escalate else ""),
+        },
+        {
+            "where": f"a test {label}",
+            "what": "create one with Severity Critical: both statuses read Awaiting Action and the due dates are set; "
+            f"move it to '{args.ack_status}' and the ack status turns Met",
+        },
+    ]
+    if args.escalate:
+        checks.append(
+            {
+                "where": "the mail sink or the owner's inbox",
+                "what": "a breach mail arrives for an overdue record (the comment is on the record)",
+            }
+        )
+    return checks
+
+
 def parse_templates(items: list[str]) -> dict[str, tuple[int, int]]:
     out: dict[str, tuple[int, int]] = {}
     for item in items:
@@ -447,8 +664,26 @@ def main() -> int:
     p.add_argument("--backup-dir", default="sla_view_backups", help="where each template is saved before it changes")
     p.add_argument("--env-file", help="FortiSOAR.from_env_file path (default: process environment)")
     p.add_argument("--dry-run", action="store_true", help="print what would change; change nothing")
+    p.add_argument("--json", action="store_true", help="print the summary and check list as JSON (progress on stderr)")
+    p.add_argument(
+        "--escalate",
+        action="store_true",
+        help="[04] Mark breached also comments on the record and emails its owner (off by default)",
+    )
+    p.add_argument(
+        "--mail-config",
+        help="SMTP connector configuration name for the --escalate mail (default: the platform's Send Email step)",
+    )
+    p.add_argument("--mail-agent", help="access node (agent) that holds --mail-config, when it is not on the hub")
+    p.add_argument(
+        "--owner-field",
+        help="person field --escalate mails (default: assignedTo, assignee, incidentLead, launchedBy, createUser)",
+    )
     args = p.parse_args()
+    global _JSON
+    _JSON = args.json
     dry, mod = args.dry_run, args.module
+    summary = Summary(mod, dry)
     overrides = parse_templates(args.template)
 
     fsr = FortiSOAR.from_env_file(args.env_file) if args.env_file else FortiSOAR.from_env()
@@ -456,7 +691,9 @@ def main() -> int:
     if args.remove_views:
         pub = admin.get_published(mod)
         label = module_label(pub, mod)
-        sla_views(fsr, mod, label, dry, Path(args.backup_dir), remove=True)
+        sla_views(fsr, mod, label, dry, Path(args.backup_dir), remove=True, summary=summary)
+        summary.checks = [{"where": f"{label} detail view and SLA Templates", "what": "the SLA section is gone"}]
+        summary.finish(args.json)
         return 0
 
     # 0. prerequisites ------------------------------------------------------------
@@ -465,7 +702,7 @@ def main() -> int:
             dry, "fail: the SLA Management pack is not installed (fsr.solution_packs.install('sLAManagement', '2.0.0'))"
         )
         return 2
-    print("pack: SLA Management installed")
+    log("pack: SLA Management installed")
     desc = fsr.modules.describe(mod)
     fields = {f.name: f for f in desc.fields}
     status = fields.get(args.status_field)
@@ -492,9 +729,12 @@ def main() -> int:
         if name in fields:
             continue
         say(dry, f"add field {mod}.{name}")
+        summary.add(f"field {mod}.{name}", "added")
         if not dry:
             admin.ensure_field(mod, field)
             staged = True
+    if all(n in fields for n in wanted_mod):
+        summary.add(f"fields {mod}.sla*", "unchanged", "all six SLA fields already there")
 
     # 2. per-module fields on sla_template ----------------------------------------
     t_fields = {
@@ -512,11 +752,14 @@ def main() -> int:
         if name in t_existing:
             continue
         say(dry, f"add field sla_template.{name}")
+        summary.add(f"field sla_template.{name}", "added")
         if not dry:
             admin.ensure_field("sla_template", field)
             staged = True
+    if all(n in t_existing for n in t_fields):
+        summary.add(f"fields sla_template.{mod}_*", "unchanged", "all four per-module fields already there")
     if staged:
-        print("publishing schema (appliance-wide) ...")
+        log("publishing schema (appliance-wide) ...")
         admin.publish()
         fsr.modules.clear_cache()
 
@@ -528,7 +771,9 @@ def main() -> int:
             continue
         ack, res = overrides.get(sev, fsr.sla.minutes(sev, module="alerts"))
         if fsr.sla.minutes(sev, module=mod) == (ack, res) and row.get(f"{mod}_ackTrackedOn"):
+            summary.add(f"template {sev}", "unchanged", f"ack {ack} min, response {res} min")
             continue
+        had = bool(row.get(f"{mod}_ackTrackedOn"))
         say(
             dry,
             f"set template {sev}: ack {ack} min, response {res} min (tracked on {args.ack_status} / {args.resp_status})",
@@ -544,31 +789,53 @@ def main() -> int:
                     resp_tracked_on=args.resp_status,
                 )
             except ValueError as exc:  # the first-write-only quirk: later changes are silently ignored
-                print(f"  warning: {sev} keeps its first values ({exc})")
+                log(f"  warning: {sev} keeps its first values ({exc})")
+                summary.add(f"template {sev}", "unchanged", "keeps its first values (first-write-only quirk)")
+                continue
+        summary.add(f"template {sev}", "updated" if had else "added", f"ack {ack} min, response {res} min")
 
     # 3b. views: the SLA sections in the UI -------------------------------------------
     if not args.no_views:
         pub = admin.get_published(mod)
         label = module_label(pub, mod)
-        print("view templates:")
-        sla_views(fsr, mod, label, dry, Path(args.backup_dir))
+        log("view templates:")
+        sla_views(fsr, mod, label, dry, Path(args.backup_dir), summary=summary)
+    else:
+        label = module_label(admin.get_published(mod), mod)
 
     # 4. playbooks ------------------------------------------------------------------
     coll_name = f"SLA - {mod}"
     iris = {v: fsr.picklists.resolve(v, picklist="SLAState") for v in ("Awaiting Action", "Met", "Missed")}
     if not all(iris.values()):
         raise SystemExit(f"picklist SLAState lacks a value the pack ships: {iris}")
-    text = render_yaml(mod, args.status_field, args.severity_field, iris)
+    owner_field = pick_owner_field(fields, args.owner_field)
+    if args.escalate:
+        log(f"escalation: [04] comments on the record and emails its {owner_field}")
+    mail_config = (
+        resolve_mail_config(fsr, args.mail_config, args.mail_agent) if args.escalate and args.mail_config else None
+    )
+    text = render_yaml(
+        mod, args.status_field, args.severity_field, iris, args.escalate, owner_field, mail_config, args.mail_agent
+    )
     result = compile_playbook_yaml(text)
     if not result.ok:
         for diag in result.errors:
             print(format_diagnostic(diag), file=sys.stderr)
         raise SystemExit("playbook YAML did not compile")
     exists = any(c.get("name") == coll_name for c in fsr.workflow_collections.list())
+    esc = f", escalation on ({owner_field})" if args.escalate else ""
     if exists and not args.force:
-        print(f"playbook collection {coll_name!r} exists (use --force to re-import)")
+        log(
+            f"playbook collection {coll_name!r} exists (use --force to re-import{'; --escalate needs it' if args.escalate else ''})"
+        )
+        summary.add(f"playbook collection {coll_name}", "unchanged", "exists (--force re-imports)")
     else:
         say(dry, f"import playbook collection {coll_name!r}: {', '.join(result.playbook_names)}")
+        summary.add(
+            f"playbook collection {coll_name}",
+            "updated" if exists else "added",
+            f"{len(result.playbook_names)} playbooks{esc}",
+        )
         if not dry:
             fsr.workflow_collections.import_from_yaml(text, replace=True)
 
@@ -581,8 +848,17 @@ def main() -> int:
             if not pb:
                 raise SystemExit("breach-check playbook not found after import")
             _, created = fsr.schedules.get_or_create(sched_name, pb[0].id_iri, args.cron, update_if_exists=True)
-            print(f"schedule {'created' if created else 'updated'}: {sched_name}")
-    print("done" if not dry else "dry-run complete, nothing changed")
+            log(f"schedule {'created' if created else 'updated'}: {sched_name}")
+        else:
+            created = None if fsr.schedules.get(sched_name) is None else False
+        summary.add(
+            f"schedule {sched_name}",
+            "added" if created or created is None else "unchanged",
+            f"cron {args.cron}" + ("" if created is None or created else " (exists, cron re-applied)"),
+        )
+    summary.checks = check_list(mod, label, args, owner_field)
+    log("done" if not dry else "dry-run complete, nothing changed")
+    summary.finish(args.json)
     return 0
 
 
