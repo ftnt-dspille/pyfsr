@@ -347,8 +347,7 @@ class RolesAPI(BaseAPI):
         not editable), a ``(can_read, can_write)`` tuple, or ``{"canRead":..,"canWrite":..}``.
         Existing field rules are kept unless ``replace=True`` (which drops every rule not
         in ``fields``). The role must already have a permission on ``module``
-        (:meth:`grant_module_permissions`), and re-granting the module resets the field
-        rules. The change is read back and returned.
+        (:meth:`grant_module_permissions`). The change is read back and returned.
 
         Raises:
             ValueError: the role has no permission on ``module``, or an unknown level.
@@ -437,8 +436,9 @@ class RolesAPI(BaseAPI):
         ``modulePermissions`` array — the only write path the FSR API exposes
         (``POST /api/3/module_permissions`` is GET-only).
 
-        If the role already has a permission record for ``module``, it is replaced;
-        otherwise the new record is appended. Returns the updated role record.
+        If the role already has a permission record for ``module``, its CRUD flags are replaced and
+        its field-level rules (:meth:`set_field_permissions`) are kept; otherwise the new record is
+        appended. Returns the updated role record.
 
         Args:
             role: Role uuid or friendly name (e.g. ``"Full App Permissions"``).
@@ -489,7 +489,18 @@ class RolesAPI(BaseAPI):
             perm_mod = perm.get("module") or {}
             existing_iri = perm_mod.get("@id") if isinstance(perm_mod, dict) else perm_mod
             if existing_iri == module_iri:
-                merged.append(new_perm)
+                # keep the field-level rules (Set Field Permissions): a re-grant changes only the CRUD flags
+                kept = [
+                    {
+                        "@type": "FieldPermission",
+                        "field": f["field"],
+                        "canRead": f.get("canRead"),
+                        "canWrite": f.get("canWrite"),
+                    }
+                    for f in (perm.get("fieldPermissions") or [])
+                    if isinstance(f, dict) and f.get("field")
+                ]
+                merged.append({**new_perm, "fieldPermissions": kept})
                 replaced = True
             else:
                 merged.append(_clean_perm(perm))

@@ -58,6 +58,7 @@ from .api.roles import RolesAPI
 from .api.routers import RoutersAPI
 from .api.rules import RulesAPI
 from .api.saml import SamlAPI
+from .api.saved_filters import SavedFiltersAPI
 from .api.schedules import SchedulesAPI
 from .api.search import SearchAPI
 from .api.sla import SlaAPI
@@ -504,6 +505,8 @@ class FortiSOAR:
         self.workload: WorkloadAPI = WorkloadAPI(self)
         # SLA Management pack: templates, due dates, breach finder
         self.sla: SlaAPI = SlaAPI(self)
+        # The calling user's saved grid filters (user_queries)
+        self.saved_filters: SavedFiltersAPI = SavedFiltersAPI(self)
 
         # Threat-intel / bulk ingest, TAXII sharing, audit log
         self.feeds: IngestFeedsAPI = IngestFeedsAPI(self)

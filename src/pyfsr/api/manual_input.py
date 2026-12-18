@@ -87,6 +87,12 @@ def _record_iri(record: str | dict[str, Any] | BaseRecord) -> str:
     raise ValueError(f"cannot derive a record IRI from {record!r}; pass an '/api/3/<module>/<uuid>' string")
 
 
+_NO_OPTIONS = (
+    "manual input {id} shows no response options to this user: it is most likely assigned to another "
+    "user or team (a gate is hidden from people outside its assigned team), or the step has no buttons"
+)
+
+
 class ManualInputAPI(BaseAPI):
     """List and delete pending manual workflow inputs (Manual Input / Approval steps)."""
 
@@ -774,7 +780,7 @@ class ManualInputAPI(BaseAPI):
         assert isinstance(full, ManualInput)
         options = (full.response_mapping.options if full.response_mapping else None) or []
         if not options:
-            raise LookupError(f"manual input {input_id} exposes no response options")
+            raise LookupError(_NO_OPTIONS.format(id=input_id))
         if inputs is None and value is not None and not self._variable_names(full):
             # A prompt with only buttons has no field to put a value in: the
             # value names the button (label or index), as for an approval.
@@ -900,7 +906,7 @@ class ManualInputAPI(BaseAPI):
         assert isinstance(full, ManualInput)
         options = (full.response_mapping.options if full.response_mapping else None) or []
         if not options:
-            raise LookupError(f"manual input {input_id} exposes no response options")
+            raise LookupError(_NO_OPTIONS.format(id=input_id))
 
         opt = self._decision_option(options, approve=approve)
         step_iri = opt.get("step_iri") if isinstance(opt, dict) else opt.step_iri

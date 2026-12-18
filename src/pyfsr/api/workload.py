@@ -74,7 +74,7 @@ class QueueRule:
         record_type: module the rule watches (``"alerts"``, ``"incidents"``, ``"tasks"``).
         name: rule name (default ``"<record_type> rule"``).
         priority: when several queues match, the **lowest** number wins. The wizard's named
-            priorities are in :data:`QUEUE_PRIORITIES` (Very High 10 ... Very Low 50, the
+            priorities are in ``QUEUE_PRIORITIES`` (Very High 10 ... Very Low 50, the
             Default queue uses 50); any number 1 to 99 is stored.
         event: ``"create"`` or ``"update"``.
         condition: a :class:`~pyfsr.preprocessing.RuleCondition`-style group is not used here;

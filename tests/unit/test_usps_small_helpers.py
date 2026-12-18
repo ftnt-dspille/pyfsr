@@ -189,3 +189,145 @@ def test_code_snippet_allow_imports_sends_only_allow_imports():
     api.upsert_configuration = fake_upsert  # type: ignore[method-assign]
     assert api.code_snippet_allow_imports("mine") == "cfg"
     assert seen["connector"] == "code-snippet" and seen["config"] == {"allow_imports": True} and seen["name"] == "mine"
+
+
+# ------------------------------------------------- re-grant keeps field rules
+
+
+def test_regrant_keeps_field_permissions_and_replaces_crud_flags():
+    api = _roles([{"@id": "/x/1", "field": "sourcedata", "canRead": False, "canWrite": False}])
+    api.grant_module_permissions("Analyst", module="alerts", can_update=False)
+    sent = api.client.puts[-1][1]["modulePermissions"]
+    target = [p for p in sent if p["module"] == MOD_IRI][0]
+    assert target["canUpdate"] is False
+    assert [(f["field"], f["canRead"], f["canWrite"]) for f in target["fieldPermissions"]] == [
+        ("sourcedata", False, False)
+    ]
+
+
+# ----------------------------------------------------------- bulk trigger
+
+
+def test_trigger_action_bulk_body_and_exclusive_args():
+    from pyfsr.api.playbooks import PlaybooksAPI
+
+    calls = []
+
+    class C:
+        def post(self, url, data=None, **kw):
+            calls.append((url, data))
+            return {"task_ids": ["t"]}
+
+    api = PlaybooksAPI(C())
+    api.trigger_action("route", module="alerts", record_uuids=["a", "b"], playbook_uuid="pb")
+    body = calls[-1][1]
+    assert body["singleRecordExecution"] is False
+    assert body["records"] == ["/api/3/alerts/a", "/api/3/alerts/b"] and body["__uuid"] == "pb"
+    with pytest.raises(ValueError, match="exactly one"):
+        api.trigger_action("route", module="alerts")
+    with pytest.raises(ValueError, match="exactly one"):
+        api.trigger_action("route", module="alerts", record_uuid="a", record_uuids=["b"])
+
+
+# ---------------------------------------------------------------- ownable
+
+
+def test_set_ownable_sets_then_publishes():
+    from pyfsr.api.modules_admin import ModulesAdminAPI
+
+    api = ModulesAdminAPI(SimpleNamespace())
+    seen = []
+    api.set_module_settings = lambda module, **kw: seen.append(("set", module, kw)) or "staged"  # type: ignore[method-assign]
+    api.publish = lambda **kw: seen.append(("publish",))  # type: ignore[method-assign]
+    assert api.set_ownable("alerts", True) == "staged"
+    assert seen == [("set", "alerts", {"ownable": True}), ("publish",)]
+    seen.clear()
+    api.set_ownable("alerts", False, publish=False)
+    assert seen == [("set", "alerts", {"ownable": False})]
+
+
+# ---------------------------------------------------------- saved filters
+
+
+def test_saved_filters_create_list_delete():
+    from pyfsr.api.saved_filters import SavedFiltersAPI
+    from pyfsr.query import Query
+
+    log = []
+    uq = "11111111-1111-4111-8111-111111111111"
+
+    class C:
+        def get(self, url, params=None, **kw):
+            if url == "/api/3/model_metadatas":
+                return {"hydra:member": [{"type": params["type"], "uuid": "m-" + params["type"]}]}
+            return {"hydra:member": [{"uuid": uq, "name": "Mine", "models": "/api/3/model_metadatas/m-alerts"}]}
+
+        def post(self, url, data=None, **kw):
+            log.append(("POST", url, data))
+            return {"uuid": "new", **data}
+
+        def delete(self, url, **kw):
+            log.append(("DELETE", url))
+
+    api = SavedFiltersAPI(C())
+    api.create("Mine", "alerts", Query().eq("severity.itemValue", "Critical"))
+    _, url, body = log[-1]
+    assert url == "/api/3/user_queries" and body["models"] == "/api/3/model_metadatas/m-alerts"
+    assert body["name"] == "Mine" and body["query"]["filters"]
+    assert [r["name"] for r in api.list("alerts")] == ["Mine"] and api.list("incidents") == []
+    api.delete("Mine")
+    assert log[-1] == ("DELETE", f"/api/3/user_queries/{uq}")
+
+
+# --------------------------------------------------- non-admin picklist read
+
+
+def test_picklist_field_map_falls_back_to_published_then_to_nothing():
+    from pyfsr.api.picklists import PicklistsAPI
+    from pyfsr.exceptions import PermissionError as FSRPermissionError
+
+    paths = []
+
+    class C:
+        schema = None
+
+        def get(self, url, **kw):
+            paths.append(url.split("?")[0])
+            if "staging_model_metadatas" in url:
+                raise FSRPermissionError("no", None)
+            if "denied" in kw.get("params", {}):
+                raise FSRPermissionError("no", None)
+            return {
+                "hydra:member": [
+                    {
+                        "type": "alerts",
+                        "attributes": [
+                            {
+                                "name": "severity",
+                                "dataSource": {
+                                    "query": {"filters": [{"field": "listName__name", "value": "Severity"}]}
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+
+    api = PicklistsAPI(C())
+    assert api._field_map("alerts") == {"severity": "Severity"}
+    assert paths == ["/api/3/staging_model_metadatas", "/api/3/model_metadatas"]
+
+    class D(C):
+        def get(self, url, **kw):
+            raise FSRPermissionError("no", None)
+
+    assert PicklistsAPI(D())._field_map("alerts") == {}
+
+
+# ----------------------------------------------------- manual input message
+
+
+def test_manual_input_no_options_message_names_the_likely_cause():
+    from pyfsr.api.manual_input import _NO_OPTIONS
+
+    assert "assigned to another user or team" in _NO_OPTIONS.format(id=5)

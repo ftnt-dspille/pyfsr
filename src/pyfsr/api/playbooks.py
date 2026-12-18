@@ -4262,7 +4262,8 @@ class PlaybooksAPI(BaseAPI):
         route_uuid: str,
         *,
         module: str,
-        record_uuid: str,
+        record_uuid: str | None = None,
+        record_uuids: list[str] | None = None,
         playbook_uuid: str | None = None,
         env: dict[str, Any] | None = None,
         request_timeout: float | None = None,
@@ -4280,6 +4281,10 @@ class PlaybooksAPI(BaseAPI):
             route_uuid: the trigger step's route uuid.
             module: the module name (e.g. ``"alerts"``).
             record_uuid: uuid of the record to run against.
+            record_uuids: instead of ``record_uuid``, several records at once: the grid's
+                bulk *Execute* on selected rows (``singleRecordExecution: false``). Pass
+                exactly one of the two. A playbook meant for that (``run_mode: once_for_all``)
+                sees every record in ``vars.input.records``.
             playbook_uuid: added to the body as ``__uuid`` (the playbook being
                 triggered). Live-verified on 8.0.1: the route REFUSES a body
                 without it -- ``Workflow UUID Not Found In Request`` -- so pass
@@ -4315,6 +4320,7 @@ class PlaybooksAPI(BaseAPI):
             "trigger_action",
             module=module,
             record_uuid=record_uuid,
+            record_uuids=record_uuids,
             playbook_uuid=playbook_uuid,
             env=env or {},
         )
