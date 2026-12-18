@@ -1162,7 +1162,7 @@ class ConnectorVersionInfo(ApiResult):
     lastUpdated: int | None = None
     publisher: str | None = None
     certified: bool | None = None
-    category: str | None = None
+    category: str | list[str] | None = None
     infoPath: str | None = None
     help: str | None = None
     releaseNotes: str | None = None

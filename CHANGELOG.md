@@ -15,12 +15,17 @@ All notable changes to this project will be documented in this file.
 - `modules_admin.set_ownable(module, True|False, publish=True)` toggles Team Ownable and publishes; its docstring records what ownership does to old and new records, admins and playbook-created records.
 - `client.saved_filters` (new): `create(name, module, query)`, `list(module=)` and `delete(name|uuid)` for the calling user's saved grid filters (`user_queries`).
 - `view_templates.widget_types(kind)` lists the widget types the default detail/list/form templates use and on which modules (`slaCountDownClock`, `recordSummary`, `timeline`, `visualCorrelation`, ...), to copy a tile onto another module with `update_layout`.
+- `ExecuteResult.error` and `connectors.execute(..., raise_on_error=True)`: a connector action that fails (bad token, unreachable server) returns no `status`/`data` and only an `Error message` key; `.error` reads it and `raise_on_error` raises an `APIError`.
+- `connectors.upsert_configuration(..., healthcheck=True)` runs the healthcheck after saving, which OAuth connectors need once to mint their token.
+- `ai.investigation_error(task_id)` returns the provider's error text of a failed investigation (for example an exhausted API key); `ai.mcp_tool_playbooks()` and `playbooks.tags(name)` read the "MCP Tool" tag.
 - `examples/sla_extend_module.py` now also edits the views (idempotent, `--dry-run`, template backups, `--remove-views`): a "<Module> SLA" section on the SLA Templates detail and form views, and the alert detail's SLA block (due dates, actual dates, status, native SLA countdown clocks) on the module's detail view.
 - `client.roles.get_field_permissions`, `set_field_permissions` and `clear_field_permissions` read and write a role's field-level rules (`read_write`, `read`, `hidden`), the UI's Set Field Permissions. New models `FieldPermissionRule` and `HandoverResult`.
 - `client.records(module).set_owners`, `add_owners` and `remove_owners` change the teams that own a record (read back with `owners`). Replacing the owners with teams the caller is not in hides the record from the caller.
 - `client.dashboards.url(name)` gives the UI address (`/dashboard?module=<uuid>`; `/dashboard/<uuid>` redirects to the default dashboard). `client.connectors.code_snippet_allow_imports(name)` saves a Code Snippet configuration that allows `import`.
 
 ### Fixed
+- `playbooks.run_and_wait(answers=...)` and `manual_input.pending_for_run` now find an approval gate that the run-scoped `workflow=<pk>` query misses on 8.0.1 (a team-assigned gate that links no record), and `answers` match the gate's rendered title.
+- `content_hub.connector_versions` no longer fails on a connector whose `category` is a list.
 - `roles.grant_module_permissions` no longer wipes the module's field-level rules when it re-grants the module; it replaces the CRUD flags and keeps the field permissions.
 - A non-admin user's record calls no longer fail on picklist resolution: the picklist field map falls back to the published metadata, and to sending values as given when no schema is readable.
 - `manual_input.answer`/`approve`/`reject` on a gate the user cannot see now say so ("assigned to another user or team") instead of "exposes no response options".

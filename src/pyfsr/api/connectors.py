@@ -3538,6 +3538,7 @@ class ConnectorsAPI(BaseAPI):
         validate: bool = True,
         autofill: bool = True,
         refuse_unknown: bool | None = None,
+        healthcheck: bool = False,
     ) -> ConnectorConfig:
         """Create a named configuration, or update it in place if one already
         exists with the same ``name`` -- the idempotent write the UI's *Save*
@@ -3577,6 +3578,10 @@ class ConnectorsAPI(BaseAPI):
                 refuse keys no schema branch declares, warn on inactive
                 ``onchange``-branch keys. ``True``/``False`` imply
                 ``validate=True``.
+            healthcheck: run :meth:`healthcheck` on the saved configuration. An OAuth connector
+                (for example ``azure-active-directory``) only mints and stores its token on the
+                first healthcheck, so every action fails "Unauthorized" until one has run.
+                The verdict is not raised on; read it with :meth:`healthcheck`.
 
         Returns:
             The persisted :class:`~pyfsr.models.ConnectorConfig`.
@@ -3638,7 +3643,10 @@ class ConnectorsAPI(BaseAPI):
             )
 
         try:
-            return _write()
+            saved = _write()
+            if healthcheck:
+                self._healthcheck_saved(connector, name, version)
+            return saved
         except (ValueError, ConfigValidationError):
             # Raised before anything was sent (unresolvable agent, bad config).
             # Re-finding the row would report the OLD config as written.
@@ -3651,6 +3659,13 @@ class ConnectorsAPI(BaseAPI):
                 self.clear_cache()
                 return ConnectorConfig.model_validate(confirmed)
             raise
+
+    def _healthcheck_saved(self, connector: str, name: str, version: str | None) -> None:
+        """One healthcheck of a just-saved configuration; a failing check is the caller's to read."""
+        try:
+            self.healthcheck(connector, version=version, config=name)
+        except Exception:  # noqa: BLE001 - the check's verdict is not the save's
+            pass
 
     def ensure_configured(
         self,
@@ -3726,6 +3741,7 @@ class ConnectorsAPI(BaseAPI):
         config_name: str | None = None,
         agent: str | None = None,
         timeout: float = 120,
+        raise_on_error: bool = False,
     ) -> ExecuteResult:
         """Run a single connector operation with its input params.
 
@@ -3755,6 +3771,10 @@ class ConnectorsAPI(BaseAPI):
         Returns a typed :class:`~pyfsr.models.ExecuteResult` -- dict-compatible
         (``result["data"]`` still works), with a ``.ok`` property for the
         recurring ``status == "Success"`` check.
+
+        A failing operation does **not** raise: the call returns a result whose ``status`` is empty
+        and whose reason is in :attr:`~pyfsr.models.ExecuteResult.error`. Check ``result.ok``, or pass
+        ``raise_on_error=True`` to get an :class:`~pyfsr.exceptions.APIError` instead.
 
         See the module-level warning: for agent-bound connectors this call is
         fire-and-forget and ``data`` comes back empty -- that is not a failure.
@@ -3790,7 +3810,10 @@ class ConnectorsAPI(BaseAPI):
             "params": params or {},
         }
         resp = self.client.post("/api/integration/execute/", data=body)
-        return ExecuteResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
+        result = ExecuteResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
+        if raise_on_error and result.error:
+            raise APIError(f"{connector}.{operation} failed: {result.error}")
+        return result
 
     def _agent_bound_target(
         self, connector: str, config: str | None, agent: str | None

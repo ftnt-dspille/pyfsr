@@ -606,6 +606,7 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -1003,6 +1004,7 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -1323,6 +1325,7 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -1596,6 +1599,7 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -1870,6 +1874,7 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -2144,6 +2149,7 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -2740,6 +2746,7 @@
       "confidence": "documented",
       "pyfsr_methods": [],
       "pyfsr_generic": [
+        "fsr.ai.investigation_error",
         "fsr.ai.investigation_report",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
@@ -3071,6 +3078,7 @@
       "confidence": "documented",
       "pyfsr_methods": [],
       "pyfsr_generic": [
+        "fsr.ai.investigation_error",
         "fsr.ai.investigation_report",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
@@ -3294,6 +3302,7 @@
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
         "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -4931,6 +4940,7 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -5026,6 +5036,7 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
@@ -5107,6 +5118,7 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.tags",
         "fsr.playbooks.update",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
@@ -6680,10 +6692,14 @@
       "source": "guide-8.0.1",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.connectors.code_snippet_allow_imports",
+        "fsr.connectors.create_configuration",
         "fsr.connectors.data_ingest_wizard",
+        "fsr.connectors.ensure_configured",
         "fsr.connectors.ensure_ingestion",
         "fsr.connectors.healthcheck",
-        "fsr.connectors.healthcheck_all"
+        "fsr.connectors.healthcheck_all",
+        "fsr.connectors.upsert_configuration"
       ],
       "pyfsr_generic": [],
       "coverage": "covered"
@@ -13797,7 +13813,9 @@
         "/api/integration/connectors/*",
         "/api/integration/connectors/*/*",
         "/api/integration/connectors/agents",
-        "/api/integration/connectors/agents/*/*"
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*"
       ],
       "summary": "Save a Code Snippet configuration that allows ``import`` in snippets."
     },
@@ -13840,7 +13858,9 @@
         "/api/integration/connectors/*",
         "/api/integration/connectors/*/*",
         "/api/integration/connectors/agents",
-        "/api/integration/connectors/agents/*/*"
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*"
       ],
       "summary": "Create (or update) a connector configuration -- write its credentials."
     },
@@ -13946,7 +13966,9 @@
         "/api/integration/connectors/*",
         "/api/integration/connectors/*/*",
         "/api/integration/connectors/agents",
-        "/api/integration/connectors/agents/*/*"
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*"
       ],
       "summary": "Make sure ``connector`` is installed and its named configuration exists, as the connector's default."
     },
@@ -14280,7 +14302,9 @@
         "/api/integration/connectors/*",
         "/api/integration/connectors/*/*",
         "/api/integration/connectors/agents",
-        "/api/integration/connectors/agents/*/*"
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*"
       ],
       "summary": "Create a named configuration, or update it in place if one already"
     },
@@ -14756,6 +14780,14 @@
         "/api/wf/api/workflows/log_list"
       ],
       "summary": "Return a run's steps sorted by start time, with timing + slow flags."
+    },
+    "fsr.playbooks.tags": {
+      "paths": [
+        "/api",
+        "/api/3/workflows",
+        "/api/3/workflows/*"
+      ],
+      "summary": "The designer tags of one playbook (name or uuid), such as ``[\"MCP Tool\"]``."
     },
     "fsr.playbooks.terminate": {
       "paths": [
@@ -16162,6 +16194,12 @@
       ],
       "summary": "Start an investigation and (optionally) block until it finishes."
     },
+    "fsr.ai.investigation_error": {
+      "paths": [
+        "/api/query/llm_activity_logs"
+      ],
+      "summary": "The error text of the investigation's failed LLM calls, or ``None`` when none failed."
+    },
     "fsr.ai.investigation_questions": {
       "paths": [
         "/api/ai/agents",
@@ -16275,6 +16313,10 @@
         "/api/ai/mcp/validate"
       ],
       "summary": "Map every advertised tool to the MCP server that owns it."
+    },
+    "fsr.ai.mcp_tool_playbooks": {
+      "paths": [],
+      "summary": "The active playbooks carrying the ``MCP Tool`` tag, which the platform exposes as MCP tools."
     },
     "fsr.ai.orchestrate": {
       "paths": [],
