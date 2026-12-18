@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.20]
+
+### Added
+- Preprocessing rules can be created, changed and deleted without hand-built JSON. `client.rules.create_drop_rule`, `create_update_rule` and `create_preprocessing_rule` save a rule as the Pre-Processing Rules editor does; `update_preprocessing_rule`, `set_preprocessing_rule_active` and `delete_preprocessing_rule` take a uuid, IRI, record or name; `resolve_action_type("Drop"|"Update")` reads the `Preprocessing Action Types` picklist. `pyfsr.preprocessing.RuleCondition` builds the `criteria` (`eq`, `like`, `is_in`, `is_null`, `days` 1 to 7, and `exists`, the UI's "Already Exists": `{"field", "value": null, "operator": "exists"}` with no `type`/`_operator`, which any other spelling silently fails to match). `update_action` builds the `action` as a dict (the list form links but updates nothing), turns picklist names into IRIs and adds the UI's `priorityWeight`. `end_date` takes epoch seconds, a datetime or ISO-8601.
+- `client.rules.preprocessing_hits(outcome="Drop"|"Update"|"Fail", start_date=, end_date=, rule=)` reads the `Pre-Processing(...)` audit rows (the dropped record's fields in `data["data"]`, the rule in `data["rule"]`); they carry no record uuid, so they are found by operation.
+- `client.workload` (new): queues, shifts, leave, handover and approvals. `create_queue` with `QueueRule` filters (picklist names to IRIs; `method` must be `round_robin`, `queue_lead` or `none` because any other string is stored and then never assigns), `get/list/update/set_queue_active/delete_queue`; `create_shift`, `create_shift_series` (start time, hours, weekdays, weeks, timezone), `current_shifts`; `create_leave`, `list_leave`, `on_leave`; `available_analysts` and `eligible_members(queue)` (members minus leave, and off-shift for shift-based queues); `handover(from_shift, to_shift, assign=shift_lead|round_robin|nobody, criteria=, comment=)`, which does what Initiate Shift Handover does (reassign, one linked comment) and returns a `HandoverResult`; `list_approvals` and `reassign_approvals` to move a person's pending approvals.
+- `client.sla` (new, needs the SLA Management pack): `list_templates`, `get_template`, `set_template(severity, module=, ack_minutes=, resp_minutes=, ack_tracked_on=, resp_tracked_on=)` (reads back and raises when the box keeps the old value), `minutes`, `due_dates`, `breached(module, "ack"|"resp")` (server-side filter, no 30-row cap) and `mark_missed`. `examples/sla_extend_module.py` extends the pack to another module and uses them.
+- `client.roles.get_field_permissions`, `set_field_permissions` and `clear_field_permissions` read and write a role's field-level rules (`read_write`, `read`, `hidden`), the UI's Set Field Permissions. New models `FieldPermissionRule` and `HandoverResult`.
+- `client.records(module).set_owners`, `add_owners` and `remove_owners` change the teams that own a record (read back with `owners`). Replacing the owners with teams the caller is not in hides the record from the caller.
+- `client.dashboards.url(name)` gives the UI address (`/dashboard?module=<uuid>`; `/dashboard/<uuid>` redirects to the default dashboard). `client.connectors.code_snippet_allow_imports(name)` saves a Code Snippet configuration that allows `import`.
+
+### Fixed
+- `records(m).aggregate(...)` returns `avg`/`sum`/`min`/`max`/`median` metrics as numbers (the box sends strings), and warns when a filter names a picklist field without `.itemValue`, which the box ignores for aggregates and answers with unfiltered counts.
+
 ## [0.38.19]
 
 ### Added

@@ -58,7 +58,6 @@ import uuid
 from pyfsr import FortiSOAR
 from pyfsr.authoring import compile_playbook_yaml, format_diagnostic
 
-PACK_SEARCH = "SLA Management"
 SEVERITIES = ("Minimal", "Low", "Medium", "High", "Critical")
 
 
@@ -305,13 +304,12 @@ def main() -> int:
     admin = fsr.modules_admin
 
     # 0. prerequisites ------------------------------------------------------------
-    pack = fsr.content_hub.find_installed_pack(PACK_SEARCH)
-    if pack is None:
+    if not fsr.sla.installed():
         say(
             dry, "fail: the SLA Management pack is not installed (fsr.solution_packs.install('sLAManagement', '2.0.0'))"
         )
         return 2
-    print(f"pack: {pack.name} {pack.version}")
+    print("pack: SLA Management installed")
     desc = fsr.modules.describe(mod)
     fields = {f.name: f for f in desc.fields}
     status = fields.get(args.status_field)
@@ -367,33 +365,27 @@ def main() -> int:
         fsr.modules.clear_cache()
 
     # 3. template values -----------------------------------------------------------
-    templates = fsr.records("sla_template")
-    for row in templates.list(limit=200):
-        row = row if isinstance(row, dict) else row.model_dump()
+    for row in fsr.sla.list_templates():
         sev = row.get("incSeverity")
         sev = sev.get("itemValue") if isinstance(sev, dict) else sev
         if sev is None:
             continue
-        ack, res = overrides.get(sev, (int(row.get("alertAckTime") or 0), int(row.get("alertResTime") or 0)))
-        want = {
-            f"{mod}_ackTime": str(ack),
-            f"{mod}_resTime": str(res),
-            f"{mod}_ackTrackedOn": fsr.picklists.resolve(args.ack_status, picklist=status.picklist_name)
-            if not dry
-            else args.ack_status,
-            f"{mod}_resTrackedOn": fsr.picklists.resolve(args.resp_status, picklist=status.picklist_name)
-            if not dry
-            else args.resp_status,
-        }
-        have_ack, have_res = row.get(f"{mod}_ackTime"), row.get(f"{mod}_resTime")
-        if str(have_ack) == str(ack) and str(have_res) == str(res) and row.get(f"{mod}_ackTrackedOn"):
+        ack, res = overrides.get(sev, fsr.sla.minutes(sev, module="alerts"))
+        if fsr.sla.minutes(sev, module=mod) == (ack, res) and row.get(f"{mod}_ackTrackedOn"):
             continue
         say(
             dry,
             f"set template {sev}: ack {ack} min, response {res} min (tracked on {args.ack_status} / {args.resp_status})",
         )
         if not dry:
-            templates.update(row["uuid"], want)
+            fsr.sla.set_template(
+                sev,
+                module=mod,
+                ack_minutes=ack,
+                resp_minutes=res,
+                ack_tracked_on=args.ack_status,
+                resp_tracked_on=args.resp_status,
+            )
 
     # 4. playbooks ------------------------------------------------------------------
     coll_name = f"SLA - {mod}"

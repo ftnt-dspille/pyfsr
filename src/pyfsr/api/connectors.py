@@ -3507,6 +3507,24 @@ class ConnectorsAPI(BaseAPI):
             return None
         return resp.get("name") if isinstance(resp, dict) else None
 
+    def code_snippet_allow_imports(
+        self, name: str = "code-snippet-imports", *, default: bool = False
+    ) -> ConnectorConfig:
+        """Save a Code Snippet configuration that allows ``import`` in snippets.
+
+        The default configuration blocks every import but ``json`` ("Import of 're' is not
+        allowed. Only modules permitted are: json"). Ticking *Allow Imports* hides
+        ``restrict_imports``, which the platform then drops, so only ``allow_imports`` is
+        sent. Idempotent (an existing configuration of that ``name`` is updated).
+
+        Example::
+
+            client.connectors.code_snippet_allow_imports("code-snippet-imports")
+        """
+        return self.upsert_configuration(
+            "code-snippet", {"allow_imports": True}, name=name, default=default, autofill=False
+        )
+
     def upsert_configuration(
         self,
         connector: str,

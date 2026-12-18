@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..models import ModulePermission, Role
+from ..models import FieldPermissionRule, ModulePermission, Role
 from ..models.base import NameUuidMap
 from ..pagination import extract_members
 from ..utils.iri import uuid_from_iri
@@ -305,6 +305,119 @@ class RolesAPI(BaseAPI):
         uuid = self._resolve_role_uuid(role)
         self.client.delete(f"{_BASE}/{uuid}")
         self._role_cache = None
+
+    # -------------------------------------------------------- field permissions
+    _FIELD_LEVELS = {
+        "read_write": (True, True),
+        "read": (True, False),
+        "hidden": (False, False),
+    }
+
+    def get_field_permissions(self, role: str, module: str) -> list[FieldPermissionRule]:
+        """The field-level permissions a role sets on ``module``.
+
+        Returns one :class:`~pyfsr.models.FieldPermissionRule` per listed field; a field not
+        listed follows the module permission. Empty when the role has no module permission or
+        sets no field rules.
+
+        Example::
+
+            for rule in client.roles.get_field_permissions("SOC Analyst", "alerts"):
+                print(rule.field, rule.can_read, rule.can_write)
+        """
+        perm = self._perm_for(self._resolve_role_uuid(role), module)
+        return [
+            FieldPermissionRule(field=f["field"], canRead=bool(f.get("canRead")), canWrite=bool(f.get("canWrite")))
+            for f in ((perm or {}).get("fieldPermissions") or [])
+            if isinstance(f, dict) and f.get("field")
+        ]
+
+    def set_field_permissions(
+        self,
+        role: str,
+        module: str,
+        fields: dict[str, Any],
+        *,
+        replace: bool = False,
+    ) -> list[FieldPermissionRule]:
+        """Set field-level permissions on a role's existing module permission.
+
+        The UI's Roles > Set Field Permissions. ``fields`` maps a field name to a level:
+        ``"read_write"``, ``"read"`` (visible, not editable), ``"hidden"`` (not visible,
+        not editable), a ``(can_read, can_write)`` tuple, or ``{"canRead":..,"canWrite":..}``.
+        Existing field rules are kept unless ``replace=True`` (which drops every rule not
+        in ``fields``). The role must already have a permission on ``module``
+        (:meth:`grant_module_permissions`), and re-granting the module resets the field
+        rules. The change is read back and returned.
+
+        Raises:
+            ValueError: the role has no permission on ``module``, or an unknown level.
+
+        Example::
+
+            client.roles.grant_module_permissions("Analyst L1", module="alerts", can_delete=False)
+            client.roles.set_field_permissions("Analyst L1", "alerts",
+                                               {"sourceIp": "hidden", "description": "read"})
+        """
+        role_uuid = self._resolve_role_uuid(role)
+        module_iri = self._resolve_module_iri(module)
+        raw = self._module_permissions_raw(role_uuid)
+        target = None
+        for perm in raw:
+            mod = perm.get("module") or {}
+            if (mod.get("@id") if isinstance(mod, dict) else mod) == module_iri:
+                target = perm
+        if target is None:
+            raise ValueError(
+                f"role {role!r} has no permission on module {module!r}; call grant_module_permissions first"
+            )
+        merged: dict[str, tuple[bool, bool]] = {}
+        if not replace:
+            for rule in self.get_field_permissions(role_uuid, module):
+                merged[rule.field] = (rule.can_read, rule.can_write)
+        for name, level in fields.items():
+            merged[name] = self._field_level(level)
+        body_perms = []
+        for perm in raw:
+            if perm is target:
+                clean = _clean_perm(perm)
+                clean["fieldPermissions"] = [
+                    {"@type": "FieldPermission", "field": n, "canRead": r, "canWrite": w}
+                    for n, (r, w) in merged.items()
+                ]
+                body_perms.append(clean)
+            else:
+                body_perms.append(_clean_perm(perm))
+        self.client.put(f"{_BASE}/{role_uuid}", data={"modulePermissions": body_perms})
+        return self.get_field_permissions(role_uuid, module)
+
+    def clear_field_permissions(self, role: str, module: str) -> None:
+        """Remove every field-level rule a role sets on ``module`` (all fields follow the module permission).
+
+        Example::
+
+            client.roles.clear_field_permissions("Analyst L1", "alerts")
+        """
+        self.set_field_permissions(role, module, {}, replace=True)
+
+    def _perm_for(self, role_uuid: str, module: str) -> dict[str, Any] | None:
+        module_iri = self._resolve_module_iri(module)
+        for perm in self._module_permissions_raw(role_uuid):
+            mod = perm.get("module") or {}
+            if (mod.get("@id") if isinstance(mod, dict) else mod) == module_iri:
+                return perm
+        return None
+
+    @classmethod
+    def _field_level(cls, level: Any) -> tuple[bool, bool]:
+        if isinstance(level, str):
+            if level not in cls._FIELD_LEVELS:
+                raise ValueError(f"unknown field level {level!r}; use one of {sorted(cls._FIELD_LEVELS)}")
+            return cls._FIELD_LEVELS[level]
+        if isinstance(level, dict):
+            return bool(level.get("canRead")), bool(level.get("canWrite"))
+        read, write = level
+        return bool(read), bool(write)
 
     def grant_module_permissions(
         self,

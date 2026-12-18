@@ -279,6 +279,7 @@ from ._taxii import (
 )
 from ._wf import DynamicVariable, JinjaRender
 from ._widgets import WidgetConfigField, WidgetConfigSpec, WidgetRecord
+from ._workload import FieldPermissionRule, HandoverResult
 from .base import BaseRecord, HydraCollection, NameUuidMap, Projection, RecordPage
 from .types import PicklistIRI, RecordIRI
 
@@ -547,6 +548,8 @@ __all__ = [
     "DeliveryRule",
     "RuleChannel",
     "PreprocessingRule",
+    "FieldPermissionRule",
+    "HandoverResult",
     "SystemViewTemplate",
     "ImportJob",
     "ContentHubConnector",

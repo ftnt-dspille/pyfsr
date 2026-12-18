@@ -1978,3 +1978,19 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
    :undoc-members:
    :show-inheritance:
 ```
+
+## _workload
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.FieldPermissionRule
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.HandoverResult
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
