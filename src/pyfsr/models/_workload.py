@@ -18,6 +18,14 @@ class FieldPermissionRule(BaseModel):
     can_write: bool = Field(alias="canWrite")
 
 
+class WidgetUse(BaseModel):
+    """A view widget type and the modules whose default template uses it
+    (:meth:`~pyfsr.api.view_templates.ViewTemplatesAPI.widget_types`)."""
+
+    type: str
+    modules: list[str]
+
+
 class HandoverResult(BaseModel):
     """What :meth:`~pyfsr.api.workload.WorkloadAPI.handover` changed.
 

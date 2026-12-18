@@ -1994,3 +1994,10 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
    :undoc-members:
    :show-inheritance:
 ```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.WidgetUse
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```

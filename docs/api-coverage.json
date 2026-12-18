@@ -747,6 +747,7 @@
         "fsr.view_templates.get_or_create_template",
         "fsr.view_templates.list_templates",
         "fsr.view_templates.update_layout",
+        "fsr.view_templates.widget_types",
         "fsr.widgets.config_fields",
         "fsr.widgets.deploy",
         "fsr.widgets.ensure_deployed",
@@ -1143,6 +1144,7 @@
         "fsr.view_templates.get_or_create_template",
         "fsr.view_templates.list_templates",
         "fsr.view_templates.update_layout",
+        "fsr.view_templates.widget_types",
         "fsr.widgets.config_fields",
         "fsr.widgets.deploy",
         "fsr.widgets.ensure_deployed",
@@ -4169,7 +4171,8 @@
         "fsr.view_templates.get_default_template",
         "fsr.view_templates.get_or_create_template",
         "fsr.view_templates.list_templates",
-        "fsr.view_templates.update_layout"
+        "fsr.view_templates.update_layout",
+        "fsr.view_templates.widget_types"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -10405,7 +10408,8 @@
         "fsr.view_templates.get_default_template",
         "fsr.view_templates.get_or_create_template",
         "fsr.view_templates.list_templates",
-        "fsr.view_templates.update_layout"
+        "fsr.view_templates.update_layout",
+        "fsr.view_templates.widget_types"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -13551,6 +13555,12 @@
         "/api/views/*/*"
       ],
       "summary": "Update an existing named view template (``PUT /api/views/1/{name}``)."
+    },
+    "fsr.view_templates.widget_types": {
+      "paths": [
+        "/api/3/system_view_templates"
+      ],
+      "summary": "Which widget types the default ``kind`` templates use, and on which modules."
     },
     "fsr.app_config.add_navigation_item": {
       "paths": [

@@ -24,6 +24,11 @@ supporting another module means cloning the pattern. This script does that, idem
    * ``[04] Mark breached``: sets the status to Missed. Add your escalation (notify,
      reassign, raise severity) to this one.
 5. Creates a schedule that runs ``[03]`` (default every 5 minutes).
+6. Shows it in the UI (skip with ``--no-views``): the SLA Templates detail and form views get a
+   "<Module> SLA" section beside "Case SLA" / "Alert SLA", and the module's detail view gets the
+   alert detail's SLA block (due dates, actual dates, status, countdown clocks). Each default template
+   is saved under ``--backup-dir`` before it changes (once; a rerun keeps the original) and a rerun
+   changes nothing. ``--remove-views`` takes the sections out again.
 
 Differences from the pack, on purpose: business hours / holidays (the pack calls the SLA
 Calculator connector) are not used, due = create time + minutes; pause/resume on a
@@ -52,8 +57,10 @@ Connection: ``--env-file`` (see ``FortiSOAR.from_env_file``) or the ``FSR_*`` en
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import uuid
+from pathlib import Path
 
 from pyfsr import FortiSOAR
 from pyfsr.authoring import compile_playbook_yaml, format_diagnostic
@@ -246,6 +253,147 @@ playbooks:
       slaRespStatus: '__MISSED__'
 """
 
+# alert SLA field -> the extended module's field, used when copying the alert detail "SLA Details" section
+ALERT_TO_MODULE = {
+    "dueBy": "slaAckDueDate",
+    "respDueDate": "slaRespDueDate",
+    "ackDate": "slaAckDate",
+    "respDate": "slaRespDate",
+    "ackSlaStatus": "slaAckStatus",
+    "respSlaStatus": "slaRespStatus",
+}
+
+
+def module_label(pub: object, mod: str) -> str:
+    """The module's singular display name ("War Room"), or its type name."""
+    desc = getattr(pub, "descriptions", None)
+    singular = desc.get("singular") if isinstance(desc, dict) else getattr(desc, "singular", None)
+    return singular or mod
+
+
+class _Found:
+    def __init__(self, widget: dict, row: dict) -> None:
+        self.widget, self.row = widget, row
+        self.title = (widget.get("config") or {}).get("title")
+
+
+def _tiles(template: object) -> list[_Found]:
+    """Every widget in the template with the row it sits in, tabs and nested rows included."""
+    out: list[_Found] = []
+
+    def walk(node: object, row: dict | None) -> None:
+        if isinstance(node, dict):
+            if isinstance(node.get("columns"), list) and "wid" in node:
+                row = node
+            if "type" in node and isinstance(node.get("config"), dict) and row is not None:
+                out.append(_Found(node, row))
+            for v in node.values():
+                walk(v, row)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, row)
+
+    walk(template["config"], None)  # type: ignore[index]
+    return out
+
+
+def _mentions(tile: object, field: str) -> bool:
+    return f'"{field}"' in json.dumps(tile.widget)  # type: ignore[attr-defined]
+
+
+def _backup(template: object, module: str, kind: str, backup_dir: Path) -> None:
+    """Save the template as it is now, once: a rerun never overwrites the original."""
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    path = backup_dir / f"{module}-{kind}-{template.uuid}.json"  # type: ignore[attr-defined]
+    if not path.exists():
+        path.write_text(json.dumps(dict(template), indent=2, default=str))  # type: ignore[call-overload]
+        print(f"  backup: {path}")
+
+
+def _tile_spec(widget: dict, rename: dict[str, str]) -> dict:
+    """A widget copied for another module: fresh ``wid`` (the layout adds it), fields renamed."""
+    text = json.dumps(widget)
+    for old, new in rename.items():
+        text = text.replace(f'"{old}"', f'"{new}"')
+    out = json.loads(text)
+    out["config"].pop("wid", None)
+    for key in ("slapaused",):  # the alert pause fields do not exist on the module
+        out["config"].pop(key, None)
+    return out
+
+
+def sla_views(fsr: FortiSOAR, mod: str, label: str, dry: bool, backup_dir: Path, remove: bool = False) -> None:
+    """Show the SLA fields in the UI: three edits, each skipped when already there, each backed up.
+
+    * ``sla_template`` detail and form get a "<label> SLA" section with the four per-module fields,
+      next to the pack's "Case SLA" / "Alert SLA" ones;
+    * the module's detail view gets the alert detail's SLA block (due dates, actual dates, status,
+      two countdown clocks) in a row under the header.
+
+    Only each module's default template is edited. ``remove=True`` takes those sections out again.
+    """
+    vt = fsr.view_templates
+    title = f"{label} SLA"
+    ack, res = f"{mod}_ackTime", f"{mod}_resTime"
+    ack_on, res_on = f"{mod}_ackTrackedOn", f"{mod}_resTrackedOn"
+
+    def group(kind: str) -> dict:
+        field = {"highlightMode": True, "linky": True, "readOnly": False}
+        cols = [
+            {"style": "col-lg-6", "fields": [{"name": ack_on, **field}, {"name": res_on, **field}]},
+            {"style": "col-lg-6", "fields": [{"name": ack, **field}, {"name": res, **field}]},
+        ]
+        cfg = {"rows": [{"columns": cols, "style": "display-in-line"}], "title": title}
+        return {"type": "formGroup" if kind == "form" else "editableFormGroup", "config": cfg}
+
+    def edit(module: str, kind: str, mine, actions_add: list[dict]) -> None:
+        tpl = vt.get_default_template(module, kind)
+        if tpl is None:
+            print(f"  {module} {kind}: no default template, skipped")
+            return
+        present = [t for t in _tiles(tpl) if mine(t)]
+        if remove:
+            rows = {t.row["wid"] for t in present}
+            if not rows:
+                print(f"  {module} {kind}: nothing to remove")
+                return
+            say(dry, f"remove the SLA section from {module} {kind} template {tpl.name!r}")
+            if not dry:
+                _backup(tpl, module, kind, backup_dir)
+                vt.update_layout(tpl.uuid, [{"action": "remove_row", "wid": w} for w in rows])
+            return
+        if present:
+            print(f"  {module} {kind}: SLA section already there")
+            return
+        say(dry, f"add the SLA section to {module} {kind} template {tpl.name!r}")
+        if not dry:
+            _backup(tpl, module, kind, backup_dir)
+            vt.update_layout(tpl.uuid, actions_add)
+
+    for kind in ("detail", "form"):
+        edit(
+            "sla_template",
+            kind,
+            lambda t: t.widget.get("type") in ("formGroup", "editableFormGroup") and _mentions(t, ack),
+            [{"action": "add_row", "columns": [{"style": "col-lg-12", "widgets": [group(kind)]}]}],
+        )
+
+    alert = vt.get_default_template("alerts", "detail")
+    block = next((t for t in _tiles(alert) if t.title == "SLA Details"), None) if alert else None
+    if block is None:
+        print("  alerts detail has no 'SLA Details' section to copy; module view skipped")
+        return
+    columns = [
+        {"style": c.get("style"), "widgets": [_tile_spec(w, ALERT_TO_MODULE) for w in c.get("widgets") or []]}
+        for c in block.row["columns"]
+    ]
+    edit(
+        mod,
+        "detail",
+        lambda t: t.title == "SLA Details" and _mentions(t, "slaAckDueDate"),
+        [{"action": "add_row", "columns": columns, "index": 1}],
+    )
+
 
 def render_yaml(module: str, status_field: str, severity_field: str, iris: dict[str, str]) -> str:
     ns = uuid.UUID("5d1c1d52-8c6b-4f7e-a0d6-2d5b0f0e7a10")  # fixed so re-runs map to the same ids
@@ -294,6 +442,9 @@ def main() -> int:
     p.add_argument("--cron", default="*/5 * * * *", help="schedule for the breach check (default every 5 min)")
     p.add_argument("--no-schedule", action="store_true", help="do not create the breach-check schedule")
     p.add_argument("--force", action="store_true", help="re-import the playbooks even if the collection exists")
+    p.add_argument("--no-views", action="store_true", help="leave the view templates alone")
+    p.add_argument("--remove-views", action="store_true", help="only take the SLA sections out of the view templates")
+    p.add_argument("--backup-dir", default="sla_view_backups", help="where each template is saved before it changes")
     p.add_argument("--env-file", help="FortiSOAR.from_env_file path (default: process environment)")
     p.add_argument("--dry-run", action="store_true", help="print what would change; change nothing")
     args = p.parse_args()
@@ -302,6 +453,11 @@ def main() -> int:
 
     fsr = FortiSOAR.from_env_file(args.env_file) if args.env_file else FortiSOAR.from_env()
     admin = fsr.modules_admin
+    if args.remove_views:
+        pub = admin.get_published(mod)
+        label = module_label(pub, mod)
+        sla_views(fsr, mod, label, dry, Path(args.backup_dir), remove=True)
+        return 0
 
     # 0. prerequisites ------------------------------------------------------------
     if not fsr.sla.installed():
@@ -378,14 +534,24 @@ def main() -> int:
             f"set template {sev}: ack {ack} min, response {res} min (tracked on {args.ack_status} / {args.resp_status})",
         )
         if not dry:
-            fsr.sla.set_template(
-                sev,
-                module=mod,
-                ack_minutes=ack,
-                resp_minutes=res,
-                ack_tracked_on=args.ack_status,
-                resp_tracked_on=args.resp_status,
-            )
+            try:
+                fsr.sla.set_template(
+                    sev,
+                    module=mod,
+                    ack_minutes=ack,
+                    resp_minutes=res,
+                    ack_tracked_on=args.ack_status,
+                    resp_tracked_on=args.resp_status,
+                )
+            except ValueError as exc:  # the first-write-only quirk: later changes are silently ignored
+                print(f"  warning: {sev} keeps its first values ({exc})")
+
+    # 3b. views: the SLA sections in the UI -------------------------------------------
+    if not args.no_views:
+        pub = admin.get_published(mod)
+        label = module_label(pub, mod)
+        print("view templates:")
+        sla_views(fsr, mod, label, dry, Path(args.backup_dir))
 
     # 4. playbooks ------------------------------------------------------------------
     coll_name = f"SLA - {mod}"

@@ -331,3 +331,15 @@ def test_manual_input_no_options_message_names_the_likely_cause():
     from pyfsr.api.manual_input import _NO_OPTIONS
 
     assert "assigned to another user or team" in _NO_OPTIONS.format(id=5)
+
+
+def test_view_template_widget_types_lists_types_per_module():
+    from pyfsr.api.view_templates import ViewTemplatesAPI
+
+    api = ViewTemplatesAPI(SimpleNamespace())
+    cfg = {"rows": [{"columns": [{"widgets": [{"type": "slaCountDownClock", "config": {}}]}]}]}
+    api.list_templates = lambda module=None: [  # type: ignore[method-assign]
+        {"viewOptions": "detail", "isDefault": True, "module": "alerts", "config": cfg},
+        {"viewOptions": "list", "isDefault": True, "module": "x", "config": cfg},
+    ]
+    assert [(u.type, u.modules) for u in api.widget_types()] == [("slaCountDownClock", ["alerts"])]
