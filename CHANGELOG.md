@@ -4,6 +4,33 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.20]
+
+### Added
+- Preprocessing rules can be created, changed and deleted without hand-built JSON. `client.rules.create_drop_rule`, `create_update_rule` and `create_preprocessing_rule` save a rule as the Pre-Processing Rules editor does; `update_preprocessing_rule`, `set_preprocessing_rule_active` and `delete_preprocessing_rule` take a uuid, IRI, record or name; `resolve_action_type("Drop"|"Update")` reads the `Preprocessing Action Types` picklist. `pyfsr.preprocessing.RuleCondition` builds the `criteria` (`eq`, `like`, `is_in`, `is_null`, `days` 1 to 7, and `exists`, the UI's "Already Exists": `{"field", "value": null, "operator": "exists"}` with no `type`/`_operator`, which any other spelling silently fails to match). `update_action` builds the `action` as a dict (the list form links but updates nothing), turns picklist names into IRIs and adds the UI's `priorityWeight`. `end_date` takes epoch seconds, a datetime or ISO-8601.
+- `client.rules.preprocessing_hits(outcome="Drop"|"Update"|"Fail", start_date=, end_date=, rule=)` reads the `Pre-Processing(...)` audit rows (the dropped record's fields in `data["data"]`, the rule in `data["rule"]`); they carry no record uuid, so they are found by operation.
+- `client.workload` (new): queues, shifts, leave, handover and approvals. `create_queue` with `QueueRule` filters (picklist names to IRIs; `method` must be `round_robin`, `queue_lead` or `none` because any other string is stored and then never assigns), `get/list/update/set_queue_active/delete_queue`; `create_shift`, `create_shift_series` (start time, hours, weekdays, weeks, timezone), `current_shifts`; `create_leave`, `list_leave`, `on_leave`; `available_analysts` and `eligible_members(queue)` (members minus leave, and off-shift for shift-based queues); `handover(from_shift, to_shift, assign=shift_lead|round_robin|nobody, criteria=, comment=)`, which does what Initiate Shift Handover does (reassign, one linked comment) and returns a `HandoverResult`; `list_approvals` and `reassign_approvals` to move a person's pending approvals.
+- `client.sla` (new, needs the SLA Management pack): `list_templates`, `get_template`, `set_template(severity, module=, ack_minutes=, resp_minutes=, ack_tracked_on=, resp_tracked_on=)` (reads back and raises when the box keeps the old value), `minutes`, `due_dates`, `breached(module, "ack"|"resp")` (server-side filter, no 30-row cap) and `mark_missed`. `examples/sla_extend_module.py` extends the pack to another module and uses them.
+- `playbooks.trigger_action(..., record_uuids=[...])` runs a record-action playbook on several records like the grid's bulk Execute (`singleRecordExecution: false`); pass exactly one of `record_uuid` and `record_uuids`.
+- `modules_admin.set_ownable(module, True|False, publish=True)` toggles Team Ownable and publishes; its docstring records what ownership does to old and new records, admins and playbook-created records.
+- `client.saved_filters` (new): `create(name, module, query)`, `list(module=)` and `delete(name|uuid)` for the calling user's saved grid filters (`user_queries`).
+- `view_templates.widget_types(kind)` lists the widget types the default detail/list/form templates use and on which modules (`slaCountDownClock`, `recordSummary`, `timeline`, `visualCorrelation`, ...), to copy a tile onto another module with `update_layout`.
+- `ExecuteResult.error` and `connectors.execute(..., raise_on_error=True)`: a connector action that fails (bad token, unreachable server) returns no `status`/`data` and only an `Error message` key; `.error` reads it and `raise_on_error` raises an `APIError`.
+- `connectors.upsert_configuration(..., healthcheck=True)` runs the healthcheck after saving, which OAuth connectors need once to mint their token.
+- `ai.investigation_error(task_id)` returns the provider's error text of a failed investigation (for example an exhausted API key); `ai.mcp_tool_playbooks()` and `playbooks.tags(name)` read the "MCP Tool" tag.
+- `examples/sla_extend_module.py` now also edits the views (idempotent, `--dry-run`, template backups, `--remove-views`): a "<Module> SLA" section on the SLA Templates detail and form views, and the alert detail's SLA block (due dates, actual dates, status, native SLA countdown clocks) on the module's detail view.
+- `client.roles.get_field_permissions`, `set_field_permissions` and `clear_field_permissions` read and write a role's field-level rules (`read_write`, `read`, `hidden`), the UI's Set Field Permissions. New models `FieldPermissionRule` and `HandoverResult`.
+- `client.records(module).set_owners`, `add_owners` and `remove_owners` change the teams that own a record (read back with `owners`). Replacing the owners with teams the caller is not in hides the record from the caller.
+- `client.dashboards.url(name)` gives the UI address (`/dashboard?module=<uuid>`; `/dashboard/<uuid>` redirects to the default dashboard). `client.connectors.code_snippet_allow_imports(name)` saves a Code Snippet configuration that allows `import`.
+
+### Fixed
+- `playbooks.run_and_wait(answers=...)` and `manual_input.pending_for_run` now find an approval gate that the run-scoped `workflow=<pk>` query misses on 8.0.1 (a team-assigned gate that links no record), and `answers` match the gate's rendered title.
+- `content_hub.connector_versions` no longer fails on a connector whose `category` is a list.
+- `roles.grant_module_permissions` no longer wipes the module's field-level rules when it re-grants the module; it replaces the CRUD flags and keeps the field permissions.
+- A non-admin user's record calls no longer fail on picklist resolution: the picklist field map falls back to the published metadata, and to sending values as given when no schema is readable.
+- `manual_input.answer`/`approve`/`reject` on a gate the user cannot see now say so ("assigned to another user or team") instead of "exposes no response options".
+- `records(m).aggregate(...)` returns `avg`/`sum`/`min`/`max`/`median` metrics as numbers (the box sends strings), and warns when a filter names a picklist field without `.itemValue`, which the box ignores for aggregates and answers with unfiltered counts.
+
 ## [0.38.19]
 
 ### Added

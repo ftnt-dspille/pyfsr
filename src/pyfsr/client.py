@@ -48,7 +48,6 @@ from .api.modules_admin import ModulesAdminAPI
 from .api.multitenancy import MultitenancyAPI
 from .api.native_mcp import NativeMCPApi
 from .api.notifications import NotificationsAPI
-from .api.organizational_contexts import OrganizationalContextsAPI
 from .api.password_policy import PasswordPolicyAPI
 from .api.picklists import PicklistsAPI
 from .api.playbooks import PlaybooksAPI
@@ -59,8 +58,10 @@ from .api.roles import RolesAPI
 from .api.routers import RoutersAPI
 from .api.rules import RulesAPI
 from .api.saml import SamlAPI
+from .api.saved_filters import SavedFiltersAPI
 from .api.schedules import SchedulesAPI
 from .api.search import SearchAPI
+from .api.sla import SlaAPI
 from .api.solution_packs import SolutionPackAPI
 from .api.system import SystemAPI
 from .api.system_queries import SystemQueriesAPI
@@ -77,6 +78,7 @@ from .api.views import ViewsAPI
 from .api.wf_tools import WfToolsAPI
 from .api.widgets import WidgetsAPI
 from .api.workflow_collections import WorkflowCollectionsAPI
+from .api.workload import WorkloadAPI
 from .auth.api_key import APIKeyAuth
 from .auth.base import BaseAuth
 from .auth.user_pass import UserPasswordAuth
@@ -476,8 +478,6 @@ class FortiSOAR:
         self.schedules: SchedulesAPI = SchedulesAPI(self)
         self.notifications: NotificationsAPI = NotificationsAPI(self)
         self.manual_input: ManualInputAPI = ManualInputAPI(self)
-        # Organization Context records (the AI features' named text blobs, addressed by category+subCategory)
-        self.organizational_contexts: OrganizationalContextsAPI = OrganizationalContextsAPI(self)
         self.users: UsersAPI = UsersAPI(self)
         self.appliances: ApplianceAPI = ApplianceAPI(self)
         self.ai: AIApi = AIApi(self)
@@ -501,6 +501,12 @@ class FortiSOAR:
 
         # Delivery rules + channels (rule-engine app) and preprocessing rules (crudhub)
         self.rules: RulesAPI = RulesAPI(self)
+        # Queues, shifts, leave and approvals (Workflow & Shift Management)
+        self.workload: WorkloadAPI = WorkloadAPI(self)
+        # SLA Management pack: templates, due dates, breach finder
+        self.sla: SlaAPI = SlaAPI(self)
+        # The calling user's saved grid filters (user_queries)
+        self.saved_filters: SavedFiltersAPI = SavedFiltersAPI(self)
 
         # Threat-intel / bulk ingest, TAXII sharing, audit log
         self.feeds: IngestFeedsAPI = IngestFeedsAPI(self)

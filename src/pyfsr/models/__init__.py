@@ -76,7 +76,6 @@ from ._ai_agent_package import (
 from ._app_config import NavItem, NavRequire, NavState
 from ._audit import AuditActivity, AuditCount, ExecutionContext, LifecycleEntry, RecordLifecycle
 from ._connector_info import ConnectorInfo
-from ._contexts import OrganizationalContext, OrgContextKeyMap
 from ._export import (
     ConnectorSelection,
     ModuleSelection,
@@ -280,6 +279,7 @@ from ._taxii import (
 )
 from ._wf import DynamicVariable, JinjaRender
 from ._widgets import WidgetConfigField, WidgetConfigSpec, WidgetRecord
+from ._workload import FieldPermissionRule, HandoverResult, WidgetUse
 from .base import BaseRecord, HydraCollection, NameUuidMap, Projection, RecordPage
 from .types import PicklistIRI, RecordIRI
 
@@ -301,7 +301,6 @@ MODEL_REGISTRY: dict[str, type[BaseRecord]] = {
     "api_keys": ApiKey,
     "system_queries": SystemQuery,
     "insight_templates": InsightTemplate,
-    "organizational_contexts": OrganizationalContext,
 }
 
 
@@ -455,7 +454,6 @@ __all__ = [
     "Incident",
     "Task",
     "Comment",
-    "OrganizationalContext",
     "Workflow",
     "DeployReport",
     "ImportZipReport",
@@ -520,7 +518,6 @@ __all__ = [
     "ModulePermission",
     "SyslogConfig",
     "TagIriMap",
-    "OrgContextKeyMap",
     "ApiKey",
     "ApiKeyGrants",
     "ApiKeyMaterial",
@@ -551,6 +548,9 @@ __all__ = [
     "DeliveryRule",
     "RuleChannel",
     "PreprocessingRule",
+    "FieldPermissionRule",
+    "HandoverResult",
+    "WidgetUse",
     "SystemViewTemplate",
     "ImportJob",
     "ContentHubConnector",
