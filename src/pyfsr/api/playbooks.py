@@ -619,22 +619,38 @@ def match_answer(answers: dict[str, Any], title: str | None, var_names: list[Any
     return None, None
 
 
-def _same(src: Any, live: Any) -> bool:
+def _server_key(key: Any) -> bool:
+    """A key the server adds inside a stored value (``__triggerLimit``, JSON-LD ``@id``/``@type``)."""
+    return isinstance(key, str) and (key.startswith("__") or key in ("@id", "@type", "@context"))
+
+
+def _same(src: Any, live: Any, *, _nested: bool = False) -> bool:
     """True when ``live`` already holds ``src``.
 
     The server adds keys of its own (``__triggerLimit``), stores an empty ``{}``
     as ``[]``, and expands an IRI into an object carrying ``@id``.
+
+    At the top level (a playbook's or a row's own fields) only the keys sent are
+    compared: a PUT leaves a field it does not name alone, so a field missing from
+    ``src`` is not a change. Inside a field (``arguments`` and other nested
+    values) a PUT replaces the whole value, so a key the live value has and
+    ``src`` lacks *is* a change -- a removed step argument must be written, or the
+    box keeps the old one. Only server-added keys are ignored there.
     """
     if src in ({}, []) and live in ({}, [], None):
         return True
     if isinstance(src, str) and isinstance(live, dict) and "@id" in live:
         return src in (live["@id"], live.get("uuid")) or uuid_from_iri(src) == live.get("uuid")
     if isinstance(src, dict):
-        return isinstance(live, dict) and all(k in live and _same(v, live[k]) for k, v in src.items())
+        if not isinstance(live, dict):
+            return False
+        if _nested and any(k not in src and not _server_key(k) for k in live):
+            return False
+        return all(k in live and _same(v, live[k], _nested=True) for k, v in src.items())
     if isinstance(src, list):
         if not isinstance(live, list) or len(src) != len(live):
             return False
-        return all(_same(a, b) for a, b in zip(src, live, strict=True))
+        return all(_same(a, b, _nested=True) for a, b in zip(src, live, strict=True))
     return bool(src == live)
 
 
