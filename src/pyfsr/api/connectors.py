@@ -937,13 +937,25 @@ class ConnectorsAPI(BaseAPI):
         self,
         path: str,
         *,
+        agent: str | None = None,
+        agent_host: AgentHost | Mapping[str, AgentHost] | None = None,
         replace: bool = False,
         wait: bool = False,
         interval: float = 3.0,
         timeout: float = 300.0,
         on_existing_version: str = "bump_patch",
     ) -> InstalledConnector | InstallJobStatus:
-        """Install a connector by uploading its ``.tgz`` bundle.
+        """Install a connector by uploading its ``.tgz`` bundle; whatever the box already has, it does the right thing.
+
+        A first install, a new version, or a version the box already has (installed as the next patch) all go through
+        this call, with or without agents, sample playbooks or Data Ingestion; it raises before changing anything
+        when it cannot do the job safely. ``agent`` names an automation agent to put the connector on. A connector
+        that already has configurations on agents is upgraded on every one of them (the plain replace would break
+        them, Mantis 1381266): agents first, then the old version is removed, the playbooks are imported and each
+        Data Ingestion is rebuilt with its schedule. Moving an agent off an old version needs SSH to it, so pass
+        ``agent_host`` (an :class:`~pyfsr.api.agent_host.AgentHost`, or ``{agent name: AgentHost}``); a first install
+        on an agent and installs with no agent involved need none. ``replace`` and ``on_existing_version`` apply to
+        the no-agent path.
 
         The multipart-upload form of ``POST /api/3/solutionpacks/install`` (the
         same endpoint :meth:`install` posts a name to). Sends the archive as
@@ -1008,8 +1020,10 @@ class ConnectorsAPI(BaseAPI):
             >>> result
             (42, 'demo-connector', '1.0.0')
         """
-        result, _bumped = self._install_bundle(
+        result, _bumped = self._install_routed(
             path,
+            agent=agent,
+            agent_host=agent_host,
             replace=replace,
             wait=wait,
             interval=interval,
@@ -1017,6 +1031,37 @@ class ConnectorsAPI(BaseAPI):
             on_existing_version=on_existing_version,
         )
         return result
+
+    def _install_routed(
+        self,
+        path: str,
+        *,
+        agent: str | None,
+        agent_host: AgentHost | Mapping[str, AgentHost] | None,
+        replace: bool,
+        wait: bool,
+        interval: float,
+        timeout: float,
+        on_existing_version: str,
+    ) -> tuple[Any, str | None]:
+        """The one install decision: the agent route when agents are involved, else the plain bundle install."""
+        try:
+            name, _ = _tgz_identity(path)
+        except (tarfile.TarError, KeyError, ValueError, OSError, EOFError):
+            name = None  # not a readable bundle: the plain path refuses it before any server call
+        snapshot = self._snapshot_configurations(name) if (name and self.resolve_version(name)) else []
+        if agent or any(c.get("agent") for c in snapshot):
+            return self._install_with_agents(
+                path, snapshot, agent=agent, agent_host=agent_host, timeout=timeout, interval=interval
+            )
+        return self._install_bundle(
+            path,
+            replace=replace,
+            wait=wait,
+            interval=interval,
+            timeout=timeout,
+            on_existing_version=on_existing_version,
+        )
 
     def _install_bundle(
         self,
@@ -1046,16 +1091,16 @@ class ConnectorsAPI(BaseAPI):
         # A connector not installed yet has no configurations to keep: a first install takes no snapshot.
         snapshot = self._snapshot_configurations(name) if (replace and name and self.resolve_version(name)) else []
         on_agents = sorted({str(c["agent"]) for c in snapshot if c.get("agent")})
-        if on_agents and not self._same_version_replace(path, name, on_existing_version):
+        if on_agents:
             # A replace that changes the version recreates the connector record on the box, and a configuration
             # bound to an agent keeps pointing at the removed record: every action on it then fails with
             # "Operation matching query does not exist", and recreating the configuration does not repair it (the
             # box gets the agent's operations only from a real install on the agent). Refuse before anything
-            # changes. (A replace at the SAME version leaves the agents working; that is what refreshes playbooks.)
+            # changes. install_from_file / install_from_dir route such a connector through the agent upgrade first.
             raise ConnectorPackageError(
                 f"{name} has configurations on agent(s) {', '.join(on_agents)}. Replacing it with a different version "
-                "would break them. Install from the connector folder instead: "
-                "connectors.install_from_dir(<folder>, agent_host=AgentHost.ssh(...)) upgrades the agents first."
+                "would break them. Use install_from_file / install_from_dir (with agent_host=AgentHost.ssh(...)); "
+                "they upgrade the agents first."
             )
         if not snapshot:
             return self._install_bundle_once(
@@ -1089,19 +1134,6 @@ class ConnectorsAPI(BaseAPI):
         target = bumped or _tgz_identity(path)[1]
         self._restore_missing_configurations(name, target, snapshot, timeout=timeout, interval=interval)
         return result, bumped
-
-    def _same_version_replace(self, path: str, name: str | None, on_existing_version: str) -> bool:
-        """True when this replace installs the bundle at the version the box already has (no version change).
-
-        ``bump_patch`` (the default) turns a same-version install into a +1 patch replace, which is a version
-        change; only ``on_existing_version="allow"`` keeps the version.
-        """
-        if on_existing_version != "allow" or not name:
-            return False
-        try:
-            return _tgz_identity(path)[1] == self.resolve_version(name)
-        except (tarfile.TarError, KeyError, ValueError, OSError, EOFError):
-            return False
 
     def _snapshot_configurations(self, connector: str) -> list[dict[str, Any]]:
         """Every configuration of ``connector`` on the hub and on each agent, as re-creatable records.
@@ -1344,21 +1376,16 @@ class ConnectorsAPI(BaseAPI):
         source_version = _source_version(source_dir)
         with tempfile.TemporaryDirectory() as tmp:
             tgz = pack_connector(source_dir, output=str(Path(tmp) / "bundle.tgz"))
-            name, _ = _tgz_identity(tgz)
-            snapshot = self._snapshot_configurations(name) if self.resolve_version(name) else []
-            if agent or any(c.get("agent") for c in snapshot):
-                result, bumped = self._install_with_agents(
-                    tgz, snapshot, agent=agent, agent_host=agent_host, timeout=timeout, interval=interval
-                )
-            else:
-                result, bumped = self._install_bundle(
-                    tgz,
-                    replace=replace,
-                    wait=wait,
-                    interval=interval,
-                    timeout=timeout,
-                    on_existing_version=on_existing_version,
-                )
+            result, bumped = self._install_routed(
+                tgz,
+                agent=agent,
+                agent_host=agent_host,
+                replace=replace,
+                wait=wait,
+                interval=interval,
+                timeout=timeout,
+                on_existing_version=on_existing_version,
+            )
         if bumped and _upload_succeeded(result):
             # The box now holds bumped; the source must say so too, or the next push bumps again from the old number.
             _write_back_version(source_dir, source_version, bumped)

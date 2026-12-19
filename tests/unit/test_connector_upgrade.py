@@ -173,3 +173,12 @@ def test_several_agents_need_a_host_each(box):
     with pytest.raises(ConnectorPackageError, match=OTHER):
         api.install_from_dir(folder("1.0.1"), agent_host={"edge-1": "H1"})
     assert calls == []
+
+
+def test_install_from_file_takes_the_same_route(box, tmp_path):
+    """The file form is not a second, weaker path: a bundle for a connector with agents is upgraded the same way."""
+    api, calls, _, _ = box
+    api.install_from_file(_bundle(tmp_path / "demo.tgz", "1.0.1"), agent_host="HOST")
+    assert [c[0] for c in calls][:3] == ["install", "agent_upgrade", "uninstall"]
+    with pytest.raises(ConnectorPackageError, match="SSH"):
+        api.install_from_file(_bundle(tmp_path / "demo2.tgz", "1.0.2"))

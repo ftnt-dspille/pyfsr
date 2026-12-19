@@ -153,7 +153,14 @@ def test_replace_refuses_a_connector_with_agent_configurations(api, tmp_path, mo
     box = FakeBox("1.0.0", CONFIGS + [AGENT_CONFIG], replace_deletes=True)
     _wire(api, box, monkeypatch)
     with pytest.raises(ConnectorPackageError, match="agent.*0123456789abcdef0123456789abcdef"):
-        api.install_from_file(str(_bundle(tmp_path, "1.0.0")), replace=True)
+        api._install_bundle(
+            str(_bundle(tmp_path, "1.0.0")),
+            replace=True,
+            wait=False,
+            interval=1,
+            timeout=1,
+            on_existing_version="bump_patch",
+        )
     assert box.version == "1.0.0" and box.created == []
 
 
@@ -211,21 +218,3 @@ def test_a_failed_restore_names_the_config_and_keeps_a_backup(api, tmp_path, mon
         assert os.stat(backup).st_mode & 0o077 == 0  # private: the backup carries encrypted secrets
     finally:
         os.remove(backup)
-
-
-def test_same_version_replace_with_allow_is_not_refused(api, tmp_path, monkeypatch):
-    """Refreshing the playbooks at the installed version leaves agents working (proven live), so only a replace
-    that CHANGES the version is refused."""
-    box = FakeBox("1.0.0", CONFIGS + [AGENT_CONFIG], replace_deletes=True)
-    _wire(api, box, monkeypatch)
-    out = api.install_from_file(str(_bundle(tmp_path, "1.0.0")), replace=True, on_existing_version="allow")
-    assert box.version == "1.0.0" and not out.get("bumped")
-    assert {c["config_id"] for c in box.created} == {c["config_id"] for c in CONFIGS + [AGENT_CONFIG]}
-
-
-def test_replace_to_a_different_version_is_refused_even_with_allow(api, tmp_path, monkeypatch):
-    box = FakeBox("1.0.0", [AGENT_CONFIG], replace_deletes=True)
-    _wire(api, box, monkeypatch)
-    with pytest.raises(ConnectorPackageError, match=r"install_from_dir"):
-        api.install_from_file(str(_bundle(tmp_path, "1.0.1")), replace=True, on_existing_version="allow")
-    assert box.version == "1.0.0" and box.created == []
