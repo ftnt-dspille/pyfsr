@@ -82,7 +82,6 @@ from ..models._integration import (
     ConnectorConfig,
     ConnectorConfigSummary,
     ConnectorDefinition,
-    ConnectorUpgradeReport,
     DependencyInstallResult,
     DependencyStatus,
     DevFileContent,
@@ -817,20 +816,43 @@ def _precheck_replace_bundle(tgz: str | Path) -> None:
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def _repin_playbooks(node: Any, name: str, old: str, new: str) -> None:
+    """Move every step of a playbooks.json document pinned to ``name`` ``old`` to ``new``, and the collection name."""
+    if isinstance(node, dict):
+        if node.get("connector") == name and node.get("version") == old:
+            node["version"] = new
+        if node.get("@type") == "WorkflowCollection" and isinstance(node.get("name"), str):
+            node["name"] = re.sub(rf"(- ){re.escape(old)}$", rf"\g<1>{new}", node["name"])
+        for value in node.values():
+            _repin_playbooks(value, name, old, new)
+    elif isinstance(node, list):
+        for value in node:
+            _repin_playbooks(value, name, old, new)
+
+
 def _rebundle_with_version(tgz: str | Path, version: str) -> str:
     """Copy of a built bundle with ``info.json``'s version set to ``version``.
 
+    The package's ``playbooks/playbooks.json`` is moved with it: steps pinned to this connector's old version are
+    re-pinned, or the playbooks would keep calling a version that is no longer installed.
     Written to a fresh temporary directory; the source bundle is untouched.
     """
     src = Path(tgz)
     out = Path(tempfile.mkdtemp(prefix="pyfsr-bump-")) / src.name
     with tarfile.open(src, "r:gz") as tin, tarfile.open(out, "w:gz") as tout:
+        name, old = _tgz_identity(src)
         for member in tin.getmembers():
             data = tin.extractfile(member) if member.isfile() else None
-            if data is not None and member.name.count("/") == 1 and member.name.endswith("/info.json"):
+            if data is not None and member.name == f"{name}/info.json":
                 info = json.loads(data.read())
                 info["version"] = version
                 raw = json.dumps(info, indent=2).encode()
+                member.size = len(raw)
+                tout.addfile(member, io.BytesIO(raw))
+            elif data is not None and member.name == f"{name}/playbooks/playbooks.json":
+                doc = json.loads(data.read())
+                _repin_playbooks(doc, name, old, version)
+                raw = json.dumps(doc, indent=2).encode()
                 member.size = len(raw)
                 tout.addfile(member, io.BytesIO(raw))
             else:
@@ -1032,9 +1054,8 @@ class ConnectorsAPI(BaseAPI):
             # changes. (A replace at the SAME version leaves the agents working; that is what refreshes playbooks.)
             raise ConnectorPackageError(
                 f"{name} has configurations on agent(s) {', '.join(on_agents)}. Replacing it with a different version "
-                "would break them. Use connectors.upgrade(<connector folder>, hosts={<agent>: AgentHost}), which "
-                "upgrades the agents first; or, to refresh only the playbooks at the installed version, install "
-                "with on_existing_version='allow'."
+                "would break them. Install from the connector folder instead: "
+                "connectors.install_from_dir(<folder>, agent_host=AgentHost.ssh(...)) upgrades the agents first."
             )
         if not snapshot:
             return self._install_bundle_once(
@@ -1288,45 +1309,56 @@ class ConnectorsAPI(BaseAPI):
         self,
         source_dir: str,
         *,
+        agent: str | None = None,
+        agent_host: AgentHost | Mapping[str, AgentHost] | None = None,
         replace: bool = True,
         wait: bool = False,
         interval: float = 3.0,
         timeout: float = 300.0,
         on_existing_version: str = "bump_patch",
     ) -> InstalledConnector | InstallJobStatus:
-        """Pack a connector source folder and upload it in one step.
+        """Install a connector from its source folder. Whatever the box already has, this does the right thing.
 
-        Bundles ``source_dir`` with :func:`pack_connector` into a temporary
-        ``.tgz`` and hands it to :meth:`install_from_file`. Convenience for the
-        build-test loop on a locally edited connector; defaults to
-        ``replace=True`` since you're almost always re-pushing the same name.
+        The one install command: first install, new version, same version again, with or without agents,
+        sample playbooks or Data Ingestion. It never leaves a broken state, and when it cannot do the job safely it
+        raises before changing anything. A version the box already has is installed as the next patch version and
+        the new number is written back to ``source_dir/info.json``.
 
-        When the install bumps the version (the box already had this version),
-        the new version is written back into ``source_dir/info.json`` so the source
-        matches the box; nothing else in the file changes. A failed install leaves
-        the source alone.
+        ``agent`` names an automation agent (FortiSOC access node) to put the connector on. A connector that
+        already has configurations on agents is upgraded on every one of them: the plain replace would break them
+        (Mantis 1381266), so the agents are upgraded first, the old version is removed, the playbooks are imported
+        and each Data Ingestion is rebuilt with its schedule. Moving an agent off an old version needs SSH to the
+        agent (a bug in the tenant's own route), so pass ``agent_host`` (an
+        :class:`~pyfsr.api.agent_host.AgentHost`; with several agents a ``{agent name: AgentHost}`` map). Without
+        it, only the cases that need no SSH run: no agent involved, or a first install on a new agent.
 
-        Args mirror :meth:`install_from_file` plus ``source_dir`` (the connector
-        folder containing ``info.json``). Returns what :meth:`install_from_file`
-        returns: a typed :class:`~pyfsr.models.InstalledConnector` (the connector
-        record) with ``wait=False``, or a typed
-        :class:`~pyfsr.models.InstallJobStatus` with ``wait=True``.
+        Returns the installed connector record (``wait=False``) or the import job (``wait=True``) when no agent is
+        involved; otherwise the installed connector record at its new version. ``replace`` and
+        ``on_existing_version`` are for the no-agent path.
 
         Example::
 
-            result = client.connectors.install_from_dir("./my-connector", wait=True)  # build-test loop
+            client.connectors.install_from_dir("./my-connector", wait=True)  # build-test loop
+            client.connectors.install_from_dir("./my-connector", agent="edge-1", agent_host=host)
         """
         source_version = _source_version(source_dir)
         with tempfile.TemporaryDirectory() as tmp:
             tgz = pack_connector(source_dir, output=str(Path(tmp) / "bundle.tgz"))
-            result, bumped = self._install_bundle(
-                tgz,
-                replace=replace,
-                wait=wait,
-                interval=interval,
-                timeout=timeout,
-                on_existing_version=on_existing_version,
-            )
+            name, _ = _tgz_identity(tgz)
+            snapshot = self._snapshot_configurations(name) if self.resolve_version(name) else []
+            if agent or any(c.get("agent") for c in snapshot):
+                result, bumped = self._install_with_agents(
+                    tgz, snapshot, agent=agent, agent_host=agent_host, timeout=timeout, interval=interval
+                )
+            else:
+                result, bumped = self._install_bundle(
+                    tgz,
+                    replace=replace,
+                    wait=wait,
+                    interval=interval,
+                    timeout=timeout,
+                    on_existing_version=on_existing_version,
+                )
         if bumped and _upload_succeeded(result):
             # The box now holds bumped; the source must say so too, or the next push bumps again from the old number.
             _write_back_version(source_dir, source_version, bumped)
@@ -1625,104 +1657,92 @@ class ConnectorsAPI(BaseAPI):
             restored.append(config_id)
         return restored
 
-    def upgrade(
+    def _install_with_agents(
         self,
-        source: str | Path,
+        tgz: str,
+        snapshot: list[dict[str, Any]],
         *,
-        hosts: Mapping[str, AgentHost] | None = None,
-        dry_run: bool = False,
-        timeout: float = 300.0,
-        interval: float = 5.0,
-    ) -> ConnectorUpgradeReport:
-        """Install or upgrade a connector from its source folder, keeping its agents, playbooks and ingestion.
+        agent: str | None,
+        agent_host: AgentHost | Mapping[str, AgentHost] | None,
+        timeout: float,
+        interval: float,
+    ) -> tuple[InstalledConnector, str | None]:
+        """Install a bundle when agents are involved; ``(connector record, version it was bumped to or None)``.
 
-        The one safe route for a connector that may have configurations on agents, Data Ingestion, or sample
-        playbooks. Proven live on a FortiSOC tenant with a bash agent. A plain replace install of a new version
-        breaks every agent-bound configuration (Mantis 1381266) and is refused by :meth:`install_from_file`;
-        this does what works instead, and checks everything before it changes anything:
-
-        1. snapshot every configuration (hub and agent) and each one's data ingestion (clone and schedule);
-        2. install the new version beside the old one on the tenant;
-        3. upgrade each agent that holds the connector (``agents.upgrade_connector(host=...)``: delete the old
-           version on the agent, install the new one, re-create its configurations under their ``config_id`` s);
-        4. remove the old version from the tenant (which also drops its sample playbooks and ingestion clones);
-        5. re-create any hub configuration the removal took, and import the package's playbooks (only a replace
-           install imports them, so the new version is installed over itself, which leaves agents working);
-        6. rebuild each ingestion from the new playbooks, schedule and all, and health-check every configuration.
-
-        ``hosts`` maps each agent that holds the connector (name or agentId) to an
-        :class:`~pyfsr.api.agent_host.AgentHost`; an agent without one makes this raise before anything changes.
-        When the folder's version is the one already installed only steps 5 and 6 run (a playbook refresh; agent
-        code is not redeployed, use ``agents.hotpatch_connector`` for that). ``dry_run=True`` returns the plan.
-
-        Example:
-            >>> client = demo_client()
-            >>> host = AgentHost.ssh("edge-1.example.com", user="root", key_path="~/.ssh/id_ed25519")  # doctest: +SKIP
-            >>> client.connectors.upgrade("./my-connector", hosts={"edge-1": host})  # doctest: +SKIP
+        Everything that can be checked is checked before anything changes. Order, proven live on a FortiSOC tenant
+        with a bash agent: snapshot the configurations and each Data Ingestion; install the new version beside the
+        old; upgrade (or first-install) the connector on each agent; remove the old tenant version; re-create any hub
+        configuration the removal took; import the package's playbooks (only a replace install imports them, so the
+        new version is installed over itself, which leaves agents working); rebuild each ingestion with its
+        schedule; health-check every configuration.
         """
-        src = Path(source).expanduser()
-        info_path = src / "info.json"
-        if not info_path.is_file():
-            raise ConnectorPackageError(f"{src} is not a connector folder (no info.json)")
-        info = json.loads(info_path.read_text())
-        name, new = str(info["name"]), str(info["version"])
+        name, version = _tgz_identity(tgz)
         installed = sorted({c.version for c in self.list_configured(refresh=True) if c.name == name and c.version})
-        old = [v for v in installed if v != new]
-        ships_playbooks = (src / "playbooks" / "playbooks.json").is_file()
-        snapshot = self._snapshot_configurations(name) if installed else []
-        agent_ids = sorted({str(c["agent"]) for c in snapshot if c.get("agent")})
-        by_agent = {self.client.agents.resolve(k): v for k, v in (hosts or {}).items()}
-        missing = [a for a in agent_ids if a not in by_agent]
-        if old and missing:
+        bumped = None
+        if version in installed:
+            bumped = _bump_version(version)
+            while bumped in installed:
+                bumped = _bump_version(bumped)
+            tgz = _rebundle_with_version(tgz, bumped)
+            version = bumped
+        old = [v for v in installed if v != version]
+        with tarfile.open(tgz, "r:gz") as tar:
+            ships_playbooks = f"{name}/playbooks/playbooks.json" in tar.getnames()
+        held_by = sorted({str(c["agent"]) for c in snapshot if c.get("agent")})
+        target = self.client.agents.resolve(agent) if agent else None
+        if isinstance(agent_host, Mapping):
+            hosts = {self.client.agents.resolve(k): v for k, v in agent_host.items()}
+        elif agent_host is not None:
+            only = target or (held_by[0] if len(held_by) == 1 else None)
+            if only is None:
+                raise ConnectorPackageError("pass agent_host as {agent name: AgentHost} when several agents hold it")
+            hosts = {only: agent_host}
+        else:
+            hosts = {}
+        missing = [a for a in held_by if old and a not in hosts]
+        if missing:
             raise ConnectorPackageError(
-                f"{name} has configurations on agent(s) {', '.join(missing)}; upgrading them needs SSH access to each "
-                "one. Pass hosts={<agent name or agentId>: AgentHost.ssh(...)}. Nothing was changed."
+                f"{name} has configurations on agent(s) {', '.join(missing)}; moving them to a new version needs SSH "
+                "access to each one (agent_host=AgentHost.ssh(...), or {agent name: AgentHost}). Nothing was changed."
             )
         ingestion = {}
         for cfg in snapshot:
             saved = self._snapshot_ingestion(name, cfg["config_id"])
             if saved:
                 ingestion[cfg["config_id"]] = saved
-        plan = {
-            "connector": name,
-            "from": installed,
-            "to": new,
-            "agents": agent_ids,
-            "configurations": [c["name"] for c in snapshot],
-            "ingestion": sorted(ingestion),
-            "playbooks": ships_playbooks,
-        }
-        if dry_run:
-            return ConnectorUpgradeReport.model_validate({**plan, "dry_run": True})
 
-        if new not in installed:
-            self.install_from_dir(src, replace=False, wait=True, timeout=timeout, on_existing_version="error")
-        for agent in agent_ids if old else []:
-            self.client.agents.upgrade_connector(
-                agent, name=name, version=new, host=by_agent[agent], timeout=timeout, interval=interval
-            )
-        for version in old:
-            self.uninstall(name, version=version)
-        restored = self._restore_missing_configurations(name, new, snapshot, timeout=timeout, interval=interval)
+        self._install_bundle_once(
+            tgz, replace=False, wait=True, interval=interval, timeout=timeout, on_existing_version="error"
+        )
+        for agent_id in sorted(set(held_by) | ({target} if target else set())):
+            if agent_id in held_by and old:
+                self.client.agents.upgrade_connector(
+                    agent_id, name=name, version=version, host=hosts[agent_id], timeout=timeout, interval=interval
+                )
+            else:
+                self.client.agents.install_connector(agent_id, name=name, version=version)
+                self.client.agents._wait_stored(agent_id, name, version, timeout=timeout, interval=interval)
+        for v in old:
+            self.uninstall(name, version=v)
+        self._restore_missing_configurations(name, version, snapshot, timeout=timeout, interval=interval)
         if ships_playbooks:
-            self.install_from_dir(src, replace=True, wait=True, timeout=timeout, on_existing_version="allow")
-        rebuilt = self._restore_ingestion(name, new, ingestion)
-        health = {}
+            self._install_bundle_once(
+                tgz, replace=True, wait=True, interval=interval, timeout=timeout, on_existing_version="allow"
+            )
+        self._restore_ingestion(name, version, ingestion)
+        self.clear_cache()
+        unhealthy = {}
         for cfg in snapshot:
             try:
-                health[cfg["name"]] = self.healthcheck(name, config=cfg["config_id"]).status
-            except Exception as err:  # noqa: BLE001 -- report it; the upgrade itself is done
-                health[cfg["name"]] = f"{type(err).__name__}: {err}"[:120]
-        return ConnectorUpgradeReport.model_validate(
-            {
-                **plan,
-                "upgraded": True,
-                "removed": old,
-                "configurations_restored": restored,
-                "ingestion_rebuilt": rebuilt,
-                "health": health,
-            }
-        )
+                status = self.healthcheck(name, config=cfg["config_id"]).status
+            except Exception as err:  # noqa: BLE001 -- reported below; the install itself is done
+                status = f"{type(err).__name__}: {err}"[:120]
+            if status != "Available":
+                unhealthy[cfg["name"]] = status
+        if unhealthy:
+            warnings.warn(f"{name} {version} is installed, but its health check reports: {unhealthy}", stacklevel=3)
+        record = next(c for c in self.list_configured(refresh=True) if c.name == name and c.version == version)
+        return record, bumped
 
     def connector_detail(self, connector: str | int) -> ConnectorDefinition:
         """Fetch a connector's full record by id (operations-discovery endpoint).

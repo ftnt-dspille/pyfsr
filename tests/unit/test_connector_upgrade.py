@@ -1,14 +1,40 @@
-"""connectors.upgrade(): the safe order, refusals before any change, the playbook refresh and the ingestion rebuild."""
+"""install_from_dir() with agents involved: the safe order, refusals before any change, playbook import, ingestion."""
 
+import io
 import json
+import tarfile
 
 import pytest
 
+from pyfsr.api import connectors as mod
 from pyfsr.api.connectors import ConnectorPackageError, ConnectorsAPI
 
 AGENT = "0123456789abcdef0123456789abcdef"
+OTHER = "fedcba9876543210fedcba9876543210"
 HUB_CFG = {"config_id": "h1", "name": "hub", "default": True, "agent": None, "teams": [], "config": {}}
 AGENT_CFG = {"config_id": "a1", "name": "on-agent", "default": False, "agent": AGENT, "teams": [], "config": {}}
+
+
+def _bundle(path, version, playbooks=True):
+    info = {"name": "demo", "version": version}
+    files = {"demo/info.json": json.dumps(info).encode()}
+    if playbooks:
+        doc = {
+            "data": [
+                {
+                    "@type": "WorkflowCollection",
+                    "name": f"Sample - Demo - {version}",
+                    "workflows": [{"steps": [{"arguments": {"connector": "demo", "version": version}}]}],
+                }
+            ]
+        }
+        files["demo/playbooks/playbooks.json"] = json.dumps(doc).encode()
+    with tarfile.open(path, "w:gz") as tar:
+        for member, data in files.items():
+            ti = tarfile.TarInfo(member)
+            ti.size = len(data)
+            tar.addfile(ti, io.BytesIO(data))
+    return str(path)
 
 
 class Agents:
@@ -16,10 +42,16 @@ class Agents:
         self.calls = calls
 
     def resolve(self, ref):
-        return AGENT if ref in ("edge-1", AGENT) else ref
+        return {"edge-1": AGENT, "edge-2": OTHER}.get(ref, ref)
 
     def upgrade_connector(self, agent, **kw):
         self.calls.append(("agent_upgrade", agent, kw["version"], kw["host"]))
+
+    def install_connector(self, agent, **kw):
+        self.calls.append(("agent_install", agent, kw["version"]))
+
+    def _wait_stored(self, agent, name, version, **kw):
+        self.calls.append(("agent_stored", agent, version))
 
 
 class Client:
@@ -27,43 +59,52 @@ class Client:
         self.agents = Agents(calls)
 
 
-def _folder(tmp_path, version, playbooks=True):
-    d = tmp_path / "demo"
-    d.mkdir(exist_ok=True)
-    (d / "info.json").write_text(json.dumps({"name": "demo", "version": version}))
-    if playbooks:
-        (d / "playbooks").mkdir(exist_ok=True)
-        (d / "playbooks" / "playbooks.json").write_text("{}")
-    return d
-
-
 @pytest.fixture
-def box(monkeypatch):
-    """A ConnectorsAPI whose server calls are recorded in order."""
+def box(monkeypatch, tmp_path):
+    """A ConnectorsAPI whose server calls are recorded in order; ``state`` is what the box holds."""
     calls = []
+    state = {"installed": ["1.0.0"], "configs": [HUB_CFG, AGENT_CFG], "ingestion": {"a1": {"schedule": None}}}
     api = ConnectorsAPI.__new__(ConnectorsAPI)
     api.client = Client(calls)
-    state = {"installed": ["1.0.0"], "configs": [HUB_CFG, AGENT_CFG], "ingestion": {"a1": {"schedule": None}}}
+    api.resolve_version = lambda name: state["installed"][-1] if state["installed"] else None
     api.list_configured = lambda refresh=False: [
         type("C", (), {"name": "demo", "version": v})() for v in state["installed"]
     ]
     api._snapshot_configurations = lambda name: list(state["configs"])
     api._snapshot_ingestion = lambda name, cid: state["ingestion"].get(cid)
 
-    def install_from_dir(src, **kw):
-        calls.append(("install", kw["replace"], kw["on_existing_version"]))
+    def once(path, *, replace, on_existing_version, **kw):
+        with tarfile.open(path, "r:gz") as tar:
+            version = json.loads(tar.extractfile("demo/info.json").read())["version"]
+        calls.append(("install", version, replace, on_existing_version))
+        if version not in state["installed"]:
+            state["installed"].append(version)
+        return {}, None
 
-    api.install_from_dir = install_from_dir
-    api.uninstall = lambda name, version=None: calls.append(("uninstall", version))
-    api._restore_missing_configurations = lambda name, v, snap, **kw: calls.append(("restore_configs", v)) or ["h1"]
+    api._install_bundle_once = once
+    api._install_bundle = lambda *a, **kw: calls.append(("plain_install",)) or ({}, None)
+    api.uninstall = lambda name, version=None: (
+        calls.append(("uninstall", version)),
+        state["installed"].remove(version),
+    )
+    api._restore_missing_configurations = lambda name, v, snap, **kw: calls.append(("restore_configs", v)) or []
     api._restore_ingestion = lambda name, v, snap: calls.append(("rebuild_ingestion", sorted(snap))) or sorted(snap)
     api.healthcheck = lambda name, config=None: type("H", (), {"status": "Available"})()
-    return api, calls, state
+    api.clear_cache = lambda: None
+    monkeypatch.setattr(mod, "pack_connector", lambda src, output: _bundle(output, mod._source_version(src)))
+    src = tmp_path / "demo"
+    src.mkdir()
+
+    def folder(version):
+        (src / "info.json").write_text(json.dumps({"name": "demo", "version": version}, indent=2))
+        return str(src)
+
+    return api, calls, state, folder
 
 
-def test_upgrade_runs_the_safe_order(box, tmp_path):
-    api, calls, _ = box
-    out = api.upgrade(_folder(tmp_path, "1.0.1"), hosts={"edge-1": "HOST"})
+def test_new_version_with_an_agent_runs_the_safe_order(box):
+    api, calls, _, folder = box
+    out = api.install_from_dir(folder("1.0.1"), agent_host="HOST")
     assert [c[0] for c in calls] == [
         "install",
         "agent_upgrade",
@@ -72,42 +113,63 @@ def test_upgrade_runs_the_safe_order(box, tmp_path):
         "install",
         "rebuild_ingestion",
     ]
-    assert calls[0] == ("install", False, "error")  # beside the old version, never a replace of it
+    assert calls[0] == ("install", "1.0.1", False, "error")  # beside the old version, never a replace of it
     assert calls[1] == ("agent_upgrade", AGENT, "1.0.1", "HOST")
     assert calls[2] == ("uninstall", "1.0.0")
-    assert calls[4] == ("install", True, "allow")  # playbook import: same version over itself
-    assert out.upgraded and out.health == {"hub": "Available", "on-agent": "Available"}
+    assert calls[4] == ("install", "1.0.1", True, "allow")  # playbook import: the same version over itself
+    assert out.version == "1.0.1"
 
 
-def test_upgrade_without_a_host_for_an_agent_changes_nothing(box, tmp_path):
-    api, calls, _ = box
-    with pytest.raises(ConnectorPackageError, match="SSH access"):
-        api.upgrade(_folder(tmp_path, "1.0.1"))
+def test_an_agent_without_ssh_changes_nothing(box):
+    api, calls, _, folder = box
+    with pytest.raises(ConnectorPackageError, match="SSH"):
+        api.install_from_dir(folder("1.0.1"))
     assert calls == []
 
 
-def test_dry_run_changes_nothing_and_reports_the_plan(box, tmp_path):
-    api, calls, _ = box
-    out = api.upgrade(_folder(tmp_path, "1.0.1"), hosts={AGENT: "HOST"}, dry_run=True)
-    assert calls == [] and out.dry_run and out.from_versions == ["1.0.0"] and out.agents == [AGENT]
-    assert out.ingestion == ["a1"]
+def test_the_installed_version_is_bumped_and_written_back(box):
+    api, calls, state, folder = box
+    src = folder("1.0.0")
+    api.install_from_dir(src, agent_host="HOST")
+    assert calls[0] == ("install", "1.0.1", False, "error")
+    assert json.load(open(f"{src}/info.json"))["version"] == "1.0.1"
 
 
-def test_same_version_only_refreshes_playbooks_and_ingestion(box, tmp_path):
-    api, calls, _ = box
-    api.upgrade(_folder(tmp_path, "1.0.0"))  # no hosts needed: no agent is touched
-    assert [c[0] for c in calls] == ["restore_configs", "install", "rebuild_ingestion"]
-    assert calls[1] == ("install", True, "allow")
+def test_a_bump_repins_the_packaged_playbooks(box, tmp_path):
+    bundle = _bundle(tmp_path / "b.tgz", "1.0.0")
+    out = mod._rebundle_with_version(bundle, "1.0.1")
+    with tarfile.open(out, "r:gz") as tar:
+        doc = json.loads(tar.extractfile("demo/playbooks/playbooks.json").read())
+    assert doc["data"][0]["name"] == "Sample - Demo - 1.0.1"
+    assert doc["data"][0]["workflows"][0]["steps"][0]["arguments"]["version"] == "1.0.1"
 
 
-def test_a_connector_without_playbooks_is_not_replaced(box, tmp_path):
-    api, calls, _ = box
-    api.upgrade(_folder(tmp_path, "1.0.1", playbooks=False), hosts={"edge-1": "HOST"})
-    assert ("install", True, "allow") not in calls
-
-
-def test_first_install_is_beside_nothing(box, tmp_path):
-    api, calls, state = box
+def test_a_first_install_on_an_agent_needs_no_ssh(box):
+    api, calls, state, folder = box
     state["installed"], state["configs"], state["ingestion"] = [], [], {}
-    api.upgrade(_folder(tmp_path, "1.0.0"))
-    assert calls[0] == ("install", False, "error") and ("uninstall", "1.0.0") not in calls
+    api.install_from_dir(folder("1.0.0"), agent="edge-1")
+    steps = [c[0] for c in calls]
+    assert steps[:3] == ["install", "agent_install", "agent_stored"] and "uninstall" not in steps
+    assert calls[0] == ("install", "1.0.0", False, "error") and calls[1] == ("agent_install", AGENT, "1.0.0")
+
+
+def test_without_an_agent_the_plain_path_is_used(box):
+    api, calls, state, folder = box
+    state["configs"] = [HUB_CFG]
+    api.install_from_dir(folder("1.0.1"))
+    assert calls == [("plain_install",)]
+
+
+def test_a_connector_without_playbooks_is_not_replaced(box, monkeypatch):
+    api, calls, _, folder = box
+    monkeypatch.setattr(mod, "pack_connector", lambda src, output: _bundle(output, mod._source_version(src), False))
+    api.install_from_dir(folder("1.0.1"), agent_host="HOST")
+    assert ("install", "1.0.1", True, "allow") not in calls
+
+
+def test_several_agents_need_a_host_each(box):
+    api, calls, state, folder = box
+    state["configs"] = [AGENT_CFG, {**AGENT_CFG, "config_id": "a2", "agent": OTHER}]
+    with pytest.raises(ConnectorPackageError, match=OTHER):
+        api.install_from_dir(folder("1.0.1"), agent_host={"edge-1": "H1"})
+    assert calls == []

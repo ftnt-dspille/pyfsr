@@ -226,6 +226,6 @@ def test_same_version_replace_with_allow_is_not_refused(api, tmp_path, monkeypat
 def test_replace_to_a_different_version_is_refused_even_with_allow(api, tmp_path, monkeypatch):
     box = FakeBox("1.0.0", [AGENT_CONFIG], replace_deletes=True)
     _wire(api, box, monkeypatch)
-    with pytest.raises(ConnectorPackageError, match=r"connectors\.upgrade"):
+    with pytest.raises(ConnectorPackageError, match=r"install_from_dir"):
         api.install_from_file(str(_bundle(tmp_path, "1.0.1")), replace=True, on_existing_version="allow")
     assert box.version == "1.0.0" and box.created == []
