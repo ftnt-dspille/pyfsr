@@ -412,13 +412,17 @@
         "fsr.agents.connector_install_status",
         "fsr.agents.create",
         "fsr.agents.delete",
+        "fsr.agents.doctor",
         "fsr.agents.get",
         "fsr.agents.get_or_create",
+        "fsr.agents.hotpatch_connector",
         "fsr.agents.install_connector",
+        "fsr.agents.installer",
         "fsr.agents.is_alive",
         "fsr.agents.list",
         "fsr.agents.resolve",
         "fsr.agents.uninstall_connector",
+        "fsr.agents.upgrade",
         "fsr.agents.upgrade_connector",
         "fsr.ai.attribute_tool_calls",
         "fsr.ai.call_registered_tool",
@@ -810,13 +814,17 @@
         "fsr.agents.connector_install_status",
         "fsr.agents.create",
         "fsr.agents.delete",
+        "fsr.agents.doctor",
         "fsr.agents.get",
         "fsr.agents.get_or_create",
+        "fsr.agents.hotpatch_connector",
         "fsr.agents.install_connector",
+        "fsr.agents.installer",
         "fsr.agents.is_alive",
         "fsr.agents.list",
         "fsr.agents.resolve",
         "fsr.agents.uninstall_connector",
+        "fsr.agents.upgrade",
         "fsr.agents.upgrade_connector",
         "fsr.ai.attribute_tool_calls",
         "fsr.ai.call_registered_tool",
@@ -1206,6 +1214,8 @@
         "fsr.agents.delete",
         "fsr.agents.get",
         "fsr.agents.get_or_create",
+        "fsr.agents.installer",
+        "fsr.agents.upgrade",
         "fsr.ai.call_registered_tool",
         "fsr.ai.delete_mcp_server",
         "fsr.ai.get_mcp_config",
@@ -1480,6 +1490,8 @@
         "fsr.agents.delete",
         "fsr.agents.get",
         "fsr.agents.get_or_create",
+        "fsr.agents.installer",
+        "fsr.agents.upgrade",
         "fsr.ai.call_registered_tool",
         "fsr.ai.delete_mcp_server",
         "fsr.ai.get_mcp_config",
@@ -1755,6 +1767,8 @@
         "fsr.agents.delete",
         "fsr.agents.get",
         "fsr.agents.get_or_create",
+        "fsr.agents.installer",
+        "fsr.agents.upgrade",
         "fsr.ai.call_registered_tool",
         "fsr.ai.delete_mcp_server",
         "fsr.ai.get_mcp_config",
@@ -2030,6 +2044,8 @@
         "fsr.agents.delete",
         "fsr.agents.get",
         "fsr.agents.get_or_create",
+        "fsr.agents.installer",
+        "fsr.agents.upgrade",
         "fsr.ai.call_registered_tool",
         "fsr.ai.delete_mcp_server",
         "fsr.ai.get_mcp_config",
@@ -2750,9 +2766,12 @@
         "fsr.ai.investigation_report",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.find_sample_ingestion_collection",
         "fsr.connectors.ingestion_playbooks",
         "fsr.connectors.ingestion_status",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.remove_ingestion",
         "fsr.connectors.trigger_ingestion",
         "fsr.content_hub.connector_versions",
@@ -3082,9 +3101,12 @@
         "fsr.ai.investigation_report",
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.find_sample_ingestion_collection",
         "fsr.connectors.ingestion_playbooks",
         "fsr.connectors.ingestion_status",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.remove_ingestion",
         "fsr.connectors.trigger_ingestion",
         "fsr.content_hub.connector_versions",
@@ -3183,6 +3205,8 @@
         "fsr.agents.delete",
         "fsr.agents.get",
         "fsr.agents.get_or_create",
+        "fsr.agents.installer",
+        "fsr.agents.upgrade",
         "fsr.ai.call_registered_tool",
         "fsr.ai.delete_mcp_server",
         "fsr.ai.get_mcp_config",
@@ -3797,6 +3821,7 @@
       "note": "Remove a value.",
       "confidence": "box-verified",
       "pyfsr_methods": [
+        "fsr.agents.upgrade",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.picklists.remove_option",
         "fsr.workflow_collections.import_export_zip"
@@ -4914,6 +4939,9 @@
       "pyfsr_methods": [
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.playbooks.clone",
         "fsr.playbooks.create_playbook",
         "fsr.playbooks.create_version",
@@ -5010,6 +5038,9 @@
       "pyfsr_methods": [
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.playbooks.clone",
         "fsr.playbooks.create_playbook",
         "fsr.playbooks.create_version",
@@ -5106,6 +5137,9 @@
       "pyfsr_methods": [
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.playbooks.clone",
         "fsr.playbooks.create_version",
         "fsr.playbooks.delete",
@@ -5167,9 +5201,12 @@
       "pyfsr_methods": [
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.find_sample_ingestion_collection",
         "fsr.connectors.ingestion_playbooks",
         "fsr.connectors.ingestion_status",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.remove_ingestion",
         "fsr.export_config.create_simplified_template",
         "fsr.export_config.create_template",
@@ -5249,9 +5286,12 @@
       "pyfsr_methods": [
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.find_sample_ingestion_collection",
         "fsr.connectors.ingestion_playbooks",
         "fsr.connectors.ingestion_status",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.remove_ingestion",
         "fsr.export_config.create_simplified_template",
         "fsr.export_config.create_template",
@@ -5331,7 +5371,10 @@
       "pyfsr_methods": [
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.ingestion_status",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.remove_ingestion",
         "fsr.playbooks.clone",
         "fsr.playbooks.create_playbooks",
@@ -6349,6 +6392,7 @@
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.default_config",
         "fsr.connectors.definition",
+        "fsr.connectors.delete_configuration",
         "fsr.connectors.dependencies_status",
         "fsr.connectors.ensure_configured",
         "fsr.connectors.ensure_ingestion",
@@ -6395,6 +6439,11 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.agents.connector_install_status",
+        "fsr.agents.doctor",
+        "fsr.agents.hotpatch_connector",
+        "fsr.agents.install_connector",
+        "fsr.agents.uninstall_connector",
+        "fsr.agents.upgrade_connector",
         "fsr.connectors.clear_default_configuration",
         "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
@@ -6410,6 +6459,8 @@
         "fsr.connectors.healthcheck_all",
         "fsr.connectors.ingestion_status",
         "fsr.connectors.install_dependencies",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.output_schema",
         "fsr.connectors.remove_ingestion",
         "fsr.connectors.resolve_config",
@@ -6432,6 +6483,11 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.agents.connector_install_status",
+        "fsr.agents.doctor",
+        "fsr.agents.hotpatch_connector",
+        "fsr.agents.install_connector",
+        "fsr.agents.uninstall_connector",
+        "fsr.agents.upgrade_connector",
         "fsr.connectors.clear_default_configuration",
         "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
@@ -6447,6 +6503,8 @@
         "fsr.connectors.healthcheck_all",
         "fsr.connectors.ingestion_status",
         "fsr.connectors.install_dependencies",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.output_schema",
         "fsr.connectors.remove_ingestion",
         "fsr.connectors.resolve_config",
@@ -6475,6 +6533,9 @@
         "fsr.connectors.default_config",
         "fsr.connectors.definition",
         "fsr.connectors.ensure_configured",
+        "fsr.connectors.ensure_version",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.operations",
         "fsr.connectors.required_config_fields",
         "fsr.connectors.update_configuration",
@@ -6492,6 +6553,11 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.agents.connector_install_status",
+        "fsr.agents.doctor",
+        "fsr.agents.hotpatch_connector",
+        "fsr.agents.install_connector",
+        "fsr.agents.uninstall_connector",
+        "fsr.agents.upgrade_connector",
         "fsr.connectors.clear_default_configuration",
         "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
@@ -6500,11 +6566,14 @@
         "fsr.connectors.dependencies_status",
         "fsr.connectors.ensure_configured",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.execute",
         "fsr.connectors.healthcheck",
         "fsr.connectors.healthcheck_all",
         "fsr.connectors.ingestion_status",
         "fsr.connectors.install_dependencies",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.output_schema",
         "fsr.connectors.remove_ingestion",
         "fsr.connectors.resolve_config",
@@ -6549,6 +6618,8 @@
         "fsr.connectors.healthcheck",
         "fsr.connectors.healthcheck_all",
         "fsr.connectors.install_dependencies",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.uninstall",
         "fsr.connectors.upsert_configuration"
       ],
@@ -6595,10 +6666,13 @@
         "fsr.connectors.delete_configuration",
         "fsr.connectors.ensure_configured",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.execute",
         "fsr.connectors.healthcheck",
         "fsr.connectors.healthcheck_all",
         "fsr.connectors.ingestion_status",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.list_configurations",
         "fsr.connectors.output_schema",
         "fsr.connectors.remove_ingestion",
@@ -6628,10 +6702,13 @@
         "fsr.connectors.delete_configuration",
         "fsr.connectors.ensure_configured",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.execute",
         "fsr.connectors.healthcheck",
         "fsr.connectors.healthcheck_all",
         "fsr.connectors.ingestion_status",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.list_configurations",
         "fsr.connectors.output_schema",
         "fsr.connectors.remove_ingestion",
@@ -6657,6 +6734,9 @@
         "fsr.connectors.create_configuration",
         "fsr.connectors.delete_configuration",
         "fsr.connectors.ensure_configured",
+        "fsr.connectors.ensure_version",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.resolve_default_conflict",
         "fsr.connectors.set_default_configuration",
         "fsr.connectors.update_configuration",
@@ -6677,6 +6757,9 @@
         "fsr.connectors.create_configuration",
         "fsr.connectors.delete_configuration",
         "fsr.connectors.ensure_configured",
+        "fsr.connectors.ensure_version",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.resolve_default_conflict",
         "fsr.connectors.set_default_configuration",
         "fsr.connectors.update_configuration",
@@ -6697,8 +6780,11 @@
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_configured",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.healthcheck",
         "fsr.connectors.healthcheck_all",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.upsert_configuration"
       ],
       "pyfsr_generic": [],
@@ -6740,8 +6826,11 @@
       "pyfsr_methods": [
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
         "fsr.connectors.ingestion_metadata",
         "fsr.connectors.ingestion_status",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.remove_ingestion",
         "fsr.connectors.save_ingestion_metadata"
       ],
@@ -6782,13 +6871,17 @@
         "fsr.agents.connector_install_status",
         "fsr.agents.create",
         "fsr.agents.delete",
+        "fsr.agents.doctor",
         "fsr.agents.get",
         "fsr.agents.get_or_create",
+        "fsr.agents.hotpatch_connector",
         "fsr.agents.install_connector",
+        "fsr.agents.installer",
         "fsr.agents.is_alive",
         "fsr.agents.list",
         "fsr.agents.resolve",
         "fsr.agents.uninstall_connector",
+        "fsr.agents.upgrade",
         "fsr.agents.upgrade_connector",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.configure_master",
@@ -6860,13 +6953,17 @@
         "fsr.agents.connector_install_status",
         "fsr.agents.create",
         "fsr.agents.delete",
+        "fsr.agents.doctor",
         "fsr.agents.get",
         "fsr.agents.get_or_create",
+        "fsr.agents.hotpatch_connector",
         "fsr.agents.install_connector",
+        "fsr.agents.installer",
         "fsr.agents.is_alive",
         "fsr.agents.list",
         "fsr.agents.resolve",
         "fsr.agents.uninstall_connector",
+        "fsr.agents.upgrade",
         "fsr.agents.upgrade_connector",
         "fsr.multitenancy.add_dedicated_tenant",
         "fsr.multitenancy.configure_master",
@@ -6935,8 +7032,13 @@
       "note": "Agent heartbeat (is-alive).",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.agents.doctor",
         "fsr.agents.heartbeat",
-        "fsr.agents.is_alive"
+        "fsr.agents.hotpatch_connector",
+        "fsr.agents.install_connector",
+        "fsr.agents.is_alive",
+        "fsr.agents.upgrade",
+        "fsr.agents.upgrade_connector"
       ],
       "pyfsr_generic": [],
       "coverage": "covered"
@@ -6950,6 +7052,11 @@
       "confidence": "documented",
       "pyfsr_methods": [
         "fsr.agents.connector_install_status",
+        "fsr.agents.doctor",
+        "fsr.agents.hotpatch_connector",
+        "fsr.agents.install_connector",
+        "fsr.agents.uninstall_connector",
+        "fsr.agents.upgrade_connector",
         "fsr.connectors.clear_default_configuration",
         "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.configurations_by_location",
@@ -6963,6 +7070,8 @@
         "fsr.connectors.healthcheck",
         "fsr.connectors.healthcheck_all",
         "fsr.connectors.ingestion_status",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.output_schema",
         "fsr.connectors.remove_ingestion",
         "fsr.connectors.resolve_config",
@@ -8704,6 +8813,9 @@
         "fsr.connectors.code_snippet_allow_imports",
         "fsr.connectors.create_configuration",
         "fsr.connectors.ensure_configured",
+        "fsr.connectors.ensure_version",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.resolve_default_conflict",
         "fsr.connectors.set_default_configuration",
         "fsr.connectors.update_configuration",
@@ -8918,6 +9030,9 @@
       "pyfsr_methods": [
         "fsr.connectors.data_ingest_wizard",
         "fsr.connectors.ensure_ingestion",
+        "fsr.connectors.ensure_version",
+        "fsr.connectors.install_from_dir",
+        "fsr.connectors.install_from_file",
         "fsr.connectors.save_ingestion_metadata",
         "fsr.playbooks.terminate",
         "fsr.user_settings.all",
@@ -13900,7 +14015,8 @@
     "fsr.connectors.delete_configuration": {
       "paths": [
         "/api/integration/configuration",
-        "/api/integration/configuration/*"
+        "/api/integration/configuration/*",
+        "/api/integration/connectors"
       ],
       "summary": "Delete a connector configuration by id"
     },
@@ -13993,13 +14109,30 @@
     },
     "fsr.connectors.ensure_version": {
       "paths": [
+        "/api/3/actors/current",
         "/api/3/import_jobs",
         "/api/3/import_jobs/*",
         "/api/3/solutionpacks/install",
+        "/api/3/teams",
+        "/api/3/teams/*",
+        "/api/3/workflow_collections",
+        "/api/3/workflow_collections/*",
+        "/api/3/workflows",
+        "/api/3/workflows/*",
+        "/api/integration/configuration",
+        "/api/integration/configuration/*",
         "/api/integration/connectors",
         "/api/integration/connectors/*",
+        "/api/integration/connectors/*/*",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*",
+        "/api/integration/data-import",
+        "/api/integration/data-import/*",
         "/api/integration/import-connector",
-        "/api/integration/import-connector/*"
+        "/api/integration/import-connector/*",
+        "/api/query/workflows"
       ],
       "summary": "Make ``name`` be installed at exactly ``version``, preserving configs."
     },
@@ -14050,6 +14183,8 @@
         "/api/integration/configuration",
         "/api/integration/connectors",
         "/api/integration/connectors/*",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*",
         "/api/integration/connectors/healthcheck",
         "/api/integration/connectors/healthcheck/*/*"
       ],
@@ -14060,6 +14195,8 @@
         "/api/integration/configuration",
         "/api/integration/connectors",
         "/api/integration/connectors/*",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*",
         "/api/integration/connectors/healthcheck",
         "/api/integration/connectors/healthcheck/*/*"
       ],
@@ -14116,23 +14253,59 @@
     },
     "fsr.connectors.install_from_dir": {
       "paths": [
+        "/api/3/actors/current",
         "/api/3/import_jobs",
         "/api/3/import_jobs/*",
+        "/api/3/teams",
+        "/api/3/teams/*",
+        "/api/3/workflow_collections",
+        "/api/3/workflow_collections/*",
+        "/api/3/workflows",
+        "/api/3/workflows/*",
+        "/api/integration/configuration",
+        "/api/integration/configuration/*",
         "/api/integration/connectors",
+        "/api/integration/connectors/*",
+        "/api/integration/connectors/*/*",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*",
+        "/api/integration/data-import",
+        "/api/integration/data-import/*",
         "/api/integration/import-connector",
-        "/api/integration/import-connector/*"
+        "/api/integration/import-connector/*",
+        "/api/query/workflows"
       ],
-      "summary": "Pack a connector source folder and upload it in one step."
+      "summary": "Install a connector from its source folder. Whatever the box already has, this does the right thing."
     },
     "fsr.connectors.install_from_file": {
       "paths": [
+        "/api/3/actors/current",
         "/api/3/import_jobs",
         "/api/3/import_jobs/*",
+        "/api/3/teams",
+        "/api/3/teams/*",
+        "/api/3/workflow_collections",
+        "/api/3/workflow_collections/*",
+        "/api/3/workflows",
+        "/api/3/workflows/*",
+        "/api/integration/configuration",
+        "/api/integration/configuration/*",
         "/api/integration/connectors",
+        "/api/integration/connectors/*",
+        "/api/integration/connectors/*/*",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*",
+        "/api/integration/connectors/healthcheck",
+        "/api/integration/connectors/healthcheck/*/*",
+        "/api/integration/data-import",
+        "/api/integration/data-import/*",
         "/api/integration/import-connector",
-        "/api/integration/import-connector/*"
+        "/api/integration/import-connector/*",
+        "/api/query/workflows"
       ],
-      "summary": "Install a connector by uploading its ``.tgz`` bundle."
+      "summary": "Install a connector by uploading its ``.tgz`` bundle; whatever the box already has, it does the right thing."
     },
     "fsr.connectors.install_status": {
       "paths": [
@@ -16582,12 +16755,22 @@
       ],
       "summary": "Delete an agent record (``DELETE /api/3/agents/{uuid}``). Sends no body."
     },
+    "fsr.agents.doctor": {
+      "paths": [
+        "/api/3/agents",
+        "/api/integration/agent-heartbeat",
+        "/api/integration/agent-heartbeat/*",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*"
+      ],
+      "summary": "Check one agent from the appliance side and return the findings."
+    },
     "fsr.agents.get": {
       "paths": [
         "/api/3/agents",
         "/api/3/agents/*"
       ],
-      "summary": "Fetch a single agent record by ``uuid`` (``GET /api/3/agents/{uuid}``)."
+      "summary": "Fetch one agent record by its name, ``agentId`` or record ``uuid``."
     },
     "fsr.agents.get_or_create": {
       "paths": [
@@ -16606,16 +16789,32 @@
       ],
       "summary": "Probe a remote agent's liveness over the secure-message bus."
     },
+    "fsr.agents.hotpatch_connector": {
+      "paths": [
+        "/api/3/agents",
+        "/api/integration/agent-heartbeat",
+        "/api/integration/agent-heartbeat/*",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*"
+      ],
+      "summary": "Ship a code-only fix to a connector already on an agent, keeping its version number."
+    },
     "fsr.agents.install_connector": {
       "paths": [
         "/api/3/agents",
+        "/api/integration/agent-heartbeat",
+        "/api/integration/agent-heartbeat/*",
         "/api/integration/connectors",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*",
         "/api/integration/install-connector"
       ],
       "summary": "Register/activate a connector on a specific agent."
     },
     "fsr.agents.installer": {
       "paths": [
+        "/api/3/agents",
+        "/api/3/agents/*",
         "/api/integration/agent-installer"
       ],
       "summary": "Download the per-agent install bundle (a binary ``.bin``) as ``bytes``."
@@ -16643,14 +16842,30 @@
     "fsr.agents.uninstall_connector": {
       "paths": [
         "/api/3/agents",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*",
         "/api/integration/install-connector"
       ],
       "summary": "Uninstall a connector from a remote agent."
     },
+    "fsr.agents.upgrade": {
+      "paths": [
+        "/api/3/agents",
+        "/api/3/picklists/ab6a1713-9280-4619-9fbd-7694edad2159",
+        "/api/integration/agent-heartbeat",
+        "/api/integration/agent-heartbeat/*",
+        "/api/integration/agent-installer"
+      ],
+      "summary": "Upgrade a bash (RPM) access node to the tenant's version, as Settings > Access Nodes > Upgrade does."
+    },
     "fsr.agents.upgrade_connector": {
       "paths": [
         "/api/3/agents",
+        "/api/integration/agent-heartbeat",
+        "/api/integration/agent-heartbeat/*",
         "/api/integration/connectors",
+        "/api/integration/connectors/agents",
+        "/api/integration/connectors/agents/*/*",
         "/api/integration/install-connector"
       ],
       "summary": "Upgrade an installed connector on a remote agent to ``version``."
