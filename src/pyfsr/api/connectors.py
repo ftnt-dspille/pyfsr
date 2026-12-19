@@ -860,6 +860,27 @@ def _rebundle_with_version(tgz: str | Path, version: str) -> str:
     return str(out)
 
 
+# FortiSOAR stores connector secrets as ``AK<7>.0x<8 hex>.<ciphertext>``; the part before the second dot names
+# the appliance key that encrypted it. A read returns secrets in this form.
+_CIPHERTEXT = re.compile(r"^(AK[A-Za-z0-9]{7}\.0x[0-9a-f]{8})\.")
+
+
+def _ciphertext_fields(value: Any, path: str = "") -> list[tuple[str, str]]:
+    """``(field path, key id)`` for every string in ``value`` that is FortiSOAR ciphertext."""
+    found: list[tuple[str, str]] = []
+    if isinstance(value, str):
+        m = _CIPHERTEXT.match(value)
+        if m:
+            found.append((path or "<value>", m.group(1)))
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            found.extend(_ciphertext_fields(v, f"{path}.{k}" if path else str(k)))
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            found.extend(_ciphertext_fields(v, f"{path}[{i}]"))
+    return found
+
+
 class ConnectorsAPI(BaseAPI):
     """Live connector listing, healthcheck, and operation execution."""
 
@@ -2944,6 +2965,8 @@ class ConnectorsAPI(BaseAPI):
                     f"creating it for agent {agent} would move it there and take it away from that agent. "
                     "Omit config_id for a new configuration, or delete the old one first if moving it is intended."
                 )
+        self._refuse_foreign_ciphertext(connector, config)
+
         if refuse_unknown is not None:
             validate = True  # an explicit stance implies the schema check the gate needs
         if autofill:
@@ -3103,6 +3126,7 @@ class ConnectorsAPI(BaseAPI):
                 else f"{connector!r} is not installed"
             )
         self._refuse_location_move(config_id, connector_id, agent)
+        self._refuse_foreign_ciphertext(connector, config)
         if refuse_unknown is not None:
             validate = True  # an explicit stance implies the schema check the gate needs
         if autofill:
@@ -3139,6 +3163,46 @@ class ConnectorsAPI(BaseAPI):
         # instead of 7.x's int active-flag. ``ConnectorConfig.status`` tolerates
         # this (coerced to None) -- see its validator in models/_integration.py.
         return ConnectorConfig.model_validate(raw)
+
+    def _box_key_ids(self) -> set[str]:
+        """The key ids this appliance's own stored secrets carry (read from its configurations)."""
+        keys: set[str] = set()
+        page = 1
+        while True:
+            try:
+                rows = self.list_configurations(page=page, page_size=100)
+            except ResourceNotFoundError:  # "Invalid page": the previous page was the last, and exactly full
+                return keys
+            for row in rows:
+                cfg = row.get("config") if isinstance(row, dict) else getattr(row, "config", None)
+                keys.update(k for _, k in _ciphertext_fields(cfg or {}))
+            if len(rows) < 100:
+                return keys
+            page += 1
+
+    def _refuse_foreign_ciphertext(self, connector: str, config: dict[str, Any]) -> None:
+        """Refuse a config whose secret was encrypted by ANOTHER appliance.
+
+        Reading a configuration returns its secrets encrypted with that box's key. Re-sending them to the SAME
+        box is a safe read-modify-write. Sending them to another box is not: the appliance stores the
+        ciphertext as-is, cannot decrypt it, and from then on cannot update or delete that configuration
+        (both decrypt first), while every connector export on the box fails with HTTP 500 -- which breaks
+        Content Hub installs. Seen live: a configuration copied from one lab box to another. Supply the
+        plaintext secret (from the vault) instead.
+        """
+        found = _ciphertext_fields(config)
+        if not found:
+            return
+        own = self._box_key_ids()
+        foreign = [(f, k) for f, k in found if k not in own]
+        if foreign:
+            fields = ", ".join(f"{f} (key {k})" for f, k in foreign)
+            raise ValueError(
+                f"{connector}: refusing a configuration whose secret was encrypted by another FortiSOAR: "
+                f"{fields}. This appliance cannot decrypt it, and once stored the configuration cannot be "
+                "updated or deleted and every connector export fails. Pass the plaintext secret (from the "
+                "vault), never a value read from another box's configuration."
+            )
 
     def _refuse_location_move(self, config_id: str, connector_id: int, agent: str | None) -> None:
         """Refuse a PUT that would move an existing configuration onto another agent.
@@ -3919,6 +3983,24 @@ class ConnectorsAPI(BaseAPI):
             return None
         return resp.get("name") if isinstance(resp, dict) else None
 
+    def code_snippet_allow_imports(
+        self, name: str = "code-snippet-imports", *, default: bool = False
+    ) -> ConnectorConfig:
+        """Save a Code Snippet configuration that allows ``import`` in snippets.
+
+        The default configuration blocks every import but ``json`` ("Import of 're' is not
+        allowed. Only modules permitted are: json"). Ticking *Allow Imports* hides
+        ``restrict_imports``, which the platform then drops, so only ``allow_imports`` is
+        sent. Idempotent (an existing configuration of that ``name`` is updated).
+
+        Example::
+
+            client.connectors.code_snippet_allow_imports("code-snippet-imports")
+        """
+        return self.upsert_configuration(
+            "code-snippet", {"allow_imports": True}, name=name, default=default, autofill=False
+        )
+
     def upsert_configuration(
         self,
         connector: str,
@@ -3932,6 +4014,7 @@ class ConnectorsAPI(BaseAPI):
         validate: bool = True,
         autofill: bool = True,
         refuse_unknown: bool | None = None,
+        healthcheck: bool = False,
     ) -> ConnectorConfig:
         """Create a named configuration, or update it in place if one already
         exists with the same ``name`` -- the idempotent write the UI's *Save*
@@ -3971,6 +4054,10 @@ class ConnectorsAPI(BaseAPI):
                 refuse keys no schema branch declares, warn on inactive
                 ``onchange``-branch keys. ``True``/``False`` imply
                 ``validate=True``.
+            healthcheck: run :meth:`healthcheck` on the saved configuration. An OAuth connector
+                (for example ``azure-active-directory``) only mints and stores its token on the
+                first healthcheck, so every action fails "Unauthorized" until one has run.
+                The verdict is not raised on; read it with :meth:`healthcheck`.
 
         Returns:
             The persisted :class:`~pyfsr.models.ConnectorConfig`.
@@ -4032,7 +4119,10 @@ class ConnectorsAPI(BaseAPI):
             )
 
         try:
-            return _write()
+            saved = _write()
+            if healthcheck:
+                self._healthcheck_saved(connector, name, version)
+            return saved
         except (ValueError, ConfigValidationError):
             # Raised before anything was sent (unresolvable agent, bad config).
             # Re-finding the row would report the OLD config as written.
@@ -4045,6 +4135,13 @@ class ConnectorsAPI(BaseAPI):
                 self.clear_cache()
                 return ConnectorConfig.model_validate(confirmed)
             raise
+
+    def _healthcheck_saved(self, connector: str, name: str, version: str | None) -> None:
+        """One healthcheck of a just-saved configuration; a failing check is the caller's to read."""
+        try:
+            self.healthcheck(connector, version=version, config=name)
+        except Exception:  # noqa: BLE001 - the check's verdict is not the save's
+            pass
 
     def ensure_configured(
         self,
@@ -4120,6 +4217,7 @@ class ConnectorsAPI(BaseAPI):
         config_name: str | None = None,
         agent: str | None = None,
         timeout: float = 120,
+        raise_on_error: bool = False,
     ) -> ExecuteResult:
         """Run a single connector operation with its input params.
 
@@ -4149,6 +4247,10 @@ class ConnectorsAPI(BaseAPI):
         Returns a typed :class:`~pyfsr.models.ExecuteResult` -- dict-compatible
         (``result["data"]`` still works), with a ``.ok`` property for the
         recurring ``status == "Success"`` check.
+
+        A failing operation does **not** raise: the call returns a result whose ``status`` is empty
+        and whose reason is in :attr:`~pyfsr.models.ExecuteResult.error`. Check ``result.ok``, or pass
+        ``raise_on_error=True`` to get an :class:`~pyfsr.exceptions.APIError` instead.
 
         See the module-level warning: for agent-bound connectors this call is
         fire-and-forget and ``data`` comes back empty -- that is not a failure.
@@ -4184,7 +4286,10 @@ class ConnectorsAPI(BaseAPI):
             "params": params or {},
         }
         resp = self.client.post("/api/integration/execute/", data=body)
-        return ExecuteResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
+        result = ExecuteResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
+        if raise_on_error and result.error:
+            raise APIError(f"{connector}.{operation} failed: {result.error}")
+        return result
 
     def _agent_bound_target(
         self, connector: str, config: str | None, agent: str | None

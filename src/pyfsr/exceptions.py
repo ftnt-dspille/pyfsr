@@ -22,6 +22,26 @@ class FortiSOARException(Exception):
         super().__init__(self.message)
 
 
+class NoRunCreatedError(TimeoutError):
+    """A trigger was accepted (it returned a task_id) but no run was ever created for it.
+
+    Raised by ``playbooks.wait_for_task`` / ``run_and_wait`` once no run has appeared
+    for the task after the no-run grace period. It usually means the playbook's trigger
+    is invalid: FortiSOAR accepted the call and dropped it, so the run never starts
+    and the playbook looks like it hangs. Subclasses :class:`TimeoutError`, so existing
+    ``except TimeoutError`` handlers still catch it.
+    """
+
+    def __init__(self, task_id: str, grace_s: float):
+        self.task_id = task_id
+        self.grace_s = grace_s
+        super().__init__(
+            f"trigger accepted but no run was created for task {task_id!r} within {grace_s:g}s; "
+            "the playbook's trigger may be invalid (check the start step: stepType and arguments, "
+            "and the trigger type). Run debug_playbook_run or inspect the stored start step."
+        )
+
+
 class ValidationError(FortiSOARException):
     """Raised when API request validation fails."""
 

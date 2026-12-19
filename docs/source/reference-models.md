@@ -299,6 +299,13 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
 ```
 
 ```{eval-rst}
+.. autoclass:: pyfsr.models.ArchivedRun
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
 .. autoclass:: pyfsr.models.CreatePlaybookRequest
    :members:
    :undoc-members:
@@ -880,6 +887,13 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
 
 ```{eval-rst}
 .. autoclass:: pyfsr.models.ManualTriggerInfo
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.MembershipChange
    :members:
    :undoc-members:
    :show-inheritance:
@@ -1601,6 +1615,20 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
 ```
 
 ```{eval-rst}
+.. autoclass:: pyfsr.models.EmailRule
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.NotificationPreferences
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
 .. autoclass:: pyfsr.models.PreprocessingRule
    :members:
    :undoc-members:
@@ -1967,6 +1995,29 @@ name is what gives `pyfsr.models.X` a resolvable target. Without it every
 
 ```{eval-rst}
 .. autoclass:: pyfsr.models.JinjaRender
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+## _workload
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.FieldPermissionRule
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.HandoverResult
+   :members:
+   :undoc-members:
+   :show-inheritance:
+```
+
+```{eval-rst}
+.. autoclass:: pyfsr.models.WidgetUse
    :members:
    :undoc-members:
    :show-inheritance:

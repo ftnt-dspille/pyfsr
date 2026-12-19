@@ -2763,3 +2763,65 @@ def test_create_configuration_refuses_to_move_another_agents_config_id(monkeypat
         autofill=False,
     )
     assert client.post_calls
+
+
+# -- foreign ciphertext guard ------------------------------------------------
+# A secret read from one appliance and written to another is stored as-is and can never be decrypted: the
+# configuration then cannot be updated or deleted, and every connector export fails (seen live on a lab box).
+_OWN = "AKownKey1.0x6ae33b58.c2VjcmV0LW9uLXRoaXMtYm94"
+_FOREIGN = "AKotherK2.0x6a6648a9.c2VjcmV0LWZyb20tYW5vdGhlcg=="
+
+
+def _box_with_own_secret():
+    rows = {"data": [{"config_id": "own-1", "name": "own", "connector": 16, "config": {"key": _OWN}}]}
+    return _api(get_map={"/api/integration/configuration/": rows}, post_resp={"config_id": "new"})
+
+
+def test_create_configuration_refuses_another_boxes_ciphertext():
+    api, client = _box_with_own_secret()
+    with pytest.raises(ValueError, match=r"encrypted by another FortiSOAR: key \(key AKotherK2\.0x6a6648a9\)"):
+        api.create_configuration("virustotal", {"key": _FOREIGN}, name="c", validate=False, autofill=False)
+    assert client.post_calls == []  # refused before anything reached the box
+
+
+def test_update_configuration_refuses_another_boxes_ciphertext():
+    api, client = _box_with_own_secret()
+    with pytest.raises(ValueError, match="plaintext secret"):
+        api.update_configuration("virustotal", "own-1", {"key": _FOREIGN}, name="c", validate=False, autofill=False)
+    assert client.put_calls == []
+
+
+def test_same_box_ciphertext_is_a_safe_read_modify_write():
+    api, client = _box_with_own_secret()
+    api.update_configuration("virustotal", "own-1", {"key": _OWN}, name="c", validate=False, autofill=False)
+    assert client.put_calls[-1][1]["config"] == {"key": _OWN}
+
+
+def test_plaintext_secrets_skip_the_key_lookup():
+    api, client = _box_with_own_secret()
+    api.create_configuration("virustotal", {"key": "plain-api-key"}, name="c", validate=False, autofill=False)
+    assert not any(e == "/api/integration/configuration/" for e, _ in client.get_calls)
+
+
+def test_ciphertext_is_found_in_nested_values():
+    api, _ = _box_with_own_secret()
+    with pytest.raises(ValueError, match=r"auth\.token"):
+        api.create_configuration("virustotal", {"auth": {"token": _FOREIGN}}, name="c", validate=False, autofill=False)
+
+
+def test_box_key_lookup_stops_at_an_invalid_page():
+    from pyfsr.exceptions import ResourceNotFoundError
+
+    full = {
+        "data": [{"config_id": f"c{i}", "name": f"c{i}", "connector": 16, "config": {"key": _OWN}} for i in range(100)]
+    }
+
+    def raiser(endpoint):
+        if endpoint == "/api/integration/configuration/" and raiser.calls:
+            raise ResourceNotFoundError("Invalid page.", None)
+        if endpoint == "/api/integration/configuration/":
+            raiser.calls += 1
+
+    raiser.calls = 0
+    api, _ = _api(get_map={"/api/integration/configuration/": full}, raiser=raiser)
+    assert api._box_key_ids() == {"AKownKey1.0x6ae33b58"}
