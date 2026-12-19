@@ -223,6 +223,28 @@ def test_one_changed_step_is_the_only_write():
     assert srv.rows["workflow_steps"]["s-a"]["name"] == "A v2"
 
 
+def test_removed_step_argument_is_written():
+    """A redeploy that drops an argument must reach the box. The step PUT replaces
+    ``arguments`` whole, so the live row keeps the old key unless the step is written."""
+    steps = [dict(s) for s in V1_STEPS]
+    steps[1] = {**steps[1], "arguments": {"a": 1, "b": 2}}
+    srv = FakeServer(steps, V1_ROUTES)
+    edited = [dict(s) for s in steps]
+    edited[1] = {**edited[1], "arguments": {"a": 1}}
+    PlaybooksAPI(srv).upsert_playbooks([_row(edited, V1_ROUTES)])
+    assert srv.rows["workflow_steps"]["s-a"]["arguments"] == {"a": 1}
+
+
+def test_server_added_keys_inside_a_field_are_not_a_change():
+    """Keys the server adds inside a stored value (``__triggerLimit``) do not force a write."""
+    steps = [dict(s) for s in V1_STEPS]
+    steps[1] = {**steps[1], "arguments": {"a": 1}}
+    srv = FakeServer(steps, V1_ROUTES)
+    srv.rows["workflow_steps"]["s-a"]["arguments"] = {"a": 1, "__triggerLimit": 5}
+    PlaybooksAPI(srv).upsert_playbooks([_row(steps, V1_ROUTES)])
+    assert [c for c in srv.calls if c[0] in ("PUT", "POST")] == []
+
+
 def test_update_that_does_not_take_effect_raises():
     """Never report 'updated' when the live playbook still runs the old flow."""
     srv = FakeServer(V1_STEPS, V1_ROUTES, drop_relations=True)
