@@ -272,6 +272,12 @@ class ManualInputAPI(BaseAPI):
 
         A plain read: unlike :meth:`retrieve` (a POST that opens the input) it has
         no side effect, so it is safe for an "is this still pending?" check.
+
+        Example::
+
+            item = client.manual_input.get(42)
+            if item is None:
+                print("answered, timed out or never existed")
         """
         from ..exceptions import ResourceNotFoundError
 
