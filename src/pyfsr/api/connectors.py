@@ -59,9 +59,10 @@ import tempfile
 import time
 import uuid
 import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..auth.base import BaseAuth
 from ..auth.guards import requires_jwt
@@ -81,6 +82,7 @@ from ..models._integration import (
     ConnectorConfig,
     ConnectorConfigSummary,
     ConnectorDefinition,
+    ConnectorUpgradeReport,
     DependencyInstallResult,
     DependencyStatus,
     DevFileContent,
@@ -109,6 +111,9 @@ from ..models._system import Workflow
 from ..pagination import extract_members
 from ._solutionpacks import upload_solutionpack
 from .base import BaseAPI
+
+if TYPE_CHECKING:
+    from .agent_host import AgentHost
 
 
 def _agent_exec_yaml(
@@ -1019,15 +1024,17 @@ class ConnectorsAPI(BaseAPI):
         # A connector not installed yet has no configurations to keep: a first install takes no snapshot.
         snapshot = self._snapshot_configurations(name) if (replace and name and self.resolve_version(name)) else []
         on_agents = sorted({str(c["agent"]) for c in snapshot if c.get("agent")})
-        if on_agents:
-            # A replace recreates the connector record on the box, and a configuration bound to an agent keeps
-            # pointing at the removed record: every action on it then fails with "Operation matching query does not
-            # exist", and recreating the configuration does not repair it (the box gets the agent's operations only
-            # from a real install on the agent). Refuse before anything changes.
+        if on_agents and not self._same_version_replace(path, name, on_existing_version):
+            # A replace that changes the version recreates the connector record on the box, and a configuration
+            # bound to an agent keeps pointing at the removed record: every action on it then fails with
+            # "Operation matching query does not exist", and recreating the configuration does not repair it (the
+            # box gets the agent's operations only from a real install on the agent). Refuse before anything
+            # changes. (A replace at the SAME version leaves the agents working; that is what refreshes playbooks.)
             raise ConnectorPackageError(
-                f"{name} has configurations on agent(s) {', '.join(on_agents)}. Replacing it on this box would break "
-                "them. Install the new version under its own version number without replace "
-                "(set the version in info.json), then install it on the agent with agents.install_connector()."
+                f"{name} has configurations on agent(s) {', '.join(on_agents)}. Replacing it with a different version "
+                "would break them. Use connectors.upgrade(<connector folder>, hosts={<agent>: AgentHost}), which "
+                "upgrades the agents first; or, to refresh only the playbooks at the installed version, install "
+                "with on_existing_version='allow'."
             )
         if not snapshot:
             return self._install_bundle_once(
@@ -1061,6 +1068,19 @@ class ConnectorsAPI(BaseAPI):
         target = bumped or _tgz_identity(path)[1]
         self._restore_missing_configurations(name, target, snapshot, timeout=timeout, interval=interval)
         return result, bumped
+
+    def _same_version_replace(self, path: str, name: str | None, on_existing_version: str) -> bool:
+        """True when this replace installs the bundle at the version the box already has (no version change).
+
+        ``bump_patch`` (the default) turns a same-version install into a +1 patch replace, which is a version
+        change; only ``on_existing_version="allow"`` keeps the version.
+        """
+        if on_existing_version != "allow" or not name:
+            return False
+        try:
+            return _tgz_identity(path)[1] == self.resolve_version(name)
+        except (tarfile.TarError, KeyError, ValueError, OSError, EOFError):
+            return False
 
     def _snapshot_configurations(self, connector: str) -> list[dict[str, Any]]:
         """Every configuration of ``connector`` on the hub and on each agent, as re-creatable records.
@@ -1544,6 +1564,163 @@ class ConnectorsAPI(BaseAPI):
                 "backup": backup,
                 "configs_before": len(before),
                 "configs_after": len(after),
+            }
+        )
+
+    # ------------------------------------------------------------------ upgrade (agents, playbooks, ingestion)
+    def _snapshot_ingestion(self, connector: str, config_id: str) -> dict[str, Any] | None:
+        """What a configuration's data ingestion looks like now, or ``None`` when it has none (a read)."""
+        status = self.ingestion_status(connector, config=config_id)
+        if not status.collection_exists:
+            return None
+        schedule = None
+        if status.schedule_name:
+            cron = tz = None
+            try:
+                audit = self.client.schedules.audit(status.schedule_name)
+                cron, tz = audit.cron, audit.timezone
+            except Exception:  # noqa: BLE001 -- the schedule row is unreadable; restore the ingestion without a cron
+                pass
+            schedule = {
+                "name": status.schedule_name,
+                "cron": cron,
+                "timezone": tz or "UTC",
+                "enabled": bool(status.schedule_enabled),
+            }
+        return {"schedule": schedule}
+
+    def _ingestion_pins(self, connector: str, config_id: str) -> set[str]:
+        """Versions of ``connector`` that the configuration's cloned ingestion playbooks are pinned to."""
+        status = self.ingestion_status(connector, config=config_id)
+        pins: set[str] = set()
+        for pb in (status.playbooks.fetch, status.playbooks.ingest, status.playbooks.create, status.playbooks.update):
+            for step in (pb.steps if pb is not None else None) or []:
+                args = step.get("arguments") or {}
+                if args.get("connector") == connector and args.get("version"):
+                    pins.add(str(args["version"]))
+        return pins
+
+    def _restore_ingestion(self, connector: str, version: str, snapshot: dict[str, dict[str, Any]]) -> list[str]:
+        """Re-create each snapshotted configuration's ingestion from the installed version's playbooks.
+
+        A clone still pinned to another version is removed first (``ensure_ingestion`` would return it as it is).
+        The schedule comes back with its cron and its enabled flag, pointing at the new ingest playbook.
+        """
+        restored = []
+        for config_id, saved in snapshot.items():
+            if self._ingestion_pins(connector, config_id) not in (set(), {version}):
+                self.remove_ingestion(connector, config=config_id)
+            schedule = saved.get("schedule")
+            if schedule and schedule.get("cron"):
+                self.data_ingest_wizard(
+                    connector,
+                    config=config_id,
+                    cron=schedule["cron"],
+                    schedule_name=schedule["name"],
+                    timezone=schedule["timezone"],
+                    enabled=schedule["enabled"],
+                )
+            else:
+                self.ensure_ingestion(connector, config=config_id)
+            restored.append(config_id)
+        return restored
+
+    def upgrade(
+        self,
+        source: str | Path,
+        *,
+        hosts: Mapping[str, AgentHost] | None = None,
+        dry_run: bool = False,
+        timeout: float = 300.0,
+        interval: float = 5.0,
+    ) -> ConnectorUpgradeReport:
+        """Install or upgrade a connector from its source folder, keeping its agents, playbooks and ingestion.
+
+        The one safe route for a connector that may have configurations on agents, Data Ingestion, or sample
+        playbooks. Proven live on a FortiSOC tenant with a bash agent. A plain replace install of a new version
+        breaks every agent-bound configuration (Mantis 1381266) and is refused by :meth:`install_from_file`;
+        this does what works instead, and checks everything before it changes anything:
+
+        1. snapshot every configuration (hub and agent) and each one's data ingestion (clone and schedule);
+        2. install the new version beside the old one on the tenant;
+        3. upgrade each agent that holds the connector (``agents.upgrade_connector(host=...)``: delete the old
+           version on the agent, install the new one, re-create its configurations under their ``config_id`` s);
+        4. remove the old version from the tenant (which also drops its sample playbooks and ingestion clones);
+        5. re-create any hub configuration the removal took, and import the package's playbooks (only a replace
+           install imports them, so the new version is installed over itself, which leaves agents working);
+        6. rebuild each ingestion from the new playbooks, schedule and all, and health-check every configuration.
+
+        ``hosts`` maps each agent that holds the connector (name or agentId) to an
+        :class:`~pyfsr.api.agent_host.AgentHost`; an agent without one makes this raise before anything changes.
+        When the folder's version is the one already installed only steps 5 and 6 run (a playbook refresh; agent
+        code is not redeployed, use ``agents.hotpatch_connector`` for that). ``dry_run=True`` returns the plan.
+
+        Example:
+            >>> client = demo_client()
+            >>> host = AgentHost.ssh("edge-1.example.com", user="root", key_path="~/.ssh/id_ed25519")  # doctest: +SKIP
+            >>> client.connectors.upgrade("./my-connector", hosts={"edge-1": host})  # doctest: +SKIP
+        """
+        src = Path(source).expanduser()
+        info_path = src / "info.json"
+        if not info_path.is_file():
+            raise ConnectorPackageError(f"{src} is not a connector folder (no info.json)")
+        info = json.loads(info_path.read_text())
+        name, new = str(info["name"]), str(info["version"])
+        installed = sorted({c.version for c in self.list_configured(refresh=True) if c.name == name and c.version})
+        old = [v for v in installed if v != new]
+        ships_playbooks = (src / "playbooks" / "playbooks.json").is_file()
+        snapshot = self._snapshot_configurations(name) if installed else []
+        agent_ids = sorted({str(c["agent"]) for c in snapshot if c.get("agent")})
+        by_agent = {self.client.agents.resolve(k): v for k, v in (hosts or {}).items()}
+        missing = [a for a in agent_ids if a not in by_agent]
+        if old and missing:
+            raise ConnectorPackageError(
+                f"{name} has configurations on agent(s) {', '.join(missing)}; upgrading them needs SSH access to each "
+                "one. Pass hosts={<agent name or agentId>: AgentHost.ssh(...)}. Nothing was changed."
+            )
+        ingestion = {}
+        for cfg in snapshot:
+            saved = self._snapshot_ingestion(name, cfg["config_id"])
+            if saved:
+                ingestion[cfg["config_id"]] = saved
+        plan = {
+            "connector": name,
+            "from": installed,
+            "to": new,
+            "agents": agent_ids,
+            "configurations": [c["name"] for c in snapshot],
+            "ingestion": sorted(ingestion),
+            "playbooks": ships_playbooks,
+        }
+        if dry_run:
+            return ConnectorUpgradeReport.model_validate({**plan, "dry_run": True})
+
+        if new not in installed:
+            self.install_from_dir(src, replace=False, wait=True, timeout=timeout, on_existing_version="error")
+        for agent in agent_ids if old else []:
+            self.client.agents.upgrade_connector(
+                agent, name=name, version=new, host=by_agent[agent], timeout=timeout, interval=interval
+            )
+        for version in old:
+            self.uninstall(name, version=version)
+        restored = self._restore_missing_configurations(name, new, snapshot, timeout=timeout, interval=interval)
+        if ships_playbooks:
+            self.install_from_dir(src, replace=True, wait=True, timeout=timeout, on_existing_version="allow")
+        rebuilt = self._restore_ingestion(name, new, ingestion)
+        health = {}
+        for cfg in snapshot:
+            try:
+                health[cfg["name"]] = self.healthcheck(name, config=cfg["config_id"]).status
+            except Exception as err:  # noqa: BLE001 -- report it; the upgrade itself is done
+                health[cfg["name"]] = f"{type(err).__name__}: {err}"[:120]
+        return ConnectorUpgradeReport.model_validate(
+            {
+                **plan,
+                "upgraded": True,
+                "removed": old,
+                "configurations_restored": restored,
+                "ingestion_rebuilt": rebuilt,
+                "health": health,
             }
         )
 
@@ -4549,7 +4726,17 @@ class ConnectorsAPI(BaseAPI):
                 except Exception:  # noqa: BLE001 -- a candidate's playbooks unreadable; try the next
                     continue
             return str(matched[0]["uuid"])
-        return str(candidates[0]["uuid"]) if candidates else None
+        # No collection carries this connector's label. A collection of another connector can share the version
+        # suffix ("Sample - <other> - 1.0.0"), so a candidate counts only when it holds this connector's ingestion
+        # playbooks; otherwise the connector ships none and the answer is None.
+        for row in candidates:
+            uuid = str(row.get("uuid"))
+            try:
+                if self._dataingestion_playbooks(uuid, connector):
+                    return uuid
+            except Exception:  # noqa: BLE001 -- unreadable candidate; try the next
+                continue
+        return None
 
     def ingestion_playbooks(
         self,

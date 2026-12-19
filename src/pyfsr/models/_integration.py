@@ -1060,6 +1060,31 @@ class IngestionTeardownResult(ApiResult):
     dry_run: bool = False
 
 
+class ConnectorUpgradeReport(ApiResult):
+    """What :meth:`~pyfsr.api.connectors.ConnectorsAPI.upgrade` did (or, with ``dry_run``, would do)."""
+
+    connector: str
+    #: Versions installed on the tenant before the call, and the version in the folder.
+    from_versions: list[str] = Field(default_factory=list, alias="from")
+    to: str
+    #: agentIds that hold the connector, and the names of its configurations.
+    agents: list[str] = Field(default_factory=list)
+    configurations: list[str] = Field(default_factory=list)
+    #: config_ids whose Data Ingestion existed (and is rebuilt after the upgrade).
+    ingestion: list[str] = Field(default_factory=list)
+    #: Whether the folder ships ``playbooks/playbooks.json``.
+    playbooks: bool = False
+    dry_run: bool = False
+    upgraded: bool = False
+    #: Tenant versions removed after the agents moved to the new one.
+    removed: list[str] = Field(default_factory=list)
+    #: config_ids the tenant had dropped and the upgrade re-created.
+    configurations_restored: list[str] = Field(default_factory=list)
+    ingestion_rebuilt: list[str] = Field(default_factory=list)
+    #: Configuration name -> its healthcheck status after the upgrade.
+    health: dict[str, str] = Field(default_factory=dict)
+
+
 class IngestionStatus(ApiResult):
     """The current data-ingestion state of one connector configuration.
 
