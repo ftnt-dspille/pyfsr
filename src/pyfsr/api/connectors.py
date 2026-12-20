@@ -226,6 +226,10 @@ _PACK_EXCLUDE_DIRS: frozenset[str] = frozenset(
         ".tox",
         ".mypy_cache",
         ".ruff_cache",
+        ".cache",
+        ".nox",
+        ".hypothesis",
+        "htmlcov",
         ".git",
         ".hg",
         ".svn",
@@ -442,13 +446,9 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
     parsed, parse_problems = ConnectorInfo.parse(info)
     problems.extend(parse_problems)
 
+    # A checkout folder may carry any name (connector-<name>, a worktree); pack_connector names the archive's
+    # top-level folder after info.json's name, which is what the platform matches on.
     name = info.get("name")
-    if isinstance(name, str) and name and src.name != name:
-        problems.append(
-            f"folder is named {src.name!r} but info.json name is {name!r} -- "
-            f"they must match exactly (rename the folder to {name!r}). "
-            "The <name>_<version> form is the installed layout, not the package layout."
-        )
 
     for required in ("connector.py", "operations.py"):
         if not (src / required).exists():
@@ -496,6 +496,14 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
     if found and strict:
         raise ConnectorPackageError(f"{src} will not import:\n  - " + "\n  - ".join(found))
     return found
+
+
+def _info_name(src: Path) -> str | None:
+    try:
+        name = json.loads((src / "info.json").read_text(encoding="utf-8")).get("name")
+    except (OSError, ValueError):
+        return None
+    return name if isinstance(name, str) and name else None
 
 
 def pack_connector(source_dir: str, output: str | None = None, *, validate: bool = True) -> str:
@@ -568,8 +576,8 @@ def pack_connector(source_dir: str, output: str | None = None, *, validate: bool
         return info
 
     with tarfile.open(out, "w:gz") as tar:
-        # arcname == folder name so the archive has a single top-level dir.
-        tar.add(src, arcname=src.name, filter=_filter)
+        # One top-level dir, named after info.json's name (the platform matches on it), whatever the checkout is called.
+        tar.add(src, arcname=_info_name(src) or src.name, filter=_filter)
     return str(out)
 
 
@@ -811,6 +819,12 @@ def _precheck_replace_bundle(tgz: str | Path) -> None:
     try:
         if not source.is_dir():
             raise ConnectorPackageError(f"{tgz} does not unpack to a {top!r} folder; refusing a replace install")
+        name = _info_name(source)
+        if name and top != name:
+            raise ConnectorPackageError(
+                f"{tgz}'s top folder is {top!r} but info.json name is {name!r} -- they must match exactly "
+                "(pack the folder with pack_connector, which names it after info.json)"
+            )
         validate_connector_source(str(source), strict=True, blocking_only=True)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
