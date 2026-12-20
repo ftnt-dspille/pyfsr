@@ -121,13 +121,20 @@ class ManualInputAPI(BaseAPI):
         ordering: str = "-id",
         limit: int | None = None,
         offset: int = 0,
+        record: str | dict[str, Any] | BaseRecord | None = None,
+        type: PromptType | None = None,
+        workflow: int | str | None = None,
     ) -> builtins.list[ManualInput]:
         """Return pending manual inputs in the given assignment scope.
 
         This is the *inbox* query (``POST list_wfinput/``): the only place
-        ``assigned_to`` and ``is_approval`` filter server-side. To filter by the
-        linked ``record``, prompt ``type`` or ``workflow`` run id instead, use
-        :meth:`find` (a ``GET`` with real DRF filtering) -- those are ignored here.
+        ``assigned_to`` and ``is_approval`` filter server-side (both in the POST
+        body). It also applies the same query-string filters as :meth:`find` --
+        ``record``, ``type`` and ``workflow`` -- so one run's or one record's
+        inputs can be read straight from the inbox, with the inbox's projected
+        ``title``. Unlike :meth:`find`, rows here are the inbox projection, not
+        full rows. There is no title filter: the server stores no title column
+        (the title lives in the prompt's form schema).
 
         Args:
             assigned_to: assignment scope, sent in the POST body -- ``"all"``
@@ -146,6 +153,9 @@ class ManualInputAPI(BaseAPI):
             limit: page size. ``None`` (default) fetches every page (following
                 ``hydra:nextPage``); pass an int for a single page.
             offset: starting offset for a single-page fetch.
+            record: only inputs linked to this record (IRI, or a record dict/model).
+            type: ``"InputBased"`` or ``"DecisionBased"``.
+            workflow: one run's numeric pk.
 
         Example:
             >>> client = demo_client()
@@ -160,6 +170,14 @@ class ManualInputAPI(BaseAPI):
             "ordering": ordering,
             "unauthenticated_input": str(unauthenticated_input).lower(),
         }
+        if type is not None and type not in ("InputBased", "DecisionBased"):
+            raise ValueError(f"type must be 'InputBased' or 'DecisionBased', not {type!r}")
+        if record is not None:
+            params["record"] = _record_iri(record)
+        if type is not None:
+            params["type"] = type
+        if workflow is not None:
+            params["workflow"] = workflow
         body: dict[str, Any] = {"assigned_to": assigned_to}
         if is_approval is not None:
             body["is_approval"] = is_approval
@@ -257,6 +275,26 @@ class ManualInputAPI(BaseAPI):
             members = [m for m in members if bool(m.get("is_approval")) is is_approval]
 
         return [ManualInput.model_validate(m) for m in members]
+
+    def get(self, input_id: int | str) -> ManualInput | None:
+        """One pending manual input by id (``GET /api/wf/api/manual-wf-input/<id>/``), or ``None``.
+
+        A plain read: unlike :meth:`retrieve` (a POST that opens the input) it has
+        no side effect, so it is safe for an "is this still pending?" check.
+
+        Example::
+
+            item = client.manual_input.get(42)
+            if item is None:
+                print("answered, timed out or never existed")
+        """
+        from ..exceptions import ResourceNotFoundError
+
+        try:
+            row = self.client.get(f"{_BASE}{int(input_id)}/", params={"format": "json"})
+        except ResourceNotFoundError:  # answered, timed out or never existed
+            return None
+        return ManualInput.model_validate(row) if isinstance(row, dict) and row.get("id") is not None else None
 
     def pending_for_record(
         self,
@@ -698,11 +736,12 @@ class ManualInputAPI(BaseAPI):
         pending, so an ambiguous case surfaces the original timeout rather than a
         false all-clear.
         """
+        # One row by id (0.4s on an 8.0.1 box) instead of the whole inbox. Not found
+        # means no longer pending; any other failure counts as pending.
         try:
-            rows = self.list(assigned_to="all")
-        except Exception:
+            return self.get(manual_input_id) is not None
+        except Exception:  # noqa: BLE001 - ambiguous: keep the original timeout error
             return True
-        return any(int(r.get("id", -1)) == int(manual_input_id) for r in rows)
 
     def answer(
         self,

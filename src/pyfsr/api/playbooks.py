@@ -2643,6 +2643,25 @@ class PlaybooksAPI(BaseAPI):
             schedules = SchedulesAPI(self.client).list()
 
         trigger_of: dict[str, str | None] = {}
+        # One query reads every playbook's definition (with its steps) instead of
+        # one GET each: 6 playbooks took 0.9s against 1.9s on an 8.0.1 box. A
+        # playbook the query does not return (deleted, or the query refused) falls
+        # back to the per-playbook read below.
+        templates = sorted({uuid_from_iri(r["template_iri"]) for r in rows if r.get("template_iri")} - {None})
+        if len(templates) > 1:
+            try:
+                resp = self.query(Query().in_("uuid", templates).limit(len(templates)), relationships=True, raw=True)
+                members = getattr(resp, "members", None)
+                if members is None:
+                    members = resp.get("hydra:member", []) if isinstance(resp, dict) else []
+                for definition in members:
+                    if hasattr(definition, "model_dump"):
+                        definition = definition.model_dump(by_alias=True)
+                    if isinstance(definition, dict) and definition.get("uuid") in templates:
+                        step = trigger_step(parse_playbook(definition))
+                        trigger_of[definition["uuid"]] = step.step_type_raw if step else None
+            except Exception:  # noqa: BLE001 - fall back to one read per playbook
+                pass
         names: dict[str, str | None] = {}
         out: builtins.list[RunOrigin] = []
         for row in rows:
@@ -3572,10 +3591,29 @@ class PlaybooksAPI(BaseAPI):
         poll_count = 0
         settled_since: float | None = None
         last_fingerprint: tuple | None = None
+        # The task_id -> pk lookup is done once (it cost a log query on every
+        # poll), and a plain running poll reads the run alone: the child-run
+        # listing is fetched only when something uses it -- detailed=True, an
+        # on_poll callback, the settle fingerprint, and the tree returned.
+        pk: str | None = None
+        light = on_poll is None and not detailed
+
+        def _tree(full: bool) -> RunNode:
+            node = self.run_tree(pk or task_id, steps=steps, detailed=detailed, depth=3 if full else 0)
+            if node.task_id is None:
+                node.task_id = task_id
+            return node
+
         no_run_since: float | None = None
         while True:
-            tree = self.run_tree(task_id, steps=steps, detailed=detailed)
+            # run_tree resolves the task id itself; once a run exists its pk is kept,
+            # so later polls skip the task_id -> pk lookup.
+            tree = _tree(full=not light)
+            if pk is None and tree.pk is not None:
+                pk = str(tree.pk)
             poll_count += 1
+            if light and pk and tree.status in (_TERMINAL_STATUSES | _SETTLING_STATUSES):
+                tree = _tree(full=True)
             if tree.pk is None:
                 # No run record exists for this task yet. Give it the grace period
                 # to appear, then stop: a trigger that never creates a run is dead.

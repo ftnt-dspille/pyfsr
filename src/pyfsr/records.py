@@ -1651,6 +1651,41 @@ class RecordSet(Generic[T]):
             page = self.query(query, show_deleted=show_deleted, raw=True)
         return bool(page.members)
 
+    @staticmethod
+    def _narrowed(
+        query: Query | dict[str, Any] | None,
+        *,
+        fields: list[str] | tuple[str, ...] | None,
+        created_after: float | None,
+    ) -> Query | dict[str, Any]:
+        """``query`` (copied, never mutated) limited to ``fields`` and to records
+        created after ``created_after`` (epoch seconds), newest first."""
+        import copy as _copy
+        from datetime import datetime, timezone
+
+        if query is None:
+            query = Query().sort("createDate", "DESC")
+        query = _copy.deepcopy(query)
+        since = (
+            datetime.fromtimestamp(created_after, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            if created_after is not None
+            else None
+        )
+        if isinstance(query, Query):
+            if since:
+                query.gte("createDate", since)
+            if fields:
+                query.select(*fields)
+            return query
+        if since:
+            filters = list(query.get("filters") or [])
+            filters.append({"field": "createDate", "operator": "gte", "value": since})
+            query["filters"] = filters
+            query.setdefault("logic", "AND")
+        if fields:
+            query["__selectFields"] = list(fields)
+        return query
+
     def wait_for(
         self,
         query: Query | dict[str, Any] | None = None,
@@ -1660,6 +1695,8 @@ class RecordSet(Generic[T]):
         poll_interval: float = 3,
         show_deleted: bool = False,
         raw: bool = False,
+        fields: list[str] | tuple[str, ...] | None = None,
+        new_only: bool = False,
     ) -> T | dict[str, Any]:
         """Poll until a record matching ``query`` (and ``predicate``) appears; return it.
 
@@ -1682,6 +1719,14 @@ class RecordSet(Generic[T]):
             poll_interval: seconds between polls.
             show_deleted: include soft-deleted records.
             raw: return the raw record dict rather than the typed model.
+            fields: fetch only these fields on each poll (``__selectFields``). A
+                poll then costs a few KB instead of whole records (30 alerts were
+                205 KB / 1.25s, 4 fields 6.8 KB / 0.24s on an 8.0.1 box). The
+                predicate sees only these fields, and the returned record holds
+                only them.
+            new_only: only records created after the wait started (with a minute
+                of margin for clock skew between this host and the box). Without
+                it a record that already existed matches at once.
 
         Returns:
             The first matching record (typed model or dict).
@@ -1701,6 +1746,8 @@ class RecordSet(Generic[T]):
 
         # Without a predicate a limit=1 fetch suffices; with one, pull a page so a
         # matching-but-not-first record is still found.
+        if fields or new_only:
+            query = self._narrowed(query, fields=fields, created_after=_time_module.time() - 60 if new_only else None)
         if predicate is None:
             fetch = lambda: [self.first(query, show_deleted=show_deleted, raw=raw)]  # noqa: E731
         else:

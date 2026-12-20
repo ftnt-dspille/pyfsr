@@ -2805,6 +2805,8 @@
         "fsr.multitenancy.wait_for_health",
         "fsr.playbooks.manual_on_module",
         "fsr.playbooks.query",
+        "fsr.playbooks.run_origin",
+        "fsr.playbooks.run_origins",
         "fsr.playbooks.upsert_playbooks",
         "fsr.records(module).aggregate",
         "fsr.records(module).count",
@@ -3141,6 +3143,8 @@
         "fsr.multitenancy.wait_for_health",
         "fsr.playbooks.manual_on_module",
         "fsr.playbooks.query",
+        "fsr.playbooks.run_origin",
+        "fsr.playbooks.run_origins",
         "fsr.playbooks.upsert_playbooks",
         "fsr.records(module).aggregate",
         "fsr.records(module).count",
@@ -6296,7 +6300,12 @@
       "source": "guide-8.0.1",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.manual_input.answer",
+        "fsr.manual_input.approve",
         "fsr.manual_input.delete",
+        "fsr.manual_input.get",
+        "fsr.manual_input.reject",
+        "fsr.manual_input.resume",
         "fsr.playbooks.update_manual_input"
       ],
       "pyfsr_generic": [],
@@ -6345,7 +6354,12 @@
       "note": "Documented as returning 200 without advancing the run.",
       "confidence": "documented",
       "pyfsr_methods": [
+        "fsr.manual_input.answer",
+        "fsr.manual_input.approve",
         "fsr.manual_input.delete",
+        "fsr.manual_input.get",
+        "fsr.manual_input.reject",
+        "fsr.manual_input.resume",
         "fsr.playbooks.update_manual_input"
       ],
       "pyfsr_generic": [],
@@ -14910,7 +14924,8 @@
       "paths": [
         "/api",
         "/api/3/workflows",
-        "/api/3/workflows/*"
+        "/api/3/workflows/*",
+        "/api/query/workflows"
       ],
       "summary": "Who or what started one run: a person, the appliance, another playbook, or a schedule."
     },
@@ -14918,7 +14933,8 @@
       "paths": [
         "/api",
         "/api/3/workflows",
-        "/api/3/workflows/*"
+        "/api/3/workflows/*",
+        "/api/query/workflows"
       ],
       "summary": ":meth:`run_origin` for many runs, in order, with each lookup made once."
     },
@@ -15832,6 +15848,7 @@
     "fsr.manual_input.answer": {
       "paths": [
         "/api/wf/api/manual-wf-input",
+        "/api/wf/api/manual-wf-input/*",
         "/api/wf/api/manual-wf-input/*/retrieve_wfinput",
         "/api/wf/api/workflows",
         "/api/wf/api/workflows/*/wfinput_resume"
@@ -15841,6 +15858,7 @@
     "fsr.manual_input.approve": {
       "paths": [
         "/api/wf/api/manual-wf-input",
+        "/api/wf/api/manual-wf-input/*",
         "/api/wf/api/manual-wf-input/*/retrieve_wfinput",
         "/api/wf/api/workflows",
         "/api/wf/api/workflows/*/wfinput_resume"
@@ -15863,6 +15881,13 @@
         "/api/wf/api/manual-wf-input"
       ],
       "summary": "Filter pending manual inputs server-side with a ``GET`` (full rows)."
+    },
+    "fsr.manual_input.get": {
+      "paths": [
+        "/api/wf/api/manual-wf-input",
+        "/api/wf/api/manual-wf-input/*"
+      ],
+      "summary": "One pending manual input by id (``GET /api/wf/api/manual-wf-input/<id>/``), or ``None``."
     },
     "fsr.manual_input.list": {
       "paths": [],
@@ -15891,6 +15916,7 @@
     "fsr.manual_input.reject": {
       "paths": [
         "/api/wf/api/manual-wf-input",
+        "/api/wf/api/manual-wf-input/*",
         "/api/wf/api/manual-wf-input/*/retrieve_wfinput",
         "/api/wf/api/workflows",
         "/api/wf/api/workflows/*/wfinput_resume"
@@ -15899,6 +15925,8 @@
     },
     "fsr.manual_input.resume": {
       "paths": [
+        "/api/wf/api/manual-wf-input",
+        "/api/wf/api/manual-wf-input/*",
         "/api/wf/api/workflows",
         "/api/wf/api/workflows/*/wfinput_resume"
       ],

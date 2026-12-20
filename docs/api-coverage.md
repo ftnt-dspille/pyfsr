@@ -231,10 +231,10 @@ Generic CRUD on every collection. pyfsr serves it through the generic records(mo
 
 | Endpoint | Source | Coverage | pyfsr method(s) | Note |
 |---|---|---|---|---|
-| `POST /api/wf/api/manual-wf-input/list_wfinput/` | guide-8.0.1 (documented) | covered | `fsr.manual_input.delete`, `fsr.playbooks.update_manual_input` |  |
+| `POST /api/wf/api/manual-wf-input/list_wfinput/` | guide-8.0.1 (documented) | covered | `fsr.manual_input.answer`, `fsr.manual_input.approve`, `fsr.manual_input.delete`, `fsr.manual_input.get`, `fsr.manual_input.reject`, `fsr.manual_input.resume`, `fsr.playbooks.update_manual_input` |  |
 | `POST /api/wf/api/manual-wf-input/{id}/retrieve_wfinput/` | guide-8.0.1 (documented) | covered | `fsr.manual_input.answer`, `fsr.manual_input.approve`, `fsr.manual_input.pending_for_pk`, `fsr.manual_input.pending_for_run`, `fsr.manual_input.reject`, `fsr.manual_input.retrieve` | Returns the buttons (response_mapping.options). |
 | `POST /api/wf/api/workflows/{run_pk}/wfinput_resume/` | guide-8.0.1 (documented) | covered | `fsr.manual_input.answer`, `fsr.manual_input.approve`, `fsr.manual_input.reject`, `fsr.manual_input.resume`, `fsr.playbooks.resume` | The real resume path for awaiting runs. |
-| `PUT /api/wf/api/manual-wf-input/{id}/` | guide-8.0.1 (documented) | covered | `fsr.manual_input.delete`, `fsr.playbooks.update_manual_input` | Documented as returning 200 without advancing the run. |
+| `PUT /api/wf/api/manual-wf-input/{id}/` | guide-8.0.1 (documented) | covered | `fsr.manual_input.answer`, `fsr.manual_input.approve`, `fsr.manual_input.delete`, `fsr.manual_input.get`, `fsr.manual_input.reject`, `fsr.manual_input.resume`, `fsr.playbooks.update_manual_input` | Documented as returning 200 without advancing the run. |
 
 ### Scheduled playbooks
 
