@@ -7,7 +7,7 @@ import tarfile
 import pytest
 
 from pyfsr.api import connectors as mod
-from pyfsr.api.connectors import ConnectorPackageError, ConnectorsAPI
+from pyfsr.api.connectors import ConnectorsAPI
 
 AGENT = "0123456789abcdef0123456789abcdef"
 OTHER = "fedcba9876543210fedcba9876543210"
@@ -48,7 +48,7 @@ class Agents:
         self.calls.append(("agent_upgrade", agent, kw["version"], kw["host"]))
 
     def install_connector(self, agent, **kw):
-        self.calls.append(("agent_install", agent, kw["version"]))
+        self.calls.append(("agent_install", agent, kw["version"], kw.get("allow_other_version", False)))
 
     def _wait_stored(self, agent, name, version, **kw):
         self.calls.append(("agent_stored", agent, version))
@@ -87,6 +87,7 @@ def box(monkeypatch, tmp_path):
         calls.append(("uninstall", version)),
         state["installed"].remove(version),
     )
+    api.delete_configuration = lambda cid, **kw: calls.append(("delete_config", cid))
     api._restore_missing_configurations = lambda name, v, snap, **kw: calls.append(("restore_configs", v)) or []
     api._restore_ingestion = lambda name, v, snap: calls.append(("rebuild_ingestion", sorted(snap))) or sorted(snap)
     api.healthcheck = lambda name, config=None: type("H", (), {"status": "Available"})()
@@ -120,11 +121,36 @@ def test_new_version_with_an_agent_runs_the_safe_order(box):
     assert out.version == "1.0.1"
 
 
-def test_an_agent_without_ssh_changes_nothing(box):
+def test_an_agent_without_ssh_is_moved_over_the_api(box):
+    """No SSH: its configuration is removed, the new version goes on beside the old one, the configuration returns."""
     api, calls, _, folder = box
-    with pytest.raises(ConnectorPackageError, match="SSH"):
+    out = api.install_from_dir(folder("1.0.1"))
+    assert [c[0] for c in calls] == [
+        "delete_config",
+        "install",
+        "agent_install",
+        "agent_stored",
+        "uninstall",
+        "restore_configs",
+        "install",
+        "rebuild_ingestion",
+    ]
+    assert calls[0] == ("delete_config", "a1")  # only the agent's configuration; the hub's stays put
+    assert calls[2] == ("agent_install", AGENT, "1.0.1", True)  # a fresh install beside the old version, not an upgrade
+    assert not any(c[0] == "agent_upgrade" for c in calls)
+    assert out.version == "1.0.1"
+
+
+def test_a_failed_install_puts_the_removed_configuration_back(box):
+    api, calls, state, folder = box
+
+    def boom(agent, **kw):
+        raise RuntimeError("agent down")
+
+    api.client.agents.install_connector = boom
+    with pytest.raises(RuntimeError, match="agent down"):
         api.install_from_dir(folder("1.0.1"))
-    assert calls == []
+    assert ("delete_config", "a1") in calls and calls[-1] == ("restore_configs", "1.0.0")
 
 
 def test_the_installed_version_is_bumped_and_written_back(box):
@@ -150,7 +176,7 @@ def test_a_first_install_on_an_agent_needs_no_ssh(box):
     api.install_from_dir(folder("1.0.0"), agent="edge-1")
     steps = [c[0] for c in calls]
     assert steps[:3] == ["install", "agent_install", "agent_stored"] and "uninstall" not in steps
-    assert calls[0] == ("install", "1.0.0", False, "error") and calls[1] == ("agent_install", AGENT, "1.0.0")
+    assert calls[0] == ("install", "1.0.0", False, "error") and calls[1] == ("agent_install", AGENT, "1.0.0", False)
 
 
 def test_without_an_agent_the_plain_path_is_used(box):
@@ -167,12 +193,14 @@ def test_a_connector_without_playbooks_is_not_replaced(box, monkeypatch):
     assert ("install", "1.0.1", True, "allow") not in calls
 
 
-def test_several_agents_need_a_host_each(box):
+def test_each_agent_takes_its_own_route(box):
+    """An agent with a host is upgraded over SSH; one without is moved over the API."""
     api, calls, state, folder = box
     state["configs"] = [AGENT_CFG, {**AGENT_CFG, "config_id": "a2", "agent": OTHER}]
-    with pytest.raises(ConnectorPackageError, match=OTHER):
-        api.install_from_dir(folder("1.0.1"), agent_host={"edge-1": "H1"})
-    assert calls == []
+    api.install_from_dir(folder("1.0.1"), agent_host={"edge-1": "H1"})
+    assert ("agent_upgrade", AGENT, "1.0.1", "H1") in calls
+    assert ("agent_install", OTHER, "1.0.1", True) in calls
+    assert [c for c in calls if c[0] == "delete_config"] == [("delete_config", "a2")]
 
 
 def test_install_from_file_takes_the_same_route(box, tmp_path):
@@ -180,5 +208,6 @@ def test_install_from_file_takes_the_same_route(box, tmp_path):
     api, calls, _, _ = box
     api.install_from_file(_bundle(tmp_path / "demo.tgz", "1.0.1"), agent_host="HOST")
     assert [c[0] for c in calls][:3] == ["install", "agent_upgrade", "uninstall"]
-    with pytest.raises(ConnectorPackageError, match="SSH"):
-        api.install_from_file(_bundle(tmp_path / "demo2.tgz", "1.0.2"))
+    calls.clear()
+    api.install_from_file(_bundle(tmp_path / "demo2.tgz", "1.0.2"))
+    assert [c[0] for c in calls][:3] == ["delete_config", "install", "agent_install"]

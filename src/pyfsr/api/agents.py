@@ -364,6 +364,7 @@ class AgentsAPI(BaseAPI):
         publisher: str = "Fortinet",
         rpm_full_name: str = "",
         force: bool = False,
+        allow_other_version: bool = False,
     ) -> dict[str, Any]:
         """Register/activate a connector on a specific agent.
 
@@ -401,7 +402,11 @@ class AgentsAPI(BaseAPI):
         and bash 7.6.6 agents). The error spells out the safe upgrade, proven on both: ``manage.py deleteconnector
         <name> <old>`` on the agent (it also removes the tenant's record), install the new version here, then
         re-create the configuration with ``connectors.create_configuration(..., agent=..., config_id=<old id>)``.
-        A fresh install on an agent that never had the connector is unaffected.
+        A fresh install on an agent that never had the connector is unaffected. ``allow_other_version=True`` skips
+        the refusal. It is safe only after every configuration of the version the agent already holds has been
+        removed from the tenant, and the new configurations are created afterwards under their old ``config_id`` s:
+        that order is what :meth:`~pyfsr.api.connectors.ConnectorsAPI.install_from_dir` runs when no SSH access is
+        given (the old version's files stay on the agent).
 
         Example:
             >>> client = demo_client()
@@ -424,7 +429,8 @@ class AgentsAPI(BaseAPI):
                 f"agent {agent_id} does not answer its heartbeat, so the install of {name} {version} would only be "
                 "queued. Bring the agent back, or pass force=True to queue it anyway."
             )
-        self._refuse_in_place_upgrade(agent_id, name, version)
+        if not allow_other_version:
+            self._refuse_in_place_upgrade(agent_id, name, version)
         body = {
             "name": name,
             "label": label or name,
