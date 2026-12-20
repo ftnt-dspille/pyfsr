@@ -602,6 +602,27 @@ def test_set_field_type_puts_only_attributes():
     assert changed["type"] == "object" and changed["formType"] == "object"
 
 
+def test_set_field_title_puts_only_attributes_and_keeps_type():
+    c = RecordingClient()
+    ModulesAdminAPI(c).set_field_title("widgets", "payload", "Payload (Seconds)")
+    method, endpoint, data = c.calls[-1]
+    assert method == "PUT" and endpoint == "/api/3/staging_model_metadatas/u-1"
+    assert set(data.keys()) == {"attributes"}
+    changed = next(a for a in data["attributes"] if a["name"] == "payload")
+    assert changed["descriptions"]["singular"] == "Payload (Seconds)"
+    assert "type" in changed  # type untouched
+
+
+def test_set_field_title_unknown_field_and_empty_title_raise():
+    c = RecordingClient()
+    for args in (("widgets", "nope", "X"), ("widgets", "payload", "  ")):
+        try:
+            ModulesAdminAPI(c).set_field_title(*args)
+            assert False, "expected ValueError"
+        except ValueError:
+            pass
+
+
 def test_publish_hits_global_endpoint():
     class PublishClient(RecordingClient):
         def __init__(self):
