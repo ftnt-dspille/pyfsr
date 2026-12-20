@@ -97,13 +97,21 @@ class WorkflowCollectionsAPI(BaseAPI):
     """CRUD for playbook (workflow) collections."""
 
     def list(
-        self, *, limit: int = 2147483647, relationships: bool = False, show_deleted: bool = False
+        self,
+        *,
+        limit: int = 2147483647,
+        relationships: bool = False,
+        show_deleted: bool = False,
+        name: str | None = None,
     ) -> list[WorkflowCollection]:
         """List workflow collections (the ``hydra:member`` array).
 
         ``relationships=True`` adds ``$relationships=true`` so each collection's nested
         ``workflows`` come back inline (heavier; off by default). ``show_deleted=True``
-        adds ``$showDeleted=true`` so recycled (soft-deleted) collections are included. Returns typed,
+        adds ``$showDeleted=true`` so recycled (soft-deleted) collections are included. ``name``
+        filters server-side to collections with exactly that name -- use it for a by-name
+        lookup instead of listing every collection (a full ``relationships=True`` list took
+        42s on a box with many playbooks; the filtered one is sub-second). Returns typed,
         dict-compatible :class:`~pyfsr.models.WorkflowCollection` records.
 
         Example::
@@ -112,6 +120,8 @@ class WorkflowCollectionsAPI(BaseAPI):
                 print(collection.name)
         """
         params: dict[str, Any] = {"$limit": limit}
+        if name is not None:
+            params["name"] = name
         if relationships:
             params["$relationships"] = "true"
         if show_deleted:
@@ -195,14 +205,15 @@ class WorkflowCollectionsAPI(BaseAPI):
         ident = collection.strip()
         if is_uuid(ident):
             return self.get(ident, relationships=True)
-        # Resolve the NAME against a cheap listing, then fetch only the one
-        # collection with relationships. Listing with `relationships=True`
+        # Resolve the NAME with a server-side `name` filter, then fetch only the
+        # one collection with relationships. Listing with `relationships=True`
         # inlines every workflow of every collection so that all but one can be
         # thrown away: on a box with 209 collections that is ~0.5-1s each, or
         # 105-240s, against a 30s read timeout -- the call cannot complete, and
         # it gets slower as content grows. Name resolution needs `name` and
-        # `uuid` and nothing else.
-        matches = [c for c in self.list(relationships=False) if (c.get("name") or "") == ident]
+        # `uuid` and nothing else; the exact-name re-check below keeps a
+        # substring-matching server from picking the wrong collection.
+        matches = [c for c in self.list(name=ident) if (c.get("name") or "") == ident]
         if not matches:
             raise ResourceNotFoundError(
                 f"no workflow collection named {ident!r} (pass its uuid if the name is ambiguous)",
@@ -380,7 +391,7 @@ class WorkflowCollectionsAPI(BaseAPI):
                 col_uuid = col.get("uuid")
                 doomed = {col_uuid} if col_uuid and self.exists(col_uuid) else set()
                 if col.get("name"):
-                    doomed |= {c.get("uuid") for c in self.list(relationships=False) if c.get("name") == col["name"]}
+                    doomed |= {c.get("uuid") for c in self.list(name=col["name"]) if c.get("name") == col["name"]}
                 for uuid in filter(None, doomed):
                     self._make_playbooks_public(uuid)
                     self.delete(uuid)

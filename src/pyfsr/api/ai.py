@@ -161,7 +161,7 @@ from ..models._ai import (
     sum_tokens,
 )
 from ..models._ai_agent_package import AgentPackage
-from ..models._system import SystemSettings
+from ..models._system import SystemSettings, Workflow
 from ..pagination import extract_members
 from ..utils.iri import uuid_from_iri
 from ..utils.validation import is_uuid as _is_uuid
@@ -2327,6 +2327,16 @@ class AIApi(BaseAPI):
         payload = self.client.mcp.call_tool_at(url, headers, tool, arguments, verify=verify)
         return _to_tool_result(payload)
 
+    def mcp_tool_playbooks(self, tag: str = "MCP Tool") -> list[Workflow]:
+        """The active playbooks carrying the ``MCP Tool`` tag, which the platform exposes as MCP tools.
+
+        Example::
+
+            for pb in client.ai.mcp_tool_playbooks():
+                print(pb.name)
+        """
+        return self.client.playbooks.find(tag=tag, active=True)
+
     def mcp_tool_catalog(self) -> MCPToolCatalog:
         """Map every advertised tool to the MCP server that owns it.
 
@@ -3781,6 +3791,51 @@ class AIApi(BaseAPI):
         """
         traced = self._traced_tool_calls(task_id)
         return traced if traced is not None else self.tool_usage(correlation_id=task_id)
+
+    def investigation_error(self, task_id: str) -> str | None:
+        """The error text of the investigation's failed LLM calls, or ``None`` when none failed.
+
+        ``investigation_report`` only counts ``failed_spans``; this returns what the provider said
+        (for example "You have reached your specified API usage limits"), so an exhausted key can be
+        told from a bad configuration. Reads the LLM trace spans on 8.0.1+ and ``llm_activity_logs``
+        on 8.0.0; several distinct messages are joined with ``"; "``.
+
+        Example::
+
+            report = client.ai.investigation_report(task_id)
+            if report.failed_spans:
+                print(client.ai.investigation_error(task_id))
+        """
+        messages: list[str] = []
+
+        def add(raw: Any) -> None:
+            if raw in (None, "", {}, []):
+                return
+            if isinstance(raw, dict):
+                raw = raw.get("message") or str(raw)
+            text = str(raw)
+            if text not in messages:
+                messages.append(text)
+
+        body = {
+            "logic": "AND",
+            "filters": [{"field": "correlationID", "operator": "eq", "value": task_id, "type": "primitive"}],
+        }
+        resp = self.client.post(
+            "/api/query/llm_activity_logs", params={"$limit": 500}, data=body
+        )  # pyfsr-gap: same query investigation_report uses
+        for row in extract_members(resp) or []:
+            if row.get("status") not in ("success", None):
+                add(row.get("error") or row.get("errorMessage") or row.get("response"))
+        if not messages:
+            try:
+                for call in self.traces.llm_calls(task_id):
+                    add(call.error)
+                    if call.error is None and call.status not in ("OK", "ok", None) and isinstance(call.output, dict):
+                        add(call.output.get("error") or call.output.get("content"))
+            except (APIError, IndexError):
+                pass
+        return "; ".join(messages) or None
 
     def investigation_report(self, task_id: str, *, limit: int = 500) -> InvestigationReport:
         """Verdict, tool calls and LLM-span health of one investigation, in one call.

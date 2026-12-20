@@ -58,6 +58,22 @@ class RunSummary(ApiResult):
     source: str | None = None
 
 
+class ArchivedRun(ApiResult):
+    """One archived playbook run (:meth:`~pyfsr.api.playbooks.PlaybooksAPI.historical_run`).
+
+    The row ``GET /api/wf/api/historical-workflows/<id>/`` returns. Fields the box sends
+    beyond these stay reachable by key (``extra``).
+    """
+
+    name: str | None = None
+    status: str | None = None
+    task_id: str | None = None
+    created: str | None = None
+    modified: str | None = None
+    node_name: str | None = None
+    result: Any = None
+
+
 class RunOrigin(ApiResult):
     """Who or what started one playbook run (:meth:`~pyfsr.api.playbooks.PlaybooksAPI.run_origin`).
 
@@ -516,23 +532,31 @@ class TriggerActionRequest(_RequestModel):
     (the record-action / ``cybersponse.action`` trigger route)."""
 
     module: str
-    record_uuid: str
+    record_uuid: str | None = None
+    record_uuids: list[str] | None = None
     playbook_uuid: str | None = None
     env: dict[str, Any] = Field(default_factory=dict)
 
-    @field_validator("module", "record_uuid")
+    @field_validator("module")
     @classmethod
     def _non_empty(cls, v: str) -> str:
         if not isinstance(v, str) or not v.strip():
             raise ValueError("must be a non-empty string")
         return v.strip()
 
+    @model_validator(mode="after")
+    def _one_or_many(self) -> TriggerActionRequest:
+        if bool(self.record_uuid and self.record_uuid.strip()) == bool(self.record_uuids):
+            raise ValueError("pass exactly one of record_uuid (one record) or record_uuids (several)")
+        return self
+
     def to_body(self) -> dict[str, Any]:
-        """Render the single-record action-trigger JSON body."""
+        """Render the action-trigger JSON body: one record, or the bulk Execute shape."""
         body: dict[str, Any] = dict(self.env)
-        body["singleRecordExecution"] = True
+        uuids = [u.strip() for u in self.record_uuids] if self.record_uuids else [str(self.record_uuid).strip()]
+        body["singleRecordExecution"] = not self.record_uuids
         body["__resource"] = self.module
-        body["records"] = [f"/api/3/{self.module}/{self.record_uuid}"]
+        body["records"] = [f"/api/3/{self.module}/{u}" for u in uuids]
         if self.playbook_uuid is not None:
             body["__uuid"] = self.playbook_uuid
         return body

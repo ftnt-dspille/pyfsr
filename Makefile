@@ -69,7 +69,7 @@ ci: ## Everything CI runs (uv.lock check, lint, format, mypy, tests, docs gates)
 	uv run --no-sync pytest tests/ -q
 	$(MAKE) docs-check
 
-hooks: ## Install the pre-push hook (uv lock --check + ruff) into this clone's hooks dir
+hooks: ## Install the pre-push hook (uv lock, ruff, mypy, unit tests, docs gates) into this clone's hooks dir
 	@src=.githooks/pre-push; \
 	g_raw="$$(git config --global core.hooksPath || true)"; \
 	case "$$g_raw" in "~"*) g="$$HOME$${g_raw#\~}";; *) g="$$g_raw";; esac; \

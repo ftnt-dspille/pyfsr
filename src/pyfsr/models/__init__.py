@@ -12,7 +12,7 @@ falling back to ``BaseRecord`` for modules without a curated model.
 
 from __future__ import annotations
 
-from ._agents import Agent, AgentConnectorStatus, AgentHeartbeat, Router
+from ._agents import Agent, AgentConnectorHotpatch, AgentConnectorStatus, AgentHeartbeat, Router
 from ._ai import (
     AgentActivateResult,
     AgentConfig,
@@ -139,6 +139,7 @@ from ._modules_admin import (
 from ._multitenancy import PlaybookAlias, Tenant, TenantStatus
 from ._playbooks import (
     ApprovalRequest,
+    ArchivedRun,
     CreatePlaybookRequest,
     CreateVersionRequest,
     DeployReport,
@@ -169,7 +170,7 @@ from ._playbooks import (
     WaitProgress,
     WorkflowStep,
 )
-from ._rules import DeliveryRule, PreprocessingRule, RuleChannel
+from ._rules import DeliveryRule, EmailRule, NotificationPreferences, PreprocessingRule, RuleChannel
 from ._schedules import CrontabScheduleModel, ScheduleAudit, ScheduleAuditRun, ScheduledTask, TriggerNowResult
 from ._stix import (
     StixAttackPattern,
@@ -226,6 +227,7 @@ from ._system import (
     ManualInputSchema,
     ManualInputVariable,
     ManualTriggerInfo,
+    MembershipChange,
     ModulePermission,
     NavigationView,
     Notification,
@@ -277,6 +279,7 @@ from ._taxii import (
 )
 from ._wf import DynamicVariable, JinjaRender
 from ._widgets import WidgetConfigField, WidgetConfigSpec, WidgetRecord
+from ._workload import FieldPermissionRule, HandoverResult, WidgetUse
 from .base import BaseRecord, HydraCollection, NameUuidMap, Projection, RecordPage
 from .types import PicklistIRI, RecordIRI
 
@@ -370,6 +373,7 @@ __all__ = [
     "TenantStatus",
     # agent records
     "Agent",
+    "AgentConnectorHotpatch",
     "AgentConnectorStatus",
     "AgentHeartbeat",
     "AgentInfo",
@@ -460,6 +464,7 @@ __all__ = [
     "WorkflowRun",
     # playbook-run output shapes
     "RunOrigin",
+    "ArchivedRun",
     "RunSummary",
     "RunStep",
     "RunStepSnapshot",
@@ -508,6 +513,7 @@ __all__ = [
     "ManualInputResume",
     "ManualInputSchema",
     "ManualInputVariable",
+    "MembershipChange",
     "ResponseMapping",
     "Role",
     "ModulePermission",
@@ -541,8 +547,13 @@ __all__ = [
     "Report",
     "NavigationView",
     "DeliveryRule",
+    "EmailRule",
+    "NotificationPreferences",
     "RuleChannel",
     "PreprocessingRule",
+    "FieldPermissionRule",
+    "HandoverResult",
+    "WidgetUse",
     "SystemViewTemplate",
     "ImportJob",
     "ContentHubConnector",
