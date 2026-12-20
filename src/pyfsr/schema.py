@@ -52,7 +52,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from .exceptions import PicklistResolutionError, ValidationError
-from .field_values import SYSTEM_KEYS, check_value
+from .field_values import SYSTEM_KEYS, check_value, membership_hint
 from .pagination import extract_members
 
 logger = logging.getLogger("pyfsr")
@@ -576,6 +576,9 @@ class SchemaCache:
             if key.startswith(("@", "__")) or key in SYSTEM_KEYS:
                 continue
             f = s.fields.get(key)
+            if f is None and (hint := membership_hint(s.type, key)):
+                problems.append(Problem(field=key, code="unknown_field", message=hint))
+                continue
             if f is None:
                 close = difflib.get_close_matches(key, names, n=1)
                 hint = f" (did you mean {close[0]!r}?)" if close else ""

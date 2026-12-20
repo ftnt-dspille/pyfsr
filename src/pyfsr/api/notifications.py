@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from ..models._rules import NotificationPreferences
 from ..models._system import Notification, NotificationPurge
 from ..pagination import paginate_offset
 from .base import BaseAPI
@@ -129,6 +130,69 @@ class NotificationsAPI(BaseAPI):
         if isinstance(resp, dict):
             return int(resp.get("hydra:totalItems") or 0)
         return 0
+
+    # ----------------------------------------------- calling user's preferences
+
+    #: ``user_settings`` keys behind the profile's Notification preferences.
+    _PREF_KEYS = {
+        "email": "email",
+        "web": "web",
+        "sms": "sms",
+        "comment_mention_email": "commentMentionEmailNotifications",
+        "comment_mention": "enableCommentMentionNotifications",
+    }
+
+    def preferences(self) -> NotificationPreferences:
+        """The calling user's notification preferences (``user/notifications`` in the settings blob).
+
+        Keys: ``email``, ``web`` (in-app bell), ``sms``, ``commentMentionEmailNotifications``,
+        ``enableCommentMentionNotifications``. Only the user themselves can read or write these
+        (the settings API has no path for another user), so a script that must silence another
+        user logs in as that user or relies on :meth:`pyfsr.api.rules.RulesAPI.mute_email`.
+
+        Example::
+
+            client.notifications.preferences().email
+        """
+        return NotificationPreferences.model_validate(
+            self.client.user_settings.get("user/notifications", default={}) or {}
+        )
+
+    def set_preferences(self, **prefs: bool) -> NotificationPreferences:
+        """Change preferences and read them back.
+
+        Names: ``email``, ``web``, ``sms``, ``comment_mention_email``, ``comment_mention``.
+
+        Raises:
+            ValueError: for an unknown name, or when the box keeps the old value.
+
+        Example::
+
+            client.notifications.set_preferences(email=False, web=True)
+        """
+        for name, value in prefs.items():
+            if name not in self._PREF_KEYS:
+                raise ValueError(f"unknown notification preference {name!r}; use {sorted(self._PREF_KEYS)}")
+            self.client.user_settings.set(f"user/notifications/{self._PREF_KEYS[name]}", bool(value))
+        now = self.preferences()
+        for name, value in prefs.items():
+            if getattr(now, name) != bool(value):
+                raise ValueError(f"preference {name!r} did not change (box returned {getattr(now, name)!r})")
+        return now
+
+    def use_in_app_only(self) -> NotificationPreferences:
+        """Calling user: email off, in-app bell on. Returns the previous preferences.
+
+        Example::
+
+            old = client.notifications.use_in_app_only()
+            client.notifications.set_preferences(email=old.email)
+        """
+        old = self.preferences()
+        self.set_preferences(email=False, web=True, comment_mention_email=False)
+        return old
+
+    mute_email = use_in_app_only
 
     def purge(self, *, read: bool | None = None) -> NotificationPurge:
         """Bulk-delete notifications (``POST .../system-notification/purge/``).

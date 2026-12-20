@@ -66,6 +66,11 @@ verifier.
 | `client.audit.activities()` | `RecordPage[AuditActivity]` | -- |
 | `client.audit.lifecycle(uuid)` | `RecordLifecycle` | -- |
 | `client.users.whoami()` | `WhoAmI` | -- |
+| `client.users.get_roles(user) / get_teams(user)` | `list[Role]` / `list[Team]` | -- |
+| `client.users.add_roles(user, ...) / remove_roles(...) / set_roles(...)` (and `*_teams`) | `MembershipChange` (read back from the box) | -- |
+| `client.appliances.list() / get(ref)` | `list[Appliance]` / `Appliance` | -- |
+| `client.appliances.get_roles(ref) / get_teams(ref)` | `list[Role]` / `list[Team]` | -- |
+| `client.appliances.add_roles(ref, ...) / remove_roles(...) / set_roles(...)` (and `*_teams`) | `MembershipChange` (read back from the box) | -- |
 | `client.roles.role_map()` | `NameUuidMap` | -- |
 | `client.views.resolve(module)` | `SystemViewTemplate` | -- |
 | `client.wf_tools.render(expr)` | the Jinja result value itself -- any JSON shape by design (allowlisted) | `render_raw()` → `JinjaRender` |
@@ -138,6 +143,7 @@ autoapi/pyfsr/schema/index
 autoapi/pyfsr/query/index
 autoapi/pyfsr/pagination/index
 autoapi/pyfsr/layout/index
+autoapi/pyfsr/preprocessing/index
 autoapi/pyfsr/fields/index
 autoapi/pyfsr/config/index
 autoapi/pyfsr/instances/index

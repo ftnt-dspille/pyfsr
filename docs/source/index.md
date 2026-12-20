@@ -157,6 +157,7 @@ guides/records
 guides/querying
 guides/errors
 guides/audit
+guides/quiet-notifications
 guides/automation
 guides/administration
 guides/module-admin
