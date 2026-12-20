@@ -34,6 +34,16 @@ class Agent(BaseRecord):
     owners: list[RecordIRI | dict[str, Any]] | None = None
 
 
+class AgentConnectorHotpatch(BaseRecord):
+    """What ``agents.hotpatch_connector`` did: the connector files written to the agent."""
+
+    agent: str
+    connector: str
+    version: str
+    files: list[str]
+    restarted: bool
+
+
 class AgentConnectorStatus(BaseRecord):
     """A single row from ``connector_install_status()``.
 

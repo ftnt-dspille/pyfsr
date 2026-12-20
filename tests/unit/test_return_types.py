@@ -96,6 +96,10 @@ def violations() -> dict[str, str]:
 
 ALLOWLIST: frozenset[str] = frozenset(
     {
+        # delivery-rule actions and snapshots are the rule engine's stored JSON, handed back to restore unchanged
+        "rules.py:RulesAPI.delivery_action",
+        "rules.py:RulesAPI.mute_email",
+        "rules.py:RulesAPI.use_in_app_only",
         # resolve_bulk() returns a transformed copy of the caller's own records
         # (picklist values mapped) -- the shape mirrors the input by design, like
         # the picklists resolve/reverse pair below.

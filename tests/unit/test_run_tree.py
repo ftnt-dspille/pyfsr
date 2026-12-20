@@ -1,10 +1,12 @@
 """Unit tests for PlaybooksAPI.run_tree() and step_status()."""
 
 import re
+import uuid
 
 import pytest
 
 from pyfsr.api.playbooks import PlaybooksAPI
+from pyfsr.exceptions import NoRunCreatedError
 
 
 class TreeClient:
@@ -543,3 +545,64 @@ def test_wait_for_task_keeps_polling_while_finished_with_error_is_still_moving(m
     )
     assert tree.status == "finished with error"
     assert c.polls >= 2  # it did not return on the first (still-moving) sighting
+
+
+TID = str(uuid.UUID("12345678-1234-1234-1234-123456789abc"))
+
+
+def test_no_run_created_error_is_a_timeout_error():
+    assert issubclass(NoRunCreatedError, TimeoutError)
+
+
+def test_no_run_gives_up_after_grace_not_full_timeout(monkeypatch):
+    monkeypatch.setattr("pyfsr.api.playbooks.time.sleep", lambda _s: None)
+    api = PlaybooksAPI(TreeClient({}))
+    with pytest.raises(NoRunCreatedError) as exc:
+        api.wait_for_task(TID, timeout=600, poll_interval=0.01, no_run_grace=0)
+    assert exc.value.task_id == TID
+    assert exc.value.grace_s == 0
+    assert "trigger accepted but no run was created" in str(exc.value)
+    assert "trigger may be invalid" in str(exc.value)
+
+
+def test_no_run_error_is_caught_by_existing_timeout_handlers():
+    api = PlaybooksAPI(TreeClient({}))
+    with pytest.raises(TimeoutError):
+        api.wait_for_task(TID, timeout=600, poll_interval=0, no_run_grace=0)
+
+
+def test_grace_none_keeps_plain_timeout(monkeypatch):
+    monkeypatch.setattr("pyfsr.api.playbooks.time.sleep", lambda _s: None)
+    api = PlaybooksAPI(TreeClient({}))
+    with pytest.raises(TimeoutError, match="did not finish within") as exc:
+        api.wait_for_task(TID, timeout=0, poll_interval=0, no_run_grace=None)
+    assert not isinstance(exc.value, NoRunCreatedError)
+
+
+def test_run_that_appears_within_grace_is_waited_on(monkeypatch):
+    """No run on the first poll, the run appears on the second and finishes."""
+    runs = {"10": {"name": "P", "status": "executing", "parent": None}}
+    client = TreeClient(runs)
+    api = PlaybooksAPI(client)
+    real = api.run_tree
+    calls = {"n": 0}
+
+    def late_run(*a, **kw):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            client.task_map[TID] = "10"
+        if calls["n"] >= 4:
+            runs["10"]["status"] = "finished"
+        return real(*a, **kw)
+
+    monkeypatch.setattr(api, "run_tree", late_run)
+    monkeypatch.setattr("pyfsr.api.playbooks.time.sleep", lambda _s: None)
+    tree = api.wait_for_task(TID, timeout=600, poll_interval=0, no_run_grace=60)
+    assert tree.pk == "10" and tree.status == "finished"
+
+
+def test_existing_run_never_hits_grace(monkeypatch):
+    runs = {"10": {"name": "P", "status": "finished", "parent": None}}
+    api = PlaybooksAPI(TreeClient(runs, task_map={TID: "10"}))
+    tree = api.wait_for_task(TID, timeout=5, poll_interval=0, no_run_grace=0)
+    assert tree.status == "finished"

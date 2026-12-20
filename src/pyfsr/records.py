@@ -25,6 +25,7 @@ import copy
 import json
 import logging
 import re
+import warnings
 from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar, overload
 
@@ -114,6 +115,28 @@ def resolve_record_path(module: str, ref: str) -> str:
         mod, _, uuid = ref.partition(":")
         return f"/api/3/{mod}/{uuid}"
     return f"/api/3/{module}/{ref}"
+
+
+_NUMERIC_AGGREGATES = frozenset({"avg", "sum", "median", "min", "max"})
+
+
+def _to_number(value: Any) -> Any:
+    """A numeric string as int or float; anything else unchanged."""
+    if isinstance(value, str):
+        try:
+            number = float(value)
+        except ValueError:
+            return value
+        return int(number) if number.is_integer() and "." not in value else number
+    return value
+
+
+def _leaf_filters(filters: list[dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    for f in filters:
+        if isinstance(f.get("filters"), list):
+            yield from _leaf_filters(f["filters"])
+        else:
+            yield f
 
 
 class RecordSet(Generic[T]):
@@ -214,7 +237,7 @@ class RecordSet(Generic[T]):
         forms = {f["name"]: f.get("form_type") or "" for f in fields if isinstance(f, dict) and f.get("name")}
         from .field_values import check_record, unknown_fields_problem
 
-        if forms and (problem := unknown_fields_problem(forms, data)):
+        if forms and (problem := unknown_fields_problem(forms, data, self.module)):
             raise ValidationError(f"refused before writing for {self.module}: {problem}")
         out, self.last_conversions = check_record(forms, data, module=self.module)
         return out
@@ -386,6 +409,68 @@ class RecordSet(Generic[T]):
             query["$orderby"] = orderby
         return extract_members(self.client.get(path, params=query))
 
+    def owners(self, ref: str, *, select_fields: list[str] | None = None) -> list[dict[str, Any]]:
+        """List the teams that own a record (``POST /api/3/<module>/<uuid>/owners/query``).
+
+        New in FortiSOAR 8.0.1 (the 8.0.1 API guide, "Get Owners of an Entity"); an
+        8.0.0 appliance has no such route. Only team-ownable modules answer: on an
+        8.0.1 box ``tasks`` does and ``alerts``/``incidents`` are refused with "does
+        not support ownership". ``ref`` is a uuid, ``module:uuid`` or IRI.
+        ``select_fields`` sends ``__selectFields`` so each team carries only the
+        listed columns (``["name"]`` is enough to show who owns it). Returns the
+        ``hydra:member`` array of team rows.
+
+        Example::
+
+            client.records("tasks").owners("6c1f0e2a-6b3d-4a52-9f0e-2d6a7b1c9e10", select_fields=["name"])
+            # -> [{"@id": "/api/3/teams/...", "@type": "Team", "name": "SOC Team"}]
+        """
+        from .pagination import extract_members
+
+        if not isinstance(ref, str) or not ref.strip():
+            raise ValueError("owners() requires a non-empty record reference")
+        path = resolve_record_path(self.module, ref.strip()).rstrip("/") + "/owners/query"
+        body: dict[str, Any] = {}
+        if select_fields:
+            body["__selectFields"] = list(select_fields)
+        return extract_members(self.client.post(path, data=body))
+
+    def set_owners(self, ref: str, teams: list[str]) -> list[dict[str, Any]]:
+        """Replace the teams that own a record (team-based record isolation).
+
+        ``teams`` are team names, uuids or IRIs. Only team-ownable modules keep ``owners``
+        (others answer 200 and drop it, which the pre-flight check refuses). The new owners
+        are read back with :meth:`owners` and a mismatch raises ``ValueError``.
+        Team membership grants record ownership; the role still decides what a member can do.
+        Caution: replacing the owners with teams the caller is not in hides the record from the
+        caller (the read-back then answers 404), admins included.
+
+        Example::
+
+            client.records("tasks").set_owners(task_uuid, ["SOC Team"])
+        """
+        iris = [f"/api/3/teams/{self.client.teams._resolve_team_uuid(t)}" for t in teams]
+        self.update(ref, {"owners": iris}, raw=True)
+        owners = self.owners(ref, select_fields=["name"])
+        if sorted(o.get("@id", "") for o in owners) != sorted(iris):
+            raise ValueError(
+                f"owners of {ref!r} did not take: wanted {iris}, box holds {[o.get('@id') for o in owners]}"
+            )
+        return owners
+
+    def add_owners(self, ref: str, teams: list[str]) -> list[dict[str, Any]]:
+        """Add teams to a record's owners, keeping the current ones."""
+        current = [o["@id"] for o in self.owners(ref, select_fields=["name"])]
+        extra = [f"/api/3/teams/{self.client.teams._resolve_team_uuid(t)}" for t in teams]
+        return self.set_owners(ref, current + [i for i in extra if i not in current])
+
+    def remove_owners(self, ref: str, teams: list[str]) -> list[dict[str, Any]]:
+        """Remove teams from a record's owners, keeping the others."""
+        drop = {f"/api/3/teams/{self.client.teams._resolve_team_uuid(t)}" for t in teams}
+        return self.set_owners(
+            ref, [o["@id"] for o in self.owners(ref, select_fields=["name"]) if o["@id"] not in drop]
+        )
+
     @overload
     def list(
         self,
@@ -530,6 +615,7 @@ class RecordSet(Generic[T]):
         if not aggregates:
             raise ValueError("aggregate() needs group_by, metrics, or count=True")
 
+        self._warn_bare_picklist_filters(filters)
         body: dict[str, Any] = {"logic": logic, "filters": filters or [], "aggregates": aggregates}
         params: dict[str, Any] = {}
         if search is not None:
@@ -543,7 +629,44 @@ class RecordSet(Generic[T]):
             rows = members if isinstance(members, list) else []
         else:
             rows = resp if isinstance(resp, list) else []
-        return [AggregateRow.model_validate(r) if isinstance(r, dict) else AggregateRow() for r in rows]
+        numeric = {alias for op, _f, alias in (metrics or []) if op in _NUMERIC_AGGREGATES}
+        out: list[AggregateRow] = []
+        for r in rows:
+            if not isinstance(r, dict):
+                out.append(AggregateRow())
+                continue
+            # avg/sum come back as strings ("1316.7"); hand back numbers
+            r = {k: (_to_number(v) if k in numeric else v) for k, v in r.items()}
+            out.append(AggregateRow.model_validate(r))
+        return out
+
+    def _warn_bare_picklist_filters(self, filters: list[dict[str, Any]] | None) -> None:
+        """Warn when an aggregate filter names a picklist field without ``.itemValue``.
+
+        ``/api/query`` aggregates silently ignore such a filter and return unfiltered counts
+        (the same query without ``aggregates`` accepts it), so a dashboard built on it is wrong.
+        """
+        picklists = getattr(self.client, "picklists", None)
+        for leaf in _leaf_filters(filters or []):
+            field, value = leaf.get("field"), leaf.get("value")
+            values = value if isinstance(value, list) else [value]
+            if (
+                not isinstance(field, str)
+                or "." in field
+                or not any(isinstance(v, str) and not v.startswith("/api/") for v in values)
+            ):
+                continue
+            try:
+                is_picklist = bool(picklists and picklists.for_field(self.module, field))
+            except Exception:  # noqa: BLE001 - no schema, no warning
+                continue
+            if is_picklist:
+                warnings.warn(
+                    f"aggregate filter on picklist field {field!r} is ignored by the box (unfiltered counts); "
+                    f"use {field + '.itemValue'!r} with the item's text",
+                    UserWarning,
+                    stacklevel=3,
+                )
 
     def query(
         self,
