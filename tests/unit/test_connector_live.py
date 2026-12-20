@@ -279,7 +279,7 @@ def test_playbook_uuid_uses_cheap_listing_then_one_get():
     run = _run(SimpleNamespace(workflow_collections=_Collections()))
     assert cl._playbook_uuid(run, "Col", "P") == "wf-1"
     assert cl._playbook_uuid(run, "Col", "P") == "wf-1"  # cached: no further calls
-    assert calls == [("list", {}), ("get", "u1", True)]
+    assert calls == [("list", {"name": "Col"}), ("get", "u1", True)]
 
 
 def test_playbook_uuid_missing_collection_or_playbook_is_a_lookup_error():

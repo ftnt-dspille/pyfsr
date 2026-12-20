@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .base import BaseRecord
 
@@ -130,3 +130,31 @@ class PreprocessingRule(BaseRecord):
     modifyUser: str | dict[str, Any] | None = None
     modifyDate: float | None = None
     id: int | None = None
+
+
+class EmailRule(BaseModel):
+    """One delivery rule that has an email action, as reported by ``client.rules.email_rules()``."""
+
+    name: str | None = None
+    entity_type: str | None = None
+    event_type: str | None = None
+    email: bool = False
+    """The email action is switched on."""
+    in_app: bool = False
+    """The in-app (bell) action is switched on."""
+    active: bool | None = None
+    recipients: str | None = None
+    """The email action's ``to_recipients`` template."""
+
+
+class NotificationPreferences(BaseModel):
+    """The calling user's notification preferences (``user/notifications`` in the settings blob)."""
+
+    model_config = ConfigDict(extra="allow", populate_by_name=True)
+
+    email: bool | None = None
+    web: bool | None = None
+    """In-app (bell) notifications."""
+    sms: bool | None = None
+    comment_mention_email: bool | None = Field(default=None, alias="commentMentionEmailNotifications")
+    comment_mention: bool | None = Field(default=None, alias="enableCommentMentionNotifications")

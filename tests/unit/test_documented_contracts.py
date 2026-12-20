@@ -43,6 +43,7 @@ from pyfsr.api.ai import AIApi, AIInsightsAPI, AITracesAPI
 from pyfsr.api.alerts import AlertsAPI
 from pyfsr.api.api_keys import ApiKeysAPI
 from pyfsr.api.app_config import AppConfigAPI
+from pyfsr.api.appliances import ApplianceAPI
 from pyfsr.api.audit import AuditAPI
 from pyfsr.api.auth_config import AuthConfigAPI
 from pyfsr.api.comments import CommentsAPI
@@ -65,6 +66,7 @@ from pyfsr.api.system import SystemAPI
 from pyfsr.api.system_queries import SystemQueriesAPI
 from pyfsr.api.system_settings import SystemSettingsAPI
 from pyfsr.api.tags import TagsAPI
+from pyfsr.api.teams import TeamsAPI
 from pyfsr.api.user_settings import UserSettingsAPI
 from pyfsr.api.users import UsersAPI
 from pyfsr.api.view_templates import ViewTemplatesAPI
@@ -122,6 +124,7 @@ from pyfsr.models import (
     MCPServerNameMap,
     MCPToolCatalog,
     MCPToolsExport,
+    MembershipChange,
     ModuleDescribe,
     ModuleEntry,
     ModuleField,
@@ -2210,6 +2213,119 @@ def v_playbooks_run_origin() -> None:
     assert isinstance(batch, list) and isinstance(batch[0], RunOrigin)
 
 
+def _membership_client(subjects: dict[str, Any]) -> FakeClient:
+    """A FakeClient whose subject record (person or appliance) keeps its roles/teams across PUTs."""
+    state: dict[str, Any] = copy.deepcopy(subjects)
+
+    def read(endpoint: str) -> dict[str, Any]:
+        rec = state["record"]
+        return {
+            **{k: v for k, v in rec.items() if k not in ("roles", "teams")},
+            "roles": [f"/api/3/roles/{u}" for u in rec["roles"]],
+            "teams": [f"/api/3/teams/{u}" for u in rec["teams"]],
+        }
+
+    def write(endpoint: str) -> dict[str, Any]:
+        data = client.calls[-1][3]
+        for kind in ("roles", "teams"):
+            if kind in data:
+                state["record"][kind] = [iri.rsplit("/", 1)[-1] for iri in data[kind]]
+        return read(endpoint)
+
+    subject_path = state["path"]
+    client = FakeClient(
+        [
+            ("GET", subject_path, [read]),
+            ("PUT", subject_path, [write]),
+            ("GET", "/api/3/appliances", state.get("list", {"hydra:member": []})),
+            (
+                "GET",
+                "/api/3/roles",
+                {"hydra:member": [{"name": "Admin", "uuid": "r-1"}, {"name": "Analyst", "uuid": "r-2"}]},
+            ),
+            ("GET", "/api/3/teams", {"hydra:member": [{"name": "SOC", "uuid": "t-1"}, {"name": "T1", "uuid": "t-2"}]}),
+        ]
+    )
+    client.roles = RolesAPI(client)
+    client.teams = TeamsAPI(client)
+    return client
+
+
+_MEMBER_UUID = "11111111-1111-4111-8111-111111111111"
+
+
+def v_users_roles_and_teams() -> None:
+    client = _membership_client(
+        {
+            "path": f"/api/3/people/{_MEMBER_UUID}",
+            "record": {
+                "uuid": _MEMBER_UUID,
+                "firstname": "CS",
+                "lastname": "Admin",
+                "roles": ["r-1"],
+                "teams": ["t-1"],
+            },
+        }
+    )
+    users = UsersAPI(client)
+    assert [r.name for r in users.get_roles(_MEMBER_UUID)] == ["Admin"]
+    assert [t.name for t in users.get_teams(_MEMBER_UUID)] == ["SOC"]
+
+
+def v_users_membership_writes() -> None:
+    client = _membership_client(
+        {
+            "path": f"/api/3/people/{_MEMBER_UUID}",
+            "record": {
+                "uuid": _MEMBER_UUID,
+                "firstname": "CS",
+                "lastname": "Admin",
+                "roles": ["r-1"],
+                "teams": ["t-1"],
+            },
+        }
+    )
+    users = UsersAPI(client)
+    change = users.add_roles(_MEMBER_UUID, ["Analyst"])
+    assert isinstance(change, MembershipChange) and change.changed and change.after == ["Admin", "Analyst"]
+    assert users.remove_roles(_MEMBER_UUID, ["Analyst"]).after == ["Admin"]
+    assert users.set_roles(_MEMBER_UUID, ["Analyst"], force=True).after == ["Analyst"]
+    assert users.add_teams(_MEMBER_UUID, ["T1"]).after == ["SOC", "T1"]
+
+
+def _playbook_client() -> FakeClient:
+    appliance = {"uuid": "a-1", "name": "Playbook", "@type": "Appliance", "record_type": "Appliance"}
+    return _membership_client(
+        {
+            "path": "/api/3/appliances/a-1",
+            "record": {"uuid": "a-1", "name": "Playbook", "roles": ["r-1"], "teams": ["t-1"]},
+            "list": {"hydra:member": [appliance]},
+        }
+    )
+
+
+def v_appliances_list_get() -> None:
+    api = ApplianceAPI(_playbook_client())
+    assert [a.name for a in api.list()] == ["Playbook"]
+    assert api.get("Playbook").uuid == "a-1"
+
+
+def v_appliances_reads() -> None:
+    api = ApplianceAPI(_playbook_client())
+    assert [r.name for r in api.get_roles("Playbook")] == ["Admin"]
+    assert [t.name for t in api.get_teams("Playbook")] == ["SOC"]
+
+
+def v_appliances_writes() -> None:
+    client = _playbook_client()
+    api = ApplianceAPI(client)
+    change = api.add_roles("Playbook", ["Analyst"])
+    assert isinstance(change, MembershipChange) and change.after == ["Admin", "Analyst"]
+    assert client.calls[-1][1] == "/api/3/appliances/a-1"
+    assert api.remove_roles("Playbook", ["Analyst"]).after == ["Admin"]
+    assert api.set_teams("Playbook", ["T1"], force=True).after == ["T1"]
+
+
 VERIFIERS: dict[str, Callable[[], None]] = {
     "client.records(module).get(ref)": v_records_get,
     "client.records(module).list()": v_records_list,
@@ -2248,6 +2364,11 @@ VERIFIERS: dict[str, Callable[[], None]] = {
     "client.audit.activities()": v_audit_activities,
     "client.audit.lifecycle(uuid)": v_audit_lifecycle,
     "client.users.whoami()": v_users_whoami,
+    "client.users.get_roles(user) / get_teams(user)": v_users_roles_and_teams,
+    "client.users.add_roles(user, ...) / remove_roles(...) / set_roles(...)": v_users_membership_writes,
+    "client.appliances.list() / get(ref)": v_appliances_list_get,
+    "client.appliances.get_roles(ref) / get_teams(ref)": v_appliances_reads,
+    "client.appliances.add_roles(ref, ...) / remove_roles(...) / set_roles(...)": v_appliances_writes,
     "client.roles.role_map()": v_roles_role_map,
     "client.views.resolve(module)": v_views_resolve,
     "client.wf_tools.render(expr)": v_wf_tools_render,

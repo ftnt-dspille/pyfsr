@@ -67,6 +67,18 @@ class DashboardsAPI(LayoutRecordsAPI[Dashboard]):
         ]
         return [Dashboard.model_validate(m) for m in members]
 
+    def url(self, name_or_uuid: str) -> str:
+        """The UI address of a dashboard: ``<base>/dashboard?module=<uuid>``.
+
+        ``/dashboard/<uuid>`` looks right but silently redirects to the default dashboard.
+
+        Example::
+
+            print(client.dashboards.url("SOC wall"))
+        """
+        uuid = self.get(name_or_uuid).uuid
+        return f"{self.client.base_url.rstrip('/')}/dashboard?module={uuid}"
+
     def get(self, name_or_uuid: str) -> Dashboard:
         """One dashboard by exact name or uuid. ``ValueError`` when none or several match.
 

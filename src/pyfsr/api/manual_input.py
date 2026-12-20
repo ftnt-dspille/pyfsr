@@ -87,6 +87,15 @@ def _record_iri(record: str | dict[str, Any] | BaseRecord) -> str:
     raise ValueError(f"cannot derive a record IRI from {record!r}; pass an '/api/3/<module>/<uuid>' string")
 
 
+# Rows opened per lookup when the run-scoped GET returned nothing (see ``_run_pending``).
+_FALLBACK_OPEN_LIMIT = 25
+
+_NO_OPTIONS = (
+    "manual input {id} shows no response options to this user: it is most likely assigned to another "
+    "user or team (a gate is hidden from people outside its assigned team), or the step has no buttons"
+)
+
+
 class ManualInputAPI(BaseAPI):
     """List and delete pending manual workflow inputs (Manual Input / Approval steps)."""
 
@@ -471,13 +480,20 @@ class ManualInputAPI(BaseAPI):
         if limit is not None:
             return rows
         found = {str(m.id) for m in rows}
+        nothing_from_get = not rows
+        opened = 0
         for unauthenticated in (False, True):
             inbox = self.list(assigned_to="all", is_approval=is_approval, unauthenticated_input=unauthenticated)
             for item in inbox:
                 key = str(item.id)
-                if key in found or not item.record:
+                # The GET found nothing: on 8.0.1 the workflow filter can miss a gate that is not
+                # record-linked either, so the newest inbox rows are opened (once each, cached).
+                if key in found or (not nothing_from_get and not item.record):
                     continue
                 if key not in self._linked:
+                    if not item.record and opened >= _FALLBACK_OPEN_LIMIT:
+                        continue
+                    opened += 1
                     try:
                         full = self.retrieve(item.id, unauthenticated_input=unauthenticated)
                     except Exception:  # noqa: BLE001 - one unreadable row must not hide the rest
@@ -813,7 +829,7 @@ class ManualInputAPI(BaseAPI):
         assert isinstance(full, ManualInput)
         options = (full.response_mapping.options if full.response_mapping else None) or []
         if not options:
-            raise LookupError(f"manual input {input_id} exposes no response options")
+            raise LookupError(_NO_OPTIONS.format(id=input_id))
         if inputs is None and value is not None and not self._variable_names(full):
             # A prompt with only buttons has no field to put a value in: the
             # value names the button (label or index), as for an approval.
@@ -939,7 +955,7 @@ class ManualInputAPI(BaseAPI):
         assert isinstance(full, ManualInput)
         options = (full.response_mapping.options if full.response_mapping else None) or []
         if not options:
-            raise LookupError(f"manual input {input_id} exposes no response options")
+            raise LookupError(_NO_OPTIONS.format(id=input_id))
 
         opt = self._decision_option(options, approve=approve)
         step_iri = opt.get("step_iri") if isinstance(opt, dict) else opt.step_iri

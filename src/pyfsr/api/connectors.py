@@ -51,6 +51,7 @@ import difflib
 import io
 import json
 import mimetypes
+import os
 import re
 import shutil
 import tarfile
@@ -58,9 +59,10 @@ import tempfile
 import time
 import uuid
 import warnings
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..auth.base import BaseAuth
 from ..auth.guards import requires_jwt
@@ -108,6 +110,9 @@ from ..models._system import Workflow
 from ..pagination import extract_members
 from ._solutionpacks import upload_solutionpack
 from .base import BaseAPI
+
+if TYPE_CHECKING:
+    from .agent_host import AgentHost
 
 
 def _agent_exec_yaml(
@@ -221,6 +226,10 @@ _PACK_EXCLUDE_DIRS: frozenset[str] = frozenset(
         ".tox",
         ".mypy_cache",
         ".ruff_cache",
+        ".cache",
+        ".nox",
+        ".hypothesis",
+        "htmlcov",
         ".git",
         ".hg",
         ".svn",
@@ -231,6 +240,7 @@ _PACK_EXCLUDE_DIRS: frozenset[str] = frozenset(
         "build",
         ".eggs",
         ".DS_Store",
+        ".docubot",
     }
 )
 
@@ -250,8 +260,13 @@ _PACK_EXCLUDE_FILES: frozenset[str] = frozenset(
         ".python-version",
         ".flake8",
         ".env",
+        ".coverage",
     }
 )
+
+#: File-name prefixes never shipped: ``.env.<host>`` files hold credentials, and ``coverage`` writes
+#: ``.coverage.<host>.<pid>`` files in parallel mode.
+_PACK_EXCLUDE_FILE_PREFIXES: tuple[str, ...] = (".env.", ".coverage.")
 
 
 #: Top-level folders of a connector source that are dev-only and never shipped.
@@ -260,7 +275,7 @@ _PACK_EXCLUDE_FILES: frozenset[str] = frozenset(
 #: ``package.sh`` exclusions. ``reference/`` matters most: it holds stock
 #: connector copies (``reference/stock-*/info.json``), and bundling those makes
 #: the importer reject the install with "Connector with same name is already active."
-_PACK_EXCLUDE_ROOT_DIRS: frozenset[str] = frozenset({"reference", "scripts", "tools", "fixtures", "mocks"})
+_PACK_EXCLUDE_ROOT_DIRS: frozenset[str] = frozenset({"reference", "scripts", "tools", "fixtures", "mocks", "scratch"})
 
 #: Top-level files never shipped (docs and release notes). ``requirements.txt``
 #: is deliberately kept: pyfsr's connector layout requires it.
@@ -431,13 +446,9 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
     parsed, parse_problems = ConnectorInfo.parse(info)
     problems.extend(parse_problems)
 
+    # A checkout folder may carry any name (connector-<name>, a worktree); pack_connector names the archive's
+    # top-level folder after info.json's name, which is what the platform matches on.
     name = info.get("name")
-    if isinstance(name, str) and name and src.name != name:
-        problems.append(
-            f"folder is named {src.name!r} but info.json name is {name!r} -- "
-            f"they must match exactly (rename the folder to {name!r}). "
-            "The <name>_<version> form is the installed layout, not the package layout."
-        )
 
     for required in ("connector.py", "operations.py"):
         if not (src / required).exists():
@@ -485,6 +496,14 @@ def validate_connector_source(source_dir: str, *, strict: bool = True, blocking_
     if found and strict:
         raise ConnectorPackageError(f"{src} will not import:\n  - " + "\n  - ".join(found))
     return found
+
+
+def _info_name(src: Path) -> str | None:
+    try:
+        name = json.loads((src / "info.json").read_text(encoding="utf-8")).get("name")
+    except (OSError, ValueError):
+        return None
+    return name if isinstance(name, str) and name else None
 
 
 def pack_connector(source_dir: str, output: str | None = None, *, validate: bool = True) -> str:
@@ -541,7 +560,7 @@ def pack_connector(source_dir: str, output: str | None = None, *, validate: bool
         if any(p in _PACK_EXCLUDE_DIRS for p in parts):
             return None
         name = parts[-1]
-        if name in _PACK_EXCLUDE_FILES:
+        if name in _PACK_EXCLUDE_FILES or name.startswith(_PACK_EXCLUDE_FILE_PREFIXES):
             return None
         if name.endswith(_PACK_EXCLUDE_SUFFIXES):
             return None
@@ -557,8 +576,8 @@ def pack_connector(source_dir: str, output: str | None = None, *, validate: bool
         return info
 
     with tarfile.open(out, "w:gz") as tar:
-        # arcname == folder name so the archive has a single top-level dir.
-        tar.add(src, arcname=src.name, filter=_filter)
+        # One top-level dir, named after info.json's name (the platform matches on it), whatever the checkout is called.
+        tar.add(src, arcname=_info_name(src) or src.name, filter=_filter)
     return str(out)
 
 
@@ -742,6 +761,32 @@ def _tgz_identity(tgz: str | Path) -> tuple[str, str]:
     return name, version
 
 
+def _error_text(resp: Any) -> str:
+    """The server's own message from an error response (JSON ``message``/``detail``), else a short text excerpt."""
+    if resp is None:
+        return ""
+    try:
+        body = resp.json()
+    except Exception:  # noqa: BLE001 - an HTML 500 has no JSON body
+        body = None
+    if isinstance(body, dict):
+        for key in ("message", "detail", "error", "hydra:description"):
+            if body.get(key):
+                return str(body[key])[:300]
+    text = (getattr(resp, "text", "") or "").strip()
+    if not text or text.startswith("<"):
+        return "an HTML error page with no message"
+    return " ".join(text.split())[:200]
+
+
+def _save_config_snapshot(connector: str, snapshot: list[dict[str, Any]]) -> str:
+    """Write a configuration backup to a private (0600) JSON file and return its path, for a failed restore."""
+    fd, path = tempfile.mkstemp(prefix=f"pyfsr-configs-{connector}-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(snapshot, fh, indent=2, default=str)
+    return path
+
+
 def _precheck_replace_bundle(tgz: str | Path) -> None:
     """Refuse a replace-install whose bundle the importer will reject, before any server call.
 
@@ -774,30 +819,80 @@ def _precheck_replace_bundle(tgz: str | Path) -> None:
     try:
         if not source.is_dir():
             raise ConnectorPackageError(f"{tgz} does not unpack to a {top!r} folder; refusing a replace install")
+        name = _info_name(source)
+        if name and top != name:
+            raise ConnectorPackageError(
+                f"{tgz}'s top folder is {top!r} but info.json name is {name!r} -- they must match exactly "
+                "(pack the folder with pack_connector, which names it after info.json)"
+            )
         validate_connector_source(str(source), strict=True, blocking_only=True)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def _repin_playbooks(node: Any, name: str, old: str, new: str) -> None:
+    """Move every step of a playbooks.json document pinned to ``name`` ``old`` to ``new``, and the collection name."""
+    if isinstance(node, dict):
+        if node.get("connector") == name and node.get("version") == old:
+            node["version"] = new
+        if node.get("@type") == "WorkflowCollection" and isinstance(node.get("name"), str):
+            node["name"] = re.sub(rf"(- ){re.escape(old)}$", rf"\g<1>{new}", node["name"])
+        for value in node.values():
+            _repin_playbooks(value, name, old, new)
+    elif isinstance(node, list):
+        for value in node:
+            _repin_playbooks(value, name, old, new)
+
+
 def _rebundle_with_version(tgz: str | Path, version: str) -> str:
     """Copy of a built bundle with ``info.json``'s version set to ``version``.
 
+    The package's ``playbooks/playbooks.json`` is moved with it: steps pinned to this connector's old version are
+    re-pinned, or the playbooks would keep calling a version that is no longer installed.
     Written to a fresh temporary directory; the source bundle is untouched.
     """
     src = Path(tgz)
     out = Path(tempfile.mkdtemp(prefix="pyfsr-bump-")) / src.name
     with tarfile.open(src, "r:gz") as tin, tarfile.open(out, "w:gz") as tout:
+        name, old = _tgz_identity(src)
         for member in tin.getmembers():
             data = tin.extractfile(member) if member.isfile() else None
-            if data is not None and member.name.count("/") == 1 and member.name.endswith("/info.json"):
+            if data is not None and member.name == f"{name}/info.json":
                 info = json.loads(data.read())
                 info["version"] = version
                 raw = json.dumps(info, indent=2).encode()
                 member.size = len(raw)
                 tout.addfile(member, io.BytesIO(raw))
+            elif data is not None and member.name == f"{name}/playbooks/playbooks.json":
+                doc = json.loads(data.read())
+                _repin_playbooks(doc, name, old, version)
+                raw = json.dumps(doc, indent=2).encode()
+                member.size = len(raw)
+                tout.addfile(member, io.BytesIO(raw))
             else:
                 tout.addfile(member, data)
     return str(out)
+
+
+# FortiSOAR stores connector secrets as ``AK<7>.0x<8 hex>.<ciphertext>``; the part before the second dot names
+# the appliance key that encrypted it. A read returns secrets in this form.
+_CIPHERTEXT = re.compile(r"^(AK[A-Za-z0-9]{7}\.0x[0-9a-f]{8})\.")
+
+
+def _ciphertext_fields(value: Any, path: str = "") -> list[tuple[str, str]]:
+    """``(field path, key id)`` for every string in ``value`` that is FortiSOAR ciphertext."""
+    found: list[tuple[str, str]] = []
+    if isinstance(value, str):
+        m = _CIPHERTEXT.match(value)
+        if m:
+            found.append((path or "<value>", m.group(1)))
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            found.extend(_ciphertext_fields(v, f"{path}.{k}" if path else str(k)))
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            found.extend(_ciphertext_fields(v, f"{path}[{i}]"))
+    return found
 
 
 class ConnectorsAPI(BaseAPI):
@@ -877,13 +972,25 @@ class ConnectorsAPI(BaseAPI):
         self,
         path: str,
         *,
+        agent: str | None = None,
+        agent_host: AgentHost | Mapping[str, AgentHost] | None = None,
         replace: bool = False,
         wait: bool = False,
         interval: float = 3.0,
         timeout: float = 300.0,
         on_existing_version: str = "bump_patch",
     ) -> InstalledConnector | InstallJobStatus:
-        """Install a connector by uploading its ``.tgz`` bundle.
+        """Install a connector by uploading its ``.tgz`` bundle; whatever the box already has, it does the right thing.
+
+        A first install, a new version, or a version the box already has (installed as the next patch) all go through
+        this call, with or without agents, sample playbooks or Data Ingestion; it raises before changing anything
+        when it cannot do the job safely. ``agent`` names an automation agent to put the connector on. A connector
+        that already has configurations on agents is upgraded on every one of them (the plain replace would break
+        them, Mantis 1381266): agents first, then the old version is removed, the playbooks are imported and each
+        Data Ingestion is rebuilt with its schedule. Moving an agent off an old version needs SSH to it, so pass
+        ``agent_host`` (an :class:`~pyfsr.api.agent_host.AgentHost`, or ``{agent name: AgentHost}``); a first install
+        on an agent and installs with no agent involved need none. ``replace`` and ``on_existing_version`` apply to
+        the no-agent path.
 
         The multipart-upload form of ``POST /api/3/solutionpacks/install`` (the
         same endpoint :meth:`install` posts a name to). Sends the archive as
@@ -914,8 +1021,9 @@ class ConnectorsAPI(BaseAPI):
                 same-version install leaves the integrations workers running the
                 old code. ``"bump_patch"`` (default) installs the bundle with its
                 patch version bumped as a replacement of the installed connector
-                (the result records ``bumped``; configurations and the ingestion
-                flags carry over). ``"error"`` raises :class:`ConnectorPackageError`.
+                (the result records ``bumped``). Every configuration of the connector is snapshotted first and,
+                once the new version is installed, any the replace dropped are re-created under their original
+                ``config_id``. ``"error"`` raises :class:`ConnectorPackageError`.
                 ``"allow"`` is an unsafe escape hatch: it installs the same version
                 over the old one and the workers keep the old code until a restart.
 
@@ -947,8 +1055,10 @@ class ConnectorsAPI(BaseAPI):
             >>> result
             (42, 'demo-connector', '1.0.0')
         """
-        result, _bumped = self._install_bundle(
+        result, _bumped = self._install_routed(
             path,
+            agent=agent,
+            agent_host=agent_host,
             replace=replace,
             wait=wait,
             interval=interval,
@@ -957,7 +1067,211 @@ class ConnectorsAPI(BaseAPI):
         )
         return result
 
+    def _install_routed(
+        self,
+        path: str,
+        *,
+        agent: str | None,
+        agent_host: AgentHost | Mapping[str, AgentHost] | None,
+        replace: bool,
+        wait: bool,
+        interval: float,
+        timeout: float,
+        on_existing_version: str,
+    ) -> tuple[Any, str | None]:
+        """The one install decision: the agent route when agents are involved, else the plain bundle install."""
+        try:
+            name, _ = _tgz_identity(path)
+        except (tarfile.TarError, KeyError, ValueError, OSError, EOFError):
+            name = None  # not a readable bundle: the plain path refuses it before any server call
+        snapshot = self._snapshot_configurations(name) if (name and self.resolve_version(name)) else []
+        if agent or any(c.get("agent") for c in snapshot):
+            return self._install_with_agents(
+                path, snapshot, agent=agent, agent_host=agent_host, timeout=timeout, interval=interval
+            )
+        return self._install_bundle(
+            path,
+            replace=replace,
+            wait=wait,
+            interval=interval,
+            timeout=timeout,
+            on_existing_version=on_existing_version,
+        )
+
     def _install_bundle(
+        self,
+        path: str,
+        *,
+        replace: bool,
+        wait: bool,
+        interval: float,
+        timeout: float,
+        on_existing_version: str,
+    ) -> tuple[Any, str | None]:
+        """Upload a bundle, keeping the box's configurations of that connector across a replace.
+
+        A replace removes the active connector record on the box, and the server's behaviour with its
+        configurations is not something pyfsr can rely on (a bundle the importer rejects after the removal
+        leaves them gone). So every replace first snapshots every configuration of the connector (hub and
+        agent-bound, with its ``config_id``, name, default flag, owner teams and field map as read; secret
+        fields stay encrypted) and, after the install reaches the target version, re-creates any that are
+        missing under the same ``config_id``. A failed install restores onto whatever version is left.
+        """
+        name = None
+        if replace:
+            try:
+                name, _ = _tgz_identity(path)
+            except (tarfile.TarError, KeyError, ValueError, OSError, EOFError):
+                name = None  # not a readable bundle: _precheck_replace_bundle refuses it before any server call
+        # A connector not installed yet has no configurations to keep: a first install takes no snapshot.
+        snapshot = self._snapshot_configurations(name) if (replace and name and self.resolve_version(name)) else []
+        on_agents = sorted({str(c["agent"]) for c in snapshot if c.get("agent")})
+        if on_agents:
+            # A replace that changes the version recreates the connector record on the box, and a configuration
+            # bound to an agent keeps pointing at the removed record: every action on it then fails with
+            # "Operation matching query does not exist", and recreating the configuration does not repair it (the
+            # box gets the agent's operations only from a real install on the agent). Refuse before anything
+            # changes. install_from_file / install_from_dir route such a connector through the agent upgrade first.
+            raise ConnectorPackageError(
+                f"{name} has configurations on agent(s) {', '.join(on_agents)}. Replacing it with a different version "
+                "would break them. Use install_from_file / install_from_dir (with agent_host=AgentHost.ssh(...)); "
+                "they upgrade the agents first."
+            )
+        if not snapshot:
+            return self._install_bundle_once(
+                path,
+                replace=replace,
+                wait=wait,
+                interval=interval,
+                timeout=timeout,
+                on_existing_version=on_existing_version,
+            )
+        try:
+            result, bumped = self._install_bundle_once(
+                path,
+                replace=replace,
+                wait=wait,
+                interval=interval,
+                timeout=timeout,
+                on_existing_version=on_existing_version,
+            )
+        except Exception as err:
+            current = self.resolve_version(name)
+            if current is None:
+                snapshot_path = _save_config_snapshot(name, snapshot)
+                raise ConnectorPackageError(
+                    f"{name}: the replace install failed and the connector is no longer installed, so its "
+                    f"{len(snapshot)} configuration(s) cannot be re-created here. Their backup is at {snapshot_path} "
+                    f"(config_id, name, default, agent, teams and field map). Original error: {err}"
+                ) from err
+            self._restore_missing_configurations(name, current, snapshot, timeout=timeout, interval=interval)
+            raise
+        target = bumped or _tgz_identity(path)[1]
+        self._restore_missing_configurations(name, target, snapshot, timeout=timeout, interval=interval)
+        return result, bumped
+
+    def _snapshot_configurations(self, connector: str) -> list[dict[str, Any]]:
+        """Every configuration of ``connector`` on the hub and on each agent, as re-creatable records.
+
+        Each record carries ``config_id``, ``name``, ``default``, ``agent`` (the agentId, ``None`` for the hub),
+        ``teams`` (owner team uuids, ``[]`` when public) and ``config`` (the field map as the server returns it;
+        secrets come back encrypted and re-send unchanged).
+        """
+        locations = self.configurations_by_location(connector)
+        if not locations:
+            return []
+        wanted = {loc.config_id: loc for loc in locations if loc.config_id}
+        out: list[dict[str, Any]] = []
+        page = 1
+        while True:
+            rows = self.list_configurations(page=page, page_size=500)
+            for row in rows:
+                loc = wanted.get(row.config_id)
+                if loc is None:
+                    continue
+                out.append(
+                    {
+                        "config_id": row.config_id,
+                        "name": loc.name or row.name,
+                        "default": bool(loc.default),
+                        "agent": loc.agent or None,
+                        "teams": list(row.teams or []),
+                        "config": dict(row.config or {}),
+                    }
+                )
+            if len(rows) < 500:
+                break
+            page += 1
+        return out
+
+    def _recreate_snapshot_configuration(self, connector: str, version: str, cfg: dict[str, Any]) -> Any:
+        """Re-create one snapshot record (:meth:`_snapshot_configurations`) under its original ``config_id``."""
+        return self.create_configuration(
+            connector,
+            cfg["config"],
+            name=cfg["name"] or cfg["config_id"],
+            version=version,
+            default=bool(cfg["default"]),
+            config_id=cfg["config_id"],
+            agent=cfg["agent"],
+            teams=cfg["teams"] or None,
+            validate=False,
+            autofill=False,
+            refuse_unknown=False,
+        )
+
+    def _restore_missing_configurations(
+        self,
+        connector: str,
+        version: str | None,
+        snapshot: list[dict[str, Any]],
+        *,
+        timeout: float,
+        interval: float,
+    ) -> list[str]:
+        """Re-create the snapshot's configurations that the box no longer has, under their original ``config_id``.
+
+        Waits until ``connector`` is installed at ``version`` (an install with ``wait=False`` may still be running),
+        then re-creates each missing configuration. Configurations still present are left alone. Returns the
+        ``config_id`` s re-created; raises :class:`ConnectorPackageError` naming any that could not be restored,
+        with the snapshot saved to a file.
+        """
+        if not version:
+            raise ConnectorPackageError(f"{connector}: no installed version to restore configurations onto")
+        deadline = time.monotonic() + timeout
+        while True:
+            self.clear_cache()
+            if self.resolve_version(connector) == version:
+                break
+            if time.monotonic() > deadline:
+                snapshot_path = _save_config_snapshot(connector, snapshot)
+                raise ConnectorPackageError(
+                    f"{connector} {version} did not become the installed version within {timeout:.0f}s; "
+                    f"its configurations were not restored. Backup: {snapshot_path}"
+                )
+            time.sleep(interval)
+        present = {loc.config_id for loc in self.configurations_by_location(connector)}
+        restored: list[str] = []
+        failed: list[str] = []
+        for cfg in snapshot:
+            if cfg["config_id"] in present:
+                continue
+            try:
+                self._recreate_snapshot_configuration(connector, version, cfg)
+                restored.append(cfg["config_id"])
+            except Exception as err:  # noqa: BLE001 - collect every failure, then report them together
+                failed.append(f"{cfg['name']} ({cfg['config_id']}): {err}")
+        self.clear_cache()
+        if failed:
+            snapshot_path = _save_config_snapshot(connector, snapshot)
+            raise ConnectorPackageError(
+                f"{connector} {version} installed, but {len(failed)} configuration(s) could not be restored: "
+                + "; ".join(failed)
+                + f". Backup: {snapshot_path}"
+            )
+        return restored
+
+    def _install_bundle_once(
         self,
         path: str,
         *,
@@ -1062,39 +1376,45 @@ class ConnectorsAPI(BaseAPI):
         self,
         source_dir: str,
         *,
+        agent: str | None = None,
+        agent_host: AgentHost | Mapping[str, AgentHost] | None = None,
         replace: bool = True,
         wait: bool = False,
         interval: float = 3.0,
         timeout: float = 300.0,
         on_existing_version: str = "bump_patch",
     ) -> InstalledConnector | InstallJobStatus:
-        """Pack a connector source folder and upload it in one step.
+        """Install a connector from its source folder. Whatever the box already has, this does the right thing.
 
-        Bundles ``source_dir`` with :func:`pack_connector` into a temporary
-        ``.tgz`` and hands it to :meth:`install_from_file`. Convenience for the
-        build-test loop on a locally edited connector; defaults to
-        ``replace=True`` since you're almost always re-pushing the same name.
+        The one install command: first install, new version, same version again, with or without agents,
+        sample playbooks or Data Ingestion. It never leaves a broken state, and when it cannot do the job safely it
+        raises before changing anything. A version the box already has is installed as the next patch version and
+        the new number is written back to ``source_dir/info.json``.
 
-        When the install bumps the version (the box already had this version),
-        the new version is written back into ``source_dir/info.json`` so the source
-        matches the box; nothing else in the file changes. A failed install leaves
-        the source alone.
+        ``agent`` names an automation agent (FortiSOC access node) to put the connector on. A connector that
+        already has configurations on agents is upgraded on every one of them: the plain replace would break them
+        (Mantis 1381266), so the agents are upgraded first, the old version is removed, the playbooks are imported
+        and each Data Ingestion is rebuilt with its schedule. Moving an agent off an old version needs SSH to the
+        agent (a bug in the tenant's own route), so pass ``agent_host`` (an
+        :class:`~pyfsr.api.agent_host.AgentHost`; with several agents a ``{agent name: AgentHost}`` map). Without
+        it, only the cases that need no SSH run: no agent involved, or a first install on a new agent.
 
-        Args mirror :meth:`install_from_file` plus ``source_dir`` (the connector
-        folder containing ``info.json``). Returns what :meth:`install_from_file`
-        returns: a typed :class:`~pyfsr.models.InstalledConnector` (the connector
-        record) with ``wait=False``, or a typed
-        :class:`~pyfsr.models.InstallJobStatus` with ``wait=True``.
+        Returns the installed connector record (``wait=False``) or the import job (``wait=True``) when no agent is
+        involved; otherwise the installed connector record at its new version. ``replace`` and
+        ``on_existing_version`` are for the no-agent path.
 
         Example::
 
-            result = client.connectors.install_from_dir("./my-connector", wait=True)  # build-test loop
+            client.connectors.install_from_dir("./my-connector", wait=True)  # build-test loop
+            client.connectors.install_from_dir("./my-connector", agent="edge-1", agent_host=host)
         """
         source_version = _source_version(source_dir)
         with tempfile.TemporaryDirectory() as tmp:
             tgz = pack_connector(source_dir, output=str(Path(tmp) / "bundle.tgz"))
-            result, bumped = self._install_bundle(
+            result, bumped = self._install_routed(
                 tgz,
+                agent=agent,
+                agent_host=agent_host,
                 replace=replace,
                 wait=wait,
                 interval=interval,
@@ -1341,8 +1661,157 @@ class ConnectorsAPI(BaseAPI):
             }
         )
 
-    def connector_detail(self, connector: str) -> ConnectorDefinition:
+    # ------------------------------------------------------------------ upgrade (agents, playbooks, ingestion)
+    def _snapshot_ingestion(self, connector: str, config_id: str) -> dict[str, Any] | None:
+        """What a configuration's data ingestion looks like now, or ``None`` when it has none (a read)."""
+        status = self.ingestion_status(connector, config=config_id)
+        if not status.collection_exists:
+            return None
+        schedule = None
+        if status.schedule_name:
+            cron = tz = None
+            try:
+                audit = self.client.schedules.audit(status.schedule_name)
+                cron, tz = audit.cron, audit.timezone
+            except Exception:  # noqa: BLE001 -- the schedule row is unreadable; restore the ingestion without a cron
+                pass
+            schedule = {
+                "name": status.schedule_name,
+                "cron": cron,
+                "timezone": tz or "UTC",
+                "enabled": bool(status.schedule_enabled),
+            }
+        return {"schedule": schedule}
+
+    def _ingestion_pins(self, connector: str, config_id: str) -> set[str]:
+        """Versions of ``connector`` that the configuration's cloned ingestion playbooks are pinned to."""
+        status = self.ingestion_status(connector, config=config_id)
+        pins: set[str] = set()
+        for pb in (status.playbooks.fetch, status.playbooks.ingest, status.playbooks.create, status.playbooks.update):
+            for step in (pb.steps if pb is not None else None) or []:
+                args = step.get("arguments") or {}
+                if args.get("connector") == connector and args.get("version"):
+                    pins.add(str(args["version"]))
+        return pins
+
+    def _restore_ingestion(self, connector: str, version: str, snapshot: dict[str, dict[str, Any]]) -> list[str]:
+        """Re-create each snapshotted configuration's ingestion from the installed version's playbooks.
+
+        A clone still pinned to another version is removed first (``ensure_ingestion`` would return it as it is).
+        The schedule comes back with its cron and its enabled flag, pointing at the new ingest playbook.
+        """
+        restored = []
+        for config_id, saved in snapshot.items():
+            if self._ingestion_pins(connector, config_id) not in (set(), {version}):
+                self.remove_ingestion(connector, config=config_id)
+            schedule = saved.get("schedule")
+            if schedule and schedule.get("cron"):
+                self.data_ingest_wizard(
+                    connector,
+                    config=config_id,
+                    cron=schedule["cron"],
+                    schedule_name=schedule["name"],
+                    timezone=schedule["timezone"],
+                    enabled=schedule["enabled"],
+                )
+            else:
+                self.ensure_ingestion(connector, config=config_id)
+            restored.append(config_id)
+        return restored
+
+    def _install_with_agents(
+        self,
+        tgz: str,
+        snapshot: list[dict[str, Any]],
+        *,
+        agent: str | None,
+        agent_host: AgentHost | Mapping[str, AgentHost] | None,
+        timeout: float,
+        interval: float,
+    ) -> tuple[InstalledConnector, str | None]:
+        """Install a bundle when agents are involved; ``(connector record, version it was bumped to or None)``.
+
+        Everything that can be checked is checked before anything changes. Order, proven live on a FortiSOC tenant
+        with a bash agent: snapshot the configurations and each Data Ingestion; install the new version beside the
+        old; upgrade (or first-install) the connector on each agent; remove the old tenant version; re-create any hub
+        configuration the removal took; import the package's playbooks (only a replace install imports them, so the
+        new version is installed over itself, which leaves agents working); rebuild each ingestion with its
+        schedule; health-check every configuration.
+        """
+        name, version = _tgz_identity(tgz)
+        installed = sorted({c.version for c in self.list_configured(refresh=True) if c.name == name and c.version})
+        bumped = None
+        if version in installed:
+            bumped = _bump_version(version)
+            while bumped in installed:
+                bumped = _bump_version(bumped)
+            tgz = _rebundle_with_version(tgz, bumped)
+            version = bumped
+        old = [v for v in installed if v != version]
+        with tarfile.open(tgz, "r:gz") as tar:
+            ships_playbooks = f"{name}/playbooks/playbooks.json" in tar.getnames()
+        held_by = sorted({str(c["agent"]) for c in snapshot if c.get("agent")})
+        target = self.client.agents.resolve(agent) if agent else None
+        if isinstance(agent_host, Mapping):
+            hosts = {self.client.agents.resolve(k): v for k, v in agent_host.items()}
+        elif agent_host is not None:
+            only = target or (held_by[0] if len(held_by) == 1 else None)
+            if only is None:
+                raise ConnectorPackageError("pass agent_host as {agent name: AgentHost} when several agents hold it")
+            hosts = {only: agent_host}
+        else:
+            hosts = {}
+        missing = [a for a in held_by if old and a not in hosts]
+        if missing:
+            raise ConnectorPackageError(
+                f"{name} has configurations on agent(s) {', '.join(missing)}; moving them to a new version needs SSH "
+                "access to each one (agent_host=AgentHost.ssh(...), or {agent name: AgentHost}). Nothing was changed."
+            )
+        ingestion = {}
+        for cfg in snapshot:
+            saved = self._snapshot_ingestion(name, cfg["config_id"])
+            if saved:
+                ingestion[cfg["config_id"]] = saved
+
+        self._install_bundle_once(
+            tgz, replace=False, wait=True, interval=interval, timeout=timeout, on_existing_version="error"
+        )
+        for agent_id in sorted(set(held_by) | ({target} if target else set())):
+            if agent_id in held_by and old:
+                self.client.agents.upgrade_connector(
+                    agent_id, name=name, version=version, host=hosts[agent_id], timeout=timeout, interval=interval
+                )
+            else:
+                self.client.agents.install_connector(agent_id, name=name, version=version)
+                self.client.agents._wait_stored(agent_id, name, version, timeout=timeout, interval=interval)
+        for v in old:
+            self.uninstall(name, version=v)
+        self._restore_missing_configurations(name, version, snapshot, timeout=timeout, interval=interval)
+        if ships_playbooks:
+            self._install_bundle_once(
+                tgz, replace=True, wait=True, interval=interval, timeout=timeout, on_existing_version="allow"
+            )
+        self._restore_ingestion(name, version, ingestion)
+        self.clear_cache()
+        unhealthy = {}
+        for cfg in snapshot:
+            try:
+                status = self.healthcheck(name, config=cfg["config_id"]).status
+            except Exception as err:  # noqa: BLE001 -- reported below; the install itself is done
+                status = f"{type(err).__name__}: {err}"[:120]
+            if status != "Available":
+                unhealthy[cfg["name"]] = status
+        if unhealthy:
+            warnings.warn(f"{name} {version} is installed, but its health check reports: {unhealthy}", stacklevel=3)
+        record = next(c for c in self.list_configured(refresh=True) if c.name == name and c.version == version)
+        return record, bumped
+
+    def connector_detail(self, connector: str | int) -> ConnectorDefinition:
         """Fetch a connector's full record by id (operations-discovery endpoint).
+
+        ``connector`` is a name (resolved to the tenant's own install) or a record
+        id (an int, or a digit string), which also reaches an access node's
+        per-agent record (``agents.connector_install_status(...).conn_id``).
 
         ``POST /api/integration/connectors/{id}/`` with a ``{}`` body -- the
         spec-canonical way to enumerate a connector's installed operations.
@@ -1367,24 +1836,32 @@ class ConnectorsAPI(BaseAPI):
             >>> [op["operation"] for op in detail["operations"][:2]]
             ['send_email_new', 'send_email']
         """
-        connector_id = self.resolve_connector_id(connector)
+        if isinstance(connector, int) or str(connector).isdigit():
+            connector_id: int | None = int(connector)
+        else:
+            connector_id = self.resolve_connector_id(connector)
         if connector_id is None:
             raise ValueError(f"{connector!r} is not installed")
         resp = self.client.post(f"/api/integration/connectors/{connector_id}/", data={})
         return ConnectorDefinition.model_validate(resp if isinstance(resp, dict) else {})
 
     # ------------------------------------------------------------- discovery
-    def list_configured(self, *, refresh: bool = False) -> list[InstalledConnector]:
+    def list_configured(self, *, refresh: bool = False, name: str | None = None) -> list[InstalledConnector]:
         """Installed + configured connectors.
 
         Cached after the first call; pass ``refresh=True`` to re-fetch.
+
+        ``name`` asks the server for just that connector (exact name, re-checked
+        here) and skips the cache. Use it for a by-name lookup: the full listing
+        is ~0.8s on a box with 50 connectors and is re-downloaded on every
+        ``refresh=True`` call.
 
         Example:
             >>> client = demo_client()
             >>> [c.name for c in client.connectors.list_configured()[:3]]
             ['smtp', 'code-snippet', 'mitre-attack']
         """
-        if self._configured is not None and not refresh:
+        if name is None and self._configured is not None and not refresh:
             return self._configured
         # The endpoint pages at ``page_size`` (default 30) and ignores ``$limit``
         # -- walk every page so a connector past the first 30 isn't silently
@@ -1392,11 +1869,12 @@ class ConnectorsAPI(BaseAPI):
         out: list[InstalledConnector] = []
         page = 1
         page_size = 100
+        extra = {"name": name} if name is not None else {}
         while True:
             env = IntegrationListEnvelope.parse(
                 self.client.get(
                     "/api/integration/connectors/",
-                    params={"page": page, "page_size": page_size},
+                    params={"page": page, "page_size": page_size, **extra},
                 )
             )
             for m in env.data:
@@ -1412,6 +1890,8 @@ class ConnectorsAPI(BaseAPI):
             elif not env.has_next and len(env.data) < page_size:
                 break
             page += 1
+        if name is not None:
+            return [i for i in out if i.name == name]
         self._configured = out
         return out
 
@@ -1612,12 +2092,15 @@ class ConnectorsAPI(BaseAPI):
             d = cfg if isinstance(cfg, dict) else cfg.model_dump()
             conn = d.get("connector")
             if isinstance(conn, int) and conn in location:
-                agent = "" if location[conn] == "" else (d.get("agent") or location[conn])
+                agent = location[conn]
                 out.append(
                     ConfigurationLocation(
                         name=d.get("name"),
                         config_id=d.get("config_id"),
                         default=bool(d.get("default")),
+                        # The install a configuration belongs to decides its location. The record's own ``agent``
+                        # field names the hub's self-agent for a hub configuration, so it must not win here; and
+                        # the appliance's own node id is the hub, not a remote agent.
                         agent="" if agent in own_ids else agent,
                     )
                 )
@@ -1773,21 +2256,35 @@ class ConnectorsAPI(BaseAPI):
         # UUID; the name lookup is a fast listing.
         name = config
         if config and not _UUID_RE.match(config):
+            # Fail fast: an unknown name is a caller error, and the server would only answer it with an error.
             row = self._find_configuration_by_name(connector, config)
+            if row is None:
+                known = self._configurations_anywhere(connector)
+                if not any(c.name == config for c in known):
+                    raise ConnectorConfigNotFoundError(connector, config, [c.name for c in known if c.name])
             if row and row.get("agent") and row.get("config_id"):
                 config = row["config_id"]
         params = {"config": config} if config else None
         try:
             raw = self.client.get(path, params=params)
-        except Exception as e:  # noqa: BLE001 - normalize "not configured" to data
+        except Exception as e:  # noqa: BLE001 - normalize "not configured" and server errors to data
             resp = getattr(e, "response", None)
-            if resp is not None and getattr(resp, "status_code", None) == 404:
+            code = getattr(resp, "status_code", None)
+            if code == 404:
                 return HealthcheckResult(
                     name=connector,
                     version=version,
                     status="no-config",
                     message="no configuration on this instance",
                     http_status=404,
+                )
+            if isinstance(code, int) and code >= 500:
+                return HealthcheckResult(
+                    name=connector,
+                    version=version,
+                    status="error",
+                    message=f"the appliance answered HTTP {code} to the healthcheck: {_error_text(resp)}",
+                    http_status=code,
                 )
             raise
         if _is_remote_action(raw):
@@ -2493,6 +2990,22 @@ class ConnectorsAPI(BaseAPI):
                 else f"{connector!r} is not installed; install it before configuring "
                 "(client.connectors.install(name, version))"
             )
+        if config_id and agent:
+            # The endpoint upserts on config_id, so an id that already belongs to another agent's
+            # configuration silently MOVES it to this agent (live-verified on 8.0.1, Mantis 1381379): the other agent
+            # loses its configuration and every playbook step naming it runs here instead.
+            held = next(
+                (c for c in self.list_configurations(page_size=1000) if c.config_id == config_id),
+                None,
+            )
+            if held is not None and held.agent and held.agent != agent:
+                raise ValueError(
+                    f"config_id {config_id} is already the configuration {held.name!r} on agent {held.agent}; "
+                    f"creating it for agent {agent} would move it there and take it away from that agent. "
+                    "Omit config_id for a new configuration, or delete the old one first if moving it is intended."
+                )
+        self._refuse_foreign_ciphertext(connector, config)
+
         if refuse_unknown is not None:
             validate = True  # an explicit stance implies the schema check the gate needs
         if autofill:
@@ -2652,6 +3165,7 @@ class ConnectorsAPI(BaseAPI):
                 else f"{connector!r} is not installed"
             )
         self._refuse_location_move(config_id, connector_id, agent)
+        self._refuse_foreign_ciphertext(connector, config)
         if refuse_unknown is not None:
             validate = True  # an explicit stance implies the schema check the gate needs
         if autofill:
@@ -2688,6 +3202,46 @@ class ConnectorsAPI(BaseAPI):
         # instead of 7.x's int active-flag. ``ConnectorConfig.status`` tolerates
         # this (coerced to None) -- see its validator in models/_integration.py.
         return ConnectorConfig.model_validate(raw)
+
+    def _box_key_ids(self) -> set[str]:
+        """The key ids this appliance's own stored secrets carry (read from its configurations)."""
+        keys: set[str] = set()
+        page = 1
+        while True:
+            try:
+                rows = self.list_configurations(page=page, page_size=100)
+            except ResourceNotFoundError:  # "Invalid page": the previous page was the last, and exactly full
+                return keys
+            for row in rows:
+                cfg = row.get("config") if isinstance(row, dict) else getattr(row, "config", None)
+                keys.update(k for _, k in _ciphertext_fields(cfg or {}))
+            if len(rows) < 100:
+                return keys
+            page += 1
+
+    def _refuse_foreign_ciphertext(self, connector: str, config: dict[str, Any]) -> None:
+        """Refuse a config whose secret was encrypted by ANOTHER appliance.
+
+        Reading a configuration returns its secrets encrypted with that box's key. Re-sending them to the SAME
+        box is a safe read-modify-write. Sending them to another box is not: the appliance stores the
+        ciphertext as-is, cannot decrypt it, and from then on cannot update or delete that configuration
+        (both decrypt first), while every connector export on the box fails with HTTP 500 -- which breaks
+        Content Hub installs. Seen live: a configuration copied from one lab box to another. Supply the
+        plaintext secret (from the vault) instead.
+        """
+        found = _ciphertext_fields(config)
+        if not found:
+            return
+        own = self._box_key_ids()
+        foreign = [(f, k) for f, k in found if k not in own]
+        if foreign:
+            fields = ", ".join(f"{f} (key {k})" for f, k in foreign)
+            raise ValueError(
+                f"{connector}: refusing a configuration whose secret was encrypted by another FortiSOAR: "
+                f"{fields}. This appliance cannot decrypt it, and once stored the configuration cannot be "
+                "updated or deleted and every connector export fails. Pass the plaintext secret (from the "
+                "vault), never a value read from another box's configuration."
+            )
 
     def _refuse_location_move(self, config_id: str, connector_id: int, agent: str | None) -> None:
         """Refuse a PUT that would move an existing configuration onto another agent.
@@ -3060,7 +3614,7 @@ class ConnectorsAPI(BaseAPI):
             if plan.applied is False:
                 client.connectors.resolve_default_conflict("fortinet-fortisiem", "6.1.0", dry_run=False)
         """
-        installs = [i for i in self.list_configured(refresh=True) if i.name == connector]
+        installs = self.list_configured(name=connector)
         keep_installs = [i for i in installs if i.version == keep_version]
         if not keep_installs:
             raise ValueError(f"{connector!r} version {keep_version!r} is not installed on this appliance")
@@ -3114,6 +3668,14 @@ class ConnectorsAPI(BaseAPI):
         self.client.delete(f"/api/integration/configuration/{config_id}/")
         if refresh:
             self.clear_cache()
+        # The box can answer the DELETE without removing anything (seen for an agent-bound configuration on 8.0.1):
+        # read it back so a caller never goes on believing it is gone.
+        survivors = [c for c in self.list_configurations(page_size=1000) if c.config_id == config_id]
+        if survivors:
+            raise APIError(
+                f"configuration {config_id} ({survivors[0].name}) is still on the box after the DELETE"
+                + (f"; it is bound to agent {survivors[0].agent}" if getattr(survivors[0], "agent", None) else "")
+            )
 
     # --------------------------------------------------------- connector studio
     # The Connector Studio development workspace: list checked-out connectors,
@@ -3460,6 +4022,24 @@ class ConnectorsAPI(BaseAPI):
             return None
         return resp.get("name") if isinstance(resp, dict) else None
 
+    def code_snippet_allow_imports(
+        self, name: str = "code-snippet-imports", *, default: bool = False
+    ) -> ConnectorConfig:
+        """Save a Code Snippet configuration that allows ``import`` in snippets.
+
+        The default configuration blocks every import but ``json`` ("Import of 're' is not
+        allowed. Only modules permitted are: json"). Ticking *Allow Imports* hides
+        ``restrict_imports``, which the platform then drops, so only ``allow_imports`` is
+        sent. Idempotent (an existing configuration of that ``name`` is updated).
+
+        Example::
+
+            client.connectors.code_snippet_allow_imports("code-snippet-imports")
+        """
+        return self.upsert_configuration(
+            "code-snippet", {"allow_imports": True}, name=name, default=default, autofill=False
+        )
+
     def upsert_configuration(
         self,
         connector: str,
@@ -3473,6 +4053,7 @@ class ConnectorsAPI(BaseAPI):
         validate: bool = True,
         autofill: bool = True,
         refuse_unknown: bool | None = None,
+        healthcheck: bool = False,
     ) -> ConnectorConfig:
         """Create a named configuration, or update it in place if one already
         exists with the same ``name`` -- the idempotent write the UI's *Save*
@@ -3512,6 +4093,10 @@ class ConnectorsAPI(BaseAPI):
                 refuse keys no schema branch declares, warn on inactive
                 ``onchange``-branch keys. ``True``/``False`` imply
                 ``validate=True``.
+            healthcheck: run :meth:`healthcheck` on the saved configuration. An OAuth connector
+                (for example ``azure-active-directory``) only mints and stores its token on the
+                first healthcheck, so every action fails "Unauthorized" until one has run.
+                The verdict is not raised on; read it with :meth:`healthcheck`.
 
         Returns:
             The persisted :class:`~pyfsr.models.ConnectorConfig`.
@@ -3573,7 +4158,10 @@ class ConnectorsAPI(BaseAPI):
             )
 
         try:
-            return _write()
+            saved = _write()
+            if healthcheck:
+                self._healthcheck_saved(connector, name, version)
+            return saved
         except (ValueError, ConfigValidationError):
             # Raised before anything was sent (unresolvable agent, bad config).
             # Re-finding the row would report the OLD config as written.
@@ -3586,6 +4174,13 @@ class ConnectorsAPI(BaseAPI):
                 self.clear_cache()
                 return ConnectorConfig.model_validate(confirmed)
             raise
+
+    def _healthcheck_saved(self, connector: str, name: str, version: str | None) -> None:
+        """One healthcheck of a just-saved configuration; a failing check is the caller's to read."""
+        try:
+            self.healthcheck(connector, version=version, config=name)
+        except Exception:  # noqa: BLE001 - the check's verdict is not the save's
+            pass
 
     def ensure_configured(
         self,
@@ -3661,6 +4256,7 @@ class ConnectorsAPI(BaseAPI):
         config_name: str | None = None,
         agent: str | None = None,
         timeout: float = 120,
+        raise_on_error: bool = False,
     ) -> ExecuteResult:
         """Run a single connector operation with its input params.
 
@@ -3690,6 +4286,10 @@ class ConnectorsAPI(BaseAPI):
         Returns a typed :class:`~pyfsr.models.ExecuteResult` -- dict-compatible
         (``result["data"]`` still works), with a ``.ok`` property for the
         recurring ``status == "Success"`` check.
+
+        A failing operation does **not** raise: the call returns a result whose ``status`` is empty
+        and whose reason is in :attr:`~pyfsr.models.ExecuteResult.error`. Check ``result.ok``, or pass
+        ``raise_on_error=True`` to get an :class:`~pyfsr.exceptions.APIError` instead.
 
         See the module-level warning: for agent-bound connectors this call is
         fire-and-forget and ``data`` comes back empty -- that is not a failure.
@@ -3725,7 +4325,10 @@ class ConnectorsAPI(BaseAPI):
             "params": params or {},
         }
         resp = self.client.post("/api/integration/execute/", data=body)
-        return ExecuteResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
+        result = ExecuteResult.model_validate(resp if isinstance(resp, dict) else {"result": resp})
+        if raise_on_error and result.error:
+            raise APIError(f"{connector}.{operation} failed: {result.error}")
+        return result
 
     def _agent_bound_target(
         self, connector: str, config: str | None, agent: str | None
@@ -3739,7 +4342,18 @@ class ConnectorsAPI(BaseAPI):
         guessing which agent to act on.
         """
         if config is None and not agent:
-            return None
+            # No configuration named: the server runs the connector's default. When that default is agent-bound the
+            # direct call reaches the agent without its verification key and the agent refuses it (8.0.1), so it
+            # goes through the agent path. A hub default keeps the direct call; the location lookup is only paid
+            # when the hub has no default of its own.
+            if any(c.default for c in self.configurations(connector)):
+                return None
+            rows = self.configurations_by_location(connector)
+            agent_rows = [r for r in rows if r.agent]
+            if not agent_rows or any(not r.agent for r in rows):
+                return None
+            defaults = [r for r in agent_rows if r.default]
+            return defaults[0] if defaults else agent_rows[0]
         if not agent:
             # A hub configuration keeps the direct call; the hub list is cached, so
             # the common case skips the location scan (a catalog GET, one POST per
@@ -3846,11 +4460,11 @@ class ConnectorsAPI(BaseAPI):
         for pb in playbooks.find(name=name) or []:
             if pb.name == name:
                 playbooks.delete(pb.uuid)
-        for coll in collections.list() or []:
+        for coll in collections.list(name=name) or []:
             if coll.name == name:
                 collections.delete(coll.uuid)
         left_pb = [pb for pb in playbooks.find(name=name) or [] if pb.name == name]
-        left_coll = [c for c in collections.list() or [] if c.name == name]
+        left_coll = [c for c in collections.list(name=name) or [] if c.name == name]
         return not left_pb and not left_coll
 
     def get_agent_action_result(self, run: str | int | ExecuteResult) -> ExecuteResult:
@@ -4087,6 +4701,21 @@ class ConnectorsAPI(BaseAPI):
         env = IntegrationListEnvelope.parse(resp)
         return [IngestionMetadata.model_validate(row) for row in env.data]
 
+    def _ingestion_metadata_with_orphans(self, config_id: str) -> list[IngestionMetadata]:
+        """:meth:`ingestion_metadata` plus orphaned records whose name carries ``config_id``.
+
+        A configuration deleted and re-created under the same ``config_id`` gets a new
+        internal row; its earlier ``data-import`` record still points at the old row, so
+        the ``?configuration=`` filter misses it while its name still blocks a new one.
+        """
+        found = {m.id: m for m in self.ingestion_metadata(config_id) if m.id is not None}
+        resp = self.client.get("/api/integration/data-import/")  # pyfsr-gap: this IS pyfsr's data-import listing
+        for row in IntegrationListEnvelope.parse(resp).data:
+            meta = IngestionMetadata.model_validate(row)
+            if meta.id is not None and meta.id not in found and config_id in (meta.name or ""):
+                found[meta.id] = meta
+        return list(found.values())
+
     def save_ingestion_metadata(
         self,
         config_id: str,
@@ -4295,7 +4924,17 @@ class ConnectorsAPI(BaseAPI):
                 except Exception:  # noqa: BLE001 -- a candidate's playbooks unreadable; try the next
                     continue
             return str(matched[0]["uuid"])
-        return str(candidates[0]["uuid"]) if candidates else None
+        # No collection carries this connector's label. A collection of another connector can share the version
+        # suffix ("Sample - <other> - 1.0.0"), so a candidate counts only when it holds this connector's ingestion
+        # playbooks; otherwise the connector ships none and the answer is None.
+        for row in candidates:
+            uuid = str(row.get("uuid"))
+            try:
+                if self._dataingestion_playbooks(uuid, connector):
+                    return uuid
+            except Exception:  # noqa: BLE001 -- unreadable candidate; try the next
+                continue
+        return None
 
     def ingestion_playbooks(
         self,
@@ -4696,16 +5335,28 @@ class ConnectorsAPI(BaseAPI):
         status = self.ingestion_status(connector, config=config)
         result = IngestionTeardownResult(connector=connector, config_id=config_id, dry_run=dry_run)
 
-        if status.schedule_name:
-            result.schedule_name = status.schedule_name
+        # A configuration deleted and re-created under the same config_id gets a new
+        # internal row, so its old data-import record (filtered by that row) and the
+        # schedule named in it are orphaned: ingestion_status no longer sees them, yet
+        # the record's name still blocks a fresh ensure_ingestion ("data import with
+        # this name already exists"). The wizard puts the config_id in both names, so
+        # orphans are found by name as well.
+        schedule_names = [status.schedule_name] if status.schedule_name else []
+        for task in self.client.schedules.list():
+            task_name = getattr(task, "name", None) or ""
+            if config_id in task_name and task_name not in schedule_names:
+                schedule_names.append(task_name)
+        if schedule_names:
+            result.schedule_name = schedule_names[0]
             if not dry_run:
-                try:
-                    self.client.schedules.delete(status.schedule_name)
-                    result.schedule_deleted = True
-                except ValueError:
-                    pass  # already gone -- leave schedule_deleted False
+                for task_name in schedule_names:
+                    try:
+                        self.client.schedules.delete(task_name)
+                        result.schedule_deleted = True
+                    except ValueError:
+                        pass  # already gone -- leave schedule_deleted False
 
-        for meta in self.ingestion_metadata(config_id):
+        for meta in self._ingestion_metadata_with_orphans(config_id):
             if meta.id is None:
                 continue
             result.metadata_ids.append(meta.id)

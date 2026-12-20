@@ -14,7 +14,7 @@ dict-compatible and tolerates extra/unknown fields (``extra="allow"``).
 from __future__ import annotations
 
 from collections.abc import ItemsView, Iterator, KeysView
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, RootModel, field_validator
 
@@ -409,6 +409,31 @@ class Team(BaseRecord):
     @property
     def sibling_names(self) -> list[str]:
         return self._names(self.siblings)
+
+
+class MembershipChange(ApiResult):
+    """The result of changing the roles or teams of a user or an appliance.
+
+    Built from a read-back of the record after the write, so ``after`` is what
+    FortiSOAR now holds. ``added`` and ``removed`` are the difference from
+    ``before``; ``changed`` is ``False`` when the request already matched the box
+    (no write was sent). Names are used where the uuid is known on the box.
+
+    Example::
+
+        change = client.users.add_roles("jsmith", ["SOC Analyst"])
+        print(change.changed, change.added, change.after)
+    """
+
+    subject: Literal["user", "appliance"]
+    uuid: str
+    name: str | None = None
+    field: Literal["roles", "teams"]
+    before: list[str] = Field(default_factory=list)
+    after: list[str] = Field(default_factory=list)
+    added: list[str] = Field(default_factory=list)
+    removed: list[str] = Field(default_factory=list)
+    changed: bool = False
 
 
 class EmailTemplate(BaseRecord):
@@ -1137,7 +1162,7 @@ class ConnectorVersionInfo(ApiResult):
     lastUpdated: int | None = None
     publisher: str | None = None
     certified: bool | None = None
-    category: str | None = None
+    category: str | list[str] | None = None
     infoPath: str | None = None
     help: str | None = None
     releaseNotes: str | None = None
