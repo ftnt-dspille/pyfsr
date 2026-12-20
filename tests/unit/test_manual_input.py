@@ -647,7 +647,7 @@ def test_pending_for_run_finds_a_root_prompt_that_links_a_record():
     assert [r.id for r in rows] == [5]  # the linked root prompt, not the child's
     assert rows[0].workflow == 900 and rows[0].record == "/api/3/alerts/aaaa"
     assert rows[0].input.schema_.title == "Prompt 5"  # full row from retrieve
-    assert client.retrieved == [5]  # only the linked row was opened
+    assert client.retrieved == [5, 6]  # the GET found nothing for run 900, so the inbox rows are opened
     assert client.unauth_seen == [False, True]  # both inbox scopes were read
 
 
@@ -662,7 +662,7 @@ def test_linked_rows_are_opened_once_and_not_for_other_runs():
     assert [r.id for r in api.pending_for_run("tid")] == []
     api.pending_for_run("tid")
     api.pending_for_run("tid")
-    assert client.retrieved == [5]  # run is cached per input id
+    assert client.retrieved == [5, 6]  # each row's run is cached per input id
 
 
 def test_a_row_that_cannot_be_opened_does_not_hide_the_others():
@@ -680,3 +680,16 @@ def test_limit_returns_the_single_run_page_only():
     client = _LinkedRunClient(linked_run=901)
     assert [r.id for r in ManualInputAPI(client).pending_for_pk(901, limit=10)] == [6]
     assert client.unauth_seen == []  # no inbox listing for a paged read
+
+
+def test_a_gate_the_run_scoped_get_misses_is_found_through_the_inbox():
+    """8.0.1: ``workflow=<pk>`` returned nothing for a team-assigned, unlinked gate."""
+
+    class _GetBlind(_LinkedRunClient):
+        def get(self, endpoint, params=None, **kwargs):
+            if endpoint == "/api/wf/api/manual-wf-input/":
+                return {"hydra:member": [], "hydra:nextPage": None}
+            return super().get(endpoint, params=params, **kwargs)
+
+    client = _GetBlind(linked_run=777)
+    assert [r.id for r in ManualInputAPI(client).pending_for_pk(901)] == [6]

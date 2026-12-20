@@ -268,6 +268,11 @@ class FakeSchedules:
         self.created.append({"name": name, "wf_iri": workflow_iri, "cron": cron, **kw})
         return {"id": "sched-1", "name": name}
 
+    def list(self):
+        from types import SimpleNamespace
+
+        return [SimpleNamespace(name=n) for n in getattr(self, "listed", [])]
+
     def get_or_create(self, name, workflow_iri, cron, *, update_if_exists=False, **kw):
         from pyfsr.models._schedules import ScheduledTask
 
@@ -668,6 +673,21 @@ def test_remove_ingestion_keeps_collection_when_asked():
     assert result.schedule_deleted is True and result.metadata_deleted == 1
     assert result.collection_deleted is False and result.collection_uuid is None
     assert client.workflow_collections.deleted == []  # playbooks left in place
+
+
+def test_remove_ingestion_finds_orphans_by_config_id():
+    """A config deleted and re-created under the same config_id orphans its old
+    data-import record (the ?configuration= filter misses it) and its schedule;
+    both carry the config_id in their names, so they are found by name."""
+    orphan_schedule = f"Ingestion_fortinet-fortisiem_prod_{CONFIG_ID}"
+    orphan = _data_import_record()
+    orphan["id"] = 77
+    orphan["name"] = orphan_schedule
+    api, client = _api(collection_exists=False, data_import=[orphan])
+    client.schedules.listed = [orphan_schedule, "unrelated schedule"]
+    result = api.remove_ingestion("fortinet-fortisiem", config="prod", dry_run=True)
+    assert result.schedule_name == orphan_schedule
+    assert 77 in result.metadata_ids
 
 
 def test_remove_ingestion_tolerates_cascaded_collection_404():

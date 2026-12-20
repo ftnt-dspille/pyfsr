@@ -95,6 +95,33 @@ def test_list_names_sorted_and_cached():
     assert len(name_calls) == 1
 
 
+def test_first_name_is_one_row_and_loads_no_catalog():
+    api, client = _api()
+    assert api.first_name() == "Severity"
+    calls = [c for c in client.get_calls if c[0].startswith("/api/3/picklist")]
+    assert calls == [("/api/3/picklist_names", {"$limit": 1})]  # no /api/3/picklists download
+    assert api._items is None and api._names is None  # nothing cached
+
+
+def test_first_name_none_on_empty_catalog():
+    api, client = _api()
+    client.get = lambda endpoint, params=None, **kw: {"hydra:member": []}
+    assert api.first_name() is None
+
+
+def test_first_name_refusal_propagates():
+    from pyfsr.exceptions import PermissionError as FsrPermissionError
+
+    api, client = _api()
+
+    def refused(endpoint, params=None, **kw):
+        raise FsrPermissionError("403 Access Denied")
+
+    client.get = refused
+    with pytest.raises(FsrPermissionError):
+        api.first_name()
+
+
 def test_values_shape_and_iri():
     api, _ = _api()
     items = api.values("Severity")

@@ -26,13 +26,14 @@ from typing import Any, cast
 import requests as _requests
 
 from ..auth.base import BaseAuth
-from ..auth.guards import requires_jwt
+from ..auth.guards import ensure_jwt, requires_jwt
 from ..exceptions import handle_api_error
-from ..models import ChangePasswordResult, Role, Team, User
+from ..models import ChangePasswordResult, MembershipChange, Role, Team, User
 from ..models._system import CallerIdentity, UserIdentity, WhoAmI
 from ..models.base import NameUuidMap
 from ..pagination import extract_members
 from ..utils.validation import is_uuid as _is_uuid
+from . import memberships
 from .base import BaseAPI
 
 # The special characters das accepts (from its refusal message, 8.0.1).
@@ -889,6 +890,149 @@ class UsersAPI(BaseAPI):
         if getattr(auth, "username", None) == me["loginid"] and hasattr(auth, "password"):
             auth.password = new_password
         return ChangePasswordResult.model_validate(resp)
+
+    # ----------------------------------------------------- roles and teams
+    # A user's roles and teams are the ``roles`` / ``teams`` lists of the People
+    # record. Every write is a read-modify-write (see :mod:`pyfsr.api.memberships`):
+    # add/remove change only the values named, set replaces the whole list, and
+    # the last role or team is refused unless ``force=True``.
+
+    def _person_path(self, user: str) -> str:
+        """``/api/3/people/<uuid>`` for a People UUID or a login ID."""
+        person_uuid = user if _is_uuid(user) else self.lookup(user)["person_uuid"]
+        return f"/api/3/people/{person_uuid}"
+
+    def get_roles(self, user: str) -> builtins.list[Role]:
+        """The roles a user holds, as typed :class:`~pyfsr.models.Role` records.
+
+        ``user`` is a login ID or a People UUID. A login ID needs a JWT client
+        (it is resolved through the admin user-administration route); a UUID works
+        with any client.
+
+        Example::
+
+            print([r.name for r in client.users.get_roles("jsmith")])
+        """
+        if not _is_uuid(user):
+            ensure_jwt(
+                self,
+                BaseAuth.OPERATION_AUTH,
+                "resolving a login ID goes through the das user-administration route (admin-only)",
+            )
+        return memberships.members(self.client, self._person_path(user), "roles")
+
+    @requires_jwt(
+        BaseAuth.OPERATION_ACTOR_WRITE,
+        "the server refuses People-record writes from API-key principals (403 Access Denied, whatever the key's role)",
+    )
+    def add_roles(self, user: str, roles: builtins.list[Any], *, force: bool = False) -> MembershipChange:
+        """Add roles to a user, keeping every role the user already has.
+
+        ``roles`` are role names (case-sensitive), uuids, IRIs or role records.
+
+        Example::
+
+            change = client.users.add_roles("jsmith", ["SOC Analyst"])
+            print(change.added, change.after)
+        """
+        return self._roles_change(user, add=roles, force=force)
+
+    @requires_jwt(
+        BaseAuth.OPERATION_ACTOR_WRITE,
+        "the server refuses People-record writes from API-key principals (403 Access Denied, whatever the key's role)",
+    )
+    def remove_roles(self, user: str, roles: builtins.list[Any], *, force: bool = False) -> MembershipChange:
+        """Remove the named roles from a user; every other role is kept.
+
+        Refused when it would leave the user with no role, unless ``force=True``.
+
+        Example::
+
+            change = client.users.remove_roles("jsmith", ["SOC Analyst"])
+        """
+        return self._roles_change(user, remove=roles, force=force)
+
+    @requires_jwt(
+        BaseAuth.OPERATION_ACTOR_WRITE,
+        "the server refuses People-record writes from API-key principals (403 Access Denied, whatever the key's role)",
+    )
+    def set_roles(self, user: str, roles: builtins.list[Any], *, force: bool = False) -> MembershipChange:
+        """Make ``roles`` the user's complete role list (replaces the current list).
+
+        Refused when ``roles`` is empty and the user has roles now, unless ``force=True``.
+
+        Example::
+
+            client.users.set_roles("jsmith", ["SOC Analyst", "Read-Only User"])
+        """
+        return self._roles_change(user, replace=roles, force=force)
+
+    def get_teams(self, user: str) -> builtins.list[Team]:
+        """The teams a user belongs to, as typed :class:`~pyfsr.models.Team` records.
+
+        Example::
+
+            print([t.name for t in client.users.get_teams("jsmith")])
+        """
+        if not _is_uuid(user):
+            ensure_jwt(
+                self,
+                BaseAuth.OPERATION_AUTH,
+                "resolving a login ID goes through the das user-administration route (admin-only)",
+            )
+        return memberships.members(self.client, self._person_path(user), "teams")
+
+    @requires_jwt(
+        BaseAuth.OPERATION_ACTOR_WRITE,
+        "the server refuses People-record writes from API-key principals (403 Access Denied, whatever the key's role)",
+    )
+    def add_teams(self, user: str, teams: builtins.list[Any], *, force: bool = False) -> MembershipChange:
+        """Add teams to a user, keeping every team the user already has.
+
+        Example::
+
+            client.users.add_teams("jsmith", ["Tier 1 SOC"])
+        """
+        return self._teams_change(user, add=teams, force=force)
+
+    @requires_jwt(
+        BaseAuth.OPERATION_ACTOR_WRITE,
+        "the server refuses People-record writes from API-key principals (403 Access Denied, whatever the key's role)",
+    )
+    def remove_teams(self, user: str, teams: builtins.list[Any], *, force: bool = False) -> MembershipChange:
+        """Remove the named teams from a user; every other team is kept.
+
+        Refused when it would leave the user in no team (a teamless user gets 403 on
+        every record write), unless ``force=True``.
+
+        Example::
+
+            client.users.remove_teams("jsmith", ["Tier 1 SOC"])
+        """
+        return self._teams_change(user, remove=teams, force=force)
+
+    @requires_jwt(
+        BaseAuth.OPERATION_ACTOR_WRITE,
+        "the server refuses People-record writes from API-key principals (403 Access Denied, whatever the key's role)",
+    )
+    def set_teams(self, user: str, teams: builtins.list[Any], *, force: bool = False) -> MembershipChange:
+        """Make ``teams`` the user's complete team list (replaces the current list).
+
+        Example::
+
+            client.users.set_teams("jsmith", ["Tier 1 SOC"])
+        """
+        return self._teams_change(user, replace=teams, force=force)
+
+    def _roles_change(self, user: str, *, force: bool, **lists: Any) -> MembershipChange:
+        return memberships.change(
+            self.client, subject_kind="user", path=self._person_path(user), kind="roles", force=force, **lists
+        )
+
+    def _teams_change(self, user: str, *, force: bool, **lists: Any) -> MembershipChange:
+        return memberships.change(
+            self.client, subject_kind="user", path=self._person_path(user), kind="teams", force=force, **lists
+        )
 
     def list_roles(self, params: dict | None = None) -> list[Role]:
         """List all roles available for assignment (delegates to :class:`~pyfsr.api.roles.RolesAPI`).

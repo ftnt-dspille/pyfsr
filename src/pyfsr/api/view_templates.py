@@ -60,6 +60,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..layout import Layout
 from ..models._system import SystemViewTemplate
+from ..models._workload import WidgetUse
 from ..models.base import HydraCollection
 from ..pagination import extract_members
 from .base import BaseAPI
@@ -172,6 +173,40 @@ class ViewTemplatesAPI(BaseAPI):
             templates = [t for t in templates if str(t.module or "").lower() == want]
 
         return templates
+
+    def widget_types(self, kind: str = "detail") -> list[WidgetUse]:
+        """Which widget types the default ``kind`` templates use, and on which modules.
+
+        The tile types a view can hold are the ones in use plus the installed widgets; this lists what is
+        in use, so you can copy a tile's ``config`` from the module that shows it and add it to another
+        with :meth:`update_layout` (``add_row``). On 8.0.1 the detail views use, among others,
+        ``primaryDetail``, ``tabs``, ``rows``, ``editableFormGroup``, ``timeline``, ``recordSummary``,
+        ``slaCountDownClock`` (alerts, incidents), ``visualCorrelation``, ``relationship.subtab``,
+        ``accessControl``, ``executedPlaybooks``, ``fileUpload``, ``taskManagement`` and ``sectionHeader``.
+
+        Example::
+
+            for use in client.view_templates.widget_types("detail"):
+                print(use.type, use.modules)  # e.g. slaCountDownClock ['alerts', 'incidents']
+        """
+        if kind not in _KINDS:
+            raise ValueError(f"kind must be one of {_KINDS}, got {kind!r}")
+        found: dict[str, set[str]] = {}
+
+        def walk(node: Any, module: str) -> None:
+            if isinstance(node, dict):
+                if "type" in node and isinstance(node.get("config"), dict):
+                    found.setdefault(str(node["type"]), set()).add(module)
+                for v in node.values():
+                    walk(v, module)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v, module)
+
+        for t in self.list_templates():
+            if t.get("viewOptions") == kind and t.get("isDefault"):
+                walk(t.get("config"), str(t.get("module")))
+        return [WidgetUse(type=k, modules=sorted(v)) for k, v in sorted(found.items())]
 
     def get_default_template(self, module: str, kind: str = "detail") -> SystemViewTemplate | None:
         """Return the **default** view template for ``module`` and layout ``kind``.

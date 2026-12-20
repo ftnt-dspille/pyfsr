@@ -153,11 +153,37 @@ SYSTEM_KEYS = frozenset(
 )
 
 
-def unknown_fields_problem(field_names: Any, data: dict[str, Any]) -> str | None:
+#: Modules whose ``roles``/``teams`` are relationship lists, and the client API that writes them.
+MEMBERSHIP_OWNERS: dict[str, tuple[str, str]] = {
+    "appliances": ("client.appliances", "appliance"),
+    "people": ("client.users", "user"),
+}
+
+
+def membership_hint(module: str | None, key: str) -> str | None:
+    """Why ``key`` is refused on ``module`` when it is a roles/teams relationship, else ``None``.
+
+    ``roles`` and ``teams`` on an appliance or a person are relationship lists, not
+    columns: ``records().update`` cannot write them, and the refusal names the
+    client method that can (``set_``/``add_``/``remove_`` of the key).
+    """
+    owner = MEMBERSHIP_OWNERS.get((module or "").lower())
+    if key not in ("roles", "teams") or owner is None:
+        return None
+    api, label = owner
+    return (
+        f"{key!r} is not a field of {module!r} -- it is the {label}'s {key} relationship, and records().update() "
+        f"cannot write it. Use {api}.set_{key}(ref, [...]) to replace the list, or {api}.add_{key}(ref, [...]) / "
+        f"{api}.remove_{key}(ref, [...]) to change it; FortiSOAR would drop it silently here"
+    )
+
+
+def unknown_fields_problem(field_names: Any, data: dict[str, Any], module: str | None = None) -> str | None:
     """Name every key of ``data`` the module does not have, with the closest field.
 
     ``@``/``__`` keys and :data:`SYSTEM_KEYS` are allowed. Returns ``None`` when
-    every key is a field.
+    every key is a field. ``module`` (the module's type) lets a roles/teams key on
+    an appliance or a person name the client method that writes it.
     """
     names = set(field_names)
     bad = [k for k in data if k not in names and k not in SYSTEM_KEYS and not k.startswith(("@", "__"))]
@@ -165,6 +191,9 @@ def unknown_fields_problem(field_names: Any, data: dict[str, Any]) -> str | None
         return None
     parts = []
     for k in bad:
+        if hint := membership_hint(module, k):
+            parts.append(hint)
+            continue
         close = difflib.get_close_matches(k, names, n=1)
         parts.append(f"{k!r} is not a field" + (f" (did you mean {close[0]!r}?)" if close else ""))
     return "; ".join(parts) + " -- FortiSOAR would drop it silently"
