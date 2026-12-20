@@ -4,12 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `connectors.install_from_dir()` and `install_from_file()` are the one install command for a connector, with or without access nodes. Pass `agent=` (an access node name) and, when an agent already holds an older version, `agent_host=AgentHost.ssh(...)`. pyfsr snapshots the configurations and ingestion, installs the new version beside the old one, upgrades or first-installs it on each agent, removes the old tenant version, restores configurations the agent upgrade dropped, imports the packaged playbooks, rebuilds ingestion and health checks. With no agent the connector installs on the tenant only. A same-version or bumped replace over agent-bound configurations is refused with the call to use instead, before anything changes.
+- `AgentHost.ssh(...)` runs the access node's own `manage.py deleteconnector` as the only working way to remove or recover a connector on an access node today (Mantis 1381266, 1381267).
+
 ### Fixed
 - `connectors.execute(..., config=<hub configuration>)` runs the action directly again. The agent lookup listed the box's own install under its node id, so a hub configuration looked agent-bound and every call went through a temporary playbook: a code-snippet run took 14.5s instead of 0.5s on an 8.0.1 box. A configuration found in the hub list now skips the agent scan entirely.
 - `playbooks.run_and_wait(name, collection=...)` and `playbooks.resolve(..., collection=...)` no longer list every collection with its playbooks inline to find one by name: that single request took 42s on a busy 8.0.1 box, so a run that finished in under 2s took about 45s to report. The collection is now looked up with a server-side `name` filter (under 1s). `workflow_collections.list()` gains a `name=` filter, and the other by-name collection lookups (playbook import, connector cleanup, `connector_live`) use it too.
 - By-name lookups ask the server for the name instead of downloading every row and matching in Python. `workflow_collections.list(name=)` now backs the collection lookup in `export_to_yaml()` and `get`-by-name (`_resolve_collection`, about 1.6s to 0.5s on an 8.0.1 box with 91 collections) and the replace path of `import_export()`, which looked the copy up once per collection. `widgets.list(name=)` sends a server-side `name` filter (`widgets.get(name)` too): 0.9s to 0.2s on a box with 73 widgets. `connectors.list_configured(name=)` asks the server for one connector and skips the cache: 0.8s to 0.2s per call, where `import_config` re-listed every installed connector for each connector in a bundle. Each filtered result keeps an exact-name re-check.
 
 ### Changed
+- A version bump re-pins the packaged playbooks to the new version, and only a replace install imports `playbooks/playbooks.json`.
 - An agent healthcheck polls its one configuration by id instead of paging the list of every configuration every 2s.
 - `client.api_keys.get_or_create()` and `ensure_usable()` look the key up by name with the server filter (`?name=`) instead of listing every API key.
 - `client.system_queries.list(name=...)` filters by exact name on the server, and `find_by_name()` uses it, so a dataset past the first 200 is no longer missed.
