@@ -987,10 +987,13 @@ class ConnectorsAPI(BaseAPI):
         when it cannot do the job safely. ``agent`` names an automation agent to put the connector on. A connector
         that already has configurations on agents is upgraded on every one of them (the plain replace would break
         them, Mantis 1381266): agents first, then the old version is removed, the playbooks are imported and each
-        Data Ingestion is rebuilt with its schedule. Moving an agent off an old version needs SSH to it, so pass
-        ``agent_host`` (an :class:`~pyfsr.api.agent_host.AgentHost`, or ``{agent name: AgentHost}``); a first install
-        on an agent and installs with no agent involved need none. ``replace`` and ``on_existing_version`` apply to
-        the no-agent path.
+        Data Ingestion is rebuilt with its schedule. By default an agent is moved over the tenant API alone: its
+        configurations are removed, the new version is installed on it beside the old one, and the configurations
+        are re-created under their old ``config_id`` (the old version's files stay on the agent, because the tenant
+        cannot uninstall an uploaded connector from an agent, Mantis 1381267). Pass ``agent_host`` (an
+        :class:`~pyfsr.api.agent_host.AgentHost`, or ``{agent name: AgentHost}``) to upgrade an agent in place
+        over SSH instead, which also removes the old files. ``replace`` and ``on_existing_version`` apply to the
+        no-agent path.
 
         The multipart-upload form of ``POST /api/3/solutionpacks/install`` (the
         same endpoint :meth:`install` posts a name to). Sends the archive as
@@ -1134,8 +1137,7 @@ class ConnectorsAPI(BaseAPI):
             # changes. install_from_file / install_from_dir route such a connector through the agent upgrade first.
             raise ConnectorPackageError(
                 f"{name} has configurations on agent(s) {', '.join(on_agents)}. Replacing it with a different version "
-                "would break them. Use install_from_file / install_from_dir (with agent_host=AgentHost.ssh(...)); "
-                "they upgrade the agents first."
+                "would break them. Use install_from_file / install_from_dir; they move the agents first."
             )
         if not snapshot:
             return self._install_bundle_once(
@@ -1394,10 +1396,12 @@ class ConnectorsAPI(BaseAPI):
         ``agent`` names an automation agent (FortiSOC access node) to put the connector on. A connector that
         already has configurations on agents is upgraded on every one of them: the plain replace would break them
         (Mantis 1381266), so the agents are upgraded first, the old version is removed, the playbooks are imported
-        and each Data Ingestion is rebuilt with its schedule. Moving an agent off an old version needs SSH to the
-        agent (a bug in the tenant's own route), so pass ``agent_host`` (an
-        :class:`~pyfsr.api.agent_host.AgentHost`; with several agents a ``{agent name: AgentHost}`` map). Without
-        it, only the cases that need no SSH run: no agent involved, or a first install on a new agent.
+        and each Data Ingestion is rebuilt with its schedule. Without ``agent_host`` an agent is moved over the
+        tenant API alone: its configurations are removed, the new version is installed on it beside the old one (a
+        fresh install, not the broken in-place upgrade) and the configurations are re-created under their old
+        ``config_id`` s; the old version's files stay on the agent. Pass ``agent_host`` (an
+        :class:`~pyfsr.api.agent_host.AgentHost`; with several agents a ``{agent name: AgentHost}`` map) to upgrade
+        in place over SSH, which also removes the old files.
 
         Returns the installed connector record (``wait=False``) or the import job (``wait=True``) when no agent is
         involved; otherwise the installed connector record at its new version. ``replace`` and
@@ -1761,29 +1765,42 @@ class ConnectorsAPI(BaseAPI):
             hosts = {only: agent_host}
         else:
             hosts = {}
-        missing = [a for a in held_by if old and a not in hosts]
-        if missing:
-            raise ConnectorPackageError(
-                f"{name} has configurations on agent(s) {', '.join(missing)}; moving them to a new version needs SSH "
-                "access to each one (agent_host=AgentHost.ssh(...), or {agent name: AgentHost}). Nothing was changed."
-            )
+        # An agent without SSH access is moved over the tenant API alone: its configurations are removed first, the
+        # new version is installed beside the old one (a fresh install, not an upgrade), and the configurations are
+        # re-created under their old config_id. The old version's files stay on that agent.
+        by_api = [a for a in held_by if old and a not in hosts]
         ingestion = {}
         for cfg in snapshot:
             saved = self._snapshot_ingestion(name, cfg["config_id"])
             if saved:
                 ingestion[cfg["config_id"]] = saved
 
-        self._install_bundle_once(
-            tgz, replace=False, wait=True, interval=interval, timeout=timeout, on_existing_version="error"
-        )
-        for agent_id in sorted(set(held_by) | ({target} if target else set())):
-            if agent_id in held_by and old:
-                self.client.agents.upgrade_connector(
-                    agent_id, name=name, version=version, host=hosts[agent_id], timeout=timeout, interval=interval
-                )
-            else:
-                self.client.agents.install_connector(agent_id, name=name, version=version)
-                self.client.agents._wait_stored(agent_id, name, version, timeout=timeout, interval=interval)
+        removed = [cfg for cfg in snapshot if cfg.get("agent") in by_api]
+        try:
+            for cfg in removed:
+                self.delete_configuration(cfg["config_id"], refresh=False)
+            self._install_bundle_once(
+                tgz, replace=False, wait=True, interval=interval, timeout=timeout, on_existing_version="error"
+            )
+            for agent_id in sorted(set(held_by) | ({target} if target else set())):
+                if agent_id in held_by and old and agent_id in hosts:
+                    self.client.agents.upgrade_connector(
+                        agent_id, name=name, version=version, host=hosts[agent_id], timeout=timeout, interval=interval
+                    )
+                else:
+                    self.client.agents.install_connector(
+                        agent_id, name=name, version=version, allow_other_version=agent_id in by_api
+                    )
+                    self.client.agents._wait_stored(agent_id, name, version, timeout=timeout, interval=interval)
+        except Exception:
+            if removed and old:
+                # Best effort: put the removed configurations back on the version the agents still run, and never let
+                # a failed rollback hide the error that started it (the snapshot is saved to a file either way).
+                try:
+                    self._restore_missing_configurations(name, old[-1], removed, timeout=timeout, interval=interval)
+                except Exception as rollback:  # noqa: BLE001
+                    warnings.warn(f"{name}: rolling back the removed configurations failed: {rollback}", stacklevel=3)
+            raise
         for v in old:
             self.uninstall(name, version=v)
         self._restore_missing_configurations(name, version, snapshot, timeout=timeout, interval=interval)
@@ -3653,7 +3670,9 @@ class ConnectorsAPI(BaseAPI):
         self.clear_cache()
         return replace(plan, applied=True)
 
-    def delete_configuration(self, config_id: str, *, refresh: bool = True) -> None:
+    def delete_configuration(
+        self, config_id: str, *, refresh: bool = True, timeout: float = 30.0, interval: float = 2.0
+    ) -> None:
         """Delete a connector configuration by id
         (``DELETE /api/integration/configuration/{config_id}/``).
 
@@ -3670,7 +3689,13 @@ class ConnectorsAPI(BaseAPI):
             self.clear_cache()
         # The box can answer the DELETE without removing anything (seen for an agent-bound configuration on 8.0.1):
         # read it back so a caller never goes on believing it is gone.
-        survivors = [c for c in self.list_configurations(page_size=1000) if c.config_id == config_id]
+        # An agent-bound configuration is removed asynchronously (gone within seconds), so wait before judging.
+        deadline = time.monotonic() + timeout
+        while True:
+            survivors = [c for c in self.list_configurations(page_size=1000) if c.config_id == config_id]
+            if not survivors or time.monotonic() >= deadline:
+                break
+            time.sleep(interval)
         if survivors:
             raise APIError(
                 f"configuration {config_id} ({survivors[0].name}) is still on the box after the DELETE"
