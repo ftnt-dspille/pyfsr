@@ -5,8 +5,18 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- `connectors.execute(..., config=<hub configuration>)` runs the action directly again. The agent lookup listed the box's own install under its node id, so a hub configuration looked agent-bound and every call went through a temporary playbook: a code-snippet run took 14.5s instead of 0.5s on an 8.0.1 box. A configuration found in the hub list now skips the agent scan entirely.
 - `playbooks.run_and_wait(name, collection=...)` and `playbooks.resolve(..., collection=...)` no longer list every collection with its playbooks inline to find one by name: that single request took 42s on a busy 8.0.1 box, so a run that finished in under 2s took about 45s to report. The collection is now looked up with a server-side `name` filter (under 1s). `workflow_collections.list()` gains a `name=` filter, and the other by-name collection lookups (playbook import, connector cleanup, `connector_live`) use it too.
 - By-name lookups ask the server for the name instead of downloading every row and matching in Python. `workflow_collections.list(name=)` now backs the collection lookup in `export_to_yaml()` and `get`-by-name (`_resolve_collection`, about 1.6s to 0.5s on an 8.0.1 box with 91 collections) and the replace path of `import_export()`, which looked the copy up once per collection. `widgets.list(name=)` sends a server-side `name` filter (`widgets.get(name)` too): 0.9s to 0.2s on a box with 73 widgets. `connectors.list_configured(name=)` asks the server for one connector and skips the cache: 0.8s to 0.2s per call, where `import_config` re-listed every installed connector for each connector in a bundle. Each filtered result keeps an exact-name re-check.
+
+### Changed
+- An agent healthcheck polls its one configuration by id instead of paging the list of every configuration every 2s.
+- `client.api_keys.get_or_create()` and `ensure_usable()` look the key up by name with the server filter (`?name=`) instead of listing every API key.
+- `client.system_queries.list(name=...)` filters by exact name on the server, and `find_by_name()` uses it, so a dataset past the first 200 is no longer missed.
+- `client.schedules.get(name)` and the schedule write paths (`set_enabled`, `delete`, `trigger_now`) fetch the one schedule with the server name filter instead of every schedule.
+- `client.ai.traces.llm_calls(trace_id)` reads the trace's spans in one request instead of one request per LLM span; `duration_ms` is filled from the start and end times as before.
+- `RecordSet.where_body()` (and `where=` queries) read picklist fields from the shared `client.schema` cache instead of downloading the module metadata a second time.
+- Export-config building looks an export template up by name with the server filter instead of listing every template once per name.
 
 ## [0.38.21]
 
