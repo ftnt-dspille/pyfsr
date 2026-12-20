@@ -4428,11 +4428,11 @@ class ConnectorsAPI(BaseAPI):
         for pb in playbooks.find(name=name) or []:
             if pb.name == name:
                 playbooks.delete(pb.uuid)
-        for coll in collections.list() or []:
+        for coll in collections.list(name=name) or []:
             if coll.name == name:
                 collections.delete(coll.uuid)
         left_pb = [pb for pb in playbooks.find(name=name) or [] if pb.name == name]
-        left_coll = [c for c in collections.list() or [] if c.name == name]
+        left_coll = [c for c in collections.list(name=name) or [] if c.name == name]
         return not left_pb and not left_coll
 
     def get_agent_action_result(self, run: str | int | ExecuteResult) -> ExecuteResult:

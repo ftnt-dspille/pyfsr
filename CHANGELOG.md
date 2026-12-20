@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- `playbooks.run_and_wait(name, collection=...)` and `playbooks.resolve(..., collection=...)` no longer list every collection with its playbooks inline to find one by name: that single request took 42s on a busy 8.0.1 box, so a run that finished in under 2s took about 45s to report. The collection is now looked up with a server-side `name` filter (under 1s). `workflow_collections.list()` gains a `name=` filter, and the other by-name collection lookups (playbook import, connector cleanup, `connector_live`) use it too.
+
 ## [0.38.21]
 
 ### Added

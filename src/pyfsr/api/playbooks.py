@@ -693,13 +693,10 @@ class PlaybooksAPI(BaseAPI):
             pb_uuid = pb["uuid"]
         """
         if collection:
-            # Resolve collection by name
-            cols = self.client.workflow_collections.list(relationships=True)
-            col_match = None
-            for c in cols:
-                if (c.get("name") or "") == collection:
-                    col_match = c
-                    break
+            # Resolve the collection by name, filtered on the server: listing every
+            # collection with its playbooks inline costs tens of seconds on a busy box.
+            cols = self.client.workflow_collections.list(name=collection)
+            col_match = next((c for c in cols if (c.get("name") or "") == collection), None)
             if not col_match:
                 return None
             col_uuid = col_match.get("uuid")
@@ -1754,7 +1751,7 @@ class PlaybooksAPI(BaseAPI):
                 existing = next(
                     (
                         x
-                        for x in self.client.workflow_collections.list()
+                        for x in self.client.workflow_collections.list(name=name)
                         if (x.name if hasattr(x, "name") else x.get("name")) == name
                     ),
                     None,

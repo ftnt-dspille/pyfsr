@@ -97,13 +97,21 @@ class WorkflowCollectionsAPI(BaseAPI):
     """CRUD for playbook (workflow) collections."""
 
     def list(
-        self, *, limit: int = 2147483647, relationships: bool = False, show_deleted: bool = False
+        self,
+        *,
+        limit: int = 2147483647,
+        relationships: bool = False,
+        show_deleted: bool = False,
+        name: str | None = None,
     ) -> list[WorkflowCollection]:
         """List workflow collections (the ``hydra:member`` array).
 
         ``relationships=True`` adds ``$relationships=true`` so each collection's nested
         ``workflows`` come back inline (heavier; off by default). ``show_deleted=True``
-        adds ``$showDeleted=true`` so recycled (soft-deleted) collections are included. Returns typed,
+        adds ``$showDeleted=true`` so recycled (soft-deleted) collections are included. ``name``
+        filters server-side to collections with exactly that name -- use it for a by-name
+        lookup instead of listing every collection (a full ``relationships=True`` list took
+        42s on a box with many playbooks; the filtered one is sub-second). Returns typed,
         dict-compatible :class:`~pyfsr.models.WorkflowCollection` records.
 
         Example::
@@ -112,6 +120,8 @@ class WorkflowCollectionsAPI(BaseAPI):
                 print(collection.name)
         """
         params: dict[str, Any] = {"$limit": limit}
+        if name is not None:
+            params["name"] = name
         if relationships:
             params["$relationships"] = "true"
         if show_deleted:
