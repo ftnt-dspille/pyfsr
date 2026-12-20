@@ -3606,9 +3606,11 @@ class PlaybooksAPI(BaseAPI):
 
         no_run_since: float | None = None
         while True:
-            if pk is None:
-                pk = self._resolve_run_pk(task_id)
-            tree = _tree(full=not light) if pk else RunNode(pk=None, task_id=task_id)
+            # run_tree resolves the task id itself; once a run exists its pk is kept,
+            # so later polls skip the task_id -> pk lookup.
+            tree = _tree(full=not light)
+            if pk is None and tree.pk is not None:
+                pk = str(tree.pk)
             poll_count += 1
             if light and pk and tree.status in (_TERMINAL_STATUSES | _SETTLING_STATUSES):
                 tree = _tree(full=True)
