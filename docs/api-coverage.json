@@ -2805,6 +2805,7 @@
         "fsr.multitenancy.wait_for_health",
         "fsr.playbooks.manual_on_module",
         "fsr.playbooks.query",
+        "fsr.playbooks.upsert_playbooks",
         "fsr.records(module).aggregate",
         "fsr.records(module).count",
         "fsr.records(module).exists",
@@ -3140,6 +3141,7 @@
         "fsr.multitenancy.wait_for_health",
         "fsr.playbooks.manual_on_module",
         "fsr.playbooks.query",
+        "fsr.playbooks.upsert_playbooks",
         "fsr.records(module).aggregate",
         "fsr.records(module).count",
         "fsr.records(module).exists",
@@ -7569,6 +7571,7 @@
         "fsr.multitenancy.status",
         "fsr.multitenancy.tenant_id",
         "fsr.multitenancy.wait_for_health",
+        "fsr.playbooks.upsert_playbooks",
         "fsr.records(module).aggregate",
         "fsr.records(module).count",
         "fsr.records(module).exists",
@@ -15025,7 +15028,9 @@
         "/api/3",
         "/api/3/*/*",
         "/api/3/workflows",
-        "/api/3/workflows/*"
+        "/api/3/workflows/*",
+        "/api/query",
+        "/api/query/*"
       ],
       "summary": "Create-or-update playbook definitions, keyed by workflow ``uuid``."
     },

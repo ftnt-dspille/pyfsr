@@ -22,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - `client.ai.traces.llm_calls(trace_id)` reads the trace's spans in one request instead of one request per LLM span; `duration_ms` is filled from the start and end times as before.
 - `RecordSet.where_body()` (and `where=` queries) read picklist fields from the shared `client.schema` cache instead of downloading the module metadata a second time.
 - Export-config building looks an export template up by name with the server filter instead of listing every template once per name.
+- `playbooks.upsert_playbooks()` (and so `workflow_collections.deploy()`) reads each playbook once and writes only what differs: unchanged steps, routes, scalars and trigger are no longer re-sent, and the steps/routes not yet attached are checked with one query per type instead of two GETs per row. On a 6-playbook, 40-step collection on an 8.0.1 box: first deploy 206 calls / 35.8s to 84 / 19.6s; unchanged redeploy 112 / 26.6s to 15 / 5.2s; one renamed step 112 / 26.6s to 17 / 5.9s.
 
 ## [0.38.21]
 

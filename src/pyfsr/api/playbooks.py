@@ -625,6 +625,41 @@ def match_answer(answers: dict[str, Any], title: str | None, var_names: list[Any
 _HISTORICAL_RUNS = "/api/wf/api/historical-workflows"
 
 
+def _server_key(key: Any) -> bool:
+    """A key the server adds inside a stored value (``__triggerLimit``, JSON-LD ``@id``/``@type``)."""
+    return isinstance(key, str) and (key.startswith("__") or key in ("@id", "@type", "@context"))
+
+
+def _same(src: Any, live: Any, *, _nested: bool = False) -> bool:
+    """True when ``live`` already holds ``src``.
+
+    The server adds keys of its own (``__triggerLimit``), stores an empty ``{}``
+    as ``[]``, and expands an IRI into an object carrying ``@id``.
+
+    At the top level (a playbook's or a row's own fields) only the keys sent are
+    compared: a PUT leaves a field it does not name alone, so a field missing from
+    ``src`` is not a change. Inside a field (``arguments`` and other nested
+    values) a PUT replaces the whole value, so a key the live value has and
+    ``src`` lacks *is* a change -- a removed step argument must be written, or the
+    box keeps the old one. Only server-added keys are ignored there.
+    """
+    if src in ({}, []) and live in ({}, [], None):
+        return True
+    if isinstance(src, str) and isinstance(live, dict) and "@id" in live:
+        return src in (live["@id"], live.get("uuid")) or uuid_from_iri(src) == live.get("uuid")
+    if isinstance(src, dict):
+        if not isinstance(live, dict):
+            return False
+        if _nested and any(k not in src and not _server_key(k) for k in live):
+            return False
+        return all(k in live and _same(v, live[k], _nested=True) for k, v in src.items())
+    if isinstance(src, list):
+        if not isinstance(live, list) or len(src) != len(live):
+            return False
+        return all(_same(a, b, _nested=True) for a, b in zip(src, live, strict=True))
+    return bool(src == live)
+
+
 class PlaybooksAPI(BaseAPI):
     """Live playbook-run history and resume."""
 
@@ -1869,27 +1904,46 @@ class PlaybooksAPI(BaseAPI):
                     "deletedAt",
                 )
             }
-            if scalar:
-                self.client.put(f"/api/3/workflows/{wf_uuid}", data=scalar)
-
             wf_uuid = str(wf_uuid)
             wf_iri = f"/api/3/workflows/{wf_uuid}"
+            # Read the live definition first and write only what differs: a
+            # redeploy of an unchanged playbook used to re-PUT every step and route.
             live = self._get_dict(f"{wf_iri}?$relationships=true")
+            wrote = False
+            if scalar and not _same(scalar, live):
+                self.client.put(wf_iri, data=scalar)
+                wrote = True
             live_steps = self._member_uuids(live.get("steps"))
             live_routes = self._member_uuids(live.get("routes"))
+            live_rows = {
+                m["uuid"]: m
+                for key in ("steps", "routes")
+                for m in (live.get(key) or [])
+                if isinstance(m, dict) and m.get("uuid")
+            }
+            routes = row.get("routes") or []
+            known = self._existing_rows(new_steps, routes, live_steps | live_routes)
 
             relations: dict[str, Any] = {}
-            relations["steps"] = self._relation_refs(new_steps, "workflow_steps", live_steps, wf_iri)
+            relations["steps"], changed = self._relation_refs(
+                new_steps, "workflow_steps", live_steps, wf_iri, live_rows, known
+            )
+            wrote |= changed
             if "routes" in row:
-                relations["routes"] = self._relation_refs(
-                    row.get("routes") or [], "workflow_routes", live_routes, wf_iri
+                relations["routes"], changed = self._relation_refs(
+                    routes, "workflow_routes", live_routes, wf_iri, live_rows, known
                 )
-            self.client.put(wf_iri, data=relations)
+                wrote |= changed
+            if not self._membership_unchanged(relations, live_steps, live_routes):
+                self.client.put(wf_iri, data=relations)
+                wrote = True
 
             trigger = row.get("triggerStep")
-            if trigger:
+            if trigger and not _same(trigger, live.get("triggerStep")):
                 self.client.put(wf_iri, data={"triggerStep": trigger})
-            self._verify_relations(wf_uuid, relations)
+                wrote = True
+            if wrote:
+                self._verify_relations(wf_uuid, relations)
             (updated if existing else created).append(wf_uuid)
 
         return UpsertSummary(created=created, updated=updated)
@@ -1970,21 +2024,79 @@ class PlaybooksAPI(BaseAPI):
             return False
         return True
 
+    def _existing_rows(
+        self,
+        steps: builtins.list[dict[str, Any]],
+        routes: builtins.list[dict[str, Any]],
+        attached: set[str],
+    ) -> set[str]:
+        """Uuids among ``steps``/``routes`` that exist on the box but are not attached here.
+
+        One query per entity, live first and then the recycle bin (restoring what
+        it finds), instead of up to two GETs per row. A brand-new playbook's rows
+        are all unknown, so this used to cost two GETs for every step and route.
+        """
+        found: set[str] = set()
+        for entity, rows in (("workflow_steps", steps), ("workflow_routes", routes)):
+            want = [str(r["uuid"]) for r in rows if r.get("uuid") and str(r["uuid"]) not in attached]
+            for deleted in (False, True):
+                if not want:
+                    break
+                body: dict[str, Any] = {
+                    "logic": "AND",
+                    "filters": [{"field": "uuid", "operator": "in", "value": want}],
+                    "__selectFields": ["uuid"],
+                }
+                params: dict[str, Any] = {"$limit": len(want) + 1}
+                if deleted:
+                    params["$showDeleted"] = "true"
+                    body["showDeleted"] = True
+                try:
+                    resp = self.client.post(f"/api/query/{entity}", data=body, params=params)
+                except Exception:  # noqa: BLE001 - a query refused: fall back to the per-row check
+                    hits = {u for u in want if self._row_exists(entity, u)}
+                    found |= hits
+                    break
+                members = resp.get("hydra:member", []) if isinstance(resp, dict) else resp or []
+                hits = {str(m["uuid"]) for m in members if isinstance(m, dict) and m.get("uuid")} & set(want)
+                if deleted:
+                    for rid in hits:
+                        self.client.put(
+                            f"/api/3/{entity}/{rid}", data={"deletedAt": None}, params={"$showDeleted": "true"}
+                        )
+                found |= hits
+                want = [u for u in want if u not in hits]
+        return found
+
+    @staticmethod
+    def _membership_unchanged(relations: dict[str, Any], live_steps: set[str], live_routes: set[str]) -> bool:
+        """True when the steps/routes lists name exactly the rows already attached."""
+        for key, live in (("steps", live_steps), ("routes", live_routes)):
+            if key not in relations:
+                continue
+            refs = relations[key]
+            if any(not isinstance(r, str) for r in refs) or {uuid_from_iri(r) for r in refs} != live:
+                return False
+        return True
+
     def _relation_refs(
         self,
         rows: builtins.list[dict[str, Any]],
         entity: str,
         live_uuids: set[str],
         wf_iri: str,
-    ) -> builtins.list[Any]:
-        """Build a ``steps``/``routes`` list for the workflow PUT.
+        live_rows: dict[str, Any] | None = None,
+        known: set[str] | None = None,
+    ) -> tuple[builtins.list[Any], bool]:
+        """Build a ``steps``/``routes`` list for the workflow PUT, and whether a row was written.
 
-        Rows already on the box are updated in place and referenced by IRI; new
-        rows are passed as dicts so the server creates them attached. A row whose
-        uuid exists but is not attached to this playbook (a leftover from an
-        interrupted update) is adopted the same way as a live one.
+        Rows already on the box are referenced by IRI and updated in place only
+        when they differ from the live row; new rows are passed as dicts so the
+        server creates them attached. A row whose uuid exists but is not attached
+        to this playbook (a leftover from an interrupted update) is adopted.
         """
         refs: builtins.list[Any] = []
+        wrote = False
         for row in rows:
             body = {
                 k: v
@@ -1992,14 +2104,17 @@ class PlaybooksAPI(BaseAPI):
                 if k not in ("@context", "@id", "@type", "id", "uuid", "createDate", "modifyDate")
             }
             rid = row.get("uuid") or uuid_from_iri(row.get("@id", ""))
-            if rid and (rid in live_uuids or self._row_exists(entity, rid)):
-                self.client.put(f"/api/3/{entity}/{rid}", data={**body, "workflow": wf_iri})
+            if rid and (rid in live_uuids or rid in (known or set())):
+                live_row = (live_rows or {}).get(rid)
+                if not (rid in live_uuids and live_row is not None and _same(body, live_row)):
+                    self.client.put(f"/api/3/{entity}/{rid}", data={**body, "workflow": wf_iri})
+                    wrote = True
                 refs.append(f"/api/3/{entity}/{rid}")
             else:
                 if rid:
                     body["uuid"] = rid
                 refs.append(body)
-        return refs
+        return refs, wrote
 
     def _verify_relations(self, wf_uuid: str, relations: dict[str, Any]) -> None:
         """Read the playbook back; raise if its steps/routes are not what was sent."""
