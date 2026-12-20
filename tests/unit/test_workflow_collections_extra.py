@@ -701,3 +701,30 @@ def test_deploy_upserts_connector_step_id_param_unchanged(tmp_path):
     upserted = a.client.playbooks.upserted[0]
     assert upserted["steps"][0]["arguments"] == {"id": "123"}
     assert "id" not in upserted["steps"][0]
+
+
+# -- by-name lookups filter on the server ------------------------------------
+def test_list_by_name_filters_on_the_server():
+    c = RecordingClient()
+    WorkflowCollectionsAPI(c).list(name="Pack")
+    ((_, endpoint, params),) = c.calls
+    assert endpoint == "/api/3/workflow_collections"
+    assert params["name"] == "Pack"
+    assert "$relationships" not in params
+
+
+def test_playbook_resolve_with_collection_does_not_list_every_collection():
+    """run_and_wait(name, collection=...) resolves the collection by name. Listing
+    every collection with its playbooks inline took 42s on a busy 8.0.1 box (the
+    other requests of the run took 0.2s each); the name filter answers in under 1s."""
+    from pyfsr.api.playbooks import PlaybooksAPI
+
+    c = RecordingClient(
+        responses={
+            "/api/3/workflow_collections": {"hydra:member": [{"uuid": "c-1", "name": "Pack"}]},
+        }
+    )
+    c.workflow_collections = WorkflowCollectionsAPI(c)
+    PlaybooksAPI(c).resolve("Some Playbook", collection="Pack")
+    coll_calls = [p for (_, e, p) in c.calls if e == "/api/3/workflow_collections"]
+    assert coll_calls and all(p.get("name") == "Pack" and "$relationships" not in p for p in coll_calls)

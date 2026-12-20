@@ -87,6 +87,7 @@ class DashboardExport:
 
 
 _UPLOAD_CONFLICT_MARKER = "already exists in widget workspace"
+_WIDGETS_PATH = "/api/3/widgets"
 
 
 class WidgetsAPI(BaseAPI):
@@ -98,7 +99,10 @@ class WidgetsAPI(BaseAPI):
 
         Args:
             installed: filter to ``installed==True``/``False`` client-side.
-            name: filter to this widget name client-side.
+            name: only widgets named exactly this. Sent as a server-side ``name``
+                filter (the whole widget list is ~0.9s on a box with 70 widgets and
+                grows with every version); the exact-name check still runs, so a
+                server that matches by substring cannot leak another widget.
 
         Returns one :class:`~pyfsr.models.WidgetRecord` per widget *version* on the box.
 
@@ -107,7 +111,8 @@ class WidgetsAPI(BaseAPI):
             for widget in client.widgets.list(installed=True):
                 print(widget.name, widget.version)
         """
-        resp = self.client.get("/api/3/widgets")
+        params = {"name": name} if name is not None else None
+        resp = self.client.get(_WIDGETS_PATH, params=params)
         records = [WidgetRecord.model_validate(m) for m in extract_members(resp)]
         if name is not None:
             records = [r for r in records if r.name == name]

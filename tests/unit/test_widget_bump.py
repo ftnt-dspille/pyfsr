@@ -126,7 +126,9 @@ class _Client:
             list=lambda name=None: [SimpleNamespace(version=v) for n, v in self._widgets if n == name]
         )
         self.connectors = SimpleNamespace(
-            list_configured=lambda refresh=False: [SimpleNamespace(name=n, version=v) for n, v in connectors]
+            list_configured=lambda refresh=False, name=None: [
+                SimpleNamespace(name=n, version=v) for n, v in connectors if name in (None, n)
+            ]
         )
 
 
