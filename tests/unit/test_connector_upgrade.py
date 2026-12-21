@@ -7,7 +7,7 @@ import tarfile
 import pytest
 
 from pyfsr.api import connectors as mod
-from pyfsr.api.connectors import ConnectorsAPI
+from pyfsr.api.connectors import ConnectorPackageError, ConnectorsAPI
 
 AGENT = "0123456789abcdef0123456789abcdef"
 OTHER = "fedcba9876543210fedcba9876543210"
@@ -48,7 +48,10 @@ class Agents:
         self.calls.append(("agent_upgrade", agent, kw["version"], kw["host"]))
 
     def install_connector(self, agent, **kw):
-        self.calls.append(("agent_install", agent, kw["version"], kw.get("allow_other_version", False)))
+        self.calls.append(("agent_install", agent, kw["version"], False))
+
+    def _install_beside(self, agent, name, version):
+        self.calls.append(("agent_install", agent, version, True))
 
     def _wait_stored(self, agent, name, version, **kw):
         self.calls.append(("agent_stored", agent, version))
@@ -68,7 +71,7 @@ def box(monkeypatch, tmp_path):
     api.client = Client(calls)
     api.resolve_version = lambda name: state["installed"][-1] if state["installed"] else None
     api.list_configured = lambda refresh=False: [
-        type("C", (), {"name": "demo", "version": v})() for v in state["installed"]
+        type("C", (), {"name": "demo", "version": v, "id": v})() for v in state["installed"]
     ]
     api._snapshot_configurations = lambda name: list(state["configs"])
     api._snapshot_ingestion = lambda name, cid: state["ingestion"].get(cid)
@@ -83,10 +86,7 @@ def box(monkeypatch, tmp_path):
 
     api._install_bundle_once = once
     api._install_bundle = lambda *a, **kw: calls.append(("plain_install",)) or ({}, None)
-    api.uninstall = lambda name, version=None: (
-        calls.append(("uninstall", version)),
-        state["installed"].remove(version),
-    )
+    api._uninstall_record = lambda cid, refresh: (calls.append(("uninstall", cid)), state["installed"].remove(cid))
     api.delete_configuration = lambda cid, **kw: calls.append(("delete_config", cid))
     api._restore_missing_configurations = lambda name, v, snap, **kw: calls.append(("restore_configs", v)) or []
     api._restore_ingestion = lambda name, v, snap: calls.append(("rebuild_ingestion", sorted(snap))) or sorted(snap)
@@ -147,7 +147,7 @@ def test_a_failed_install_puts_the_removed_configuration_back(box):
     def boom(agent, **kw):
         raise RuntimeError("agent down")
 
-    api.client.agents.install_connector = boom
+    api.client.agents._install_beside = lambda agent, name, version: boom(agent)
     with pytest.raises(RuntimeError, match="agent down"):
         api.install_from_dir(folder("1.0.1"))
     assert ("delete_config", "a1") in calls and calls[-1] == ("restore_configs", "1.0.0")
@@ -211,3 +211,43 @@ def test_install_from_file_takes_the_same_route(box, tmp_path):
     calls.clear()
     api.install_from_file(_bundle(tmp_path / "demo2.tgz", "1.0.2"))
     assert [c[0] for c in calls][:3] == ["delete_config", "install", "agent_install"]
+
+
+def test_a_tenant_uninstall_is_refused_while_an_access_node_holds_the_version():
+    """Mantis 1382323: the tenant would forget the connector, the node would keep it and the record would stay."""
+    from types import SimpleNamespace
+
+    api = ConnectorsAPI.__new__(ConnectorsAPI)
+    row = SimpleNamespace(agent=AGENT, agent_name="edge-1", conn_version="1.0.0", version="1.0.0")
+    api.client = SimpleNamespace(agents=SimpleNamespace(connector_install_status=lambda name, version, **kw: [row]))
+    api.list_configured = lambda refresh=False: [SimpleNamespace(name="demo", version="1.0.0", id=7)]
+    api._uninstall_record = lambda *a: pytest.fail("the record must not be removed")
+    with pytest.raises(ConnectorPackageError, match="1382323"):
+        api.uninstall("demo", version="1.0.0")
+
+
+def test_a_tenant_uninstall_goes_ahead_when_no_node_holds_it_or_status_is_unreadable():
+    from types import SimpleNamespace
+
+    removed = []
+    api = ConnectorsAPI.__new__(ConnectorsAPI)
+    api.list_configured = lambda refresh=False: [SimpleNamespace(name="demo", version="1.0.0", id=7)]
+    api._uninstall_record = lambda cid, refresh: removed.append(cid)
+
+    def unreadable(name, version, **kw):
+        raise RuntimeError("no agents on this box")
+
+    for status in (lambda name, version, **kw: [], unreadable):
+        api.client = SimpleNamespace(agents=SimpleNamespace(connector_install_status=status))
+        api.uninstall("demo", version="1.0.0")
+    assert removed == [7, 7]
+
+
+def test_nothing_public_can_install_another_version_beside_one_an_agent_holds():
+    """The safe order lives in install_from_dir only; install_connector has no switch to skip its refusal."""
+    import inspect
+
+    from pyfsr.api.agents import AgentsAPI
+
+    assert "allow_other_version" not in inspect.signature(AgentsAPI.install_connector).parameters
+    assert not hasattr(AgentsAPI, "install_beside") and hasattr(AgentsAPI, "_install_beside")

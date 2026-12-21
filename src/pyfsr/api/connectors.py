@@ -1495,10 +1495,37 @@ class ConnectorsAPI(BaseAPI):
                 f"{connector!r} has {len(hits)} installed versions "
                 f"({', '.join(sorted(c.version or '?' for c in hits))}); pass version= to pick one"
             )
-        connector_id = hits[0].id
+        self._refuse_uninstall_held_by_agents(connector, hits[0].version)
+        self._uninstall_record(hits[0].id, refresh)
+
+    def _uninstall_record(self, connector_id: Any, refresh: bool) -> None:
         self.client.delete(f"/api/integration/connectors/{connector_id}/")
         if refresh:
             self.clear_cache()
+
+    def _refuse_uninstall_held_by_agents(self, connector: str, version: str | None) -> None:
+        """Refuse a tenant uninstall of a version an access node still holds (Mantis 1382323).
+
+        The tenant forgets the connector, but the node keeps its files and the tenant keeps the per-agent install
+        record: importing the same connector again then shows the node "Installed (Active)" with nothing installed
+        on it, and neither can be removed from the tenant afterwards (Mantis 1381267). An unreadable status never
+        blocks the uninstall (a tenant with no access nodes has none to read).
+        """
+        if not version:
+            return
+        try:
+            rows = self.client.agents.connector_install_status(connector, version)
+        except Exception:  # noqa: BLE001
+            return
+        holders = sorted({r.agent_name or r.agent or "?" for r in rows if (r.conn_version or r.version) == version})
+        if holders:
+            raise ConnectorPackageError(
+                f"{connector} {version} is installed on access node(s) {', '.join(holders)}. Uninstalling it at the "
+                "tenant would leave the node's copy and the tenant's per-agent record behind, and neither could be "
+                "removed from the tenant afterwards (Mantis 1382323, 1381267). Remove it from the node first with "
+                "agents.uninstall_connector(agent, name=..., version=..., host=AgentHost.ssh(...)), which also "
+                "drops the tenant's record, or move the node to a newer version with install_from_dir()."
+            )
 
     def ensure_version(
         self,
@@ -1788,9 +1815,10 @@ class ConnectorsAPI(BaseAPI):
                         agent_id, name=name, version=version, host=hosts[agent_id], timeout=timeout, interval=interval
                     )
                 else:
-                    self.client.agents.install_connector(
-                        agent_id, name=name, version=version, allow_other_version=agent_id in by_api
-                    )
+                    if agent_id in by_api:
+                        self.client.agents._install_beside(agent_id, name, version)
+                    else:
+                        self.client.agents.install_connector(agent_id, name=name, version=version)
                     self.client.agents._wait_stored(agent_id, name, version, timeout=timeout, interval=interval)
         except Exception:
             if removed and old:
@@ -1802,7 +1830,10 @@ class ConnectorsAPI(BaseAPI):
                     warnings.warn(f"{name}: rolling back the removed configurations failed: {rollback}", stacklevel=3)
             raise
         for v in old:
-            self.uninstall(name, version=v)
+            # Only the tenant's record of the old version goes; an agent moved over the API keeps its files.
+            gone = next((i for i in self.list_configured(refresh=True) if i.name == name and i.version == v), None)
+            if gone is not None:
+                self._uninstall_record(gone.id, True)
         self._restore_missing_configurations(name, version, snapshot, timeout=timeout, interval=interval)
         if ships_playbooks:
             self._install_bundle_once(
