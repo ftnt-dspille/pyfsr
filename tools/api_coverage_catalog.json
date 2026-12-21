@@ -2158,6 +2158,20 @@
       "path": "/api/permissions/current",
       "source": "backend-inventory",
       "note": "Current user's effective permission set."
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/views/1/grid_columns",
+      "source": "backend-inventory",
+      "note": "The signed-in user's saved grid-column configuration: config maps grid ids to column lists whose displayName copies go stale on a module-metadata retitle. Not in the public guide; box-verified GET+PUT on 8.0.1."
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "PUT",
+      "path": "/api/views/1/grid_columns",
+      "source": "backend-inventory",
+      "note": "Rewrite the saved grid-column configuration (the fix for a stale displayName after set_field_title). Not in the public guide; box-verified on 8.0.1."
     }
   ],
   "findings": [

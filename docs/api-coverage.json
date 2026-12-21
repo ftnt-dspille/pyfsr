@@ -280,9 +280,9 @@
       "title": "Dashboards, reports, widgets, view templates, navigation",
       "priority": "customer-facing",
       "confidence": "documented",
-      "endpoints": 12,
+      "endpoints": 14,
       "counts": {
-        "covered": 4,
+        "covered": 6,
         "generic": 7,
         "none": 1
       }
@@ -10774,9 +10774,11 @@
         "fsr.views.app",
         "fsr.views.detail",
         "fsr.views.form",
+        "fsr.views.grid_columns",
         "fsr.views.listing",
         "fsr.views.navigation_sections",
-        "fsr.views.resolve"
+        "fsr.views.resolve",
+        "fsr.views.update_grid_columns"
       ],
       "pyfsr_generic": [],
       "coverage": "covered"
@@ -12807,6 +12809,42 @@
       ],
       "pyfsr_generic": [],
       "coverage": "covered"
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "GET",
+      "path": "/api/views/1/grid_columns",
+      "source": "backend-inventory",
+      "note": "The signed-in user's saved grid-column configuration: config maps grid ids to column lists whose displayName copies go stale on a module-metadata retitle. Not in the public guide; box-verified GET+PUT on 8.0.1.",
+      "confidence": "unverified",
+      "pyfsr_methods": [
+        "fsr.view_templates.create_template",
+        "fsr.view_templates.get_or_create_template",
+        "fsr.view_templates.get_template",
+        "fsr.view_templates.update_template",
+        "fsr.views.grid_columns",
+        "fsr.views.update_grid_columns"
+      ],
+      "pyfsr_generic": [],
+      "coverage": "covered"
+    },
+    {
+      "area": "dashboards_reports",
+      "op": "PUT",
+      "path": "/api/views/1/grid_columns",
+      "source": "backend-inventory",
+      "note": "Rewrite the saved grid-column configuration (the fix for a stale displayName after set_field_title). Not in the public guide; box-verified on 8.0.1.",
+      "confidence": "unverified",
+      "pyfsr_methods": [
+        "fsr.view_templates.create_template",
+        "fsr.view_templates.get_or_create_template",
+        "fsr.view_templates.get_template",
+        "fsr.view_templates.update_template",
+        "fsr.views.grid_columns",
+        "fsr.views.update_grid_columns"
+      ],
+      "pyfsr_generic": [],
+      "coverage": "covered"
     }
   ],
   "pyfsr_surface": {
@@ -13665,6 +13703,13 @@
       ],
       "summary": "Return the active **form** (add/edit) layout SVT for ``module``."
     },
+    "fsr.views.grid_columns": {
+      "paths": [
+        "/api/views",
+        "/api/views/*/grid_columns"
+      ],
+      "summary": "Return the signed-in user's saved grid-column configuration."
+    },
     "fsr.views.listing": {
       "paths": [
         "/api/views",
@@ -13685,6 +13730,13 @@
         "/api/views/*/modules-*-*"
       ],
       "summary": "Return the active SVT for ``module`` and layout ``kind``."
+    },
+    "fsr.views.update_grid_columns": {
+      "paths": [
+        "/api/views",
+        "/api/views/*/grid_columns"
+      ],
+      "summary": "Replace the saved grid-column configuration and commit via PUT."
     },
     "fsr.view_templates.bulk_upsert_templates": {
       "paths": [

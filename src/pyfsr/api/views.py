@@ -9,10 +9,14 @@ single live template. To enumerate or write the raw SVT rows instead, use
 
 Also serves the one view that isn't a module layout: :meth:`ViewsAPI.app` returns
 the left-hand **navigation** view, whose section titles drive the ``views`` export
-category.
+category, and :meth:`ViewsAPI.grid_columns` / :meth:`ViewsAPI.update_grid_columns`
+read and rewrite the signed-in user's saved grid-column configuration (the list
+view's column labels come from there, not from module metadata).
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 from ..models import NavigationView
 from ..models._system import SystemViewTemplate
@@ -136,3 +140,81 @@ class ViewsAPI(BaseAPI):
         nav = self.app()
         assert isinstance(nav, NavigationView)
         return nav.section_titles
+
+    # ------------------------------------------------- saved grid columns
+
+    def grid_columns(self) -> SystemViewTemplate:
+        """Return the signed-in user's saved grid-column configuration.
+
+        ``GET /api/views/1/grid_columns`` serves one record owned by the signed-in
+        user (``type: "gridColumns"``): ``config`` maps each grid the user has
+        touched (keyed by the grid's id) to its saved column list — order, widths,
+        visibility, and each column's ``displayName``. The list view takes its
+        column labels from this record, not from module metadata, so a field
+        retitled through :meth:`~pyfsr.api.modules_admin.ModulesAdminAPI.set_field_title`
+        keeps its old label in the grid until this record is rewritten with the
+        fresh label (a stored column's ``filter.field`` snapshot follows the
+        metadata; its ``displayName`` copy does not).
+
+        Returns:
+            The record as a :class:`~pyfsr.models.SystemViewTemplate` (the
+            ``type: "gridColumns"`` row of the ``/api/views/1/{name}`` family;
+            ``config`` maps grid ids to column lists). Every key round-trips
+            through :meth:`update_grid_columns`, which PUTs the record back
+            verbatim.
+
+        Example::
+
+            doc = client.views.grid_columns()
+            cols = doc["config"]["983c83be-44e2-45a4-9877-3a1745192dd1"]
+            print([c["displayName"] for c in cols])
+        """
+        # pyfsr-gap: this method IS the gap fix (lab-task #417). No pyfsr surface
+        # read the saved grid-column record before it; the path mirrors the
+        # app_config GET/PUT pattern on the same /api/views/1 viewset.
+        return SystemViewTemplate.model_validate(self._grid_doc())
+
+    def _grid_doc(self) -> dict[str, Any]:
+        """The raw grid-columns record dict (what the write PUTs back verbatim)."""
+        result = self.client.get(f"/api/views/{_VIEWSET}/grid_columns")  # pyfsr-gap: lab-task #417
+        assert isinstance(result, dict)
+        return result
+
+    def update_grid_columns(self, config: dict[str, Any]) -> SystemViewTemplate:
+        """Replace the saved grid-column configuration and commit via PUT.
+
+        Full replacement of ``config``, not a merge: the record is re-read fresh,
+        its ``config`` is substituted with ``config`` (every other key — ``uuid``,
+        ``owner``, ``type`` — is preserved from the fresh read), and the document
+        is PUT back to ``/api/views/1/grid_columns``. To change one grid's labels
+        surgically, read with :meth:`grid_columns`, edit the entries you want, and
+        pass the whole ``config`` back here.
+
+        Args:
+            config: The full ``config`` mapping of grid ids to column lists.
+
+        Returns:
+            The updated record as a :class:`~pyfsr.models.SystemViewTemplate`
+            (the PUT answers the full row, live-verified on 8.0.1).
+
+        Raises:
+            ValueError: if ``config`` is empty (that would wipe every saved grid;
+                there is no tested reset-to-defaults path).
+
+        Example::
+
+            doc = client.views.grid_columns()
+            for col in doc["config"]["983c83be-44e2-45a4-9877-3a1745192dd1"]:
+                if col.get("field") == "dwellTime":
+                    col["displayName"] = "Dwell Time (Seconds)"
+            client.views.update_grid_columns(doc["config"])  # full replacement
+        """
+        if not config:
+            raise ValueError("config cannot be empty: it would wipe every saved grid")
+        doc = self._grid_doc()
+        doc["config"] = config
+        # pyfsr-gap: the PUT side of the saved grid-column record (lab-task #417),
+        # mirroring app_config's read-fresh-then-PUT-verbatim write.
+        result = self.client.put(f"/api/views/{_VIEWSET}/grid_columns", data=doc)  # pyfsr-gap: lab-task #417
+        assert isinstance(result, dict)
+        return SystemViewTemplate.model_validate(result)

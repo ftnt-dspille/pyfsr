@@ -38,7 +38,7 @@ Sources: `guide-8.0.1` FortiSOAR 8.0.1 API Guide (official, docs.fortinet.com); 
 | System settings, config sections, cache, user settings, branding | customer-facing | 9 | 5 | 0 | 1 | 3 | documented |
 | Rules, channels, system notifications, purge | customer-facing | 16 | 4 | 0 | 0 | 12 | documented |
 | Pre-processing rules (ingest filters) | customer-facing | 7 | 5 | 0 | 2 | 0 | documented |
-| Dashboards, reports, widgets, view templates, navigation | customer-facing | 12 | 4 | 0 | 7 | 1 | documented |
+| Dashboards, reports, widgets, view templates, navigation | customer-facing | 14 | 6 | 0 | 7 | 1 | documented |
 | Audit log: query, count, TTL, purge, operations | customer-facing (compliance) | 8 | 8 | 0 | 0 | 0 | documented |
 | Log collection bundle (support) | lab-automation | 2 | 0 | 0 | 2 | 0 | documented |
 | Log forwarding (syslog) | customer-facing | 5 | 4 | 0 | 0 | 1 | backend-inventory |
@@ -49,7 +49,7 @@ Sources: `guide-8.0.1` FortiSOAR 8.0.1 API Guide (official, docs.fortinet.com); 
 | Tasks and approvals | customer-facing | 5 | 2 | 0 | 3 | 0 | live-box-docs |
 | System status, statistics, version, feature access | lab-automation | 7 | 4 | 0 | 2 | 1 | documented |
 | Jinja render and validation | lab-automation | 1 | 1 | 0 | 0 | 0 | canonical-docs |
-| **Total** | | **293** | **195** | **1** | **50** | **47** | |
+| **Total** | | **295** | **197** | **1** | **50** | **47** | |
 
 ## Findings and ranked gaps
 
@@ -461,8 +461,10 @@ Generic CRUD on every collection. pyfsr serves it through the generic records(mo
 | `GET /api/3/system_view_templates` | guide-8.0.1 (documented) | covered | `fsr.modules_admin.create_module`, `fsr.modules_admin.create_view_templates`, `fsr.modules_admin.delete_module`, `fsr.modules_admin.discard_staging_draft`, `fsr.modules_admin.get_or_create_module`, `fsr.modules_admin.get_or_create_module_from_metadata`, `fsr.modules_admin.get_view_templates`, `fsr.view_templates.get_default_template`, `fsr.view_templates.get_or_create_template`, `fsr.view_templates.list_templates`, `fsr.view_templates.update_layout`, `fsr.view_templates.widget_types` |  |
 | `GET /api/3/user_view_templates` | live-box-docs (box-verified) | generic | generic: `fsr.alerts.create`, `fsr.alerts.list` |  |
 | `GET /api/3/user_default_templates` | live-box-docs (box-verified) | generic | generic: `fsr.alerts.create`, `fsr.alerts.list` |  |
-| `GET /api/views/1/{name}` | backend-inventory (unverified) | covered | `fsr.app_config.add_navigation_item`, `fsr.app_config.ensure_navigation_item`, `fsr.app_config.find_navigation_item`, `fsr.app_config.get`, `fsr.app_config.get_navigation`, `fsr.app_config.remove_navigation_item`, `fsr.app_config.set_navigation_visibility`, `fsr.app_config.update_navigation`, `fsr.view_templates.create_template`, `fsr.view_templates.get_or_create_template`, `fsr.view_templates.get_template`, `fsr.view_templates.update_template`, `fsr.views.app`, `fsr.views.detail`, `fsr.views.form`, `fsr.views.listing`, `fsr.views.navigation_sections`, `fsr.views.resolve` |  |
+| `GET /api/views/1/{name}` | backend-inventory (unverified) | covered | `fsr.app_config.add_navigation_item`, `fsr.app_config.ensure_navigation_item`, `fsr.app_config.find_navigation_item`, `fsr.app_config.get`, `fsr.app_config.get_navigation`, `fsr.app_config.remove_navigation_item`, `fsr.app_config.set_navigation_visibility`, `fsr.app_config.update_navigation`, `fsr.view_templates.create_template`, `fsr.view_templates.get_or_create_template`, `fsr.view_templates.get_template`, `fsr.view_templates.update_template`, `fsr.views.app`, `fsr.views.detail`, `fsr.views.form`, `fsr.views.grid_columns`, `fsr.views.listing`, `fsr.views.navigation_sections`, `fsr.views.resolve`, `fsr.views.update_grid_columns` |  |
 | `GET /api/3/template/{type}/default` | backend-inventory (unverified) | none | - |  |
+| `GET /api/views/1/grid_columns` | backend-inventory (unverified) | covered | `fsr.view_templates.create_template`, `fsr.view_templates.get_or_create_template`, `fsr.view_templates.get_template`, `fsr.view_templates.update_template`, `fsr.views.grid_columns`, `fsr.views.update_grid_columns` | The signed-in user's saved grid-column configuration: config maps grid ids to column lists whose displayName copies go stale on a module-metadata retitle. Not in the public guide; box-verified GET+PUT on 8.0.1. |
+| `PUT /api/views/1/grid_columns` | backend-inventory (unverified) | covered | `fsr.view_templates.create_template`, `fsr.view_templates.get_or_create_template`, `fsr.view_templates.get_template`, `fsr.view_templates.update_template`, `fsr.views.grid_columns`, `fsr.views.update_grid_columns` | Rewrite the saved grid-column configuration (the fix for a stale displayName after set_field_title). Not in the public guide; box-verified on 8.0.1. |
 
 ### Audit log: query, count, TTL, purge, operations
 

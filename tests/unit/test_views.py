@@ -1,5 +1,7 @@
 """Tests for the system view template (SVT) resolution API."""
 
+import copy
+
 import pytest
 
 from pyfsr.models import SystemViewTemplate
@@ -104,3 +106,55 @@ def test_resolve_returns_typed_svt(mock_client, mock_response, monkeypatch):
     assert svt.uuid == _SVT["uuid"]
     assert svt.isDefault is True
     assert svt["config"] == {"tabs": []}  # dict-compat still works
+
+
+# ------------------------------------------------------- saved grid columns
+
+# Trimmed from a live 8.0.1 GET /api/views/1/grid_columns. One record owned by
+# the signed-in user; config maps grid ids to saved column lists whose
+# ``displayName`` copies go stale when a field is retitled in module metadata
+# (the embedded ``filter.field`` snapshot follows the metadata, the copy does not).
+_GRID = {
+    "uuid": "00000000-0000-4000-8000-000000000001",
+    "type": "gridColumns",
+    "name": "grid_columns",
+    "module": "grid_columns",
+    "owner": "/api/3/people/00000000-0000-4000-8000-000000000002",
+    "config": {
+        "00000000-0000-4000-8000-000000000003": [
+            {"field": "name", "displayName": "Name", "filter": {"field": {"name": "name", "title": "Name"}}},
+            {
+                "field": "dwellTime",
+                "displayName": "Dwell Time (Minutes)",
+                "filter": {"field": {"name": "dwellTime", "title": "Dwell Time (Seconds)"}},
+            },
+        ],
+    },
+}
+
+
+def test_grid_columns_reads_the_record(mock_client, mock_response, monkeypatch):
+    captured = _capture(monkeypatch, mock_response, _GRID)
+    doc = mock_client.views.grid_columns()
+    assert captured["url"].endswith("/api/views/1/grid_columns")
+    assert doc["uuid"] == _GRID["uuid"]
+    assert doc["type"] == "gridColumns"
+
+
+def test_update_grid_columns_puts_fresh_doc_with_new_config(mock_client, mock_response, monkeypatch):
+    captured = _capture(monkeypatch, mock_response, _GRID)
+    config = copy.deepcopy(_GRID["config"])
+    grid = next(iter(config))
+    config[grid][1]["displayName"] = "Dwell Time (Seconds)"
+    doc = mock_client.views.update_grid_columns(config)
+    assert captured["method"] == "PUT"
+    assert captured["url"].endswith("/api/views/1/grid_columns")
+    assert captured["json"]["config"] == config  # the edited config went up verbatim
+    assert captured["json"]["uuid"] == _GRID["uuid"]  # identity re-read fresh, not from the caller
+    assert doc["config"][grid][1]["displayName"] == "Dwell Time (Seconds)"
+
+
+def test_update_grid_columns_rejects_empty_config(mock_client, mock_response, monkeypatch):
+    _capture(monkeypatch, mock_response, _GRID)
+    with pytest.raises(ValueError, match="cannot be empty"):
+        mock_client.views.update_grid_columns({})
