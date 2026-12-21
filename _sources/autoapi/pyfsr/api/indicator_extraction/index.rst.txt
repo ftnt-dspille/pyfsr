@@ -1,0 +1,211 @@
+pyfsr.api.indicator_extraction
+==============================
+
+.. py:module:: pyfsr.api.indicator_extraction
+
+.. autoapi-nested-parse::
+
+   Indicator extraction filters: excluded IOCs and regex patterns per indicator type.
+
+   Accessed as ``client.indicator_extraction``.
+
+   The configuration is one ``keys`` record,
+   ``key == "sfsp-indicator-extraction-configuration"``, whose ``jSONValue`` is a
+   dict keyed by indicator type (``URL``, ``File``, ``Port``, ``Domain``,
+   ``File Hash``, ``CIDR Range``, ``IP Address``, ``Indicator Type Mapping``). Each
+   entry carries ``pattern`` (regex list), ``excludedIOCs`` (list) and flags such
+   as ``applyIOCExtractionFilter``; unknown keys are preserved on write. The
+   separate ``sfsp-indicator-regex-mapping`` record (read-only here) maps each
+   indicator type to its extraction and defang regular expressions.
+
+   Writes read the record, change one list, PUT ``jSONValue`` back, then read it
+   again. A change that is already in place is not written.
+
+   .. rubric:: Example
+
+   >>> client.indicator_extraction.add_excluded_ioc("Domain", "corp.example")  # doctest: +SKIP
+   >>> client.indicator_extraction.get("Domain").excluded_iocs                  # doctest: +SKIP
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.indicator_extraction.EXTRACTION_KEY
+   pyfsr.api.indicator_extraction.REGEX_MAPPING_KEY
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.indicator_extraction.IndicatorType
+   pyfsr.api.indicator_extraction.RegexMapping
+   pyfsr.api.indicator_extraction.IndicatorExtractionAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: EXTRACTION_KEY
+   :value: 'sfsp-indicator-extraction-configuration'
+
+
+.. py:data:: REGEX_MAPPING_KEY
+   :value: 'sfsp-indicator-regex-mapping'
+
+
+.. py:class:: IndicatorType
+
+   One entry of the extraction configuration, typed.
+
+
+   .. py:attribute:: name
+      :type:  str
+
+
+   .. py:attribute:: system
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: pattern
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:attribute:: excluded_iocs
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:attribute:: global_variable
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: is_regex_editable
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: apply_ioc_extraction_filter
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: migrated_from_global_variable
+      :type:  bool
+      :value: False
+
+
+
+.. py:class:: RegexMapping
+
+   One row of ``sfsp-indicator-regex-mapping``.
+
+
+   .. py:attribute:: indicator_type
+      :type:  str
+
+
+   .. py:attribute:: pattern_regx
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: defang_regx
+      :type:  str
+      :value: ''
+
+
+
+.. py:class:: IndicatorExtractionAPI(client: pyfsr.client.FortiSOAR)
+
+   Excluded IOCs and regex patterns of indicator extraction (``client.indicator_extraction``).
+
+
+   .. py:attribute:: client
+
+
+   .. py:method:: config() -> list[IndicatorType]
+
+      Every indicator type in the extraction configuration, typed, in stored order.
+
+      Example::
+
+          for t in client.indicator_extraction.config():
+              print(t.name, len(t.excluded_iocs))
+
+
+
+   .. py:method:: get(indicator_type: str) -> IndicatorType
+
+      One indicator type. Raises ``LookupError`` for an unknown type.
+
+      Example::
+
+          client.indicator_extraction.get("Domain").pattern
+
+
+
+   .. py:method:: regex_mapping() -> list[RegexMapping]
+
+      The ``sfsp-indicator-regex-mapping`` rows (read-only).
+
+      Example::
+
+          client.indicator_extraction.regex_mapping()[0].pattern_regx
+
+
+
+   .. py:method:: add_excluded_ioc(indicator_type: str, value: str) -> IndicatorType
+
+      Exclude ``value`` from extraction for ``indicator_type``. Returns the type read back.
+
+      Example::
+
+          client.indicator_extraction.add_excluded_ioc("Domain", "corp.example")
+
+
+
+   .. py:method:: remove_excluded_ioc(indicator_type: str, value: str) -> IndicatorType
+
+      Stop excluding ``value`` for ``indicator_type``. Returns the type read back.
+
+      Example::
+
+          client.indicator_extraction.remove_excluded_ioc("Domain", "corp.example")
+
+
+
+   .. py:method:: add_pattern(indicator_type: str, pattern: str) -> IndicatorType
+
+      Add a regex ``pattern`` to the extraction patterns of ``indicator_type``.
+
+      Example::
+
+          client.indicator_extraction.add_pattern("URL", "https?://.*")
+
+
+
+   .. py:method:: remove_pattern(indicator_type: str, pattern: str) -> IndicatorType
+
+      Remove a regex ``pattern`` from the extraction patterns of ``indicator_type``.
+
+      Example::
+
+          client.indicator_extraction.remove_pattern("URL", "https?://.*")
+
+
+

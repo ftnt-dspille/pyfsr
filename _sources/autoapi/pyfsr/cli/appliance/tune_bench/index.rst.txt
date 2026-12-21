@@ -1,0 +1,172 @@
+pyfsr.cli.appliance.tune_bench
+==============================
+
+.. py:module:: pyfsr.cli.appliance.tune_bench
+
+.. autoapi-nested-parse::
+
+   ``pyfsr appliance tune bench`` -- load, API and playbook checks, and the UI audit.
+
+   One run:
+
+   1. settings and service state at the start (``tune.read_state``);
+   2. API checks: 20 GETs per endpoint, p50 and p95;
+   3. load (unless ``--no-load``): a burst, then a sustained rate of alerts that carry a
+      run tag. Their names and indicators are real public values, so the box's own on-create
+      playbooks run. A sampler reads the guest over SSH every 30 s.
+   4. drain: wait until the playbook backlog is back to its start level;
+   5. proof: count the alerts' own ``state`` ("Indicator Extracted"), never run history, which
+      the box prunes;
+   6. playbook probe: a CPU loop plus a query, 3 runs in sequence and 6 at once;
+   7. cleanup: hard-delete only the alerts this run created, then the indicators created after
+      the run started with the pool's values, then the probe collection;
+   8. UI audit (``--ui-audit N``, needs ``pyfsr[tune]``);
+   9. settings and service state at the end, then one results JSON.
+
+   Writes are explicit: the CLI requires ``--yes`` unless ``--no-load``.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_bench.API_CHECKS
+   pyfsr.cli.appliance.tune_bench.RUNS_PATH
+   pyfsr.cli.appliance.tune_bench.PROCESSED_STATE
+   pyfsr.cli.appliance.tune_bench.POOL_IPS
+   pyfsr.cli.appliance.tune_bench.POOL_DOMAINS
+   pyfsr.cli.appliance.tune_bench.POOL_VALUES
+   pyfsr.cli.appliance.tune_bench.PROBE_YAML
+   pyfsr.cli.appliance.tune_bench.PHP_LOG
+   pyfsr.cli.appliance.tune_bench.PHP_HIT
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_bench.pct
+   pyfsr.cli.appliance.tune_bench.to_epoch
+   pyfsr.cli.appliance.tune_bench.state_counts
+   pyfsr.cli.appliance.tune_bench.is_own_indicator
+   pyfsr.cli.appliance.tune_bench.alert_body
+   pyfsr.cli.appliance.tune_bench.backlog_drained
+   pyfsr.cli.appliance.tune_bench.parse_sample
+   pyfsr.cli.appliance.tune_bench.run
+
+
+Module Contents
+---------------
+
+.. py:data:: API_CHECKS
+   :type:  dict[str, str]
+
+.. py:data:: RUNS_PATH
+   :value: '/api/wf/api/workflows/?format=json'
+
+
+.. py:data:: PROCESSED_STATE
+   :value: 'Indicator Extracted'
+
+
+.. py:data:: POOL_IPS
+   :value: ['8.8.8.8', '8.8.4.4', '1.1.1.1', '1.0.0.1', '9.9.9.9', '208.67.222.222', '4.2.2.2',...
+
+
+.. py:data:: POOL_DOMAINS
+   :value: ['google.com', 'microsoft.com', 'github.com', 'cloudflare.com', 'wikipedia.org', 'amazon.com',...
+
+
+.. py:data:: POOL_VALUES
+
+.. py:data:: PROBE_YAML
+   :value: Multiline-String
+
+   .. raw:: html
+
+      <details><summary>Show Value</summary>
+
+   .. code-block:: python
+
+      """collection: {collection}
+      description: Tune bench probe (deleted at the end of the run)
+      visible: true
+      playbooks:
+        - name: {name}
+          description: CPU loop then a query
+          steps:
+            - name: Start
+              type: start
+              requires_record: false
+              next: Compute
+            - name: Compute
+              type: code_snippet
+              code: |
+                total = 0
+                i = 0
+                while i < 30000000:
+                    total += i % 7
+                    i += 1
+                print({{"total": total}})
+              next: Query Alerts
+            - name: Query Alerts
+              type: find_record
+              module: alerts
+              filters:
+                - field: name
+                  operator: like
+                  value: "%{tag}%"
+              limit: 5
+              next: Done
+            - name: Done
+              type: end
+      """
+
+   .. raw:: html
+
+      </details>
+
+
+
+.. py:function:: pct(xs: list[float], p: float) -> float | None
+
+.. py:function:: to_epoch(value: Any) -> float | None
+
+   A FortiSOAR timestamp (ISO string or epoch number) as epoch seconds.
+
+
+.. py:function:: state_counts(states: list[Any]) -> dict[str, int]
+
+.. py:function:: is_own_indicator(row: dict[str, Any], start_epoch: float) -> bool
+
+   Created after the run started, and its value is one of the pool's public values.
+
+
+.. py:function:: alert_body(tag: str, i: str, rng: random.Random) -> dict[str, Any]
+
+.. py:function:: backlog_drained(backlog: list[tuple[float, int]], base: int, load_end: float) -> bool
+
+   True once a sample taken at least 30 s after the load ended is back within 2 of the start.
+
+
+.. py:data:: PHP_LOG
+   :value: '/var/log/php-fpm/error.log'
+
+
+.. py:data:: PHP_HIT
+   :value: 'server reached pm.max_children'
+
+
+.. py:function:: parse_sample(out: str) -> dict[str, Any]
+
+   Parse the guest sample script's ``key value...`` lines into one sample.
+
+
+.. py:function:: run(*, transport: pyfsr.cli.appliance.transport.Transport, env_file: str | None, label: str, rate_per_hour: int, minutes: float, burst: int, ui_repeats: int, load: bool, out_dir: str, client: Any = None, ui_runner: collections.abc.Callable[..., dict[str, Any]] | None = None, browser_channel: str | None = None, ui_users: list[int] | None = None, ui_hold_minutes: float = tune_ramp.DEFAULT_HOLD_MINUTES, ui_browsers_per_process: int = tune_ramp.DEFAULT_BROWSERS_PER_PROCESS) -> pathlib.Path
+
+   Execute one bench run and write its results JSON. Returns the file path.
+
+

@@ -1,0 +1,97 @@
+pyfsr.api.memberships
+=====================
+
+.. py:module:: pyfsr.api.memberships
+
+.. autoapi-nested-parse::
+
+   Roles and teams of a user or an appliance: read, add, remove and set.
+
+   FortiSOAR keeps who a principal is allowed to be as two relationship lists on its
+   record: ``roles`` and ``teams``. A user is ``/api/3/people/<uuid>``; an appliance
+   (the "Playbook" engine that runs scheduled playbooks, an access node) is
+   ``/api/3/appliances/<uuid>``. Both are read with ``$relationships=true`` and
+   written with a PUT that carries the **whole** list, so every change here is a
+   read-modify-write: read the current list, compute the new one, write it, then
+   read it back and check the server kept it.
+
+   Guard rails shared by every method:
+
+   - ``add_*`` and ``remove_*`` change only the values named; the rest are kept.
+   - Removing the last role (or team) of a subject is refused unless ``force=True``.
+   - Names are matched case-sensitively. An unknown name fails before anything is
+     written, with the close matches listed.
+   - The result is read back from the box; :class:`~pyfsr.models.MembershipChange` reports what
+     the server now holds, not what was asked for.
+
+   Used by :class:`~pyfsr.api.users.UsersAPI` (``client.users``) and
+   :class:`~pyfsr.api.appliances.ApplianceAPI` (``client.appliances``).
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.memberships.Kind
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.memberships.MembershipVerificationError
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.api.memberships.resolve
+   pyfsr.api.memberships.members
+   pyfsr.api.memberships.change
+
+
+Module Contents
+---------------
+
+.. py:data:: Kind
+
+.. py:exception:: MembershipVerificationError
+
+   Bases: :py:obj:`RuntimeError`
+
+
+   FortiSOAR answered the write but the read-back does not show the change.
+
+   Raised instead of returning a result that would claim a change the box does
+   not hold. ``str(exc)`` names the subject, the field and what was read back.
+
+
+.. py:function:: resolve(client: Any, kind: Kind, items: collections.abc.Iterable[Any], catalog: list[Any] | None = None) -> list[str]
+
+   Turn roles or teams given as names, uuids, IRIs or records into uuids.
+
+   Order is kept and duplicates dropped. Raises ``ValueError`` naming the
+   first value that does not match, before any write happens.
+
+
+.. py:function:: members(client: Any, path: str, kind: Kind) -> list[Any]
+
+   The roles or teams a subject holds, as typed :class:`~pyfsr.models.Role` / :class:`~pyfsr.models.Team` records.
+
+   A uuid on the subject that no longer exists on the box is left out (there is
+   no record to return for it).
+
+
+.. py:function:: change(client: Any, *, subject_kind: Literal['user', 'appliance'], path: str, kind: Kind, add: collections.abc.Iterable[Any] | None = None, remove: collections.abc.Iterable[Any] | None = None, replace: collections.abc.Iterable[Any] | None = None, force: bool = False) -> pyfsr.models._system.MembershipChange
+
+   Read, change, write and read back one roles or teams list of a subject.
+
+   Exactly one of ``add``/``remove`` (either may be given together) or ``replace``
+   may be used. ``replace`` is the whole new list and is what ``set_*`` sends.
+
+

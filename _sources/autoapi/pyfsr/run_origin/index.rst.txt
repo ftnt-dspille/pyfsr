@@ -1,0 +1,86 @@
+pyfsr.run_origin
+================
+
+.. py:module:: pyfsr.run_origin
+
+.. autoapi-nested-parse::
+
+   Classify who or what started a playbook run: a person, the appliance, another playbook, or a schedule.
+
+   The run table does not record the trigger directly, but the row carries enough
+   to tell the common cases apart (live-measured on FortiSOAR 8.0.x):
+
+   - ``user`` is a ``/api/3/people/<uuid>`` when a person started the run (the
+     Execute button, or the API as a user).
+   - ``user`` is a ``/api/3/appliances/<uuid>`` when the appliance fired it: a record
+     create or update. The playbook's trigger step type says which.
+   - ``user`` is empty and ``parent_wf`` is set when another playbook started it.
+   - ``user`` is empty and there is no parent for a cron fire. The run's ``created``
+     lands 0.3-0.6 s after the minute of a tick of an enabled periodic task whose
+     ``kwargs.wf_iri`` is the run's ``template_iri``. The schedule's ``last_run_at``
+     matches the newest such run.
+   - A run resumed from an approval link also has an empty user and no parent. It
+     is not a schedule unless a tick explains it, so the trigger step type is kept
+     and it reads as ``system_trigger`` when that type is a record trigger.
+
+   :func:`classify_run_origin` is pure: it takes the run row, the playbook's trigger
+   step type and the enabled schedules, and makes no calls.
+   :meth:`pyfsr.api.playbooks.PlaybooksAPI.run_origin` and
+   :meth:`~pyfsr.api.playbooks.PlaybooksAPI.run_origins` fetch those inputs.
+
+   .. rubric:: Example
+
+   >>> from pyfsr.run_origin import classify_run_origin
+   >>> classify_run_origin({"user": "/api/3/people/11111111-1111-4111-8111-111111111111"}).kind
+   'person'
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.run_origin.RUN_AFTER_TICK_SECONDS
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.run_origin.classify_run_origin
+
+
+Module Contents
+---------------
+
+.. py:data:: RUN_AFTER_TICK_SECONDS
+   :value: 10
+
+
+.. py:function:: classify_run_origin(run: Any, *, trigger_step_type: str | None = None, schedules: collections.abc.Iterable[Any] | None = None) -> pyfsr.models.RunOrigin
+
+   Say who or what started one playbook run, from its row alone plus the two lookups it needs.
+
+   :param run: the run row (a dict, or a :class:`~pyfsr.models.RunSummary` whose
+               ``extra`` holds the raw record). It needs ``user``, ``parent_wf``,
+               ``created`` and ``template_iri``.
+   :param trigger_step_type: the playbook's trigger ``stepType`` name, such as
+                             ``cybersponse.post_create`` (see
+                             :data:`~pyfsr.api.playbooks.TRIGGER_TYPE_NAMES`). It is only used to
+                             tell a record-trigger run from an unexplained one, and is echoed on the result.
+   :param schedules: the enabled periodic tasks (raw dicts or
+                     :class:`~pyfsr.models.ScheduledTask`). Only needed for a run with no
+                     user and no parent. Pass ``None`` to skip the schedule check.
+
+   :returns: A :class:`~pyfsr.models.RunOrigin` with ``kind`` in ``person``,
+             ``system_trigger``, ``called``, ``schedule`` or ``system``.
+
+   .. rubric:: Example
+
+   >>> from pyfsr.run_origin import classify_run_origin
+   >>> classify_run_origin({"user": "", "parent_wf": "/api/wf/api/workflows/9/"}).parent_pk
+   '9'
+
+

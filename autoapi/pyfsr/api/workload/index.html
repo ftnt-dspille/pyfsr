@@ -1,0 +1,1069 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../../../../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../../../../genindex.html"><link rel="search" title="Search" href="../../../../search.html"><link rel="next" title="pyfsr.models" href="../../models/index.html"><link rel="prev" title="pyfsr.api.workflow_collections" href="../workflow_collections/index.html">
+
+    <link rel="shortcut icon" href="../../../../_static/favicon.svg"><!-- Generated with Sphinx 9.1.0 and Furo 2025.12.19 -->
+        <title>pyfsr.api.workload - pyfsr 0.38.21</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    <link rel="stylesheet" type="text/css" href="../../../../_static/custom.css?v=d01d4edb" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  --color-brand-primary: #c8102e;
+  --color-brand-content: #c8102e;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #ff5a6e;
+  --color-brand-content: #ff5a6e;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #ff5a6e;
+  --color-brand-content: #ff5a6e;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../../../../index.html"><div class="brand">pyfsr 0.38.21</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../../../../index.html">
+  
+  <span class="sidebar-brand-text">pyfsr 0.38.21</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../../../../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../getting-started.html">Getting Started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../packages.html">Three packages, one story</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/authentication.html">Authentication</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/records.html">Working with Records</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/querying.html">Querying</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/errors.html">Errors &amp; Exceptions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/audit.html">Audit trail</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/quiet-notifications.html">Run demos and tests without sending email</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/automation.html">Automation: schedules and notifications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/administration.html">Administration: users, teams, and roles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/module-admin.html">Module Editor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/module-field-schema.html">Module &amp; Field Schema Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/connectors.html">Connectors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/export-import.html">Configuration Export &amp; Import</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/playbook-discovery.html">Finding Playbooks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/playbook-authoring.html">Playbook Authoring &amp; Deployment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/playbook-yaml-reference.html">Playbook YAML Syntax Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/multitenancy.html">Multitenancy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/agent-workflows.html">Agent workflows</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/ai-agents.html">AI &amp; Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/mcp.html">MCP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/appliance-cli.html">Appliance Administration CLI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/appliance-tuning.html">Appliance tuning and sizing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/repo-cli.html">Content Repository CLI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../guides/content-hub-mirror.html">Self-hosted Content Hub mirror</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1 current has-children"><a class="reference internal" href="../../../../reference.html">API Reference</a><input aria-label="Toggle navigation of API Reference" checked="" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../../client/index.html">pyfsr.client</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../records/index.html">pyfsr.records</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../schema/index.html">pyfsr.schema</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../query/index.html">pyfsr.query</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../pagination/index.html">pyfsr.pagination</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../layout/index.html">pyfsr.layout</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../preprocessing/index.html">pyfsr.preprocessing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../fields/index.html">pyfsr.fields</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../config/index.html">pyfsr.config</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../instances/index.html">pyfsr.instances</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../exceptions/index.html">pyfsr.exceptions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../exports/index.html">pyfsr.exports</a></li>
+<li class="toctree-l2 current has-children"><a class="reference internal" href="../index.html">pyfsr.api</a><input aria-label="Toggle navigation of pyfsr.api" checked="" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../actors/index.html">pyfsr.api.actors</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../agent_host/index.html">pyfsr.api.agent_host</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../agents/index.html">pyfsr.api.agents</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../ai/index.html">pyfsr.api.ai</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../alerts/index.html">pyfsr.api.alerts</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api_keys/index.html">pyfsr.api.api_keys</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../api_users/index.html">pyfsr.api.api_users</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../app_config/index.html">pyfsr.api.app_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../app_settings/index.html">pyfsr.api.app_settings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../appliances/index.html">pyfsr.api.appliances</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../attachments/index.html">pyfsr.api.attachments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../audit/index.html">pyfsr.api.audit</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../auth_config/index.html">pyfsr.api.auth_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../base/index.html">pyfsr.api.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../branding/index.html">pyfsr.api.branding</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../comments/index.html">pyfsr.api.comments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../connectors/index.html">pyfsr.api.connectors</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../content_hub/index.html">pyfsr.api.content_hub</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../dashboards/index.html">pyfsr.api.dashboards</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../email_settings/index.html">pyfsr.api.email_settings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../export_config/index.html">pyfsr.api.export_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../export_templates/index.html">pyfsr.api.export_templates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../feeds/index.html">pyfsr.api.feeds</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../health_monitoring/index.html">pyfsr.api.health_monitoring</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../import_config/index.html">pyfsr.api.import_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../incidents/index.html">pyfsr.api.incidents</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../indicator_extraction/index.html">pyfsr.api.indicator_extraction</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../layout_records/index.html">pyfsr.api.layout_records</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../ldap_config/index.html">pyfsr.api.ldap_config</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../log_forwarding/index.html">pyfsr.api.log_forwarding</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../manual_input/index.html">pyfsr.api.manual_input</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../memberships/index.html">pyfsr.api.memberships</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../mitre/index.html">pyfsr.api.mitre</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../modules/index.html">pyfsr.api.modules</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../modules_admin/index.html">pyfsr.api.modules_admin</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../multitenancy/index.html">pyfsr.api.multitenancy</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../native_mcp/index.html">pyfsr.api.native_mcp</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../notifications/index.html">pyfsr.api.notifications</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../password_policy/index.html">pyfsr.api.password_policy</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../picklists/index.html">pyfsr.api.picklists</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../playbooks/index.html">pyfsr.api.playbooks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../proxy/index.html">pyfsr.api.proxy</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../reporting/index.html">pyfsr.api.reporting</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../retention/index.html">pyfsr.api.retention</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../roles/index.html">pyfsr.api.roles</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../routers/index.html">pyfsr.api.routers</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../rules/index.html">pyfsr.api.rules</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../saml/index.html">pyfsr.api.saml</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../saved_filters/index.html">pyfsr.api.saved_filters</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../schedules/index.html">pyfsr.api.schedules</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../search/index.html">pyfsr.api.search</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../sla/index.html">pyfsr.api.sla</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../solution_packs/index.html">pyfsr.api.solution_packs</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../system/index.html">pyfsr.api.system</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../system_queries/index.html">pyfsr.api.system_queries</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../system_settings/index.html">pyfsr.api.system_settings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../tags/index.html">pyfsr.api.tags</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../tasks/index.html">pyfsr.api.tasks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../taxii/index.html">pyfsr.api.taxii</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../teams/index.html">pyfsr.api.teams</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../threat_intel/index.html">pyfsr.api.threat_intel</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../user_settings/index.html">pyfsr.api.user_settings</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../users/index.html">pyfsr.api.users</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../view_templates/index.html">pyfsr.api.view_templates</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../views/index.html">pyfsr.api.views</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../wf_tools/index.html">pyfsr.api.wf_tools</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../widgets/index.html">pyfsr.api.widgets</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../workflow_collections/index.html">pyfsr.api.workflow_collections</a></li>
+<li class="toctree-l3 current current-page"><a class="current reference internal" href="#">pyfsr.api.workload</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../models/index.html">pyfsr.models</a><input aria-label="Toggle navigation of pyfsr.models" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../models/base/index.html">pyfsr.models.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../models/types/index.html">pyfsr.models.types</a></li>
+</ul>
+</li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../auth/index.html">pyfsr.auth</a><input aria-label="Toggle navigation of pyfsr.auth" class="toctree-checkbox" id="toctree-checkbox-4" name="toctree-checkbox-4" role="switch" type="checkbox"/><label for="toctree-checkbox-4"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../auth/api_key/index.html">pyfsr.auth.api_key</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../auth/base/index.html">pyfsr.auth.base</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../auth/guards/index.html">pyfsr.auth.guards</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../auth/no_auth/index.html">pyfsr.auth.no_auth</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../auth/user_pass/index.html">pyfsr.auth.user_pass</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../authoring/index.html">pyfsr.authoring</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../cli/index.html">pyfsr.cli</a><input aria-label="Toggle navigation of pyfsr.cli" class="toctree-checkbox" id="toctree-checkbox-5" name="toctree-checkbox-5" role="switch" type="checkbox"/><label for="toctree-checkbox-5"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/ai_eval/index.html">pyfsr.cli.ai_eval</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/api/index.html">pyfsr.cli.api</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../cli/appliance/index.html">pyfsr.cli.appliance</a><input aria-label="Toggle navigation of pyfsr.cli.appliance" class="toctree-checkbox" id="toctree-checkbox-6" name="toctree-checkbox-6" role="switch" type="checkbox"/><label for="toctree-checkbox-6"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/ai/index.html">pyfsr.cli.appliance.ai</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/certs/index.html">pyfsr.cli.appliance.certs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/content_hub/index.html">pyfsr.cli.appliance.content_hub</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/db/index.html">pyfsr.cli.appliance.db</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/diagnose/index.html">pyfsr.cli.appliance.diagnose</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/doctor/index.html">pyfsr.cli.appliance.doctor</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/es/index.html">pyfsr.cli.appliance.es</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/facts/index.html">pyfsr.cli.appliance.facts</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/ha/index.html">pyfsr.cli.appliance.ha</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/host/index.html">pyfsr.cli.appliance.host</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/info/index.html">pyfsr.cli.appliance.info</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/integrations/index.html">pyfsr.cli.appliance.integrations</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/license/index.html">pyfsr.cli.appliance.license</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/logs/index.html">pyfsr.cli.appliance.logs</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/mq/index.html">pyfsr.cli.appliance.mq</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/php_fpm/index.html">pyfsr.cli.appliance.php_fpm</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/service/index.html">pyfsr.cli.appliance.service</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/transport/index.html">pyfsr.cli.appliance.transport</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune/index.html">pyfsr.cli.appliance.tune</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_above/index.html">pyfsr.cli.appliance.tune_above</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_apply/index.html">pyfsr.cli.appliance.tune_apply</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_bench/index.html">pyfsr.cli.appliance.tune_bench</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_html/index.html">pyfsr.cli.appliance.tune_html</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_model/index.html">pyfsr.cli.appliance.tune_model</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_profiles/index.html">pyfsr.cli.appliance.tune_profiles</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_ramp/index.html">pyfsr.cli.appliance.tune_ramp</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_report/index.html">pyfsr.cli.appliance.tune_report</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_size/index.html">pyfsr.cli.appliance.tune_size</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_size_data/index.html">pyfsr.cli.appliance.tune_size_data</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/tune_ui/index.html">pyfsr.cli.appliance.tune_ui</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../cli/appliance/users/index.html">pyfsr.cli.appliance.users</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/connector/index.html">pyfsr.cli.connector</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/hub/index.html">pyfsr.cli.hub</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/instances/index.html">pyfsr.cli.instances</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/jinja/index.html">pyfsr.cli.jinja</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/llm/index.html">pyfsr.cli.llm</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/mcp_shim/index.html">pyfsr.cli.mcp_shim</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/notifications/index.html">pyfsr.cli.notifications</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/pack/index.html">pyfsr.cli.pack</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/playbook/index.html">pyfsr.cli.playbook</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/repo/index.html">pyfsr.cli.repo</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/schema/index.html">pyfsr.cli.schema</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../cli/widget/index.html">pyfsr.cli.widget</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../api_index/index.html">pyfsr.api_index</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../appliance/index.html">pyfsr.appliance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../repo/index.html">pyfsr.repo</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../content_catalog/index.html">pyfsr.content_catalog</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../connector_dev/index.html">pyfsr.connector_dev</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../widget_dev/index.html">pyfsr.widget_dev</a></li>
+<li class="toctree-l2 has-children"><a class="reference internal" href="../../../../reference-advanced.html">Advanced &amp; internal</a><input aria-label="Toggle navigation of Advanced &amp; internal" class="toctree-checkbox" id="toctree-checkbox-7" name="toctree-checkbox-7" role="switch" type="checkbox"/><label for="toctree-checkbox-7"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../playbook_catalog/index.html">pyfsr.playbook_catalog</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../playbook_lint/index.html">pyfsr.playbook_lint</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../playbook_match/index.html">pyfsr.playbook_match</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../run_origin/index.html">pyfsr.run_origin</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../concurrency/index.html">pyfsr.concurrency</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../jinja_validate/index.html">pyfsr.jinja_validate</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../projection/index.html">pyfsr.projection</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../query_models/index.html">pyfsr.query_models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../field_values/index.html">pyfsr.field_values</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../predicate/index.html">pyfsr.predicate</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../spec/index.html">pyfsr.spec</a></li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../utils/index.html">pyfsr.utils</a><input aria-label="Toggle navigation of pyfsr.utils" class="toctree-checkbox" id="toctree-checkbox-8" name="toctree-checkbox-8" role="switch" type="checkbox"/><label for="toctree-checkbox-8"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../utils/file_operations/index.html">pyfsr.utils.file_operations</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../utils/iri/index.html">pyfsr.utils.iri</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../utils/packtools/index.html">pyfsr.utils.packtools</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../utils/validation/index.html">pyfsr.utils.validation</a></li>
+</ul>
+</li>
+<li class="toctree-l3 has-children"><a class="reference internal" href="../../ai_eval/index.html">pyfsr.ai_eval</a><input aria-label="Toggle navigation of pyfsr.ai_eval" class="toctree-checkbox" id="toctree-checkbox-9" name="toctree-checkbox-9" role="switch" type="checkbox"/><label for="toctree-checkbox-9"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../ai_eval/runner/index.html">pyfsr.ai_eval.runner</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../ai_eval/scenario/index.html">pyfsr.ai_eval.scenario</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../ai_eval/score/index.html">pyfsr.ai_eval.score</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../connector_icon/index.html">pyfsr.connector_icon</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../connector_live/index.html">pyfsr.connector_live</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../reference-models.html">Typed models</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../../../../_sources/autoapi/pyfsr/api/workload/index.rst.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <section id="module-pyfsr.api.workload">
+<span id="pyfsr-api-workload"></span><h1>pyfsr.api.workload<a class="headerlink" href="#module-pyfsr.api.workload" title="Link to this heading">¶</a></h1>
+<p>Workload and shift management: queues, shifts, leave, approvals – <code class="docutils literal notranslate"><span class="pre">client.workload</span></code>.</p>
+<p>FortiSOAR 8.0.1 builds these as ordinary modules (Security Operations &gt; Workflow &amp; Shift
+Management): <code class="docutils literal notranslate"><span class="pre">fsr_queues</span></code>, <code class="docutils literal notranslate"><span class="pre">shifts</span></code>, <code class="docutils literal notranslate"><span class="pre">leave_schedules</span></code> and <code class="docutils literal notranslate"><span class="pre">approvals</span></code>. This API
+speaks the exact payloads the UI wizards save, resolving people, teams and picklist values
+from friendly names.</p>
+<ul class="simple">
+<li><p>A <strong>queue</strong> holds record rules (<code class="docutils literal notranslate"><span class="pre">recordTypeRules</span></code>: record type, create/update event,
+priority, condition), members, a leader and an assignment method (<code class="docutils literal notranslate"><span class="pre">round_robin</span></code>,
+<code class="docutils literal notranslate"><span class="pre">queue_lead</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code>). Shift-based assignment sets <code class="docutils literal notranslate"><span class="pre">requireShift</span></code> and a fallback.</p></li>
+<li><p>A <strong>shift</strong> is one window (<code class="docutils literal notranslate"><span class="pre">startDate</span></code>/<code class="docutils literal notranslate"><span class="pre">endDate</span></code> epoch seconds) with users and a leader.
+The UI’s recurring generator writes one record per occurrence; so does
+<a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.create_shift_series" title="pyfsr.api.workload.WorkloadAPI.create_shift_series"><code class="xref py py-meth docutils literal notranslate"><span class="pre">WorkloadAPI.create_shift_series()</span></code></a>.</p></li>
+<li><p>A <strong>leave schedule</strong> removes an analyst from round robin for a window.</p></li>
+</ul>
+<p>Note: a queue only auto-assigns when the queue engine runs for the module; check on the box
+before relying on routing.</p>
+<section id="classes">
+<h2>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.api.workload.QueueRule" title="pyfsr.api.workload.QueueRule"><code class="xref py py-obj docutils literal notranslate"><span class="pre">QueueRule</span></code></a></p></td>
+<td><p>One queue rule: which records of a module land in the queue.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI" title="pyfsr.api.workload.WorkloadAPI"><code class="xref py py-obj docutils literal notranslate"><span class="pre">WorkloadAPI</span></code></a></p></td>
+<td><p>Queues, shifts, leave and approvals (<code class="docutils literal notranslate"><span class="pre">fsr_queues</span></code>, <code class="docutils literal notranslate"><span class="pre">shifts</span></code>, <code class="docutils literal notranslate"><span class="pre">leave_schedules</span></code>, <code class="docutils literal notranslate"><span class="pre">approvals</span></code>).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="functions">
+<h2>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h2>
+<div class="table-wrapper autosummary longtable docutils container">
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#pyfsr.api.workload.to_epoch_seconds" title="pyfsr.api.workload.to_epoch_seconds"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_epoch_seconds</span></code></a>(value) → float</p></td>
+<td><p>A date as epoch seconds (what shifts, leave and rule end dates store).</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="module-contents">
+<h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="pyfsr.api.workload.to_epoch_seconds">
+<span class="sig-prename descclassname"><span class="pre">pyfsr.api.workload.</span></span><span class="sig-name descname"><span class="pre">to_epoch_seconds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L48"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.to_epoch_seconds" title="Link to this definition">¶</a></dt>
+<dd><p>A date as epoch seconds (what shifts, leave and rule end dates store).</p>
+<p>Accepts epoch seconds, epoch milliseconds, a <code class="docutils literal notranslate"><span class="pre">datetime</span></code> (naive is UTC) or ISO-8601.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">to_epoch_seconds</span><span class="p">(</span><span class="s2">&quot;2026-12-18T08:00:00+00:00&quot;</span><span class="p">)</span>  <span class="c1"># 1797580800.0</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">pyfsr.api.workload.</span></span><span class="sig-name descname"><span class="pre">QueueRule</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record_type</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">priority</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">50</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">event</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'create'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">logic</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'AND'</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">extra</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L70"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule" title="Link to this definition">¶</a></dt>
+<dd><p>One queue rule: which records of a module land in the queue.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>record_type</strong> – module the rule watches (<code class="docutils literal notranslate"><span class="pre">&quot;alerts&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;incidents&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;tasks&quot;</span></code>).</p></li>
+<li><p><strong>name</strong> – rule name (default <code class="docutils literal notranslate"><span class="pre">&quot;&lt;record_type&gt;</span> <span class="pre">rule&quot;</span></code>).</p></li>
+<li><p><strong>priority</strong> – when several queues match, the <strong>lowest</strong> number wins. The wizard’s named
+priorities are in <code class="docutils literal notranslate"><span class="pre">QUEUE_PRIORITIES</span></code> (Very High 10 … Very Low 50, the
+Default queue uses 50); any number 1 to 99 is stored.</p></li>
+<li><p><strong>event</strong> – <code class="docutils literal notranslate"><span class="pre">&quot;create&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;update&quot;</span></code>.</p></li>
+<li><p><strong>condition</strong> – a <a class="reference internal" href="../../preprocessing/index.html#pyfsr.preprocessing.RuleCondition" title="pyfsr.preprocessing.RuleCondition"><code class="xref py py-class docutils literal notranslate"><span class="pre">RuleCondition</span></code></a>-style group is not used here;
+build filters with <a class="reference internal" href="#pyfsr.api.workload.QueueRule.eq" title="pyfsr.api.workload.QueueRule.eq"><code class="xref py py-meth docutils literal notranslate"><span class="pre">eq()</span></code></a> / <a class="reference internal" href="#pyfsr.api.workload.QueueRule.add" title="pyfsr.api.workload.QueueRule.add"><code class="xref py py-meth docutils literal notranslate"><span class="pre">add()</span></code></a>. Picklist values may be friendly names
+(<code class="docutils literal notranslate"><span class="pre">&quot;Critical&quot;</span></code>) and are resolved to IRIs, with <code class="docutils literal notranslate"><span class="pre">type:</span> <span class="pre">&quot;object&quot;</span></code>, on create.</p></li>
+</ul>
+</dd>
+</dl>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">rule</span> <span class="o">=</span> <span class="n">QueueRule</span><span class="p">(</span><span class="s2">&quot;alerts&quot;</span><span class="p">,</span> <span class="n">priority</span><span class="o">=</span><span class="mi">70</span><span class="p">)</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="s2">&quot;severity&quot;</span><span class="p">,</span> <span class="s2">&quot;Critical&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="s2">&quot;source&quot;</span><span class="p">,</span> <span class="s2">&quot;SIEM&quot;</span><span class="p">)</span>
+<span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">create_queue</span><span class="p">(</span><span class="s2">&quot;Critical&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">rule</span><span class="p">],</span> <span class="n">members</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;analyst@example.com&quot;</span><span class="p">])</span>
+</pre></div>
+</div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.record_type">
+<span class="sig-name descname"><span class="pre">record_type</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.record_type" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.name">
+<span class="sig-name descname"><span class="pre">name</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.name" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.priority">
+<span class="sig-name descname"><span class="pre">priority</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">50</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.priority" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.event">
+<span class="sig-name descname"><span class="pre">event</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'create'</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.event" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.logic">
+<span class="sig-name descname"><span class="pre">logic</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">''</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.logic" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.filters">
+<span class="sig-name descname"><span class="pre">filters</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">[]</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.filters" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.extra">
+<span class="sig-name descname"><span class="pre">extra</span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.extra" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.add">
+<span class="sig-name descname"><span class="pre">add</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">field</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">operator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#pyfsr.api.workload.QueueRule" title="pyfsr.api.workload.QueueRule"><span class="pre">QueueRule</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L116"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.add" title="Link to this definition">¶</a></dt>
+<dd><p>Add a filter on <code class="docutils literal notranslate"><span class="pre">field</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.eq">
+<span class="sig-name descname"><span class="pre">eq</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">field</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#pyfsr.api.workload.QueueRule" title="pyfsr.api.workload.QueueRule"><span class="pre">QueueRule</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L121"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.eq" title="Link to this definition">¶</a></dt>
+<dd><p>Field equals <code class="docutils literal notranslate"><span class="pre">value</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.like">
+<span class="sig-name descname"><span class="pre">like</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">field</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#pyfsr.api.workload.QueueRule" title="pyfsr.api.workload.QueueRule"><span class="pre">QueueRule</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L125"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.like" title="Link to this definition">¶</a></dt>
+<dd><p>Field matches <code class="docutils literal notranslate"><span class="pre">value</span></code>. SQL wildcards are required: <code class="docutils literal notranslate"><span class="pre">like</span> <span class="pre">&quot;abc&quot;</span></code> matches nothing, <code class="docutils literal notranslate"><span class="pre">&quot;abc%&quot;</span></code> does.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.QueueRule.to_dict">
+<span class="sig-name descname"><span class="pre">to_dict</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">resolver</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L129"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.QueueRule.to_dict" title="Link to this definition">¶</a></dt>
+<dd><p>The <code class="docutils literal notranslate"><span class="pre">recordTypeRules</span></code> entry. <code class="docutils literal notranslate"><span class="pre">resolver(module,</span> <span class="pre">field,</span> <span class="pre">value)</span></code> maps picklists to IRIs.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">pyfsr.api.workload.</span></span><span class="sig-name descname"><span class="pre">WorkloadAPI</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">client</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="../../client/index.html#pyfsr.client.FortiSOAR" title="pyfsr.client.FortiSOAR"><span class="pre">pyfsr.client.FortiSOAR</span></a></span></em><span class="sig-paren">)</span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L150"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="../base/index.html#pyfsr.api.base.BaseAPI" title="pyfsr.api.base.BaseAPI"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pyfsr.api.base.BaseAPI</span></code></a></p>
+<p>Queues, shifts, leave and approvals (<code class="docutils literal notranslate"><span class="pre">fsr_queues</span></code>, <code class="docutils literal notranslate"><span class="pre">shifts</span></code>, <code class="docutils literal notranslate"><span class="pre">leave_schedules</span></code>, <code class="docutils literal notranslate"><span class="pre">approvals</span></code>).</p>
+<p>Accessed as <code class="docutils literal notranslate"><span class="pre">client.workload</span></code>. Needs CRUD on those modules. Names this API creates are
+yours to prefix; the box does not enforce unique queue names, so <a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.get_queue" title="pyfsr.api.workload.WorkloadAPI.get_queue"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_queue()</span></code></a> fails
+on a duplicate rather than guess.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">w</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span>
+<span class="n">q</span> <span class="o">=</span> <span class="n">w</span><span class="o">.</span><span class="n">create_queue</span><span class="p">(</span><span class="s2">&quot;Phishing&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">QueueRule</span><span class="p">(</span><span class="s2">&quot;alerts&quot;</span><span class="p">)</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="s2">&quot;type&quot;</span><span class="p">,</span> <span class="s2">&quot;Phishing&quot;</span><span class="p">)],</span>
+                   <span class="n">members</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;a@example.com&quot;</span><span class="p">,</span> <span class="s2">&quot;b@example.com&quot;</span><span class="p">],</span> <span class="n">leader</span><span class="o">=</span><span class="s2">&quot;a@example.com&quot;</span><span class="p">)</span>
+<span class="n">w</span><span class="o">.</span><span class="n">create_leave</span><span class="p">(</span><span class="s2">&quot;b@example.com&quot;</span><span class="p">,</span> <span class="s2">&quot;2026-12-24&quot;</span><span class="p">,</span> <span class="s2">&quot;2026-12-26&quot;</span><span class="p">,</span> <span class="n">note</span><span class="o">=</span><span class="s2">&quot;holiday&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.person_iri">
+<span class="sig-name descname"><span class="pre">person_iri</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">person</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L166"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.person_iri" title="Link to this definition">¶</a></dt>
+<dd><p>A People IRI from an IRI, uuid, email address or login ID.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#LookupError" title="(in Python v3.15)"><strong>LookupError</strong></a> – nobody matches.</p>
+</dd>
+</dl>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">iri</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">person_iri</span><span class="p">(</span><span class="s2">&quot;analyst@example.com&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.team_iri">
+<span class="sig-name descname"><span class="pre">team_iri</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">team</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L191"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.team_iri" title="Link to this definition">¶</a></dt>
+<dd><p>A team IRI from an IRI, uuid or team name.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">iri</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">team_iri</span><span class="p">(</span><span class="s2">&quot;SOC Team&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.create_queue">
+<span class="sig-name descname"><span class="pre">create_queue</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">rules</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#pyfsr.api.workload.QueueRule" title="pyfsr.api.workload.QueueRule"><span class="pre">QueueRule</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">members</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">leader</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">method</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'round_robin'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fallback</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'none'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shift_based</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">owner_teams</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">update_record_ownership</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">active</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">description</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L228"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.create_queue" title="Link to this definition">¶</a></dt>
+<dd><p>Create a queue, as the Create New Queue wizard saves it (<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/3/fsr_queues</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>name</strong> – queue name.</p></li>
+<li><p><strong>rules</strong> – <a class="reference internal" href="#pyfsr.api.workload.QueueRule" title="pyfsr.api.workload.QueueRule"><code class="xref py py-class docutils literal notranslate"><span class="pre">QueueRule</span></code></a> objects (or ready <code class="docutils literal notranslate"><span class="pre">recordTypeRules</span></code> dicts).</p></li>
+<li><p><strong>members</strong> – people (IRI, uuid, email or login ID).</p></li>
+<li><p><strong>leader</strong> – the queue lead, a person; also added to <code class="docutils literal notranslate"><span class="pre">members</span></code> when missing.</p></li>
+<li><p><strong>method</strong> – <code class="docutils literal notranslate"><span class="pre">round_robin</span></code>, <code class="docutils literal notranslate"><span class="pre">queue_lead</span></code> or <code class="docutils literal notranslate"><span class="pre">none</span></code> (Assign to Nobody).</p></li>
+<li><p><strong>fallback</strong> – when nobody is eligible: <code class="docutils literal notranslate"><span class="pre">none</span></code>, <code class="docutils literal notranslate"><span class="pre">queue_lead</span></code> or <code class="docutils literal notranslate"><span class="pre">shift_lead</span></code>.</p></li>
+<li><p><strong>shift_based</strong> – only assign to analysts on a current shift (<code class="docutils literal notranslate"><span class="pre">requireShift</span></code>).</p></li>
+<li><p><strong>owner_teams</strong> – teams that own the queue (record ownership).</p></li>
+<li><p><strong>update_record_ownership</strong> – “Update Record Ownership To Match Queue”.</p></li>
+<li><p><strong>active</strong> – enabled. The queue is saved as a non-draft.</p></li>
+</ul>
+</dd>
+</dl>
+<p>Only <code class="docutils literal notranslate"><span class="pre">none</span></code>, <code class="docutils literal notranslate"><span class="pre">queue_lead</span></code> and <code class="docutils literal notranslate"><span class="pre">round_robin</span></code> assign anything; the box stores any
+other string without complaint and the queue then claims records but never assigns
+them, which is why <code class="docutils literal notranslate"><span class="pre">method</span></code> is checked here. Round robin follows membership order and
+ignores workload; a queue edited with a bad value never recovers, so create a new one.
+The engine decides at record creation: existing records stay with their assignee.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The created queue record (dict).</p>
+</dd>
+</dl>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">create_queue</span><span class="p">(</span>
+    <span class="s2">&quot;Night&quot;</span><span class="p">,</span> <span class="p">[</span><span class="n">QueueRule</span><span class="p">(</span><span class="s2">&quot;alerts&quot;</span><span class="p">,</span> <span class="n">priority</span><span class="o">=</span><span class="mi">70</span><span class="p">)</span><span class="o">.</span><span class="n">eq</span><span class="p">(</span><span class="s2">&quot;severity&quot;</span><span class="p">,</span> <span class="s2">&quot;Critical&quot;</span><span class="p">)],</span>
+    <span class="n">members</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;a@example.com&quot;</span><span class="p">],</span> <span class="n">shift_based</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">fallback</span><span class="o">=</span><span class="s2">&quot;shift_lead&quot;</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.list_queues">
+<span class="sig-name descname"><span class="pre">list_queues</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L308"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.list_queues" title="Link to this definition">¶</a></dt>
+<dd><p>Every queue (raw records; <code class="docutils literal notranslate"><span class="pre">members</span></code> and <code class="docutils literal notranslate"><span class="pre">owners</span></code> need <a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.get_queue" title="pyfsr.api.workload.WorkloadAPI.get_queue"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_queue()</span></code></a>).</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">list_queues</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">],</span> <span class="n">q</span><span class="p">[</span><span class="s2">&quot;assignmentMethod&quot;</span><span class="p">])</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.get_queue">
+<span class="sig-name descname"><span class="pre">get_queue</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">queue</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L318"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.get_queue" title="Link to this definition">¶</a></dt>
+<dd><p>One queue with <code class="docutils literal notranslate"><span class="pre">members</span></code>, <code class="docutils literal notranslate"><span class="pre">leader</span></code> and <code class="docutils literal notranslate"><span class="pre">owners</span></code>, by uuid, IRI or exact name.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">q</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">get_queue</span><span class="p">(</span><span class="s2">&quot;Phishing&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">q</span><span class="p">[</span><span class="s2">&quot;assignmentMethod&quot;</span><span class="p">],</span> <span class="n">q</span><span class="p">[</span><span class="s2">&quot;members&quot;</span><span class="p">])</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.update_queue">
+<span class="sig-name descname"><span class="pre">update_queue</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">queue</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">fields</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L329"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.update_queue" title="Link to this definition">¶</a></dt>
+<dd><p>Change queue fields. <code class="docutils literal notranslate"><span class="pre">members</span></code> / <code class="docutils literal notranslate"><span class="pre">leader</span></code> accept friendly person references.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">update_queue</span><span class="p">(</span><span class="s2">&quot;Phishing&quot;</span><span class="p">,</span> <span class="n">members</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;a@example.com&quot;</span><span class="p">],</span> <span class="n">active</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.set_queue_active">
+<span class="sig-name descname"><span class="pre">set_queue_active</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">queue</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">active</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L343"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.set_queue_active" title="Link to this definition">¶</a></dt>
+<dd><p>Enable or disable a queue (a disabled queue assigns nothing).</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">set_queue_active</span><span class="p">(</span><span class="s2">&quot;Phishing&quot;</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.delete_queue">
+<span class="sig-name descname"><span class="pre">delete_queue</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">queue</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L352"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.delete_queue" title="Link to this definition">¶</a></dt>
+<dd><p>Delete a queue by uuid, IRI or exact name.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">delete_queue</span><span class="p">(</span><span class="s2">&quot;Phishing&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.create_shift">
+<span class="sig-name descname"><span class="pre">create_shift</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">users</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">leader</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L362"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.create_shift" title="Link to this definition">¶</a></dt>
+<dd><p>Create one shift window (<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/3/shifts</span></code>).</p>
+<p><code class="docutils literal notranslate"><span class="pre">start</span></code>/<code class="docutils literal notranslate"><span class="pre">end</span></code> take epoch seconds, a <code class="docutils literal notranslate"><span class="pre">datetime</span></code> or ISO-8601. The leader is also
+added to <code class="docutils literal notranslate"><span class="pre">users</span></code> when missing.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">create_shift</span><span class="p">(</span><span class="s2">&quot;Day&quot;</span><span class="p">,</span> <span class="s2">&quot;2026-12-18T08:00:00+00:00&quot;</span><span class="p">,</span> <span class="s2">&quot;2026-12-18T16:00:00+00:00&quot;</span><span class="p">,</span>
+                             <span class="n">users</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;a@example.com&quot;</span><span class="p">],</span> <span class="n">leader</span><span class="o">=</span><span class="s2">&quot;a@example.com&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.create_shift_series">
+<span class="sig-name descname"><span class="pre">create_shift_series</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">start_time</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">hours</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#float" title="(in Python v3.15)"><span class="pre">float</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">weekdays</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">weeks</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">first_day</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tz</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'UTC'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">users</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><span class="pre">Any</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">leader</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L393"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.create_shift_series" title="Link to this definition">¶</a></dt>
+<dd><p>The shift generator: one shift per chosen weekday for <code class="docutils literal notranslate"><span class="pre">weeks</span></code> weeks.</p>
+<p>Mirrors the wizard’s start time, duration, weekdays, timezone and number of weeks;
+each occurrence is a separate shift named <code class="docutils literal notranslate"><span class="pre">&quot;&lt;name&gt;</span> <span class="pre">&lt;YYYY-MM-DD&gt;&quot;</span></code>. A shift that
+crosses midnight is fine (<code class="docutils literal notranslate"><span class="pre">start_time=&quot;22:00&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">hours=8</span></code>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>start_time</strong> – local <code class="docutils literal notranslate"><span class="pre">HH:MM</span></code> in <code class="docutils literal notranslate"><span class="pre">tz</span></code>.</p></li>
+<li><p><strong>weekdays</strong> – any of <code class="docutils literal notranslate"><span class="pre">mon</span></code>..``sun``.</p></li>
+<li><p><strong>first_day</strong> – first date to consider (default today in <code class="docutils literal notranslate"><span class="pre">tz</span></code>).</p></li>
+<li><p><strong>tz</strong> – IANA timezone name.</p></li>
+</ul>
+</dd>
+</dl>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">create_shift_series</span><span class="p">(</span><span class="s2">&quot;Night&quot;</span><span class="p">,</span> <span class="n">start_time</span><span class="o">=</span><span class="s2">&quot;22:00&quot;</span><span class="p">,</span> <span class="n">hours</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span>
+    <span class="n">weekdays</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;mon&quot;</span><span class="p">,</span> <span class="s2">&quot;tue&quot;</span><span class="p">],</span> <span class="n">weeks</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">tz</span><span class="o">=</span><span class="s2">&quot;America/New_York&quot;</span><span class="p">,</span> <span class="n">users</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;a@example.com&quot;</span><span class="p">])</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.list_shifts">
+<span class="sig-name descname"><span class="pre">list_shifts</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L453"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.list_shifts" title="Link to this definition">¶</a></dt>
+<dd><p>Every shift (raw records, without <code class="docutils literal notranslate"><span class="pre">users</span></code>).</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">list_shifts</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">],</span> <span class="n">s</span><span class="p">[</span><span class="s2">&quot;startDate&quot;</span><span class="p">],</span> <span class="n">s</span><span class="p">[</span><span class="s2">&quot;endDate&quot;</span><span class="p">])</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.get_shift">
+<span class="sig-name descname"><span class="pre">get_shift</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">shift</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L463"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.get_shift" title="Link to this definition">¶</a></dt>
+<dd><p>One shift with <code class="docutils literal notranslate"><span class="pre">users</span></code> and <code class="docutils literal notranslate"><span class="pre">leader</span></code>, by uuid, IRI or exact name.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">shift</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">get_shift</span><span class="p">(</span><span class="s2">&quot;Day 2026-12-18&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">shift</span><span class="p">[</span><span class="s2">&quot;users&quot;</span><span class="p">],</span> <span class="n">shift</span><span class="p">[</span><span class="s2">&quot;leader&quot;</span><span class="p">])</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.delete_shift">
+<span class="sig-name descname"><span class="pre">delete_shift</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">shift</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L473"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.delete_shift" title="Link to this definition">¶</a></dt>
+<dd><p>Delete a shift by uuid, IRI or exact name.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">delete_shift</span><span class="p">(</span><span class="s2">&quot;Day 2026-12-18&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.current_shifts">
+<span class="sig-name descname"><span class="pre">current_shifts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">at</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L482"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.current_shifts" title="Link to this definition">¶</a></dt>
+<dd><p>Shifts running at <code class="docutils literal notranslate"><span class="pre">at</span></code> (default now), each with <code class="docutils literal notranslate"><span class="pre">users</span></code> and <code class="docutils literal notranslate"><span class="pre">leader</span></code>.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">current_shifts</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="s2">&quot;name&quot;</span><span class="p">],</span> <span class="n">s</span><span class="p">[</span><span class="s2">&quot;users&quot;</span><span class="p">])</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.create_leave">
+<span class="sig-name descname"><span class="pre">create_leave</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">analyst</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">note</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L494"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.create_leave" title="Link to this definition">¶</a></dt>
+<dd><p>Record leave for an analyst (<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/3/leave_schedules</span></code>).</p>
+<p>An analyst on leave is skipped by round robin for the window.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">create_leave</span><span class="p">(</span><span class="s2">&quot;b@example.com&quot;</span><span class="p">,</span> <span class="s2">&quot;2026-12-24&quot;</span><span class="p">,</span> <span class="s2">&quot;2026-12-26&quot;</span><span class="p">,</span> <span class="n">note</span><span class="o">=</span><span class="s2">&quot;holiday&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.list_leave">
+<span class="sig-name descname"><span class="pre">list_leave</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">analyst</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L511"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.list_leave" title="Link to this definition">¶</a></dt>
+<dd><p>Leave records, optionally only one analyst’s.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">for</span> <span class="n">leave</span> <span class="ow">in</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">list_leave</span><span class="p">(</span><span class="s2">&quot;analyst@example.com&quot;</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">leave</span><span class="p">[</span><span class="s2">&quot;fromDate&quot;</span><span class="p">],</span> <span class="n">leave</span><span class="p">[</span><span class="s2">&quot;toDate&quot;</span><span class="p">])</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.delete_leave">
+<span class="sig-name descname"><span class="pre">delete_leave</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">leave</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L525"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.delete_leave" title="Link to this definition">¶</a></dt>
+<dd><p>Delete a leave record by uuid, IRI or record.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">delete_leave</span><span class="p">(</span><span class="n">leave_uuid</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.on_leave">
+<span class="sig-name descname"><span class="pre">on_leave</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">analyst</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">at</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L534"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.on_leave" title="Link to this definition">¶</a></dt>
+<dd><p>Is <code class="docutils literal notranslate"><span class="pre">analyst</span></code> on leave at <code class="docutils literal notranslate"><span class="pre">at</span></code> (default now)?</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="k">if</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">on_leave</span><span class="p">(</span><span class="s2">&quot;analyst@example.com&quot;</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;skipped by round robin&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.available_analysts">
+<span class="sig-name descname"><span class="pre">available_analysts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">at</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L545"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.available_analysts" title="Link to this definition">¶</a></dt>
+<dd><p>People IRIs on a current shift and not on leave: who round robin can pick.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">available_analysts</span><span class="p">())</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.eligible_members">
+<span class="sig-name descname"><span class="pre">eligible_members</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">queue</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">at</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L562"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.eligible_members" title="Link to this definition">¶</a></dt>
+<dd><p>People IRIs the queue could assign to now: members, minus anyone on leave, and
+(for a shift-based queue) only those on a current shift.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nb">print</span><span class="p">(</span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">eligible_members</span><span class="p">(</span><span class="s2">&quot;Phishing&quot;</span><span class="p">))</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.handover">
+<span class="sig-name descname"><span class="pre">handover</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">from_shift</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">to_shift</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">module</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'alerts'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">assign</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'shift_lead'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">criteria</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">created_since</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">comment</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">assignee_field</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.HandoverResult" title="pyfsr.models.HandoverResult"><span class="pre">pyfsr.models.HandoverResult</span></a></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L580"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.handover" title="Link to this definition">¶</a></dt>
+<dd><p>Initiate a shift handover: move the outgoing shift’s records to the incoming shift.</p>
+<p>The UI’s Shift Management &gt; Initiate Shift Handover has no server endpoint; it
+queries the records assigned to the outgoing shift’s users, bulk-updates only the
+assignee, then saves one comment linked to every reassigned record. This does the
+same. Linked tasks, pending approvals, comments, attachments and indicators are not
+touched (see <a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.reassign_approvals" title="pyfsr.api.workload.WorkloadAPI.reassign_approvals"><code class="xref py py-meth docutils literal notranslate"><span class="pre">reassign_approvals()</span></code></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>from_shift</strong> – shifts (uuid, IRI or name).</p></li>
+<li><p><strong>to_shift</strong> – shifts (uuid, IRI or name).</p></li>
+<li><p><strong>module</strong> – <code class="docutils literal notranslate"><span class="pre">alerts</span></code>, <code class="docutils literal notranslate"><span class="pre">incidents</span></code> or <code class="docutils literal notranslate"><span class="pre">tasks</span></code>.</p></li>
+<li><p><strong>assign</strong> – <code class="docutils literal notranslate"><span class="pre">shift_lead</span></code> (the incoming shift’s leader), <code class="docutils literal notranslate"><span class="pre">round_robin</span></code> (the incoming
+users not on leave, in order) or <code class="docutils literal notranslate"><span class="pre">nobody</span></code>.</p></li>
+<li><p><strong>criteria</strong> – a <a class="reference internal" href="../../query/index.html#pyfsr.query.Query" title="pyfsr.query.Query"><code class="xref py py-class docutils literal notranslate"><span class="pre">Query</span></code></a> that narrows the records, for example
+<code class="docutils literal notranslate"><span class="pre">Query().nin(&quot;status.itemValue&quot;,</span> <span class="pre">[&quot;Closed&quot;])</span></code>.</p></li>
+<li><p><strong>created_since</strong> – only records created after this date.</p></li>
+<li><p><strong>comment</strong> – handover note written once, linked to all reassigned records.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>A <a class="reference internal" href="../../../../reference-models.html#pyfsr.models.HandoverResult" title="pyfsr.models.HandoverResult"><code class="xref py py-class docutils literal notranslate"><span class="pre">HandoverResult</span></code></a> (<code class="docutils literal notranslate"><span class="pre">reassigned</span></code> uuid to assignee IRI, <code class="docutils literal notranslate"><span class="pre">comment</span></code> uuid).</p>
+</dd>
+</dl>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">handover</span><span class="p">(</span><span class="s2">&quot;Day&quot;</span><span class="p">,</span> <span class="s2">&quot;Night&quot;</span><span class="p">,</span> <span class="n">assign</span><span class="o">=</span><span class="s2">&quot;round_robin&quot;</span><span class="p">,</span>
+                         <span class="n">criteria</span><span class="o">=</span><span class="n">Query</span><span class="p">()</span><span class="o">.</span><span class="n">nin</span><span class="p">(</span><span class="s2">&quot;status.itemValue&quot;</span><span class="p">,</span> <span class="p">[</span><span class="s2">&quot;Closed&quot;</span><span class="p">]),</span>
+                         <span class="n">comment</span><span class="o">=</span><span class="s2">&quot;Handover: 3 criticals open, see notes.&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.list_approvals">
+<span class="sig-name descname"><span class="pre">list_approvals</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">assigned_to</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">status</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'Pending'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L661"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.list_approvals" title="Link to this definition">¶</a></dt>
+<dd><p>Approval records (the <code class="docutils literal notranslate"><span class="pre">approvals</span></code> module), by default only <code class="docutils literal notranslate"><span class="pre">Pending</span></code> ones.</p>
+<p>These rows mirror playbook Approval steps; answering one is
+<a class="reference internal" href="../manual_input/index.html#pyfsr.api.manual_input.ManualInputAPI.approve" title="pyfsr.api.manual_input.ManualInputAPI.approve"><code class="xref py py-meth docutils literal notranslate"><span class="pre">approve()</span></code></a> / <code class="docutils literal notranslate"><span class="pre">reject</span></code>.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">pending</span> <span class="o">=</span> <span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">list_approvals</span><span class="p">(</span><span class="n">assigned_to</span><span class="o">=</span><span class="s2">&quot;a@example.com&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="pyfsr.api.workload.WorkloadAPI.reassign_approvals">
+<span class="sig-name descname"><span class="pre">reassign_approvals</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">from_user</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">to_user</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">status</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'Pending'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference internal" href="../../../../reference-models.html#pyfsr.models.BaseRecord" title="pyfsr.models.BaseRecord"><span class="pre">pyfsr.models.BaseRecord</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference external" href="https://github.com/ftnt-dspille/pyfsr/blob/v0.38.21/src/pyfsr/api/workload.py#L679"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pyfsr.api.workload.WorkloadAPI.reassign_approvals" title="Link to this definition">¶</a></dt>
+<dd><p>Move one person’s pending approvals to another (an approval follows the shift).</p>
+<p>Only person-assigned approvals move; team-assigned ones stay with the team.
+Returns the updated approval records.</p>
+<p>Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">client</span><span class="o">.</span><span class="n">workload</span><span class="o">.</span><span class="n">reassign_approvals</span><span class="p">(</span><span class="s2">&quot;night@example.com&quot;</span><span class="p">,</span> <span class="s2">&quot;day@example.com&quot;</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="../../models/index.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">pyfsr.models</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="../workflow_collections/index.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">pyfsr.api.workflow_collections</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2026, Dylan Spille
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/ftnt-dspille/pyfsr" aria-label="GitHub"><svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg></a>
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">pyfsr.api.workload</a><ul>
+<li><a class="reference internal" href="#classes">Classes</a></li>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#pyfsr.api.workload.to_epoch_seconds"><code class="docutils literal notranslate"><span class="pre">to_epoch_seconds()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule"><code class="docutils literal notranslate"><span class="pre">QueueRule</span></code></a><ul>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.record_type"><code class="docutils literal notranslate"><span class="pre">QueueRule.record_type</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.name"><code class="docutils literal notranslate"><span class="pre">QueueRule.name</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.priority"><code class="docutils literal notranslate"><span class="pre">QueueRule.priority</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.event"><code class="docutils literal notranslate"><span class="pre">QueueRule.event</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.logic"><code class="docutils literal notranslate"><span class="pre">QueueRule.logic</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.filters"><code class="docutils literal notranslate"><span class="pre">QueueRule.filters</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.extra"><code class="docutils literal notranslate"><span class="pre">QueueRule.extra</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.add"><code class="docutils literal notranslate"><span class="pre">QueueRule.add()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.eq"><code class="docutils literal notranslate"><span class="pre">QueueRule.eq()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.like"><code class="docutils literal notranslate"><span class="pre">QueueRule.like()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.QueueRule.to_dict"><code class="docutils literal notranslate"><span class="pre">QueueRule.to_dict()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI</span></code></a><ul>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.person_iri"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.person_iri()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.team_iri"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.team_iri()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.create_queue"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.create_queue()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.list_queues"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.list_queues()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.get_queue"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.get_queue()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.update_queue"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.update_queue()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.set_queue_active"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.set_queue_active()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.delete_queue"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.delete_queue()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.create_shift"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.create_shift()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.create_shift_series"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.create_shift_series()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.list_shifts"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.list_shifts()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.get_shift"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.get_shift()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.delete_shift"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.delete_shift()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.current_shifts"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.current_shifts()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.create_leave"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.create_leave()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.list_leave"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.list_leave()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.delete_leave"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.delete_leave()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.on_leave"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.on_leave()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.available_analysts"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.available_analysts()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.eligible_members"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.eligible_members()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.handover"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.handover()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.list_approvals"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.list_approvals()</span></code></a></li>
+<li><a class="reference internal" href="#pyfsr.api.workload.WorkloadAPI.reassign_approvals"><code class="docutils literal notranslate"><span class="pre">WorkloadAPI.reassign_approvals()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../../../../_static/documentation_options.js?v=3a84c6db"></script>
+    <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../../../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../../../_static/copybutton.js?v=fd10adb8"></script>
+    <script src="../../../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

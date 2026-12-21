@@ -1,0 +1,198 @@
+pyfsr.api.retention
+===================
+
+.. py:module:: pyfsr.api.retention
+
+.. autoapi-nested-parse::
+
+   Purge and log-retention settings (System > Configuration > Application Configuration).
+
+   Accessed as ``client.retention``.
+
+   Every setting lives in the root ``system_settings`` ``publicValues`` (read and
+   written through :class:`~pyfsr.api.system_settings.SystemSettingsAPI`). The
+   Application Configuration page maps them as follows (FortiSOAR 8.0.x):
+
+   ================================  =========================================================  =====================
+   Keyword                           publicValues key                                           Unit
+   ================================  =========================================================  =====================
+   playbook_log_purge_enabled        workflow_ttl_config.enabled                                bool
+   playbook_log_purge_days           workflow_ttl_config.ttl                                    days
+   playbook_log_reclaim_enabled      workflow_vacuum_config.enabled                             bool
+   playbook_log_reclaim_frequency    workflow_vacuum_config.ttl (string)                        "0"=Weekly, "1"=Daily
+   completed_log_move_minutes        historical_workflow_config.completed_wf_transfer_interval  minutes
+   failed_log_move_minutes           historical_workflow_config.failed_wf_transfer_interval     minutes
+   audit_log_purge_enabled           auditlog_ttl_config.enabled                                bool
+   audit_log_purge_days              auditlog_ttl_config.ttl                                    days (0 = none)
+   ai_agent_purge_enabled            ai_agent_ttl_config.enabled                                bool
+   ai_agent_purge_days               ai_agent_ttl_config.ttl                                    days (inferred)
+   recycle_bin_purge_enabled         bin_ttl_config.enabled                                     bool
+   recycle_bin_purge_days            bin_ttl_config.ttl                                         days
+   recycle_bin_restrict_hard_delete  bin_ttl_config.restrictHardDelete                          bool
+   playbook_debug_logging            workflow_log_config.debug                                  bool (DEBUG vs INFO)
+   debug_failed_playbooks            workflow_log_config.failed_workflow                        bool
+   allow_playbook_log_override       workflow_log_config.allow_pb_to_override                   bool
+   ================================  =========================================================  =====================
+
+   The two reclaim keywords also drive the schedule the Application Configuration
+   page saves with them. Measured on FortiSOAR 8.0.x (every save PUTs the root record first,
+   then the schedules):
+
+   * ``playbook_log_reclaim_enabled`` writes ``workflow_vacuum_config.enabled`` and
+     the enabled flag of the ``Reclaim Disk Space (Playbook Logs)`` schedule.
+   * ``playbook_log_reclaim_frequency`` writes ``workflow_vacuum_config.ttl`` and the
+     schedule's crontab ``day_of_week``: ``"0"`` (Weekly) is ``0`` (Sunday) at 02:01,
+     ``"1"`` (Daily) is ``*`` at 02:01. The page also stores ``scheduleId`` (the
+     schedule's current token) beside ``ttl`` and ``enabled``, so that is written too.
+   * ``recycle_bin_purge_enabled`` also sets the enabled flag of the
+     ``Recycle Bin Cleanup`` schedule.
+
+   ``"7"`` is stored on some boxes. The page has no option for it (it shows Weekly),
+   so :meth:`RetentionAPI.update` refuses to write anything but ``"0"`` or ``"1"``.
+   A box that already holds ``"7"`` keeps it unless a frequency is given.
+
+   .. rubric:: Example
+
+   >>> client.retention.get().playbook_log_purge_days      # doctest: +SKIP
+   15
+   >>> client.retention.update(playbook_log_purge_days=30) # doctest: +SKIP
+   >>> client.retention.update(playbook_log_reclaim_frequency="1")  # doctest: +SKIP
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.retention.RECLAIM_SCHEDULE
+   pyfsr.api.retention.RECYCLE_BIN_SCHEDULE
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.retention.RetentionSettings
+   pyfsr.api.retention.RetentionAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: RECLAIM_SCHEDULE
+   :value: 'Reclaim Disk Space (Playbook Logs)'
+
+
+.. py:data:: RECYCLE_BIN_SCHEDULE
+   :value: 'Recycle Bin Cleanup'
+
+
+.. py:class:: RetentionSettings
+
+   The purge, log-movement and log-level settings, as stored on the box.
+
+
+   .. py:attribute:: playbook_log_purge_enabled
+      :type:  bool
+
+
+   .. py:attribute:: playbook_log_purge_days
+      :type:  int
+
+
+   .. py:attribute:: playbook_log_reclaim_enabled
+      :type:  bool
+
+
+   .. py:attribute:: playbook_log_reclaim_frequency
+      :type:  str
+
+
+   .. py:attribute:: completed_log_move_minutes
+      :type:  int
+
+
+   .. py:attribute:: failed_log_move_minutes
+      :type:  int
+
+
+   .. py:attribute:: audit_log_purge_enabled
+      :type:  bool
+
+
+   .. py:attribute:: audit_log_purge_days
+      :type:  int
+
+
+   .. py:attribute:: ai_agent_purge_enabled
+      :type:  bool
+
+
+   .. py:attribute:: ai_agent_purge_days
+      :type:  int
+
+
+   .. py:attribute:: recycle_bin_purge_enabled
+      :type:  bool
+
+
+   .. py:attribute:: recycle_bin_purge_days
+      :type:  int
+
+
+   .. py:attribute:: recycle_bin_restrict_hard_delete
+      :type:  bool
+
+
+   .. py:attribute:: playbook_debug_logging
+      :type:  bool
+
+
+   .. py:attribute:: debug_failed_playbooks
+      :type:  bool
+
+
+   .. py:attribute:: allow_playbook_log_override
+      :type:  bool
+
+
+.. py:class:: RetentionAPI(client: pyfsr.client.FortiSOAR)
+
+   Purge and log-retention settings (``client.retention``).
+
+
+   .. py:attribute:: client
+
+
+   .. py:method:: get() -> RetentionSettings
+
+      Read the settings from the root ``system_settings`` record.
+
+      Example::
+
+          client.retention.get().playbook_log_reclaim_frequency  # "0" Weekly, "1" Daily
+
+
+
+   .. py:method:: update(*, playbook_log_purge_enabled: bool | None = None, playbook_log_purge_days: int | None = None, playbook_log_reclaim_enabled: bool | None = None, playbook_log_reclaim_frequency: str | None = None, completed_log_move_minutes: int | None = None, failed_log_move_minutes: int | None = None, audit_log_purge_enabled: bool | None = None, audit_log_purge_days: int | None = None, ai_agent_purge_enabled: bool | None = None, ai_agent_purge_days: int | None = None, recycle_bin_purge_enabled: bool | None = None, recycle_bin_purge_days: int | None = None, recycle_bin_restrict_hard_delete: bool | None = None, playbook_debug_logging: bool | None = None, debug_failed_playbooks: bool | None = None, allow_playbook_log_override: bool | None = None) -> RetentionSettings
+
+      Set the given settings (``None`` leaves a setting as it is), read them back and return them.
+
+      Reclaim settings are written the way the Application Configuration page
+      writes them: the ``workflow_vacuum_config`` setting, then the
+      ``Reclaim Disk Space (Playbook Logs)`` schedule (see the module doc). A
+      recycle-bin enabled flag also sets the ``Recycle Bin Cleanup`` schedule.
+      A value already stored is not written again. Raises ``ValueError`` when
+      nothing is given or a frequency is not ``"0"``/``"1"``, ``TypeError`` for
+      a bad type, and ``RuntimeError`` when a read-back does not hold what was
+      written.
+
+      Example::
+
+          client.retention.update(playbook_log_reclaim_frequency="1")  # Daily
+          client.retention.update(playbook_log_purge_days=30, failed_log_move_minutes=120)
+
+
+

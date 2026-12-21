@@ -1,0 +1,98 @@
+pyfsr.api.app_settings
+======================
+
+.. py:module:: pyfsr.api.app_settings
+
+.. autoapi-nested-parse::
+
+   Playbook recovery (autosave) and comment soft-delete settings.
+
+   Accessed as ``client.app_settings``.
+
+   Both live in the root ``system_settings`` ``publicValues`` (read and written
+   through :class:`~pyfsr.api.system_settings.SystemSettingsAPI`, a deep merge, so
+   sibling keys are kept). Where the UI shows them (FortiSOAR 8.0.x):
+
+   ==============================  ======================================  =========================================
+   Keyword                         publicValues key                         UI
+   ==============================  ======================================  =========================================
+   playbook_autosave_enabled       playbook.autosave                        App Config, "Enable Playbook Recovery"
+   playbook_autosave_seconds       playbook.autosaveTime                    App Config, "Save Drafts Every N Sec."
+   comment_soft_delete             commentModification.softDelete           General, "Soft Delete"
+   ==============================  ======================================  =========================================
+
+   Measured on FortiSOAR 8.0.x: the General page's Save PUTs the whole root record with the
+   new ``commentModification.softDelete``; the Application Configuration page's Save
+   PUTs ``playbook.autosaveTime`` the same way. Both were toggled and restored in one
+   run. ``playbook.autosave`` was read (it matches its checkbox) but not toggled.
+
+   .. rubric:: Example
+
+   >>> client.app_settings.get().playbook_autosave_seconds   # doctest: +SKIP
+   15
+   >>> client.app_settings.update(playbook_autosave_seconds=30)  # doctest: +SKIP
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.app_settings.AppSettings
+   pyfsr.api.app_settings.AppSettingsAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: AppSettings
+
+   Playbook recovery and comment soft-delete settings, as stored on the box.
+
+
+   .. py:attribute:: playbook_autosave_enabled
+      :type:  bool
+
+
+   .. py:attribute:: playbook_autosave_seconds
+      :type:  int
+
+
+   .. py:attribute:: comment_soft_delete
+      :type:  bool
+
+
+.. py:class:: AppSettingsAPI(client: pyfsr.client.FortiSOAR)
+
+   Playbook autosave and comment soft-delete settings (``client.app_settings``).
+
+
+   .. py:attribute:: client
+
+
+   .. py:method:: get() -> AppSettings
+
+      Read the settings from the root ``system_settings`` record.
+
+      Example::
+
+          client.app_settings.get().playbook_autosave_seconds
+
+
+
+   .. py:method:: update(*, playbook_autosave_enabled: bool | None = None, playbook_autosave_seconds: int | None = None, comment_soft_delete: bool | None = None) -> AppSettings
+
+      Set the given settings (``None`` leaves one as it is), read them back and return them.
+
+      A value already stored is not written again. Raises ``ValueError`` when
+      nothing is given or a number is below 1, ``TypeError`` for a bad type, and
+      ``RuntimeError`` when the read-back does not hold what was written.
+
+      Example::
+
+          client.app_settings.update(playbook_autosave_seconds=30)
+          client.app_settings.update(comment_soft_delete=False)
+
+
+

@@ -1,0 +1,256 @@
+pyfsr.cli.appliance.tune_size
+=============================
+
+.. py:module:: pyfsr.cli.appliance.tune_size
+
+.. autoapi-nested-parse::
+
+   Sizing calculator for ``pyfsr appliance tune size``: workload in, box size and settings out.
+
+   Pure, no I/O. Give the workload (alerts per hour, playbooks per alert, concurrent UI users, how
+   long a playbook run takes, retention); get vCPU, RAM, disk and a value for every setting that
+   ``tune profile`` manages, plus the documented FortiSOAR settings it does not manage yet.
+
+   Every number carries its basis:
+
+   - ``measured``: taken from the small-profile bench runs (6 vCPU / 12 GB, Elasticsearch off,
+     100 alerts/hour with about 4 playbooks per alert, and a 10/25 concurrent-user ramp).
+   - ``extrapolated``: a straight-line extension of a measured figure past the range that was run.
+   - ``fortinet``: from the FortiSOAR sizing guide or the administration and playbook guides.
+
+   Outside the measured range (roughly up to 100 alerts/hour and 10 users on one node) treat the
+   result as a starting point and confirm it with ``tune bench``.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_size.USED_MB_AT_SMALL
+   pyfsr.cli.appliance.tune_size.CELERY_WORKER_MB
+   pyfsr.cli.appliance.tune_size.INTEGRATIONS_PROC_MB
+   pyfsr.cli.appliance.tune_size.USER_MB
+   pyfsr.cli.appliance.tune_size.VCPU_BASE
+   pyfsr.cli.appliance.tune_size.VCPU_PER_USER
+   pyfsr.cli.appliance.tune_size.VCPU_PER_BUSY_WORKER
+   pyfsr.cli.appliance.tune_size.CELERY_HEADROOM
+   pyfsr.cli.appliance.tune_size.MEMORY_HEADROOM
+   pyfsr.cli.appliance.tune_size.ES_MB
+   pyfsr.cli.appliance.tune_size.GUIDE_MIN_VCPU
+   pyfsr.cli.appliance.tune_size.GUIDE_MIN_RAM_GB
+   pyfsr.cli.appliance.tune_size.GUIDE_TABLE_TOTAL_GB
+   pyfsr.cli.appliance.tune_size.RUN_LOG_KB
+   pyfsr.cli.appliance.tune_size.AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY
+   pyfsr.cli.appliance.tune_size.OS_AND_APPS_GB
+   pyfsr.cli.appliance.tune_size.DISK_HEADROOM
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_size.Workload
+   pyfsr.cli.appliance.tune_size.Item
+   pyfsr.cli.appliance.tune_size.Sizing
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_size.size
+   pyfsr.cli.appliance.tune_size.render
+
+
+Module Contents
+---------------
+
+.. py:data:: USED_MB_AT_SMALL
+   :value: 9600
+
+
+.. py:data:: CELERY_WORKER_MB
+   :value: 250
+
+
+.. py:data:: INTEGRATIONS_PROC_MB
+   :value: 240
+
+
+.. py:data:: USER_MB
+   :value: 46
+
+
+.. py:data:: VCPU_BASE
+   :value: 1.5
+
+
+.. py:data:: VCPU_PER_USER
+   :value: 0.23
+
+
+.. py:data:: VCPU_PER_BUSY_WORKER
+   :value: 0.25
+
+
+.. py:data:: CELERY_HEADROOM
+   :value: 3.0
+
+
+.. py:data:: MEMORY_HEADROOM
+   :value: 1.2
+
+
+.. py:data:: ES_MB
+   :value: 5000
+
+
+.. py:data:: GUIDE_MIN_VCPU
+   :value: 8
+
+
+.. py:data:: GUIDE_MIN_RAM_GB
+   :value: 32
+
+
+.. py:data:: GUIDE_TABLE_TOTAL_GB
+
+.. py:data:: RUN_LOG_KB
+   :value: 5
+
+
+.. py:data:: AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY
+   :value: 7.0
+
+
+.. py:data:: OS_AND_APPS_GB
+   :value: 40
+
+
+.. py:data:: DISK_HEADROOM
+   :value: 2.0
+
+
+.. py:class:: Workload
+
+   .. py:attribute:: alerts_per_hour
+      :type:  float
+      :value: 100
+
+
+
+   .. py:attribute:: playbooks_per_alert
+      :type:  float
+      :value: 4
+
+
+
+   .. py:attribute:: users
+      :type:  int
+      :value: 5
+
+
+
+   .. py:attribute:: playbook_seconds
+      :type:  float
+      :value: 30
+
+
+
+   .. py:attribute:: alert_days
+      :type:  int
+      :value: 90
+
+
+
+   .. py:attribute:: log_days
+      :type:  int
+      :value: 15
+
+
+
+   .. py:attribute:: audit_days
+      :type:  int
+      :value: 90
+
+
+
+   .. py:attribute:: mb_per_alert
+      :type:  float
+      :value: 0.1
+
+
+
+   .. py:attribute:: elasticsearch
+      :type:  bool
+      :value: False
+
+
+
+.. py:class:: Item
+
+   .. py:attribute:: value
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+   .. py:attribute:: basis
+      :type:  str
+
+
+.. py:class:: Sizing
+
+   .. py:attribute:: workload
+      :type:  Workload
+
+
+   .. py:attribute:: vcpu
+      :type:  Item
+
+
+   .. py:attribute:: ram_gb
+      :type:  Item
+
+
+   .. py:attribute:: disk_gb
+      :type:  Item
+
+
+   .. py:attribute:: fortinet_tier
+      :type:  Item
+
+
+   .. py:attribute:: settings
+      :type:  dict[str, Item]
+
+
+   .. py:attribute:: documented
+      :type:  dict[str, Item]
+
+
+   .. py:attribute:: warnings
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:method:: profile_table() -> dict[str, tuple[str, str]]
+
+      ``key -> (value, reason)`` in the shape ``tune.build_plan`` takes.
+
+
+
+   .. py:method:: as_dict() -> dict[str, Any]
+
+
+.. py:function:: size(w: Workload) -> Sizing
+
+.. py:function:: render(s: Sizing) -> str
+

@@ -1,0 +1,188 @@
+pyfsr.api.email_settings
+========================
+
+.. py:module:: pyfsr.api.email_settings
+
+.. autoapi-nested-parse::
+
+   Outbound e-mail for system notifications (the SMTP side of FortiSOAR).
+
+   FortiSOAR sends its notification e-mail through the *Email Notification*
+   channel (Alerting & Notifications > Notification Channels). That channel's
+   ``config`` names an SMTP connector configuration by ``config`` (its
+   ``config_id`` UUID); the sender and server details are the fields of that
+   SMTP configuration, as the Connectors page edits them:
+
+   * ``host``, ``port``, ``useTLS``, ``timeout``, ``username``, ``password``
+   * ``default_from`` -- the From header, e.g. ``"FortiSOAR SOC <noreply@example.com>"``
+
+   The channel page reads ``GET /rule/api/channel/`` and, in its *Integrations*
+   step, picks the SMTP configuration. Saving the configuration itself goes through
+   ``PUT /api/integration/configuration/{config_id}/``, which is what
+   :meth:`pyfsr.api.connectors.ConnectorsAPI.update_configuration` sends.
+
+   :meth:`EmailSettingsAPI.set` edits the SMTP configuration the channel points at.
+   It does not re-point the channel to another configuration. Passwords are sent
+   only when passed in and are never read back or printed.
+
+   Accessed as ``client.email_settings``.
+
+   Example::
+
+       >>> client.email_settings.get().default_from        # doctest: +SKIP
+       'FortiSOAR SOC <noreply@example.com>'
+       >>> client.email_settings.set(default_from="FortiSOAR <soc@example.com>")  # doctest: +SKIP
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.email_settings.CHANNEL_NAME
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.email_settings.EmailSettings
+   pyfsr.api.email_settings.EmailSettingsAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: CHANNEL_NAME
+   :value: 'Email Notification'
+
+
+.. py:class:: EmailSettings(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   The notification e-mail setup: the channel and the SMTP configuration it uses.
+
+   ``password`` is never part of this model.
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: channel_uuid
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: channel_active
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: smtp_config_id
+      :type:  str
+
+
+   .. py:attribute:: smtp_config_name
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: smtp_config_default
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: host
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: port
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: use_tls
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: timeout
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: username
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: default_from
+      :type:  str
+      :value: ''
+
+
+
+.. py:class:: EmailSettingsAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Read and set the SMTP configuration behind the Email Notification channel.
+
+
+   .. py:method:: get() -> EmailSettings
+
+      Return the channel, the SMTP configuration it points at, and its sender fields.
+
+      :raises ValueError: there is no Email Notification channel, or it has no SMTP configuration.
+
+      Example::
+
+          settings = client.email_settings.get()
+          print(settings.smtp_config_name, settings.default_from)
+
+
+
+   .. py:method:: set(*, default_from: str | None = None, host: str | None = None, port: int | str | None = None, use_tls: bool | None = None, timeout: int | None = None, username: str | None = None, password: str | None = None) -> EmailSettings
+
+      Change fields of the SMTP configuration the Email Notification channel uses.
+
+      Only the arguments you pass change. Nothing is written when the
+      configuration already holds the requested values. A password is sent
+      when given, but cannot be verified, because it is never read back.
+      After the write the configuration is read again and a mismatch raises
+      :class:`RuntimeError`.
+
+      :param default_from: the From header, e.g. ``"FortiSOAR SOC <soc@example.com>"``.
+      :param host: SMTP server host name.
+      :param port: SMTP port (stored as a string, as the Connectors page does).
+      :param use_tls: STARTTLS / TLS on the connection.
+      :param timeout: seconds before the SMTP connection gives up.
+      :param username: SMTP login name.
+      :param password: SMTP password (write-only).
+
+      :raises ValueError: nothing was passed to change.
+      :raises RuntimeError: the read-back does not hold the requested values.
+
+      Example::
+
+          client.email_settings.set(default_from="FortiSOAR SOC <soc@example.com>")
+
+
+

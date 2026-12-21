@@ -1,0 +1,102 @@
+pyfsr.cli.appliance.tune_profiles
+=================================
+
+.. py:module:: pyfsr.cli.appliance.tune_profiles
+
+.. autoapi-nested-parse::
+
+   Tuning data for ``pyfsr appliance tune``: the knobs, the two profiles, and why each value.
+
+   Pure data, no I/O. Each :class:`Setting` names a config file (or ``systemd:<unit>``, resolved to
+   the unit's FragmentPath on the box), a regex whose group 1 is the value, and the systemd unit to
+   restart when it changes. ``PROFILES`` maps each profile to ``key -> (value, reason)``.
+
+   The ``small`` values are the ones measured on a clone of the 8.0.1 box with the workshop load;
+   ``full`` is the stock 8.0.1 configuration.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_profiles.PG_AUTO_CONF
+   pyfsr.cli.appliance.tune_profiles.SETTINGS
+   pyfsr.cli.appliance.tune_profiles.SETTINGS_BY_KEY
+   pyfsr.cli.appliance.tune_profiles.UNIT_ORDER
+   pyfsr.cli.appliance.tune_profiles.SERVICES
+   pyfsr.cli.appliance.tune_profiles.PROFILES
+   pyfsr.cli.appliance.tune_profiles.ES_UNIT
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_profiles.Setting
+
+
+Module Contents
+---------------
+
+.. py:class:: Setting
+
+   .. py:attribute:: key
+      :type:  str
+
+
+   .. py:attribute:: service
+      :type:  str
+
+
+   .. py:attribute:: path
+      :type:  str
+
+
+   .. py:attribute:: pattern
+      :type:  str
+
+
+   .. py:attribute:: unit
+      :type:  str
+
+
+   .. py:attribute:: label
+      :type:  str
+
+
+   .. py:attribute:: override
+      :type:  tuple[str, str] | None
+      :value: None
+
+
+
+.. py:data:: PG_AUTO_CONF
+   :value: '/var/lib/pgsql/16/data/postgresql.auto.conf'
+
+
+.. py:data:: SETTINGS
+   :type:  tuple[Setting, ...]
+
+.. py:data:: SETTINGS_BY_KEY
+   :type:  dict[str, Setting]
+
+.. py:data:: UNIT_ORDER
+   :type:  tuple[str, ...]
+   :value: ('postgresql-16', 'php-fpm', 'uwsgi', 'celeryd', 'fsr-workflow', 'cyops-tomcat', 'fsr-ai-celery')
+
+
+.. py:data:: SERVICES
+   :type:  tuple[str, ...]
+   :value: ('celeryd', 'celerybeatd', 'cyops-tomcat', 'elasticsearch', 'fsr-ai', 'fsr-ai-celery',...
+
+
+.. py:data:: PROFILES
+   :type:  dict[str, dict[str, tuple[str, str]]]
+
+.. py:data:: ES_UNIT
+   :value: 'elasticsearch'
+
+

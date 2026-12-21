@@ -1,0 +1,179 @@
+pyfsr.api.agent_host
+====================
+
+.. py:module:: pyfsr.api.agent_host
+
+.. autoapi-nested-parse::
+
+   Run commands on an access node (agent) host: the stopgap for connector upgrade and uninstall.
+
+   On FortiSOC / FortiSOAR 8.0.1 the tenant cannot upgrade or uninstall a connector on an agent
+   without breaking it (Mantis 1381266 / 1381267). The agent's own ``manage.py`` can, and its
+   ``deleteconnector`` also removes the tenant's per-agent record, so pyfsr reaches the agent over
+   SSH and runs it there. :class:`AgentHost` is that reach: one object per agent, for a Docker agent
+   (``container=``) or a bash/RPM agent (no container).
+
+   .. rubric:: Example
+
+   >>> host = AgentHost.ssh("svc-01.example.com", user="admin", key_path="~/.ssh/id_ed25519",
+   ...                      container="svc01-dm-edge_agent")  # doctest: +SKIP
+   >>> client.agents.upgrade_connector("svc01-dm-edge", name="fortinet-socaas", version="1.1.11",
+   ...                                 host=host)  # doctest: +SKIP
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.agent_host.INSTALL_DIR
+   pyfsr.api.agent_host.CONNECTORS_DIR
+   pyfsr.api.agent_host.AGENT_SERVICE
+   pyfsr.api.agent_host.AGENT_USER
+
+
+Exceptions
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.agent_host.AgentHostError
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.agent_host.AgentHost
+
+
+Module Contents
+---------------
+
+.. py:data:: INSTALL_DIR
+   :value: '/opt/cyops-integrations/integrations'
+
+
+.. py:data:: CONNECTORS_DIR
+   :value: '/opt/cyops/configs/integrations/connectors'
+
+
+.. py:data:: AGENT_SERVICE
+   :value: 'cyops-integrations-agent'
+
+
+.. py:data:: AGENT_USER
+   :value: 'fortisoar'
+
+
+.. py:exception:: AgentHostError
+
+   Bases: :py:obj:`pyfsr.cli.appliance.transport.TransportError`
+
+
+   A command on the agent host failed, or did not do what it should.
+
+
+.. py:class:: AgentHost
+
+   How to run commands inside one agent: over a transport, and inside its container if it has one.
+
+   ``container`` names the Docker container of a Docker agent (commands go through ``docker exec``);
+   leave it ``None`` for a bash/RPM agent, whose commands run on the transport's host directly.
+   ``sudo`` is whether the transport needs ``sudo`` for ``docker`` / the ``fortisoar`` user; the
+   default (``None``) is yes unless the transport logs in as root.
+
+
+   .. py:attribute:: transport
+      :type:  pyfsr.cli.appliance.transport.Transport
+
+
+   .. py:attribute:: container
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: sudo
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: install_dir
+      :type:  str
+      :value: '/opt/cyops-integrations/integrations'
+
+
+
+   .. py:attribute:: connectors_dir
+      :type:  str
+      :value: '/opt/cyops/configs/integrations/connectors'
+
+
+
+   .. py:method:: ssh(host: str, *, user: str = 'root', password: str | None = None, key_path: str | None = None, port: int = 22, sudo_password: str | None = None, container: str | None = None, ssh_jump: str | None = None, insecure_skip_host_key_check: bool = False, sudo: bool | None = None) -> AgentHost
+      :classmethod:
+
+
+      An agent reached over SSH (``host`` is the machine that runs the agent or its Docker container).
+
+
+
+   .. py:property:: label
+      :type: str
+
+
+
+   .. py:method:: run(command: str, *, timeout: float = 300.0, input_text: str | None = None) -> pyfsr.cli.appliance.transport.CommandResult
+
+      Run a shell ``command`` as the agent's ``fortisoar`` user and return the result (no raise).
+
+
+
+   .. py:method:: manage(*args: str, timeout: float = 300.0) -> pyfsr.cli.appliance.transport.CommandResult
+
+      ``manage.py <args>`` in the agent's integrations directory (the agent's own admin commands).
+
+
+
+   .. py:method:: connector_dir(name: str, version: str) -> str
+
+      Where the agent keeps one connector version's files.
+
+
+
+   .. py:method:: has_connector(name: str, version: str) -> bool
+
+      True when the agent holds ``name`` ``version`` on disk.
+
+
+
+   .. py:method:: delete_connector(name: str, version: str) -> str
+
+      ``manage.py deleteconnector``: remove one connector version from the agent AND the tenant's record of it.
+
+      Raises :class:`AgentHostError` unless the agent says it deleted it. Returns the agent's output.
+
+
+
+   .. py:method:: restart_agent() -> None
+
+      Restart the agent service so it reloads connector code.
+
+
+
+   .. py:method:: read_info(name: str, version: str) -> dict
+
+      The connector's ``info.json`` as the agent holds it.
+
+
+
+   .. py:method:: put_files(name: str, version: str, files: dict[str, bytes]) -> list[str]
+
+      Write ``files`` (relative path -> bytes) into the agent's folder for one connector version.
+
+
+
