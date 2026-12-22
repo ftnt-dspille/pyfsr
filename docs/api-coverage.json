@@ -546,6 +546,7 @@
         "fsr.modules_admin.publish",
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
+        "fsr.modules_admin.set_field_title",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
         "fsr.modules_admin.set_ownable",
@@ -948,6 +949,7 @@
         "fsr.modules_admin.publish",
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
+        "fsr.modules_admin.set_field_title",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
         "fsr.modules_admin.set_ownable",
@@ -1301,6 +1303,7 @@
         "fsr.modules_admin.publish",
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
+        "fsr.modules_admin.set_field_title",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
         "fsr.modules_admin.set_ownable",
@@ -1577,6 +1580,7 @@
         "fsr.modules_admin.publish",
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
+        "fsr.modules_admin.set_field_title",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
         "fsr.modules_admin.set_ownable",
@@ -1854,6 +1858,7 @@
         "fsr.modules_admin.publish",
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
+        "fsr.modules_admin.set_field_title",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
         "fsr.modules_admin.set_ownable",
@@ -2131,6 +2136,7 @@
         "fsr.modules_admin.publish",
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
+        "fsr.modules_admin.set_field_title",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
         "fsr.modules_admin.set_ownable",
@@ -3298,6 +3304,7 @@
         "fsr.modules_admin.publish",
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
+        "fsr.modules_admin.set_field_title",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
         "fsr.modules_admin.set_ownable",
@@ -4084,6 +4091,7 @@
         "fsr.modules_admin.publish",
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
+        "fsr.modules_admin.set_field_title",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
         "fsr.modules_admin.set_ownable"
@@ -4293,6 +4301,7 @@
         "fsr.modules_admin.publish",
         "fsr.modules_admin.remove_field",
         "fsr.modules_admin.reverse_field",
+        "fsr.modules_admin.set_field_title",
         "fsr.modules_admin.set_field_type",
         "fsr.modules_admin.set_module_settings",
         "fsr.modules_admin.set_ownable",
@@ -13568,6 +13577,13 @@
     "fsr.modules_admin.scope_field_to_teams": {
       "paths": [],
       "summary": "Restrict a People lookup/relationship ``field``'s pickable users to members of ``teams``."
+    },
+    "fsr.modules_admin.set_field_title": {
+      "paths": [
+        "/api/3/staging_model_metadatas",
+        "/api/3/staging_model_metadatas/*"
+      ],
+      "summary": "Change a staged field's display title (the label users see), keeping its data."
     },
     "fsr.modules_admin.set_field_type": {
       "paths": [

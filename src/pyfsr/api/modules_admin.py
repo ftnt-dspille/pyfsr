@@ -2414,6 +2414,31 @@ class ModulesAdminAPI(BaseAPI):
         attr["formType"] = form_type or db_type
         return StagingModelMetadata.model_validate(self._put_attributes(mod, mod["attributes"]))
 
+    def set_field_title(self, module: str, field: str, title: str) -> StagingModelMetadata:
+        """Change a staged field's display title (the label users see), keeping its data.
+
+        Sets ``descriptions.singular`` (and ``title`` when the attribute carries one). The field's
+        name, type and stored values are untouched, unlike remove_field plus add_field. Edits go
+        through a PUT of the staging record's attributes. Change is staged until :meth:`publish`.
+
+        Example::
+
+            client.modules_admin.set_field_title("incidents", "dwellTime", "Dwell (Seconds)")  # staged
+        """
+        if not title or not title.strip():
+            raise ValueError("title must be a non-empty string")
+        mod = self._get_staging_raw(module)
+        if not mod:
+            raise ValueError(f"module {module!r} not found in staging")
+        attr = next((a for a in mod.get("attributes", []) if a.get("name") == field), None)
+        if attr is None:
+            raise ValueError(f"field {field!r} not found on module {module!r}")
+        desc = attr.get("descriptions")
+        attr["descriptions"] = {**(desc if isinstance(desc, dict) else {}), "singular": title}
+        if "title" in attr:
+            attr["title"] = title
+        return StagingModelMetadata.model_validate(self._put_attributes(mod, mod["attributes"]))
+
     def remove_field(self, module: str, field: str, *, missing_ok: bool = False) -> StagingModelMetadata:
         """Remove a field from ``module`` in **staging** (staged until :meth:`publish`).
 
