@@ -238,6 +238,30 @@ replays a captured `/api/query/alerts` page):
 ['Response Capture Test Alert']
 ```
 
+## Listing records without the query DSL
+
+`list()` fetches one page of a module **unfiltered** (`GET /api/3/<module>`) --
+filtering belongs to `query()`/`filter()` above. The GET endpoint does accept
+its own lightweight filter grammar as plain query params, `field$op=value`
+(AND-only, `eq` is the default operator, and `like` is SQL LIKE: explicit `%`
+wildcards with the value lowercased):
+
+```python
+# GET-native filters travel through params=
+page = client.records("incidents").list(params={"name$like": "%case-000%"})
+
+# several parts are ANDed; association paths use dots
+page = client.records("alerts").list(params={"severity.itemValue$in": "high,critical"})
+```
+
+There is **no `$filter` parameter** on this endpoint: a string filter sent as
+`params={"$filter": "name like 'CASE-000%'"}` is silently ignored by the
+appliance (every row comes back, live-verified on 8.0.x -- even
+`uuid eq <a real uuid>` matches everything). pyfsr refuses that param instead
+of passing the trap through, and points at the two working filters
+(`query()`/`filter()` with a {class}`~pyfsr.query.Query`, or the
+`field$op=value` grammar above).
+
 ## Streaming all results with `iterate()`
 
 For processing more records than fit on one page, `iterate()` pages automatically:

@@ -124,6 +124,46 @@ def test_list_sets_limit_and_page():
     assert client.calls[0] == ("GET", "/api/3/alerts", {"$limit": 10, "$page": 2}, None)
 
 
+def test_list_refuses_a_dollar_filter_param():
+    """GET /api/3/<module> has no $filter parameter: the appliance silently
+    ignores it (live-verified: even "uuid eq <a real uuid>" returns every row).
+    pyfsr refuses it instead of passing through a silent false result."""
+    client = FakeClient({"/api/3/incidents": {"hydra:member": [], "hydra:totalItems": 0}})
+    with pytest.raises(ValueError, match=r"no \$filter parameter"):
+        RecordSet(client, "incidents").list(params={"$filter": "name like 'CASE-000%'"})
+    assert client.calls == []  # refused before anything reached the wire
+
+
+def test_list_accepts_the_get_native_field_op_params():
+    """The GET-native URL-param grammar (field$op=value) passes through."""
+    client = FakeClient({"/api/3/incidents": {"hydra:member": [], "hydra:totalItems": 0}})
+    RecordSet(client, "incidents").list(params={"name$like": "%case-000%"})
+    assert client.calls[0][2]["name$like"] == "%case-000%"
+
+
+def test_record_module_list_refuses_a_dollar_filter_param():
+    from pyfsr.api._record_module import RecordModuleAPI
+
+    class _M(RecordModuleAPI):
+        module = "incidents"
+
+    client = FakeClient()
+    client.picklists = _NoopPicklists()
+    with pytest.raises(ValueError, match=r"no \$filter parameter"):
+        _M(client).list(params={"$filter": "name like 'CASE-000%'"})
+    assert client.calls == []
+
+
+def test_refuse_get_filter_message_names_the_working_alternatives():
+    from pyfsr.records import refuse_get_filter
+
+    with pytest.raises(ValueError, match="Query\\(\\)") as exc:
+        refuse_get_filter({"$filter": "x"}, "incidents")
+    msg = str(exc.value)
+    assert "query(" in msg  # the POST DSL surface
+    assert "name$like" in msg  # the GET-native grammar
+
+
 def test_search_adds_search_param():
     client = FakeClient()
     RecordSet(client, "alerts").search("malware", limit=5)

@@ -13,6 +13,7 @@ from typing import Any
 
 from ..models import HydraCollection, model_for
 from ..models.base import BaseRecord
+from ..records import refuse_get_filter
 from ..utils.iri import module_from_iri as _module_from_iri
 from .base import BaseAPI
 
@@ -102,6 +103,12 @@ class RecordModuleAPI(BaseAPI):
         Picklist fields come back as friendly values (``"High"``) by default;
         pass ``resolve_picklists=False`` to keep the raw picklist IRIs.
 
+        ``params`` may carry the GET-native URL-param filters (``field$op=value``,
+        AND-only -- e.g. ``{"severity.itemValue$in": "high,critical"}``). A
+        ``$filter`` param is refused: ``GET /api/3/<module>`` has no such
+        parameter and would silently ignore it -- filter through
+        ``client.records(module).query(Query()...)`` (the POST DSL) instead.
+
         Returns a typed, dict-compatible :class:`~pyfsr.models.HydraCollection`
         envelope parsed with the module's own model (``page.members`` are
         :class:`~pyfsr.models.BaseRecord` rows, ``page.total_items`` the match
@@ -116,6 +123,7 @@ class RecordModuleAPI(BaseAPI):
             for incident in page["hydra:member"]:
                 print(incident["name"])
         """
+        refuse_get_filter(params, self.module)
         resp = self.client.get(f"/api/3/{self.module}", params=params)
         if resolve_picklists and isinstance(resp, dict):
             members = resp.get("hydra:member")
