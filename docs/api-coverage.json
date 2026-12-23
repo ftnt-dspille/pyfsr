@@ -610,10 +610,12 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.set_step_config",
         "fsr.playbooks.set_step_timeout",
         "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
+        "fsr.playbooks.update_step_arguments",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.playbooks.wait_for_run",
@@ -1013,10 +1015,12 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.set_step_config",
         "fsr.playbooks.set_step_timeout",
         "fsr.playbooks.tags",
         "fsr.playbooks.trigger",
         "fsr.playbooks.update",
+        "fsr.playbooks.update_step_arguments",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.playbooks.wait_for_run",
@@ -1337,10 +1341,12 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.set_step_config",
         "fsr.playbooks.set_step_timeout",
         "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
+        "fsr.playbooks.update_step_arguments",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
@@ -1614,10 +1620,12 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.set_step_config",
         "fsr.playbooks.set_step_timeout",
         "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
+        "fsr.playbooks.update_step_arguments",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
@@ -1892,10 +1900,12 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.set_step_config",
         "fsr.playbooks.set_step_timeout",
         "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
+        "fsr.playbooks.update_step_arguments",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
@@ -2170,10 +2180,12 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.set_step_config",
         "fsr.playbooks.set_step_timeout",
         "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
+        "fsr.playbooks.update_step_arguments",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
@@ -3338,10 +3350,12 @@
         "fsr.playbooks.run_origin",
         "fsr.playbooks.run_origins",
         "fsr.playbooks.search_executions",
+        "fsr.playbooks.set_step_config",
         "fsr.playbooks.set_step_timeout",
         "fsr.playbooks.tags",
         "fsr.playbooks.terminate",
         "fsr.playbooks.update",
+        "fsr.playbooks.update_step_arguments",
         "fsr.playbooks.upsert_playbooks",
         "fsr.playbooks.validate_jinja",
         "fsr.proxy.clear",
@@ -5444,7 +5458,9 @@
       "confidence": "box-verified",
       "pyfsr_methods": [
         "fsr.playbooks.clear_step_timeout",
-        "fsr.playbooks.set_step_timeout"
+        "fsr.playbooks.set_step_config",
+        "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.update_step_arguments"
       ],
       "pyfsr_generic": [
         "fsr.alerts.create",
@@ -5503,7 +5519,9 @@
       "confidence": "box-verified",
       "pyfsr_methods": [
         "fsr.playbooks.clear_step_timeout",
-        "fsr.playbooks.set_step_timeout"
+        "fsr.playbooks.set_step_config",
+        "fsr.playbooks.set_step_timeout",
+        "fsr.playbooks.update_step_arguments"
       ],
       "pyfsr_generic": [
         "fsr.alerts.delete",
@@ -14968,6 +14986,14 @@
       ],
       "summary": "Search playbook execution history with human-friendly filters."
     },
+    "fsr.playbooks.set_step_config": {
+      "paths": [
+        "/api",
+        "/api/3/workflow_steps",
+        "/api/3/workflow_steps/*"
+      ],
+      "summary": "Pin or clear a connector step's configuration."
+    },
     "fsr.playbooks.set_step_timeout": {
       "paths": [
         "/api",
@@ -15054,6 +15080,14 @@
         "/api/wf/api/manual-wf-input/*"
       ],
       "summary": "Update a manual-input record (``PUT .../manual-wf-input/{pk}/``)."
+    },
+    "fsr.playbooks.update_step_arguments": {
+      "paths": [
+        "/api",
+        "/api/3/workflow_steps",
+        "/api/3/workflow_steps/*"
+      ],
+      "summary": "Change keys inside a step's ``arguments`` (read-modify-write of the whole object)."
     },
     "fsr.playbooks.upsert_playbooks": {
       "paths": [
