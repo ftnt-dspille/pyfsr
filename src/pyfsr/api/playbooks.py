@@ -27,7 +27,7 @@ import re
 import time
 import urllib.parse
 import warnings
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 from uuid import uuid4 as _uuid4
 
@@ -1416,6 +1416,44 @@ class PlaybooksAPI(BaseAPI):
             )
         return self._put_step_timeout(step, {"operation_timeout": operation_timeout, "retry": retry})
 
+    def update_step_arguments(self, step: str, *, remove: Sequence[str] = (), **set_: Any) -> WorkflowStep:
+        """Change keys inside a step's ``arguments`` (read-modify-write of the whole object).
+
+        The appliance stores ``arguments`` wholesale, so this sends the full
+        object back with the requested keys changed: values in ``set_`` are
+        written, names in ``remove`` are deleted (e.g. ``remove=("config",)``
+        clears a configuration pin -- see :meth:`set_step_config` for the
+        friendlier form of that one case).
+
+        Args:
+            step: step uuid or ``/api/3/workflow_steps/<uuid>`` IRI.
+            remove: argument keys to delete.
+            **set_: argument keys to set.
+
+        Returns:
+            The updated step record, as a typed :class:`~pyfsr.models.WorkflowStep`
+            (dict-compatible).
+
+        Example::
+
+            client.playbooks.update_step_arguments(
+                "<step-uuid>", connector="microsoft-sharepoint-v2", version="5.0.1", remove=("config",))
+        """
+        step_uuid = uuid_from_iri(step) if "/" in step else step
+        step_uuid = _require_uuid(step_uuid, "update_step_arguments")
+        # pyfsr-gap: no public method edits arbitrary step arguments (connector
+        # rebinds, param tweaks); mirrors _put_step_timeout's read-modify-write.
+        current = self.client.get(f"/api/3/workflow_steps/{step_uuid}")  # pyfsr-gap: generic step arguments update
+        args = dict((current or {}).get("arguments") or {})
+        for k in remove:
+            args.pop(k, None)
+        args.update(set_)
+        resp = self.client.put(
+            f"/api/3/workflow_steps/{step_uuid}", data={"arguments": args}
+        )  # pyfsr-gap: generic step arguments update
+        assert isinstance(resp, dict)
+        return WorkflowStep(**resp)
+
     def clear_step_timeout(self, step: str) -> WorkflowStep:
         """Remove a step's timeout/retry option (back to the connector's own timeout).
 
@@ -1428,6 +1466,46 @@ class PlaybooksAPI(BaseAPI):
             client.playbooks.clear_step_timeout("<step-uuid>")  # back to the connector's own timeout
         """
         return self._put_step_timeout(step, None)
+
+    def set_step_config(self, step: str, config: str | None) -> WorkflowStep:
+        """Pin or clear a connector step's configuration.
+
+        ``config=None`` clears the pin so the step follows the connector's
+        **default** configuration -- what the designer saves when no
+        configuration is selected in the step panel. A configuration uuid (or
+        IRI) pins the step to that exact configuration; a pinned step ignores
+        later default switches (config switching for rehearsals, config
+        recreation after a delete), which is rarely what unattended automation
+        wants.
+
+        Args:
+            step: step uuid or ``/api/3/workflow_steps/<uuid>`` IRI.
+            config: configuration uuid/IRI to pin, or ``None`` to clear the pin.
+
+        Returns:
+            The updated step record, as a typed :class:`~pyfsr.models.WorkflowStep`
+            (dict-compatible).
+
+        Example::
+
+            client.playbooks.set_step_config("<step-uuid>", None)          # follow the default
+            client.playbooks.set_step_config("<step-uuid>", "<config-uuid>")  # pin
+        """
+        step_uuid = uuid_from_iri(step) if "/" in step else step
+        step_uuid = _require_uuid(step_uuid, "set_step_config")
+        # pyfsr-gap: no public method updates a step's pinned configuration; the
+        # read-modify-write below mirrors _put_step_timeout's sanctioned pattern.
+        current = self.client.get(f"/api/3/workflow_steps/{step_uuid}")  # pyfsr-gap: step config pin/clear
+        args = dict((current or {}).get("arguments") or {})
+        if config is None:
+            args.pop("config", None)
+        else:
+            args["config"] = config
+        resp = self.client.put(
+            f"/api/3/workflow_steps/{step_uuid}", data={"arguments": args}
+        )  # pyfsr-gap: step config pin/clear
+        assert isinstance(resp, dict)
+        return WorkflowStep(**resp)
 
     def _put_step_timeout(self, step: str, timeout: dict[str, int] | None) -> WorkflowStep:
         step_uuid = uuid_from_iri(step) if "/" in step else step
