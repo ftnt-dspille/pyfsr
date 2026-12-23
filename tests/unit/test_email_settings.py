@@ -39,7 +39,7 @@ class _Connectors:
     def list_configurations(self, *, page=1, **_):
         return [self.row] if page == 1 else []
 
-    def update_configuration(self, connector, config_id, config, *, name, default=False, **kw):
+    def update_configuration(self, connector, config_id, config, *, name, default=None, **kw):
         assert connector == "smtp" and config_id == _CFG_ID and name == "resend" and default is True
         self.updates.append(dict(config))
         if not self.refuse:

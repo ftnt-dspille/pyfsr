@@ -2956,7 +2956,12 @@ class ConnectorsAPI(BaseAPI):
                 connector is configured (``resolve_version`` only sees
                 already-configured connectors). If invalid, the appliance falls
                 back to the latest installed version.
-            default: mark this the connector's default configuration.
+            default: mark this the connector's default configuration. Mind the
+                ``config_id`` case below: the write replaces the whole row, so
+                ``default=False`` (the default) on an existing row's id CLEARS
+                its default flag -- for a plain update that keeps the flag, use
+                :meth:`update_configuration` (whose ``default=None`` preserves
+                it) or :meth:`upsert_configuration`.
             config_id: reuse a specific UUID -- passing an existing config's id
                 **updates** that configuration instead of creating a new one
                 (the endpoint upserts on ``config_id``); omit to mint a new one.
@@ -3113,7 +3118,7 @@ class ConnectorsAPI(BaseAPI):
         *,
         name: str,
         version: str | None = None,
-        default: bool = False,
+        default: bool | None = None,
         agent: str | None = None,
         teams: list[str] | None = None,
         allow_public: bool = False,
@@ -3148,7 +3153,15 @@ class ConnectorsAPI(BaseAPI):
             config: the new connector configuration field values.
             name: the configuration's label.
             version: connector version (resolved if omitted).
-            default: mark this the connector's default configuration.
+            default: ``True`` marks this the connector's default configuration
+                (the appliance demotes the previous default). ``False``
+                explicitly clears the flag -- if this configuration IS the
+                default, playbooks that address the connector by ``config: ""``
+                then fail with ``INTEGRATION-12`` until another default exists.
+                ``None`` (default) preserves what is stored: the current record
+                is read first and its flag re-sent, so a plain credential
+                rotation cannot silently strip the default. Explicit
+                ``True``/``False`` skips that read and behaves as before.
             agent: run the connector on a remote agent -- name, ``agentId`` or
                 uuid (omit to keep existing).
             teams: owner teams -- names, uuids or ``/api/3/teams/<uuid>`` IRIs.
@@ -3224,6 +3237,20 @@ class ConnectorsAPI(BaseAPI):
                 msg = _format_validation_error(connector, check)
                 raise ConfigValidationError(msg, errors=check.errors)
             self._gate_unknown_config_keys(connector, version, check, refuse_unknown=refuse_unknown)
+        if default is None:
+            # Preserve the stored default flag: a plain credential rotation must
+            # not silently strip the connector's default configuration (live
+            # failure mode: after such an update, playbooks that address the
+            # connector by ``config: ""`` fail INTEGRATION-12 until the default
+            # is restored). An explicit True/False skips this read entirely.
+            cur = self.client.get(f"/api/integration/configuration/{config_id}/")
+            if not isinstance(cur, dict) or "config" not in cur or cur.get("id") is None or not cur.get("name"):
+                raise ValueError(
+                    f"configuration {config_id!r} not found on this appliance (the endpoint answers an "
+                    f"unknown identifier with an empty 200 rather than a 404); pass default=True/False "
+                    f"explicitly to update without this lookup"
+                )
+            default = bool(cur.get("default"))
         body: dict[str, Any] = {
             "connector": connector_id,
             "connector_name": connector,
@@ -4103,7 +4130,7 @@ class ConnectorsAPI(BaseAPI):
         *,
         name: str,
         version: str | None = None,
-        default: bool = False,
+        default: bool | None = None,
         agent: str | None = None,
         teams: list[str] | None = None,
         validate: bool = True,
@@ -4134,7 +4161,12 @@ class ConnectorsAPI(BaseAPI):
             config: the connector's configuration field values.
             name: a label for this configuration (required).
             version: connector version (resolved if omitted).
-            default: mark this the connector's default configuration.
+            default: ``True`` marks it the connector's default configuration;
+                ``False`` explicitly clears the flag on an existing row (a
+                default-holding configuration losing it breaks ``config: ""``
+                steps with ``INTEGRATION-12``). ``None`` (default) preserves
+                what is stored when updating an existing configuration; a NEW
+                configuration is created non-default.
             agent: run the connector on a remote agent -- name, ``agentId`` or
                 uuid (omit for self-agent).
             teams: owner teams (names, uuids or IRIs) that make it Private; see
@@ -4205,7 +4237,7 @@ class ConnectorsAPI(BaseAPI):
                 config,
                 name=name,
                 version=version,
-                default=default,
+                default=False if default is None else default,
                 agent=agent,
                 teams=teams,
                 validate=validate,

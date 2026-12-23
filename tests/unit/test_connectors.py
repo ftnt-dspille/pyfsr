@@ -541,14 +541,81 @@ def test_team_names_without_teams_read_say_to_pass_a_uuid():
     assert client.post_calls[-1][1]["teams"] == [f"/api/3/teams/{_TEAM_UUID}"]  # a uuid needs no lookup
 
 
+# -- update_configuration default-flag semantics (lab-task #790) --------------
+# A single-record GET answer for cfg-1: the stored row the None-default read uses.
+_STORED_CFG1 = {
+    "id": 37,
+    "config_id": "cfg-1",
+    "name": "c",
+    "connector": 16,
+    "default": True,
+    "config": {"key": "stored"},
+}
+
+
+def test_update_without_default_preserves_the_stored_default_flag():
+    """default=None (the new default): read the row, re-send its default flag.
+
+    The live failure mode this guards: every config update written without
+    default=<current> cleared the connector's default configuration flag, and
+    playbooks addressing the connector by ``config: ""`` then failed
+    INTEGRATION-12 until the default was restored.
+    """
+    api, client = _api(get_map={"/api/integration/configuration/cfg-1/": _STORED_CFG1})
+    api.update_configuration("virustotal", "cfg-1", {"key": "v"}, name="c", validate=False, autofill=False)
+    # the read happened, and the PUT re-sent the stored flag (True), not False
+    assert ("/api/integration/configuration/cfg-1/", None) in client.get_calls
+    assert client.put_calls[-1][1]["default"] is True
+
+
+def test_update_without_default_preserves_a_non_default_row():
+    api, client = _api(get_map={"/api/integration/configuration/cfg-1/": {**_STORED_CFG1, "default": False}})
+    api.update_configuration("virustotal", "cfg-1", {"key": "v"}, name="c", validate=False, autofill=False)
+    assert client.put_calls[-1][1]["default"] is False
+
+
+def test_update_explicit_default_skips_the_read_and_behaves_as_before():
+    api, client = _api()
+    api.update_configuration(
+        "virustotal", "cfg-1", {"key": "v"}, name="c", default=False, validate=False, autofill=False
+    )
+    api.update_configuration(
+        "virustotal", "cfg-1", {"key": "v"}, name="c", default=True, validate=False, autofill=False
+    )
+    # no single-record GET for the default lookup; the PUTs carry the explicit values
+    assert not any(e == "/api/integration/configuration/cfg-1/" for e, _ in client.get_calls)
+    assert client.put_calls[-2][1]["default"] is False
+    assert client.put_calls[-1][1]["default"] is True
+
+
+def test_update_without_default_refuses_an_empty_record_instead_of_guessing():
+    # the appliance answers an unknown identifier with an empty 200, not a 404
+    api, client = _api(get_map={"/api/integration/configuration/cfg-x/": {}})
+    with pytest.raises(ValueError, match="not found on this appliance"):
+        api.update_configuration("virustotal", "cfg-x", {"key": "v"}, name="c", validate=False, autofill=False)
+    assert client.put_calls == []  # nothing was written on a guess
+
+
+def test_upsert_new_configuration_without_default_creates_non_default():
+    api, client = _scripted()
+    client.detail = {"configuration": []}
+    api.upsert_configuration("virustotal", {"k": "v"}, name="brand-new", validate=False)
+    _, body = client.post_calls[-1]
+    assert body["default"] is False  # a NEW config does not steal the default
+
+
 def test_update_configuration_keeps_teams_unless_given():
     api, client = _api_with_teams()
-    api.update_configuration("virustotal", "cfg-1", {"key": "v"}, name="c", validate=False, autofill=False)
+    api.update_configuration(
+        "virustotal", "cfg-1", {"key": "v"}, name="c", default=False, validate=False, autofill=False
+    )
     assert "teams" not in client.put_calls[-1][1]  # omitted, the PUT keeps the current owners
-    api.update_configuration("virustotal", "cfg-1", {"key": "v"}, name="c", teams=[], validate=False, autofill=False)
+    api.update_configuration(
+        "virustotal", "cfg-1", {"key": "v"}, name="c", teams=[], default=False, validate=False, autofill=False
+    )
     assert client.put_calls[-1][1]["teams"] == []  # [] makes it public
     api.update_configuration(
-        "virustotal", "cfg-1", {"key": "v"}, name="c", teams=["s00-team"], validate=False, autofill=False
+        "virustotal", "cfg-1", {"key": "v"}, name="c", teams=["s00-team"], default=False, validate=False, autofill=False
     )
     assert client.put_calls[-1][1]["teams"] == [f"/api/3/teams/{_TEAM_UUID}"]
 
@@ -667,6 +734,7 @@ def test_update_configuration_warns_on_unknown_config_keys():
             "vt-alt",
             _FSM_CONFIG_WITH_TYPO,
             name="Alt",
+            default=False,
             validate=True,
             autofill=False,
             refuse_unknown=False,
@@ -738,7 +806,7 @@ def test_create_configuration_validate_missing_raises():
 def test_update_configuration_puts_to_config_id_path():
     api, client = _api()
     api.update_configuration(
-        "virustotal", "cfg-1", {"k": "v2"}, name="c", version="3.1.0", validate=False, autofill=False
+        "virustotal", "cfg-1", {"k": "v2"}, name="c", version="3.1.0", default=False, validate=False, autofill=False
     )
     endpoint, body = client.put_calls[0]
     assert endpoint == "/api/integration/configuration/cfg-1/"
@@ -1462,7 +1530,7 @@ def test_upsert_updates_a_config_on_the_appliances_own_install():
         "agent": "appliance-self",
         "configuration": [{"name": "prod", "config_id": "cfg-7", "agent": "appliance-self"}],
     }
-    api.upsert_configuration("virustotal", {"k": "rotated"}, name="prod", validate=False, autofill=False)
+    api.upsert_configuration("virustotal", {"k": "rotated"}, name="prod", default=False, validate=False, autofill=False)
     endpoint, body = client.put_calls[-1]
     assert endpoint == "/api/integration/configuration/cfg-7/"
     assert body["config"] == {"k": "rotated"}
@@ -1476,7 +1544,9 @@ def test_upsert_raises_a_pre_write_failure_instead_of_returning_the_old_row():
         "configuration": [{"name": "prod", "config_id": "cfg-7", "agent": "agent-gone"}],
     }
     with pytest.raises(ValueError, match="no agent named"):
-        api.upsert_configuration("virustotal", {"k": "rotated"}, name="prod", validate=False, autofill=False)
+        api.upsert_configuration(
+            "virustotal", {"k": "rotated"}, name="prod", default=False, validate=False, autofill=False
+        )
     assert client.put_calls == []
 
 
@@ -1797,6 +1867,7 @@ def test_update_configuration_autofill_similar_to_create():
         {"timeout": 60},  # explicit change
         name="prod",
         version="3.1.0",
+        default=False,
         validate=False,
         autofill=True,
     )
@@ -2323,7 +2394,7 @@ def test_upsert_finds_an_agent_bound_config_and_updates_it():
     client.detail = {"configuration": []}  # invisible on the self-agent view
     api.list_configurations = lambda **kw: [_agent_row()]  # type: ignore[assignment]
     api._install_name = lambda install_id: "virustotal"  # type: ignore[assignment]
-    api.upsert_configuration("virustotal", {"k": "v"}, name="Lab", agent="ag-1", validate=False)
+    api.upsert_configuration("virustotal", {"k": "v"}, name="Lab", agent="ag-1", default=False, validate=False)
     assert client.put_calls[-1][0] == "/api/integration/configuration/cfg-a/"
     assert all(e != "/api/integration/configuration/" for e, _ in client.post_calls)
 
@@ -2463,7 +2534,15 @@ def test_create_configuration_without_an_agent_keeps_the_appliance_install_id():
 def test_update_configuration_on_an_agent_uses_the_agents_install_id():
     client = _AgentInstallClient()
     ConnectorsAPI(client).update_configuration(
-        "virustotal", "cfg-1", {"k": "v"}, name="c", version="3.1.0", agent="agent-9", validate=False, autofill=False
+        "virustotal",
+        "cfg-1",
+        {"k": "v"},
+        name="c",
+        version="3.1.0",
+        agent="agent-9",
+        default=False,
+        validate=False,
+        autofill=False,
     )
     assert client.put_calls[-1][1]["connector"] == 190
 
@@ -2630,7 +2709,9 @@ def _team_api(**kw):
 
 
 def _upd(api, **kw):
-    return api.update_configuration("virustotal", "cfg-1", {"key": "v"}, name="c", validate=False, autofill=False, **kw)
+    return api.update_configuration(
+        "virustotal", "cfg-1", {"key": "v"}, name="c", default=False, validate=False, autofill=False, **kw
+    )
 
 
 def test_update_bare_uuid_is_sent_as_iri():
@@ -2805,7 +2886,9 @@ def test_update_configuration_refuses_another_boxes_ciphertext():
 
 def test_same_box_ciphertext_is_a_safe_read_modify_write():
     api, client = _box_with_own_secret()
-    api.update_configuration("virustotal", "own-1", {"key": _OWN}, name="c", validate=False, autofill=False)
+    api.update_configuration(
+        "virustotal", "own-1", {"key": _OWN}, name="c", default=False, validate=False, autofill=False
+    )
     assert client.put_calls[-1][1]["config"] == {"key": _OWN}
 
 
