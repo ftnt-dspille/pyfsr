@@ -53,7 +53,7 @@ MIRROR_ADMIN = os.environ.get("MIRROR_ADMIN", f"http://{MIRROR_HOST}:9000")
 CHM_TOKEN = os.environ.get("CHM_TOKEN", "")  # only if the mirror sets ADMIN_TOKEN
 
 # editable hello-world source (adds the ping action); bumped to 1.2.0 there
-HW_SOURCE_DIR = os.environ.get("HW_SOURCE_DIR", "/Users/dylanspille/PycharmProjects/test/hello-world")
+HW_SOURCE_DIR = os.environ.get("HW_SOURCE_DIR", "/Users/dylanspille/PycharmProjects/archive/test/hello-world")
 ENV_FSR = os.environ.get("ENV_FSR", ".env.fsr-ga")  # appliance REST creds
 ENV_APPLIANCE = os.environ.get("ENV_APPLIANCE", ".env.appliance")  # SSH/sudo creds
 

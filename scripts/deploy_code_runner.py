@@ -34,7 +34,18 @@ from pathlib import Path
 
 from pyfsr import FortiSOAR
 
-CONNECTOR_DIR = Path(__file__).resolve().parent.parent.parent / "connector-code-runner" / "code-runner"
+_NEAR = Path(__file__).resolve().parent.parent.parent
+CONNECTOR_DIR = next(
+    (
+        d
+        for d in (
+            _NEAR / "connector-code-runner" / "code-runner",
+            _NEAR.parent / "connectors" / "connector-code-runner" / "code-runner",
+        )
+        if d.is_dir()
+    ),
+    _NEAR / "connector-code-runner" / "code-runner",
+)
 
 
 def _bool_env(name: str, default: bool) -> bool:
