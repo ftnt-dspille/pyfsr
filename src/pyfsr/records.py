@@ -117,6 +117,33 @@ def resolve_record_path(module: str, ref: str) -> str:
     return f"/api/3/{module}/{ref}"
 
 
+def refuse_get_filter(params: dict[str, Any] | None, module: str) -> None:
+    """Raise ``ValueError`` when ``params`` carries a ``$filter`` for a GET listing.
+
+    ``GET /api/3/<module>`` has **no** ``$filter`` parameter: the appliance
+    silently ignores it and returns every row (live-verified on 8.0.x -- even
+    ``$filter=uuid eq '<a real uuid>'`` returns the unfiltered page, so a
+    caller trusting it gets silent false results). The two working filters are:
+
+    * :meth:`RecordSet.query` / :meth:`RecordSet.filter` with a
+      :class:`~pyfsr.query.Query` -- the ``POST /api/query/<module>`` DSL, full
+      AND/OR, pyfsr's ``like`` is a case-insensitive substring match;
+    * the GET-native URL-param grammar, ``field$op=value`` params (AND-only,
+      ``eq`` is the default operator, ``like`` is SQL LIKE -- explicit ``%``
+      wildcards and the value lowercased), e.g.
+      ``list(params={"name$like": "%case-000%"})``.
+    """
+    if params and "$filter" in params:
+        raise ValueError(
+            f"GET /api/3/{module} has no $filter parameter -- the appliance silently ignores it "
+            "(live-verified: even \"$filter=uuid eq '<a real uuid>'\" returns every row). Filter with "
+            f"records({module!r}).query(Query().like('name', 'x')) (POST /api/query, full AND/OR DSL), "
+            'or the GET-native URL-param grammar: list(params={"name$like": "%x%"}) -- '
+            "field$op=value, AND-only, eq is the default operator, like is SQL LIKE "
+            "(% wildcards, value lowercased)."
+        )
+
+
 _NUMERIC_AGGREGATES = frozenset({"avg", "sum", "median", "min", "max"})
 
 
@@ -499,6 +526,11 @@ class RecordSet(Generic[T]):
         For structured filtering use :meth:`filter` (or :meth:`query` with a
         :class:`~pyfsr.query.Query`); for free-text search use :meth:`search`;
         to page through all results lazily use :meth:`iterate`.
+        ``params`` may carry the GET-native URL-param filters (``field$op=value``,
+        AND-only -- e.g. ``{"severity.itemValue$in": "high,critical"}``; ``eq`` is
+        the default operator and ``like`` is SQL LIKE with explicit ``%``
+        wildcards and a lowercased value). A ``$filter`` param is refused: this
+        endpoint has no such parameter and would silently ignore it.
         Pass ``show_deleted=True`` to include recycle-bin records.
         Picklist fields come back as friendly values (``"High"``) by default;
         pass ``resolve_picklists=False`` to keep the raw picklist IRIs.
@@ -508,6 +540,7 @@ class RecordSet(Generic[T]):
         >>> (page.total, len(page.members), page.members[0].name)
         (1, 1, 'Response Capture Test Alert')
         """
+        refuse_get_filter(params, self.module)
         query = dict(params or {})
         query["$limit"] = limit
         query["$page"] = page

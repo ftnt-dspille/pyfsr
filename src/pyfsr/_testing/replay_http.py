@@ -105,6 +105,13 @@ _FIXTURES: dict[tuple[str, str], dict] = dict(
             "/api/integration/configuration/0e75640a-ba4a-4bc2-be41-524a9e47fa3f/",
             cap.CONNECTOR_UPDATE_CONFIG_RESPONSE,
         ),
+        # update_configuration's default=None reads the stored row first (the
+        # default-flag preservation read); same collapsed uuid as the PUT above.
+        _entry(
+            "GET",
+            "/api/integration/configuration/0e75640a-ba4a-4bc2-be41-524a9e47fa3f/",
+            cap.CONNECTOR_UPDATE_CONFIG_RESPONSE,
+        ),
         _entry("DELETE", "/api/integration/configuration/0e75640a-ba4a-4bc2-be41-524a9e47fa3f/", {}, status=204),
         # FortiAI agentic investigation -- start (POST /api/ai/triage/alert), then
         # poll status + result by task_id. The task_id in the start response is

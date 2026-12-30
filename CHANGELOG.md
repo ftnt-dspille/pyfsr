@@ -4,7 +4,30 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.23] - 2026-12-30
+
+### Fixed
+- `workload.handover(..., module="incidents")` assigns the incoming shift's lead to `incidentLead`, the field the Incidents module uses for its lead, not `assignedTo`: incidents were reassigned to the wrong field, so the handover's reassignment did not show on the incident. Alerts and tasks keep `assignedTo`.
+- Passing `json=` to `client.request()` (and every call built on it) now fails with `TypeError: pyfsr serializes the body itself: pass the payload as data=, not json=` instead of requests' opaque "got multiple values for argument 'json'" - the mistake is named, with the kwarg to use.
+
+## [0.38.22]
+
 ### Added
+- `modules_admin.set_field_title()` relabels a staged field without touching its data.
+- `playbooks.set_step_config()` pins or clears a step's connector configuration, and `playbooks.update_step_arguments()` rebinds step arguments, without re-importing the playbook.
+
+### Fixed
+- `records(module).list(params={"$filter": ...})` (and the typed `client.incidents.list(...)`) no longer sends a `$filter` string to `GET /api/3/<module>`: the endpoint has no such parameter and silently ignores it, so a caller trusting it got silent false results (even `$filter=uuid eq '<a real uuid>'` returned every row; live-verified on 8.0.x). pyfsr now refuses the param with the two working filters named: `records(module).query(Query()...)` (the POST `/api/query` DSL, full AND/OR) and the GET-native URL-param grammar `field$op=value` (AND-only, `eq` the default operator, `like` SQL LIKE with explicit `%` wildcards and a lowercased value), e.g. `list(params={"name$like": "%case-000%"})`. Both `list()` docstrings document the grammar.
+- `connectors.update_configuration()` no longer clears the connector's default-configuration flag when written without `default=`: `default` now defaults to `None` -- the current record is read first and its flag re-sent, so a plain credential rotation cannot strip the default (the live failure mode: playbooks addressing the connector by `config: ""` then failed INTEGRATION-12 until the default was restored). Explicit `default=True`/`False` skips the read and behaves exactly as before. `upsert_configuration()` passes the same `None` through (a NEW configuration is still created non-default), and `create_configuration()`'s docstring warns that its `config_id` upsert path with the `default=False` default clears the flag (use `update_configuration`/`upsert_configuration` to keep it).
+
+### Changed
+- `pyfsr appliance tune size` now sizes disk from the FortiSOAR 8.0.1 deployment guide's partition table (1,298 GB total), not its text: the guide says 500 GB minimum / 1 TB recommended in prose, but its partition rows sum to 1,298 GB, and the table is the sizing basis (decision 2026-12-15, lab-task #51). `GUIDE_MIN_DISK_GB` and `GUIDE_REC_DISK_GB` are the table total (`GUIDE_TABLE_TOTAL_GB`, derived from the partition rows); the guide's text/table split is stated in the calculator's output, presets, warnings and the HTML page, which also say which rows shrink on a lab or small install (pgsql from actual retention, Elasticsearch to zero when search is off).
+
+## [0.38.21]
+
+### Added
+- `examples/sla_extend_module.py` ends every run with a summary table of what it did (object | added/updated/unchanged | detail; a dry run says "would be") and a "Check these now" list: the SLA Templates page, the module's detail/form view SLA section, the schedule, the playbook collection and a test record to create. `--json` prints both as one JSON document on stdout (progress goes to stderr).
+- `--escalate` (off by default) makes the breach playbook `[04] Mark breached` also comment on the record and email its owner (`--owner-field`, default the first of assignedTo, assignee, incidentLead, launchedBy, else createUser). `--mail-config NAME` (and `--mail-agent NODE`) sends that mail through an SMTP connector configuration instead of the platform's Send Email step; the script resolves the configuration to its id because the compiler cannot find an access-node configuration by name.
 - `connectors.install_from_dir()` and `install_from_file()` are the one install command for a connector, with or without access nodes. Pass `agent=` (an access node name). An agent that already holds an older version is moved over the tenant API alone: pyfsr snapshots the configurations and ingestion, removes the agent's configurations, installs the new version on the tenant and, as a fresh install, on the agent beside the old one, removes the old tenant version, re-creates the configurations under their old `config_id`, imports the packaged playbooks, rebuilds ingestion and health checks. The old version's files stay on that agent (the tenant cannot uninstall an uploaded connector from an agent, Mantis 1381267); pass `agent_host=AgentHost.ssh(...)` to upgrade it in place over SSH instead, which also removes them. With no agent the connector installs on the tenant only. A bumped replace through the low-level path over agent-bound configurations is refused with the call to use instead. `connectors.delete_configuration()` now waits for an agent-bound configuration to disappear (the box removes it asynchronously) instead of reporting a failure. `agents.install_connector()` still refuses a different version beside one the agent holds, and no public call can skip that refusal: only `install_from_dir` does, in the one order that is safe. `connectors.uninstall()` now refuses a version an access node still holds (it would leave the node's copy and the tenant's per-agent record behind, Mantis 1382323, 1381267), naming the way to remove it from the node; `ensure_version`'s uninstall fallback is refused the same way.
 - `AgentHost.ssh(...)` runs the access node's own `manage.py deleteconnector` as the only working way to remove or recover a connector on an access node today (Mantis 1381266, 1381267).
 
@@ -15,7 +38,6 @@ All notable changes to this project will be documented in this file.
 - `connectors.configurations_by_location()` labels hub configurations as hub (`agent=""`). The appliance reports its own node id as the `agent` of every hub install and configuration, so they were all listed as agent-bound; the hub catalog row carries that id, so no extra call is needed. `_configurations_anywhere()` now also keeps hub rows of another installed version.
 
 ### Changed
-- `pyfsr appliance tune size` now sizes disk from the FortiSOAR 8.0.1 deployment guide's partition table (1,298 GB total), not its text: the guide says 500 GB minimum / 1 TB recommended in prose, but its partition rows sum to 1,298 GB, and the table is the sizing basis (decision 2026-12-15, lab-task #51). `GUIDE_MIN_DISK_GB` and `GUIDE_REC_DISK_GB` are the table total (`GUIDE_TABLE_TOTAL_GB`, derived from the partition rows); the guide's text/table split is stated in the calculator's output, presets, warnings and the HTML page, which also say which rows shrink on a lab or small install (pgsql from actual retention, Elasticsearch to zero when search is off).
 - A version bump re-pins the packaged playbooks to the new version, and only a replace install imports `playbooks/playbooks.json`.
 - An agent healthcheck polls its one configuration by id instead of paging the list of every configuration every 2s.
 - `client.api_keys.get_or_create()` and `ensure_usable()` look the key up by name with the server filter (`?name=`) instead of listing every API key.
@@ -31,12 +53,6 @@ All notable changes to this project will be documented in this file.
 - `playbooks.run_origins()` reads the playbook definitions in one query instead of one GET each (falling back per playbook for any the query does not return): 50 runs went from 47 calls / 12.0s to 39 / 10.0s, same result.
 - `playbooks.wait_for_task()` looks the run up once instead of on every poll, and a plain running poll reads only the run; the child runs are fetched for `detailed=True`, an `on_poll` callback, a settling run and the tree it returns. A parent with a 15s child run on an 8.0.1 box: 50 calls to 21, same tree.
 - `RecordSet.wait_for()` takes `fields=` (poll only those fields: 30 alerts went from 205 KB / 1.25s to 6.8 KB / 0.24s per poll on an 8.0.1 box) and `new_only=True` (only records created after the wait began, with a minute of margin). Both are opt-in; the default behaviour is unchanged.
-
-## [0.38.21]
-
-### Added
-- `examples/sla_extend_module.py` ends every run with a summary table of what it did (object | added/updated/unchanged | detail; a dry run says "would be") and a "Check these now" list: the SLA Templates page, the module's detail/form view SLA section, the schedule, the playbook collection and a test record to create. `--json` prints both as one JSON document on stdout (progress goes to stderr).
-- `--escalate` (off by default) makes the breach playbook `[04] Mark breached` also comment on the record and email its owner (`--owner-field`, default the first of assignedTo, assignee, incidentLead, launchedBy, else createUser). `--mail-config NAME` (and `--mail-agent NODE`) sends that mail through an SMTP connector configuration instead of the platform's Send Email step; the script resolves the configuration to its id because the compiler cannot find an access-node configuration by name.
 
 ## [0.38.20]
 
