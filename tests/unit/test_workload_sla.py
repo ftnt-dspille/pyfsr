@@ -287,6 +287,16 @@ def test_handover_tasks_use_their_own_assignee_field():
     assert _last(c, "UPDATE")[3] == {"assignedToPerson": PC}
 
 
+def test_handover_incidents_use_the_incident_lead_field():
+    w, c = _w()
+    _handover_setup(c)
+    c.rows["incidents"] = [{"uuid": "i1"}]
+    w.handover("Day", "Night", module="incidents")
+    assert _last(c, "UPDATE")[3] == {"incidentLead": PC}
+    filters = [x for x in c.calls if x[0] == "ITER"][0][2]
+    assert "incidentLead" in str(filters) and "assignedTo" not in str(filters)
+
+
 # --------------------------------------------------------------------- approvals
 
 

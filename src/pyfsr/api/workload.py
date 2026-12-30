@@ -40,7 +40,7 @@ FALLBACKS = ("none", "queue_lead", "shift_lead")
 #: The queue wizard's "Set Priority" names. The LOWEST number wins when several queues match.
 QUEUE_PRIORITIES = {"very_high": 10, "high": 20, "medium": 30, "low": 40, "very_low": 50}
 #: The assignee field of each queueable module (tasks use a person lookup of their own).
-ASSIGNEE_FIELDS = {"alerts": "assignedTo", "incidents": "assignedTo", "tasks": "assignedToPerson"}
+ASSIGNEE_FIELDS = {"alerts": "assignedTo", "incidents": "incidentLead", "tasks": "assignedToPerson"}
 
 _WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
 
