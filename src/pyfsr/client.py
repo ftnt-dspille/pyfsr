@@ -720,6 +720,12 @@ class FortiSOAR:
                 authentication method
             APIError: For other API errors
         """
+        # pyfsr builds the JSON body itself from `data` (it passes json=data to
+        # requests), so a caller's json= kwarg would collide inside requests with
+        # a confusing "got multiple values for keyword argument 'json'". Name the
+        # real mistake instead.
+        if "json" in kwargs:
+            raise TypeError("pyfsr serializes the body itself: pass the payload as data=, not json=")
         # Check operation support based on endpoint
         if endpoint.startswith("/api/auth/"):
             self.auth.check_operation_supported(BaseAuth.OPERATION_AUTH)

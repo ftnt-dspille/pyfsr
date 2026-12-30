@@ -353,6 +353,12 @@ def test_post_and_delete_raise_on_status_false_return_response(mock_client, mock
     assert isinstance(del_resp, requests.Response) and del_resp.status_code == 404
 
 
+def test_json_kwarg_is_named_as_the_mistake(mock_client):
+    """json= collides with pyfsr's own json=data inside requests; the error says to use data=."""
+    with pytest.raises(TypeError, match="pass the payload as data="):
+        mock_client.post("/ping", json={"limit": 10})
+
+
 def test_raise_on_status_default_still_raises(mock_client, mock_response, monkeypatch):
     """The default (raise_on_status=True) is unchanged -- 4xx still raises."""
 
