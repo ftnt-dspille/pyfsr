@@ -454,6 +454,31 @@ class ImportConfigAPI(BaseAPI):
             except Exception:  # noqa: BLE001 -- leaving a stray job behind is not worth raising over
                 pass
 
+    def discard_job(self, job_uuid: str, *, fetch_file_iri: bool = True) -> bool:
+        """Delete an import job that was created but never triggered.
+
+        Use for cleaning up jobs whose options never generated (the API-key
+        import defect) or that a crashed run left behind. Fetches the job to
+        resolve its uploaded file IRI unless ``fetch_file_iri=False``.
+
+        Returns ``True`` (deletion is best-effort by design: a job that was
+        already gone still counts as cleaned up).
+
+        Example:
+            >>> client = demo_client()  # doctest: +SKIP
+            >>> client.import_config.discard_job("dd8779aa-963e-4e59-83b9-4d9b1a242e3c")  # doctest: +SKIP
+            True
+        """
+        file_iri: str | None = None
+        if fetch_file_iri:
+            try:
+                f = self.get_job(job_uuid).file
+                file_iri = f if isinstance(f, str) else (f or {}).get("@id") if isinstance(f, dict) else None
+            except Exception:  # noqa: BLE001 -- a vanished job still wants its delete attempt
+                file_iri = None
+        self._discard(job_uuid, file_iri)
+        return True
+
     @requires_jwt(
         BaseAuth.OPERATION_CONFIG_IMPORT, "an API key's import job is created but its options are never generated"
     )

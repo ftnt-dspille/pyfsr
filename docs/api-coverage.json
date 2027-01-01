@@ -511,6 +511,7 @@
         "fsr.files.upload",
         "fsr.files.upload_many",
         "fsr.import_config.create_job",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -916,6 +917,7 @@
         "fsr.files.upload",
         "fsr.files.upload_many",
         "fsr.import_config.create_job",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -1283,6 +1285,7 @@
         "fsr.export_templates.delete",
         "fsr.export_templates.get",
         "fsr.export_templates.update",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -1562,6 +1565,7 @@
         "fsr.export_templates.delete",
         "fsr.export_templates.get",
         "fsr.export_templates.update",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -1842,6 +1846,7 @@
         "fsr.export_templates.delete",
         "fsr.export_templates.get",
         "fsr.export_templates.update",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -2122,6 +2127,7 @@
         "fsr.export_templates.delete",
         "fsr.export_templates.get",
         "fsr.export_templates.update",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -3292,6 +3298,7 @@
         "fsr.export_templates.delete",
         "fsr.export_templates.get",
         "fsr.export_templates.update",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -5879,6 +5886,7 @@
         "fsr.content_hub.update_all",
         "fsr.content_hub.wait_until_idle",
         "fsr.import_config.create_job",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -7892,6 +7900,7 @@
         "fsr.content_hub.update_all",
         "fsr.content_hub.wait_until_idle",
         "fsr.import_config.create_job",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -8000,6 +8009,7 @@
         "fsr.connectors.install_from_file",
         "fsr.connectors.install_status",
         "fsr.connectors.wait_for_install",
+        "fsr.import_config.discard_job",
         "fsr.import_config.dry_run",
         "fsr.import_config.get_job",
         "fsr.import_config.import_file",
@@ -13098,6 +13108,13 @@
         "/api/3/import_jobs"
       ],
       "summary": "Create an import job for an already-uploaded file; return its uuid."
+    },
+    "fsr.import_config.discard_job": {
+      "paths": [
+        "/api/3/import_jobs",
+        "/api/3/import_jobs/*"
+      ],
+      "summary": "Delete an import job that was created but never triggered."
     },
     "fsr.import_config.dry_run": {
       "paths": [
