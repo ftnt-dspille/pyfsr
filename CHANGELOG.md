@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.38.24] - 2027-01-02
+
+### Added
+- `import_config.discard_job()` deletes an import job that was created but never triggered.
+- `views.grid_columns()` and `views.update_grid_columns()` read and rewrite the signed-in user's saved grid-column record, where the list view takes its column labels from.
+
 ## [0.38.23] - 2026-12-30
 
 ### Fixed
