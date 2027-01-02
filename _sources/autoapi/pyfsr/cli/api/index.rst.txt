@@ -1,0 +1,36 @@
+pyfsr.cli.api
+=============
+
+.. py:module:: pyfsr.cli.api
+
+.. autoapi-nested-parse::
+
+   ``pyfsr api``: search pyfsr's own methods before writing an HTTP call by hand (offline).
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.api.cmd_find
+   pyfsr.cli.api.cmd_show
+   pyfsr.cli.api.cmd_groups
+   pyfsr.cli.api.build_subparser
+
+
+Module Contents
+---------------
+
+.. py:function:: cmd_find(args: argparse.Namespace) -> int
+
+.. py:function:: cmd_show(args: argparse.Namespace) -> int
+
+.. py:function:: cmd_groups(args: argparse.Namespace) -> int
+
+.. py:function:: build_subparser(sub: argparse._SubParsersAction) -> None
+
+   Register ``pyfsr api`` subcommands (find, show, groups).
+
+

@@ -1,0 +1,201 @@
+pyfsr.api.proxy
+===============
+
+.. py:module:: pyfsr.api.proxy
+
+.. autoapi-nested-parse::
+
+   System proxy -- the appliance's outbound HTTP / HTTPS proxy and no-proxy list.
+
+   The UI page is System > System Configuration > Environment Variables (route
+   ``/system/system-configuration/proxy-config``, "Proxy Settings" card). It reads
+   ``GET /api/3/proxy`` and saves with ``PUT /api/3/proxy/{uuid}`` whose body is
+   the full record: ``toggle``, ``proxies`` (``HTTP_PROXY`` / ``HTTPS_PROXY``, each
+   with ``url``, ``is_enabled``, ``port``, ``username``), ``noProxy`` (list) and
+   ``other`` (list), plus ``uuid``.
+
+   The password is write-only: the server always answers ``password: null`` and
+   the page leaves the key out when the field is untouched. This module sends
+   ``password`` only when one is passed in, and never reads or prints one back.
+
+   The page warns that saving restarts the services that pick up environment
+   variables, so changes made here are not free on a busy appliance.
+
+   Accessed as ``client.proxy``.
+
+   Example::
+
+       >>> client.proxy.get().no_proxy            # doctest: +SKIP
+       ['127.0.0.1', 'localhost']
+       >>> client.proxy.set(
+       ...     http=ProxyServer(url="proxy.example.com", port=3128, is_enabled=True),
+       ...     no_proxy=["127.0.0.1", "localhost", ".corp.example.com"],
+       ... )                                                 # doctest: +SKIP
+       >>> client.proxy.clear()                             # doctest: +SKIP
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.proxy.ProxyServer
+   pyfsr.api.proxy.ProxySettings
+   pyfsr.api.proxy.ProxyAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: ProxyServer(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   One protocol's proxy (``HTTP_PROXY`` or ``HTTPS_PROXY``).
+
+   ``password`` is an input only: it is sent when set and is never returned
+   by the server, so it is excluded from reprs and from read results.
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: url
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: port
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: username
+      :type:  str
+      :value: ''
+
+
+
+   .. py:attribute:: is_enabled
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: password
+      :type:  str | None
+      :value: None
+
+
+
+.. py:class:: ProxySettings(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   The appliance proxy record as read back from ``GET /api/3/proxy``.
+
+
+   .. py:attribute:: model_config
+
+      Configuration for the model, should be a dictionary conforming to [`ConfigDict`][pydantic.config.ConfigDict].
+
+
+   .. py:attribute:: uuid
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: toggle
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: http
+      :type:  ProxyServer
+      :value: None
+
+
+
+   .. py:attribute:: https
+      :type:  ProxyServer
+      :value: None
+
+
+
+   .. py:attribute:: no_proxy
+      :type:  list[str]
+      :value: None
+
+
+
+   .. py:attribute:: other
+      :type:  list[Any]
+      :value: None
+
+
+
+.. py:class:: ProxyAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Read and set the appliance outbound proxy record (``/api/3/proxy``).
+
+
+   .. py:method:: get() -> ProxySettings
+
+      Return the proxy record (``GET /api/3/proxy``).
+
+      Example::
+
+          settings = client.proxy.get()
+          print(settings.toggle, settings.http.url, settings.no_proxy)
+
+
+
+   .. py:method:: set(*, toggle: bool | None = None, http: ProxyServer | None = None, https: ProxyServer | None = None, no_proxy: list[str] | None = None) -> ProxySettings
+
+      Change any of the proxy fields and return the read-back record.
+
+      Only the arguments you pass change; the rest are sent as they are now.
+      When the record already holds the requested values nothing is written.
+      After the PUT the record is read again and a mismatch raises
+      :class:`RuntimeError`. Passwords (``ProxyServer.password``) are sent but
+      cannot be verified, because the server never returns them.
+
+      :param toggle: the page's master "Enabled" switch.
+      :param http: the ``HTTP_PROXY`` entry (replaces the current one).
+      :param https: the ``HTTPS_PROXY`` entry (replaces the current one).
+      :param no_proxy: the bypass list, written in the order given.
+
+      :raises ValueError: nothing was passed to change.
+      :raises RuntimeError: the read-back does not hold the requested values.
+
+      Example::
+
+          client.proxy.set(no_proxy=["127.0.0.1", "localhost", ".corp.example.com"])
+
+
+
+   .. py:method:: clear() -> ProxySettings
+
+      Turn the proxy off and blank both protocol entries.
+
+      The master toggle goes off, both ``HTTP_PROXY`` and ``HTTPS_PROXY``
+      lose their URL, port and username, and the no-proxy list is kept.
+
+      Example::
+
+          client.proxy.clear()
+
+
+

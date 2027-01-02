@@ -1,0 +1,174 @@
+pyfsr.api.modules
+=================
+
+.. py:module:: pyfsr.api.modules
+
+.. autoapi-nested-parse::
+
+   Module (schema) discovery: list modules and describe their fields.
+
+   A runtime discovery surface so a caller — or an agent — can learn the appliance's
+   schema before reading/writing records: which modules exist (and the
+   plural-vs-singular name that bites on FortiCloud), and each module's fields with
+   type, required-ness, and the picklist a field binds to.
+
+   Both read FortiSOAR's ``staging_model_metadatas`` (the same source
+   :class:`~pyfsr.api.picklists.PicklistsAPI` uses); results are cached in-process.
+   Accessed as ``client.modules`` (or the ``client.list_modules()`` /
+   ``client.describe_module()`` shortcuts).
+
+   .. rubric:: Example
+
+   >>> client.list_modules()[:3]
+   [{'type': 'agents', 'label': 'Agent', 'plural': 'agents'}, ...]
+   >>> client.describe_module("incidents")["fields"][0]
+   {'name': 'name', 'title': 'Name', 'type': 'text', 'required': True,
+    'picklist_name': None}
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.modules.logger
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.modules.ModulesAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: logger
+
+.. py:class:: ModulesAPI(client)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Live module + field schema discovery (cached in-process).
+
+
+   .. py:method:: clear_cache() -> None
+
+      Drop the cached module list and per-module descriptions.
+
+      Example::
+
+          client.modules.clear_cache()  # next call re-fetches module metadata
+
+
+
+   .. py:method:: list(*, refresh: bool = False) -> list[pyfsr.models._modules.ModuleEntry]
+
+      Return every module as typed, dict-compatible :class:`~pyfsr.models.ModuleEntry` rows (sorted).
+
+      ``type`` is the singular module type used in record IRIs; ``plural`` is
+      the collection name (they differ on some appliances). Cached after the
+      first call; pass ``refresh=True`` to re-fetch.
+
+      .. note::
+
+         This lists modules visible in the staging-model metadata. A module
+         provided by a solution pack (e.g. ``scenario`` from SOC Simulator)
+         may not appear here even though it's published and usable. To check
+         whether a *specific* module exists (published), use
+         :meth:`client.modules_admin.get_published <pyfsr.api.modules_admin.ModulesAdminAPI.get_published>`.
+
+      Example::
+
+          for mod in client.modules.list(refresh=True):
+              print(mod["type"], mod["plural"])
+
+
+
+   .. py:method:: describe(module: str, *, refresh: bool = False, with_values: bool = False) -> pyfsr.models._modules.ModuleDescribe
+
+      Describe one module's fields.
+
+      Returns a typed :class:`~pyfsr.models.ModuleDescribe`: on a hit,
+      ``module``/``label``/``plural``/``field_count``/``fields`` (each field
+      a :class:`~pyfsr.models.ModuleField` with ``name``/``title``/``type``/
+      ``required``/``picklist_name``). If the module isn't found, the shape
+      switches to ``error`` + ``available`` listing the known module types.
+      Cached per module. Dict-compatible, so ``info["fields"]`` keeps
+      working.
+
+      ``with_values=True`` additionally resolves each picklist-backed field's
+      valid friendly values into ``picklist_values`` — so an AI authoring a
+      record knows exactly which friendly strings are accepted (e.g. the
+      ``AlertType`` options) before it submits.
+
+      Example::
+
+          info = client.modules.describe("alerts", with_values=True)
+          print(info.field_count, info["fields"][0]["name"])
+
+
+
+   .. py:method:: search(query: str, *, refresh: bool = False) -> list[pyfsr.models._modules.ModuleEntry]
+
+      Return modules whose type, label, or plural contains ``query`` (case-insensitive).
+
+      >>> [m.type for m in client.modules.search("incid")]
+      ['incidents', 'security_incidents']
+
+
+
+   .. py:method:: fields(module: str, *, refresh: bool = False) -> list[pyfsr.models._modules.ModuleField]
+
+      Shortcut for ``describe(module).fields`` (empty list if not found).
+
+      Example::
+
+          for field in client.modules.fields("alerts"):
+              print(field.name, field.type, field.required)
+
+
+
+   .. py:method:: find_field(name: str | None = None, *, type: str | None = None, required: bool | None = None, refresh: bool = False) -> list[pyfsr.models._modules.FieldHit]
+
+      Search fields across **all** modules.
+
+      Filters (all optional, AND-combined): ``name`` substring (case-insensitive),
+      exact field ``type``, and ``required``. Returns typed
+      :class:`~pyfsr.models.FieldHit` rows (``{module, field}``).
+
+      >>> client.modules.find_field(type="json")          # every JSON field, any module
+      >>> client.modules.find_field(name="severity")      # where does 'severity' live
+
+
+
+   .. py:method:: format_module(module: str, *, refresh: bool = False, with_values: bool = True) -> str
+
+      Return a human-readable description of a module and its fields.
+
+      Handy for a quick "print one module as a sample" — e.g.
+      ``print(client.modules.format_module("alerts"))``. By default it also
+      lists the valid friendly values of each picklist field so an AI can see
+      what to use.
+
+      Example::
+
+          text = client.modules.format_module("alerts")  # includes picklist values
+          print(text)
+
+
+
+   .. py:method:: print_module(module: str, *, refresh: bool = False) -> None
+
+      Print :meth:`format_module` to stdout.
+
+      Example::
+
+          client.modules.print_module("alerts")
+
+
+

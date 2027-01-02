@@ -1,0 +1,342 @@
+pyfsr.cli.appliance.tune
+========================
+
+.. py:module:: pyfsr.cli.appliance.tune
+
+.. autoapi-nested-parse::
+
+   ``pyfsr appliance tune`` -- read, plan, apply and roll back FortiSOAR backend tuning.
+
+   Everything runs over the appliance transport. Reads never change the box. ``profile --apply``
+   and ``rollback`` change it, and say so in their arguments (``--apply``, ``--yes``):
+
+   * apply: plan first (the same plan a dry run prints), back up every file it will edit to
+     ``/root/pyfsr-tune/<ts>/`` with a manifest, then edit, restart only the affected units, wait
+     for them to be active, ``restorecon`` the edited files, and verify with ``fsr_diagnose.sh``
+     (or the built-in checks when no diagnoser is available). Verification never fails the apply.
+   * rollback: restore a backup directory, undo the Elasticsearch stop/mask if the profile made
+     it, restart the same units, and verify the same way.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune.BACKUP_ROOT
+   pyfsr.cli.appliance.tune.LOW_AVAIL_MB
+   pyfsr.cli.appliance.tune.PHP_ERROR_LOG
+   pyfsr.cli.appliance.tune.Sleep
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune.ServiceState
+   pyfsr.cli.appliance.tune.BoxState
+   pyfsr.cli.appliance.tune.Change
+   pyfsr.cli.appliance.tune.Plan
+   pyfsr.cli.appliance.tune.VerifyResult
+   pyfsr.cli.appliance.tune.ApplyResult
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune.effective_location
+   pyfsr.cli.appliance.tune.read_state
+   pyfsr.cli.appliance.tune.build_plan
+   pyfsr.cli.appliance.tune.wait_active
+   pyfsr.cli.appliance.tune.apply_plan
+   pyfsr.cli.appliance.tune.latest_backup
+   pyfsr.cli.appliance.tune.rollback
+   pyfsr.cli.appliance.tune.settings_view
+   pyfsr.cli.appliance.tune.render_show
+   pyfsr.cli.appliance.tune.box_ram_gb
+   pyfsr.cli.appliance.tune.above_stock
+   pyfsr.cli.appliance.tune.render_plan
+   pyfsr.cli.appliance.tune.render_result
+
+
+Module Contents
+---------------
+
+.. py:data:: BACKUP_ROOT
+   :value: '/root/pyfsr-tune'
+
+
+.. py:data:: LOW_AVAIL_MB
+   :value: 2048
+
+
+.. py:data:: PHP_ERROR_LOG
+   :value: '/var/log/php-fpm/error.log'
+
+
+.. py:data:: Sleep
+
+.. py:class:: ServiceState
+
+   .. py:attribute:: state
+      :type:  str
+
+
+   .. py:attribute:: mem_mb
+      :type:  int | None
+
+
+.. py:class:: BoxState
+
+   What one read of the box found. ``settings`` maps key -> current value (None when absent).
+
+
+   .. py:attribute:: settings
+      :type:  dict[str, str | None]
+
+
+   .. py:attribute:: files
+      :type:  dict[str, str | None]
+
+
+   .. py:attribute:: resolved
+      :type:  dict[str, str]
+
+
+   .. py:attribute:: services
+      :type:  dict[str, ServiceState]
+
+
+   .. py:attribute:: mem_used_mb
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: mem_avail_mb
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: swap_mb
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: php_max_children_hits
+      :type:  int | None
+      :value: None
+
+
+
+   .. py:attribute:: unlabeled_etc
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:attribute:: es_enabled
+      :type:  str
+      :value: ''
+
+
+
+   .. py:method:: flags() -> list[dict[str, str]]
+
+      Risky values, each as ``{"level": "warn", "what": "..."}``.
+
+
+
+.. py:function:: effective_location(setting: pyfsr.cli.appliance.tune_profiles.Setting, files: dict[str, str | None], resolved: dict[str, str]) -> tuple[str, str]
+
+   The (resolved path, pattern) that holds the live value: the override file when it sets the key.
+
+
+.. py:function:: read_state(transport: pyfsr.cli.appliance.transport.Transport) -> BoxState
+
+   One read of every tuned file and the per-service state. Never writes.
+
+
+.. py:class:: Change
+
+   .. py:attribute:: key
+      :type:  str
+
+
+   .. py:attribute:: path
+      :type:  str
+
+
+   .. py:attribute:: old
+      :type:  str | None
+
+
+   .. py:attribute:: new
+      :type:  str
+
+
+   .. py:attribute:: unit
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+.. py:class:: Plan
+
+   .. py:attribute:: profile
+      :type:  str
+
+
+   .. py:attribute:: changes
+      :type:  list[Change]
+
+
+   .. py:attribute:: unchanged
+      :type:  list[str]
+
+
+   .. py:attribute:: new_files
+      :type:  dict[str, tuple[str, str]]
+
+
+   .. py:attribute:: units
+      :type:  list[str]
+
+
+   .. py:attribute:: daemon_reload
+      :type:  bool
+
+
+   .. py:attribute:: es_disable
+      :type:  bool
+
+
+   .. py:attribute:: errors
+      :type:  list[str]
+
+
+   .. py:attribute:: above
+      :type:  list[dict[str, Any]]
+      :value: []
+
+
+
+   .. py:method:: diff_text() -> str
+
+
+.. py:function:: build_plan(state: BoxState, profile: str, *, no_es: bool = False, table: dict[str, tuple[str, str]] | None = None, raise_only: bool = False) -> Plan
+
+   What ``profile`` (or an explicit ``table``, e.g. from ``tune size``) would change on this box.
+
+   Pure: takes a :class:`BoxState`. ``raise_only`` (sizing): a value the box holds above the table's is
+   never lowered; it is kept and reported in ``Plan.above`` with its evidence.
+
+
+.. py:class:: VerifyResult
+
+   .. py:attribute:: units_active
+      :type:  dict[str, str]
+
+
+   .. py:attribute:: php_max_children_hits
+      :type:  int | None
+
+
+   .. py:attribute:: failed_units
+      :type:  int | None
+
+
+   .. py:attribute:: restorecon_ok
+      :type:  bool
+
+
+   .. py:attribute:: diagnose_output
+      :type:  str | None
+
+
+   .. py:attribute:: diagnose_skipped
+      :type:  str | None
+
+
+   .. py:attribute:: warnings
+      :type:  list[str]
+
+
+   .. py:attribute:: php_hits_since
+      :type:  int | None
+      :value: None
+
+
+
+.. py:class:: ApplyResult
+
+   .. py:attribute:: ts
+      :type:  str
+
+
+   .. py:attribute:: backup_dir
+      :type:  str
+
+
+   .. py:attribute:: edited
+      :type:  list[str]
+
+
+   .. py:attribute:: units
+      :type:  list[str]
+
+
+   .. py:attribute:: es_disabled
+      :type:  bool
+
+
+   .. py:attribute:: verify
+      :type:  VerifyResult
+
+
+.. py:function:: wait_active(transport: pyfsr.cli.appliance.transport.Transport, unit: str, *, timeout: float = 180, interval: float = 5, sleep: Sleep = time.sleep) -> str
+
+   Poll ``systemctl is-active`` until active; returns the last state seen.
+
+
+.. py:function:: apply_plan(transport: pyfsr.cli.appliance.transport.Transport, plan: Plan, *, diagnose_script: str | None = None, sleep: Sleep = time.sleep, ts: str | None = None) -> ApplyResult
+
+   Back up, edit, restart the affected units, verify. Refuses a plan with errors.
+
+
+.. py:function:: latest_backup(transport: pyfsr.cli.appliance.transport.Transport) -> str
+
+   Name of the newest backup directory under :data:`BACKUP_ROOT`.
+
+
+.. py:function:: rollback(transport: pyfsr.cli.appliance.transport.Transport, ts: str | None = None, *, diagnose_script: str | None = None, sleep: Sleep = time.sleep) -> ApplyResult
+
+   Restore the files a backup holds, undo the ES change, restart the same units, verify.
+
+
+.. py:function:: settings_view(state: BoxState) -> dict[str, Any]
+
+.. py:function:: render_show(state: BoxState) -> str
+
+.. py:function:: box_ram_gb(state: BoxState) -> int
+
+   The box's RAM to the nearest 4 GB (used + available reads a little under the size).
+
+
+.. py:function:: above_stock(state: BoxState) -> list[dict[str, Any]]
+
+   Settings this box holds above the standard install's stock values (``tune show``).
+
+
+.. py:function:: render_plan(plan: Plan, *, dry_run: bool) -> str
+
+.. py:function:: render_result(result: ApplyResult, *, verb: str) -> str
+

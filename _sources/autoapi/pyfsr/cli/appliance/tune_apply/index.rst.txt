@@ -1,0 +1,132 @@
+pyfsr.cli.appliance.tune_apply
+==============================
+
+.. py:module:: pyfsr.cli.appliance.tune_apply
+
+.. autoapi-nested-parse::
+
+   ``tune apply --from``: take a sizing from the calculator page, recompute it, plan it on a box, check the box.
+
+   The page's "Copy for pyfsr" button copies its share link; the ``#s=`` part is base64url JSON holding the
+   inputs, the assumptions edited on the page (``coeff``) and the box the page shows with its settings
+   (``rec``). A scenario file from the page's Export button works too. The settings are recomputed here with
+   the Python model under the same edited assumptions; the page's own figures are only compared against.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_apply.PageSizing
+   pyfsr.cli.appliance.tune_apply.BoxFacts
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_apply.decode
+   pyfsr.cli.appliance.tune_apply.overrides
+   pyfsr.cli.appliance.tune_apply.workload
+   pyfsr.cli.appliance.tune_apply.recommended_box
+   pyfsr.cli.appliance.tune_apply.recompute
+   pyfsr.cli.appliance.tune_apply.parse_facts
+   pyfsr.cli.appliance.tune_apply.read_facts
+   pyfsr.cli.appliance.tune_apply.check
+   pyfsr.cli.appliance.tune_apply.render_check
+
+
+Module Contents
+---------------
+
+.. py:class:: PageSizing
+
+   .. py:attribute:: inputs
+      :type:  dict[str, Any]
+
+
+   .. py:attribute:: coeff
+      :type:  dict[str, Any]
+
+
+   .. py:attribute:: use
+      :type:  str
+
+
+   .. py:attribute:: box
+      :type:  dict[str, Any] | None
+
+
+   .. py:attribute:: page_settings
+      :type:  dict[str, str] | None
+
+
+.. py:function:: decode(source: str) -> PageSizing
+
+   A share link, its ``#s=`` blob, a scenario JSON's text, or a path to a scenario JSON file.
+
+
+.. py:function:: overrides(coeff: dict[str, Any]) -> collections.abc.Iterator[None]
+
+   Set the page's edited assumptions on the model modules for the duration; unknown keys are refused.
+
+
+.. py:function:: workload(ps: PageSizing, box: dict[str, Any] | None = None) -> pyfsr.cli.appliance.tune_model.Advanced
+
+   The page's inputs on ``box`` (default: the box the page showed).
+
+
+.. py:function:: recommended_box(ps: PageSizing) -> dict[str, Any]
+
+   pyfsr's own choice of box for the page's inputs (the page's chooseBox, in Python).
+
+
+.. py:function:: recompute(ps: PageSizing) -> tuple[pyfsr.cli.appliance.tune_model.Result, list[str]]
+
+   pyfsr's box and settings under the page's edits, and every point where the page said otherwise.
+
+
+.. py:class:: BoxFacts
+
+   .. py:attribute:: vcpu
+      :type:  int | None
+
+
+   .. py:attribute:: ram_gb
+      :type:  float | None
+
+
+   .. py:attribute:: disk_gb
+      :type:  float | None
+
+
+   .. py:attribute:: disk_free_gb
+      :type:  float | None
+
+
+   .. py:attribute:: elasticsearch
+      :type:  bool | None
+
+
+   .. py:attribute:: version
+      :type:  str | None
+
+
+   .. py:attribute:: licence_users
+      :type:  int | None
+
+
+.. py:function:: parse_facts(out: str, licence: str) -> BoxFacts
+
+.. py:function:: read_facts(transport: Any) -> BoxFacts
+
+.. py:function:: check(facts: BoxFacts, r: pyfsr.cli.appliance.tune_model.Result) -> list[dict[str, str]]
+
+   One row per item: what the box has, what the recommendation needs, OK or what to do.
+
+
+.. py:function:: render_check(rows: list[dict[str, str]]) -> str
+

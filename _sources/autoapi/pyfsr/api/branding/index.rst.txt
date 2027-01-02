@@ -1,0 +1,125 @@
+pyfsr.api.branding
+==================
+
+.. py:module:: pyfsr.api.branding
+
+.. autoapi-nested-parse::
+
+   Branding: product name and company name (``client.branding``).
+
+   Application Builder > Branding keeps its values in the root ``SystemSettings``
+   record, under ``privateValues.authentication.branding`` (the UI saves the whole
+   block with a PUT on the root record). The text fields are typed here:
+
+   * ``product.productName`` (shown as the product name, e.g. ``FortiSOAR<sup>TM</sup>``)
+   * ``product.companyName``
+
+   Logos (``largeLogo``/``smallLogo`` for the dark and light themes), the favicon
+   and the login slides are base64 blobs that the UI uploads. They are reported
+   as present or absent only; this module does not write them.
+
+   .. rubric:: Example
+
+   >>> client.branding.get().company_name            # doctest: +SKIP
+   'Fortinet'
+   >>> client.branding.set(company_name="Example Co")  # doctest: +SKIP
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.branding.Branding
+   pyfsr.api.branding.BrandingAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: Branding
+
+   The branding values the Application Builder > Branding page shows.
+
+
+   .. py:attribute:: product_name
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: company_name
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: powered_by_name
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: powered_by_text
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: allow_company_branding
+      :type:  bool | None
+      :value: None
+
+
+
+   .. py:attribute:: has_large_logo
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: has_small_logo
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: has_favicon
+      :type:  bool
+      :value: False
+
+
+
+.. py:class:: BrandingAPI(client: pyfsr.client.FortiSOAR)
+
+   Read and set the product and company name (``client.branding``).
+
+
+   .. py:attribute:: client
+
+
+   .. py:method:: get() -> Branding
+
+      Read the branding block from the root system settings record.
+
+      Example::
+
+          client.branding.get().company_name   # e.g. 'Fortinet'
+
+
+
+   .. py:method:: set(*, product_name: str | None = None, company_name: str | None = None) -> Branding
+
+      Set the product and/or company name, read them back, and return the branding.
+
+      Values that already match are not written. Raises ``ValueError`` when
+      neither name is given and ``RuntimeError`` when a name does not read
+      back as set.
+
+      .. rubric:: Example
+
+      >>> client.branding.set(product_name="FortiSOAR<sup>TM</sup>")  # doctest: +SKIP
+
+
+

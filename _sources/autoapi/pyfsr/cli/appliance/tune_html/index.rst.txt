@@ -1,0 +1,85 @@
+pyfsr.cli.appliance.tune_html
+=============================
+
+.. py:module:: pyfsr.cli.appliance.tune_html
+
+.. autoapi-nested-parse::
+
+   ``tune size --html``: one self-contained sizing calculator page (no CDN, inline CSS, JS and SVG).
+
+   The page carries three things, all generated here:
+
+   - every coefficient of :mod:`pyfsr.cli.appliance.tune_size_data`
+     (and the ``tune_size`` constants the settings table uses),
+     with its basis and source read from the comment above each constant;
+   - the presets of :mod:`pyfsr.cli.appliance.tune_model`;
+   - the benchmark runs in ``tune_bench_data.json``, sanitised (no addresses, host names or accounts).
+
+   The page's calculator (``tune_html_assets/calc.js``) ports ``tune_model.advanced`` and the settings of
+   ``tune_size.size``; ``tests/unit/test_appliance_tune_html.py`` checks the two agree.
+
+   Regenerate the bench data from a folder of result files with
+   ``python -m pyfsr.cli.appliance.tune_html import DIR`` (it reads ``results-ui-ramp*.json``,
+   ``capacity/*/*-merged.json`` and ``capacity/netem/rtt*.json`` under DIR).
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_html.ASSETS
+   pyfsr.cli.appliance.tune_html.BENCH_FILE
+   pyfsr.cli.appliance.tune_html.GUIDE_URL
+   pyfsr.cli.appliance.tune_html.SIZE_KEYS
+   pyfsr.cli.appliance.tune_html.WORKLOAD_KEYS
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_html.calc_defaults
+   pyfsr.cli.appliance.tune_html.payload
+   pyfsr.cli.appliance.tune_html.render_html
+   pyfsr.cli.appliance.tune_html.import_bench
+   pyfsr.cli.appliance.tune_html.write_bench
+
+
+Module Contents
+---------------
+
+.. py:data:: ASSETS
+
+.. py:data:: BENCH_FILE
+
+.. py:data:: GUIDE_URL
+   :value: 'https://docs.fortinet.com/document/fortisoar/8.0.1/deployment-guide'
+
+
+.. py:data:: SIZE_KEYS
+   :value: ('VCPU_BASE', 'VCPU_PER_USER', 'VCPU_PER_BUSY_WORKER', 'CELERY_HEADROOM', 'CELERY_WORKER_MB',...
+
+
+.. py:function:: calc_defaults(coeffs: list[dict[str, Any]]) -> dict[str, Any]
+
+   The calculator's coefficient set at the defaults: ``{"data": {...}, "size": {...}, "t": {...}}``.
+
+
+.. py:data:: WORKLOAD_KEYS
+   :value: ('users', 'alerts_per_day', 'incidents_per_day', 'playbooks_per_day', 'playbooks_per_alert',...
+
+
+.. py:function:: payload(bench: dict[str, Any] | None = None) -> dict[str, Any]
+
+.. py:function:: render_html(bench: dict[str, Any] | None = None) -> str
+
+.. py:function:: import_bench(scratch: pathlib.Path) -> dict[str, Any]
+
+   Sanitised bench data from a result folder, found by pattern.
+
+
+.. py:function:: write_bench(scratch: pathlib.Path, out: pathlib.Path = BENCH_FILE) -> dict[str, Any]
+

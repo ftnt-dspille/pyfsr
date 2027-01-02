@@ -1,0 +1,128 @@
+pyfsr.cli.appliance.php_fpm
+===========================
+
+.. py:module:: pyfsr.cli.appliance.php_fpm
+
+.. autoapi-nested-parse::
+
+   ``pyfsr appliance php-fpm`` -- the API's PHP worker pool: find saturation, raise the cap.
+
+   The FortiSOAR REST API (``/api/3``, ``/api/query``, the UI's own calls) is served by
+   the php-fpm pool defined in ``/etc/php-fpm.d/cyops-api.conf``. When every worker is
+   busy, php-fpm logs ``server reached pm.max_children setting`` and every further
+   request queues: the whole UI feels slow while CPU, memory and the database look idle.
+   A burst of UI automation (headless browser) or bulk record writes is enough to fill a
+   pool of 20-24 workers.
+
+   :func:`status` reads the cap, the live worker count and the saturation warnings from
+   the php-fpm error log. :func:`set_max_children` raises the cap the safe way: back up
+   the file, edit one line, test the config with ``php-fpm -t`` (restoring the backup on
+   failure), then ``systemctl reload`` -- a graceful reload, so in-flight requests finish
+   and the box stays up.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.php_fpm.POOL_CONF
+   pyfsr.cli.appliance.php_fpm.ERROR_LOG
+   pyfsr.cli.appliance.php_fpm.WORKER_MB
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.php_fpm.PhpFpmStatus
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.php_fpm.status
+   pyfsr.cli.appliance.php_fpm.suggested_max_children
+   pyfsr.cli.appliance.php_fpm.set_max_children
+
+
+Module Contents
+---------------
+
+.. py:data:: POOL_CONF
+   :value: '/etc/php-fpm.d/cyops-api.conf'
+
+
+.. py:data:: ERROR_LOG
+   :value: '/var/log/php-fpm/error.log'
+
+
+.. py:data:: WORKER_MB
+   :value: 100
+
+
+.. py:class:: PhpFpmStatus(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   The API pool's cap, current workers and saturation history.
+
+
+   .. py:attribute:: conf
+      :type:  str
+
+
+   .. py:attribute:: max_children
+      :type:  int | None
+
+
+   .. py:attribute:: workers
+      :type:  int
+
+
+   .. py:attribute:: saturation_events
+      :type:  int
+
+
+   .. py:attribute:: last_saturation
+      :type:  str | None
+      :value: None
+
+
+
+   .. py:attribute:: recent
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:property:: saturated
+      :type: bool
+
+
+      True when the pool hit its cap at least once in the current error log.
+
+
+.. py:function:: status(t: pyfsr.cli.appliance.transport.Transport, *, conf: str = POOL_CONF, log: str = ERROR_LOG) -> PhpFpmStatus
+
+   Cap, live worker count and saturation warnings, in one SSH round-trip.
+
+
+.. py:function:: suggested_max_children(current: int, available_mb: int) -> int
+
+   Double the cap, but keep the extra workers inside half of available memory.
+
+
+.. py:function:: set_max_children(t: pyfsr.cli.appliance.transport.Transport, value: int, *, conf: str = POOL_CONF, yes: bool = False) -> PhpFpmStatus
+
+   Set ``pm.max_children`` and reload php-fpm gracefully. Refuses unless ``yes=True``.
+
+   Backs the file up to ``<conf>.pyfsr-bak`` first, and puts it back if ``php-fpm -t``
+   rejects the edit, so a bad value never reaches the running service.
+
+

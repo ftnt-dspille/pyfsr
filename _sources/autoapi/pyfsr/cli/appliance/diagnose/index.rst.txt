@@ -1,0 +1,135 @@
+pyfsr.cli.appliance.diagnose
+============================
+
+.. py:module:: pyfsr.cli.appliance.diagnose
+
+.. autoapi-nested-parse::
+
+   ``pyfsr appliance diagnose`` — built-in checks, plus ``fsr_diagnose.sh`` when present.
+
+   :func:`checks` runs pyfsr's own checks over SSH, so a box needs nothing installed:
+   the API's php-fpm pool hitting its cap (the usual cause of "everything is slow" while
+   CPU and memory look idle), memory, swap and load. Each finding names its fix; the
+   php-fpm one is :func:`pyfsr.cli.appliance.php_fpm.set_max_children`.
+
+   By default the script must already be on the box at ``/opt/cyops/scripts/fsr_diagnose.sh``
+   (instrumented boxes). ``local_script`` uploads a copy from this machine for one run instead:
+   it is written to a private temp file on the box, run with sudo, and deleted again. pyfsr
+   does not ship the script; pass the path of a copy you already have.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.diagnose.Fix
+   pyfsr.cli.appliance.diagnose.Finding
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.diagnose.push
+   pyfsr.cli.appliance.diagnose.parse_fixes
+   pyfsr.cli.appliance.diagnose.apply_fixes
+   pyfsr.cli.appliance.diagnose.run
+   pyfsr.cli.appliance.diagnose.checks
+   pyfsr.cli.appliance.diagnose.render
+
+
+Module Contents
+---------------
+
+.. py:function:: push(transport: pyfsr.cli.appliance.transport.Transport, local_path: str, dest: str = '/tmp/fsr_diagnose.sh') -> str
+
+   Copy a local ``fsr_diagnose.sh`` to the appliance (root-only, 0700); returns ``dest``.
+
+   The script is distributed privately, so pyfsr does not bundle it: point this at
+   your copy (``FSR_DIAGNOSE_SCRIPT``).
+
+
+.. py:class:: Fix(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   A fix the script offered: ``[id] title (impact: none|service|manual)``.
+
+
+   .. py:attribute:: id
+      :type:  str
+
+
+   .. py:attribute:: impact
+      :type:  str
+
+
+   .. py:attribute:: title
+      :type:  str
+
+
+   .. py:attribute:: command
+      :type:  str
+      :value: ''
+
+
+
+.. py:function:: parse_fixes(report: str) -> list[Fix]
+
+   The fixes a report offers, in order, with the command shown under each.
+
+
+.. py:function:: apply_fixes(transport: pyfsr.cli.appliance.transport.Transport, ids: list[str], *, path: str, timeout: float = 600.0) -> str
+
+   Re-run the script with ``--fix=<ids> --yes`` so only the approved fixes apply.
+
+   The script re-tests each fix's precondition right before applying it and runs a
+   postcheck after, so a fix whose problem is already gone is skipped.
+
+
+.. py:function:: run(transport: pyfsr.cli.appliance.transport.Transport, *, path: str = _ON_BOX_PATH, timeout: float = _DIAGNOSE_TIMEOUT, local_script: str | None = None) -> str
+
+   Run the diagnoser on the appliance and return its output.
+
+   With ``local_script`` the file is uploaded to a temp path on the box, run, and removed
+   (even when the run fails). Otherwise ``path`` must exist on the box.
+   Raises ``FileNotFoundError`` when neither is available.
+
+
+.. py:class:: Finding(/, **data: Any)
+
+   Bases: :py:obj:`pydantic.BaseModel`
+
+
+   One check result: ``ok``, ``warn`` or ``fail``, with the fix when there is one.
+
+
+   .. py:attribute:: check
+      :type:  str
+
+
+   .. py:attribute:: status
+      :type:  str
+
+
+   .. py:attribute:: detail
+      :type:  str
+
+
+   .. py:attribute:: fix
+      :type:  str
+      :value: ''
+
+
+
+.. py:function:: checks(transport: pyfsr.cli.appliance.transport.Transport) -> list[Finding]
+
+   pyfsr's built-in appliance checks. Read-only; needs no script on the box.
+
+
+.. py:function:: render(findings: list[Finding]) -> str
+

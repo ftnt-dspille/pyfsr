@@ -1,0 +1,163 @@
+pyfsr.api.sla
+=============
+
+.. py:module:: pyfsr.api.sla
+
+.. autoapi-nested-parse::
+
+   SLA templates and breach finder for the SLA Management pack -- ``client.sla``.
+
+   SLA timers are **not** core FortiSOAR: they come from the *SLA Management* solution pack
+   (Content Hub), which adds the ``sla_template`` module (one row per severity: minutes to
+   acknowledge and to respond, the status that stops each clock, the status that pauses them),
+   SLA fields on alerts and incidents, and the playbooks that stamp and check them. This API
+   reads and writes the templates, computes due dates from them, and finds breached records.
+
+   A custom module joins in by carrying ``<module>_ackTime`` / ``<module>_resTime`` /
+   ``<module>_ackTrackedOn`` / ``<module>_resTrackedOn`` fields on ``sla_template`` and the
+   ``slaAck*`` / ``slaResp*`` fields on itself (see ``examples/sla_extend_module.py``).
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.sla.TEMPLATE_FIELDS
+   pyfsr.api.sla.BREACH_FIELDS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.sla.SlaAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: TEMPLATE_FIELDS
+   :type:  dict[str, dict[str, str]]
+
+.. py:data:: BREACH_FIELDS
+   :type:  dict[str, dict[str, tuple[str, str]]]
+
+.. py:class:: SlaAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   SLA templates (``sla_template``) and breach lookups. Accessed as ``client.sla``.
+
+   Example::
+
+       if client.sla.installed():
+           client.sla.set_template("Critical", ack_minutes=15, resp_minutes=60)
+           ack_due, resp_due = client.sla.due_dates("Critical", created=1797500000)
+
+
+   .. py:method:: installed() -> bool
+
+      Is the SLA Management pack installed (does ``sla_template`` exist)?
+
+      Example::
+
+          if client.sla.installed():
+              print("SLA Management is installed")
+
+
+
+   .. py:method:: list_templates() -> list[pyfsr.models.BaseRecord]
+
+      Every SLA template row (one per severity), picklists as friendly values.
+
+      Example::
+
+          for t in client.sla.list_templates():
+              print(t["incSeverity"], t["alertAckTime"], t["alertResTime"])
+
+
+
+   .. py:method:: get_template(severity: str) -> pyfsr.models.BaseRecord
+
+      The template row for one severity (``Minimal`` .. ``Critical``).
+
+      :raises ValueError: unknown severity, or the box has no row for it.
+
+      Example::
+
+          row = client.sla.get_template("Critical")
+          print(row["alertAckTime"], row["alertResTime"])
+
+
+
+   .. py:method:: set_template(severity: str, *, module: str = 'alerts', ack_minutes: int | None = None, resp_minutes: int | None = None, ack_tracked_on: str | None = None, resp_tracked_on: str | None = None, pause_on: list[str] | None = None) -> pyfsr.models.BaseRecord
+
+      Set a module's SLA minutes and tracked statuses on one severity's template.
+
+      ``module`` picks the field family: ``alerts`` and ``incidents`` are the pack's, any
+      other module uses ``<module>_ackTime`` etc. Minutes are stored as text; statuses are
+      friendly picklist values of the module's status list (``"Investigating"``). Only the
+      given values are written, and the row is read back.
+
+      Platform quirk (8.0.1): a field added to ``sla_template`` accepts its first value but can
+      ignore later changes, so this raises if the read-back differs.
+
+      Example::
+
+          client.sla.set_template("High", ack_minutes=30, resp_minutes=120,
+                                  ack_tracked_on="Investigating", resp_tracked_on="Closed")
+
+
+
+   .. py:method:: minutes(severity: str, *, module: str = 'alerts') -> tuple[int, int]
+
+      ``(ack_minutes, resp_minutes)`` the template sets for a severity and module.
+
+      Example::
+
+          ack, resp = client.sla.minutes("High", module="incidents")
+
+
+
+   .. py:method:: due_dates(severity: str, *, created: Any, module: str = 'alerts') -> tuple[int, int]
+
+      ``(ack_due, resp_due)`` epoch seconds: created + the template's minutes.
+
+      This is the pack's rule without business hours or holidays (those need the SLA
+      Calculator connector).
+
+      Example::
+
+          ack_due, resp_due = client.sla.due_dates("Critical", created=alert["createDate"])
+
+
+
+   .. py:method:: breached(module: str = 'alerts', kind: str = 'ack', *, fields: tuple[str, str] | None = None) -> list[pyfsr.models.BaseRecord]
+
+      Records whose ack or response due date has passed while still ``Awaiting Action``.
+
+      The filter runs server-side (no 30-row cap). ``fields`` is ``(due_field, status_field)``;
+      it defaults to the pack's alert fields, or ``slaAck*``/``slaResp*`` for any other
+      module.
+
+      Example::
+
+          for alert in client.sla.breached("alerts", "resp"):
+              print(alert["uuid"])
+
+
+
+   .. py:method:: mark_missed(module: str, record: str, kind: str = 'ack', *, fields: tuple[str, str] | None = None) -> pyfsr.models.BaseRecord
+
+      Set a record's ack or response SLA status to ``Missed`` (the breach step).
+
+      Example::
+
+          client.sla.mark_missed("alerts", alert_uuid, "ack")
+
+
+

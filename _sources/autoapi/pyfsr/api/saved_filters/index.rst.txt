@@ -1,0 +1,73 @@
+pyfsr.api.saved_filters
+=======================
+
+.. py:module:: pyfsr.api.saved_filters
+
+.. autoapi-nested-parse::
+
+   Saved grid filters (the UI's *Save Filter*) -- ``client.saved_filters``.
+
+   A saved filter is a ``user_queries`` record: ``{name, models, query}``, where ``models`` is the
+   module's published metadata IRI. Filters are **per user**: another user's query is not listed.
+   A user needs create/read/delete on the ``application`` module to use them (not on a module
+   called ``user_queries``). The UI's "Save as System" (visible to everyone) variant is not covered.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.saved_filters.SavedFiltersAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: SavedFiltersAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Create, list and delete the calling user's saved filters. Accessed as ``client.saved_filters``.
+
+   Example::
+
+       client.saved_filters.create("My open criticals", "alerts",
+                                   Query().eq("severity.itemValue", "Critical"))
+
+
+   .. py:method:: create(name: str, module: str, query: pyfsr.query.Query | dict[str, Any]) -> pyfsr.models.BaseRecord
+
+      Save a filter for ``module`` under ``name``.
+
+      ``query`` is a :class:`~pyfsr.query.Query` or its ``{"logic", "filters"}`` dict.
+
+      Example::
+
+          client.saved_filters.create("Mine", "alerts", Query().eq("assignedTo", me_iri))
+
+
+
+   .. py:method:: list(module: str | None = None) -> list[pyfsr.models.BaseRecord]
+
+      The calling user's saved filters, optionally only those of one module.
+
+      Example::
+
+          for f in client.saved_filters.list("alerts"):
+              print(f["name"])
+
+
+
+   .. py:method:: delete(saved_filter: str) -> None
+
+      Delete a saved filter by uuid, IRI or exact name (the caller's own).
+
+      Example::
+
+          client.saved_filters.delete("Mine")
+
+
+

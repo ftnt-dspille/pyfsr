@@ -1,0 +1,177 @@
+pyfsr.preprocessing
+===================
+
+.. py:module:: pyfsr.preprocessing
+
+.. autoapi-nested-parse::
+
+   Builders for preprocessing-rule payloads (Application Builder > Pre-Processing Rules).
+
+   Pure helpers, no appliance needed. :class:`RuleCondition` builds the ``criteria`` a rule
+   carries and :func:`update_action` / :func:`drop_action` build its ``action``; the
+   :class:`~pyfsr.api.rules.RulesAPI` create methods take them. Shapes are exactly what the
+   UI saves (live-verified on 8.0.1).
+
+       >>> cond = RuleCondition(days=1).exists("computerName").exists("sourceIp")
+       >>> [f["operator"] for f in cond.to_dict()["condition"]["filters"]]
+       ['exists', 'exists']
+       >>> drop_action()
+       {'link': False, 'update': []}
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.preprocessing.RuleCondition
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.preprocessing.drop_action
+   pyfsr.preprocessing.update_action
+   pyfsr.preprocessing.to_end_date
+
+
+Module Contents
+---------------
+
+.. py:class:: RuleCondition(days: int | str = 1, *, logic: str = 'AND', limit: int = 30)
+
+   The ``criteria`` of a preprocessing rule: a lookback window plus a filter group.
+
+   Two matching modes share this shape (the rule's ``compare`` picks which):
+
+   * **known values** (``applicableOn: "incoming"``, Drop rules): compare the incoming
+     record's fields with literals: :meth:`eq`, :meth:`like`, :meth:`is_in`, ...
+   * **existing** (``applicableOn: "existing"``, Update and Drop rules): :meth:`exists`
+     ("Already Exists") matches when an existing record, created within ``days``, has the
+     *same value* as the incoming record for that field. A field that is null on either
+     side never matches.
+
+   :param days: lookback window for existing-record matching, 1 to 7 (the UI's "Created
+                Within Last N Day"); stored as a string.
+   :param logic: ``"AND"`` or ``"OR"`` over the filters.
+   :param limit: the UI's constant result limit (30).
+
+   Example::
+
+       cond = RuleCondition(days=1).exists("computerName").exists("sourceIp")
+       client.rules.create_update_rule("dedupe", "alerts", cond, update={"severity": "Critical"})
+
+
+   .. py:attribute:: days
+      :value: ''
+
+
+
+   .. py:attribute:: logic
+      :value: ''
+
+
+
+   .. py:attribute:: limit
+      :value: 30
+
+
+
+   .. py:attribute:: filters
+      :type:  list[dict[str, Any]]
+      :value: []
+
+
+
+   .. py:method:: add(field: str, operator: str, value: Any) -> RuleCondition
+
+      Add a primitive filter (``type: primitive`` with ``operator`` and ``_operator``).
+
+
+
+   .. py:method:: eq(field: str, value: Any) -> RuleCondition
+
+      Field equals ``value`` (UI: Equals).
+
+
+
+   .. py:method:: neq(field: str, value: Any) -> RuleCondition
+
+      Field does not equal ``value``.
+
+
+
+   .. py:method:: like(field: str, value: str) -> RuleCondition
+
+      Field matches ``value`` (UI: Contains; add ``%`` wildcards yourself, none means exact).
+
+
+
+   .. py:method:: is_in(field: str, values: list[Any]) -> RuleCondition
+
+      Field is one of ``values`` (UI: Is In List).
+
+
+
+   .. py:method:: is_null(field: str) -> RuleCondition
+
+      Field is null (UI: Is Null).
+
+
+
+   .. py:method:: exists(field: str) -> RuleCondition
+
+      UI "Already Exists": an existing record has the same ``field`` value as the incoming one.
+
+      Stored as ``{"field": F, "value": None, "operator": "exists"}``; it carries no
+      ``type`` or ``_operator`` key. Any other spelling ("Already Exists",
+      "already_exists") is accepted by the server but never matches and logs a
+      ``Pre-Processing(Fail)`` audit row.
+
+
+
+   .. py:method:: to_dict() -> dict[str, Any]
+
+      The ``criteria`` value to store on the rule.
+
+
+
+.. py:function:: drop_action() -> dict[str, Any]
+
+   The ``action`` a Drop rule saves: ``{"link": False, "update": []}`` (the empty list is the UI's).
+
+
+.. py:function:: update_action(update: dict[str, Any] | None = None, *, link: bool = True, priority_weight: int | None = None) -> dict[str, Any]
+
+   The ``action`` an Update rule saves.
+
+   ``update`` is a **dict** of field to value. The list form ``[{"field", "value"}]`` links the
+   record but updates nothing, so it is never produced here. Picklist values must be IRIs;
+   :meth:`~pyfsr.api.rules.RulesAPI.create_update_rule` resolves friendly names for you
+   before calling this. When ``update`` sets ``severity`` and no ``priorityWeight`` is
+   given, the UI's ``priorityWeight: 1`` is added.
+
+   :param update: field -> value to write on the incoming record.
+   :param link: link the incoming record to the matching existing record(s).
+   :param priority_weight: explicit ``priorityWeight`` override.
+
+   Example::
+
+       update_action({"severity": "/api/3/picklists/...", "description": "grouped"})
+
+
+.. py:function:: to_end_date(value: Any) -> int | None
+
+   A rule ``endDate`` as epoch **seconds** (the stored form), or ``None`` for no end.
+
+   Accepts epoch seconds, epoch milliseconds (values above 10**11), a ``datetime``
+   (naive is UTC) or an ISO-8601 string.
+
+   Example::
+
+       to_end_date("2027-01-31")   # 1801...
+
+

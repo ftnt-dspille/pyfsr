@@ -1,0 +1,38 @@
+pyfsr.cli.notifications
+=======================
+
+.. py:module:: pyfsr.cli.notifications
+
+.. autoapi-nested-parse::
+
+   ``pyfsr notifications`` -- see and quiet which delivery rules send email.
+
+   - ``email-rules`` -- every delivery rule with an email action and whether in-app is on.
+   - ``quiet [--rule NAME ...] [--module alerts] [--snapshot FILE]`` -- email off, in-app on; approval and
+     manual-input rules stay as they are. The old actions go to FILE (default ``delivery_rules_snapshot.json``).
+   - ``restore FILE`` -- put a snapshot back.
+
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.notifications.cmd_email_rules
+   pyfsr.cli.notifications.cmd_quiet
+   pyfsr.cli.notifications.cmd_restore
+   pyfsr.cli.notifications.build_subparser
+
+
+Module Contents
+---------------
+
+.. py:function:: cmd_email_rules(args: argparse.Namespace) -> int
+
+.. py:function:: cmd_quiet(args: argparse.Namespace) -> int
+
+.. py:function:: cmd_restore(args: argparse.Namespace) -> int
+
+.. py:function:: build_subparser(sub: argparse._SubParsersAction) -> None
+

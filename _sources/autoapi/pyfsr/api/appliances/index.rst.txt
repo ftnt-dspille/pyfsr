@@ -1,0 +1,173 @@
+pyfsr.api.appliances
+====================
+
+.. py:module:: pyfsr.api.appliances
+
+.. autoapi-nested-parse::
+
+   Appliances -- ``client.appliances``: the engine principals and their roles and teams.
+
+   An **appliance** is an actor (``record_type == "Appliance"``) that FortiSOAR
+   authenticates as when it acts on its own: the built-in ``Playbook`` appliance that
+   runs scheduled and triggered playbooks, the access nodes, and any appliance a
+   Security Administrator creates under Settings > Access Keys. Its authority is its
+   roles and teams, exactly as for a user: a playbook step runs with whatever the
+   Playbook appliance may read or write, so a new module stays out of reach until a
+   role that grants it is on the appliance.
+
+   ``/api/3/appliances`` is the appliance view of the shared ``actors`` table. Roles
+   and teams are read with ``$relationships=true`` and written with a PUT of the
+   whole list; see :mod:`pyfsr.api.memberships` for the guard rails (add/remove
+   never drop other values, the last role or team is refused unless ``force=True``,
+   names are case-sensitive, the write is read back).
+
+   Example::
+
+       from pyfsr import FortiSOAR
+
+       client = FortiSOAR("https://soar.example.com", username="csadmin", password="...")
+       pb = client.appliances.get("Playbook")
+       print([r.name for r in client.appliances.get_roles("Playbook")])
+       client.appliances.add_roles("Playbook", ["Security Administrator"])
+
+   Writing needs a username/password (JWT) client: FortiSOAR refuses an API key's
+   writes to appliances, people and API keys.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.appliances.ApplianceAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: ApplianceAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   List and look up appliances, and set their roles and teams.
+
+
+   .. py:method:: list() -> list[pyfsr.models._system.Appliance]
+
+      Every appliance on the box as typed :class:`~pyfsr.models.Appliance` records.
+
+      Example::
+
+          for appliance in client.appliances.list():
+              print(appliance.name, appliance.uuid)
+
+
+
+   .. py:method:: get(ref: str) -> pyfsr.models._system.Appliance
+
+      One appliance by uuid, IRI or name (names are case-sensitive).
+
+      Raises ``ValueError`` when nothing matches, or when a name matches more
+      than one appliance (use the uuid then).
+
+      Example::
+
+          playbook = client.appliances.get("Playbook")
+          print(playbook.uuid)
+
+
+
+   .. py:method:: get_roles(ref: str) -> list[pyfsr.models.Role]
+
+      The roles an appliance holds, as typed :class:`~pyfsr.models.Role` records.
+
+      Example::
+
+          print([r.name for r in client.appliances.get_roles("Playbook")])
+
+
+
+   .. py:method:: add_roles(ref: str, roles: collections.abc.Iterable[Any], *, force: bool = False) -> pyfsr.models._system.MembershipChange
+
+      Add roles to an appliance, keeping the ones it already has.
+
+      ``roles`` are names, uuids, IRIs or role records. Names are case-sensitive.
+
+      Example::
+
+          change = client.appliances.add_roles("Playbook", ["Application Administrator"])
+          print(change.added, change.after)
+
+
+
+   .. py:method:: remove_roles(ref: str, roles: collections.abc.Iterable[Any], *, force: bool = False) -> pyfsr.models._system.MembershipChange
+
+      Remove the named roles from an appliance; every other role is kept.
+
+      Refused when it would leave the appliance with no role at all, unless
+      ``force=True``.
+
+      Example::
+
+          change = client.appliances.remove_roles("Playbook", ["Application Administrator"])
+          print(change.removed, change.after)
+
+
+
+   .. py:method:: set_roles(ref: str, roles: collections.abc.Iterable[Any], *, force: bool = False) -> pyfsr.models._system.MembershipChange
+
+      Make ``roles`` the appliance's complete role list (replaces the current list).
+
+      Refused when ``roles`` is empty and the appliance has roles now, unless
+      ``force=True``.
+
+      Example::
+
+          client.appliances.set_roles("Playbook", ["Security Administrator", "Full App Permissions"])
+
+
+
+   .. py:method:: get_teams(ref: str) -> list[pyfsr.models.Team]
+
+      The teams an appliance belongs to, as typed :class:`~pyfsr.models.Team` records.
+
+      Example::
+
+          print([t.name for t in client.appliances.get_teams("Playbook")])
+
+
+
+   .. py:method:: add_teams(ref: str, teams: collections.abc.Iterable[Any], *, force: bool = False) -> pyfsr.models._system.MembershipChange
+
+      Add teams to an appliance, keeping the ones it already has.
+
+      Example::
+
+          client.appliances.add_teams("Playbook", ["SOC Team"])
+
+
+
+   .. py:method:: remove_teams(ref: str, teams: collections.abc.Iterable[Any], *, force: bool = False) -> pyfsr.models._system.MembershipChange
+
+      Remove the named teams from an appliance; the other teams are kept.
+
+      Refused when it would leave the appliance in no team, unless ``force=True``.
+
+      Example::
+
+          client.appliances.remove_teams("Playbook", ["Tier 2 SOC"])
+
+
+
+   .. py:method:: set_teams(ref: str, teams: collections.abc.Iterable[Any], *, force: bool = False) -> pyfsr.models._system.MembershipChange
+
+      Make ``teams`` the appliance's complete team list (replaces the current list).
+
+      Example::
+
+          client.appliances.set_teams("Playbook", ["SOC Team"])
+
+
+

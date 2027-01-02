@@ -1,0 +1,47 @@
+pyfsr.cli.appliance.tune_report
+===============================
+
+.. py:module:: pyfsr.cli.appliance.tune_report
+
+.. autoapi-nested-parse::
+
+   ``pyfsr appliance tune report`` -- one self-contained HTML page from bench results.
+
+   Reads every ``*.json`` with ``kind == "bench"`` in a folder, oldest first, and shows: the runs,
+   the settings matrix (cells that differ between runs are highlighted), what changed between
+   consecutive runs and how the outcomes moved, per-service memory peaks, the alert backlog over
+   time, and the UI cache audit medians. Charts are inline SVG; nothing is fetched.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_report.GUEST_METRICS
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_report.load_runs
+   pyfsr.cli.appliance.tune_report.build
+   pyfsr.cli.appliance.tune_report.write
+
+
+Module Contents
+---------------
+
+.. py:function:: load_runs(folder: str | pathlib.Path) -> list[dict[str, Any]]
+
+.. py:data:: GUEST_METRICS
+   :value: (('used_mb', 'memory used', 'MB'), ('cpu_busy', 'CPU busy', '%'), ('iowait', 'iowait', '%'),...
+
+
+.. py:function:: build(runs: list[dict[str, Any]]) -> str
+
+.. py:function:: write(folder: str | pathlib.Path, output: str | pathlib.Path) -> pathlib.Path
+

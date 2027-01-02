@@ -1,0 +1,67 @@
+pyfsr.cli.appliance.tune_above
+==============================
+
+.. py:module:: pyfsr.cli.appliance.tune_above
+
+.. autoapi-nested-parse::
+
+   Settings a box holds above the recommendation: reported with the evidence, never lowered.
+
+   ``tune apply`` and ``tune size`` with a box only raise settings. A value above the recommendation stays as
+   it is and gets a note: the current and recommended values, what was measured about going higher (only
+   file-backed bench results; where there is none the note says so), and what each extra unit costs in RAM.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_above.EVIDENCE
+   pyfsr.cli.appliance.tune_above.UNIT_COST
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_above.is_above
+   pyfsr.cli.appliance.tune_above.note
+   pyfsr.cli.appliance.tune_above.notes
+   pyfsr.cli.appliance.tune_above.stock_recommendation
+   pyfsr.cli.appliance.tune_above.render
+
+
+Module Contents
+---------------
+
+.. py:data:: EVIDENCE
+   :type:  dict[str, str]
+
+.. py:data:: UNIT_COST
+   :type:  dict[str, tuple[str, str]]
+
+.. py:function:: is_above(current: str | None, recommended: str) -> bool
+
+   True when ``current`` is at least ``recommended`` in every part and higher in one (numbers only).
+
+
+.. py:function:: note(key: str, current: str, recommended: str) -> dict[str, Any]
+
+   One above-recommendation note: current, recommended, the evidence and the RAM cost.
+
+
+.. py:function:: notes(current: dict[str, str | None], recommended: dict[str, str]) -> list[dict[str, Any]]
+
+   Notes for every setting the box holds above ``recommended``, in ``recommended``'s order.
+
+
+.. py:function:: stock_recommendation(ram_gb: float) -> dict[str, str]
+
+   The standard install's stock values (the recommendation when no workload is given).
+
+
+.. py:function:: render(rows: list[dict[str, Any]], *, title: str) -> str
+

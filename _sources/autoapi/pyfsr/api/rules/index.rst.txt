@@ -1,0 +1,461 @@
+pyfsr.api.rules
+===============
+
+.. py:module:: pyfsr.api.rules
+
+.. autoapi-nested-parse::
+
+   The rules module — ``client.rules``.
+
+   FortiSOAR splits "rules" across **two applications**, and this API hides the seam:
+
+   - **Delivery rules** (``list_delivery_rules``) and **channels** (``list_channels``)
+     live in the standalone *rule engine*, reached through a front-door proxy.
+   - **Preprocessing rules** (``list_preprocessing_rules``) are ordinary crudhub
+     records at ``/api/3/preprocessing_rules``.
+
+   Two rule-engine quirks are absorbed here so callers never meet them:
+
+   1. **Dual proxy root.** The rule engine answers at ``/rule/api/`` on some builds and
+      ``/api/rule/api/`` on others; the wrong one falls through to the SPA and returns
+      HTML that fails JSON parsing. :meth:`RulesAPI.rule_engine_get` tries both and
+      caches whichever answers.
+   2. **No server-side name filter.** The rule-engine collections ignore a ``name``
+      param, so name lookups fetch the (small) list once and match client-side. The
+      crudhub preprocessing collection *does* filter server-side, so it does.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.api.rules.APPROVAL_ENTITY_TYPES
+   pyfsr.api.rules.PREPROCESSING_AUDIT_OPERATIONS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.rules.RulesAPI
+
+
+Module Contents
+---------------
+
+.. py:data:: APPROVAL_ENTITY_TYPES
+   :value: ('approvals', 'manualinput')
+
+
+.. py:data:: PREPROCESSING_AUDIT_OPERATIONS
+   :value: ('Pre-Processing(Drop)', 'Pre-Processing(Update)', 'Pre-Processing(Fail)')
+
+
+.. py:class:: RulesAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Read delivery rules, rule channels, and preprocessing rules.
+
+   .. rubric:: Example
+
+   .. code-block:: python
+
+       # Delivery rules (rule engine)
+       for rule in client.rules.list_delivery_rules():
+           print(rule.name, rule.entity_type, rule.is_active)
+
+       # The channel a rule action delivers through
+       channel = client.rules.get_channel("In-App Notifications")
+
+       # Preprocessing rules (crudhub)
+       pre = client.rules.get_preprocessing_rule(
+           "Enforcing File Attachments for File Indicators"
+       )
+
+
+   .. py:method:: rule_engine_get(subpath: str) -> Any
+
+      GET a rule-engine collection, tolerating either front-door root.
+
+      Tries ``/rule/api/`` then ``/api/rule/api/`` and caches whichever answers
+      with JSON. The unmatched root falls through to the SPA (an HTML body that
+      fails to parse), which is why a failure here is retried rather than raised.
+
+      :param subpath: collection path below the root (e.g. ``"rules/"``).
+
+      :raises RuntimeError: if neither root yields JSON.
+
+      Example::
+
+          rules = client.rules.rule_engine_get("rules/")  # tries both front-door roots
+
+
+
+   .. py:method:: list_delivery_rules() -> list[pyfsr.models.DeliveryRule]
+
+      List every delivery rule (``GET <rule-engine>/rules/``).
+
+      Args:
+
+      Example::
+
+          for rule in client.rules.list_delivery_rules():
+              print(rule.name)
+
+
+
+   .. py:method:: get_delivery_rule(name: str) -> pyfsr.models.DeliveryRule
+
+      Resolve a delivery rule by exact ``name`` (matched client-side).
+
+      :raises ValueError: if no delivery rule carries that name.
+
+      Example::
+
+          rule = client.rules.get_delivery_rule("Notify SOC on Critical")
+          print(rule.name)
+
+
+
+   .. py:method:: list_channels() -> list[pyfsr.models.RuleChannel]
+
+      List every rule channel (``GET <rule-engine>/channel/``).
+
+      Note the collection is singular (``channel/``), unlike ``rules/``.
+      Besides the notification transports, this registry drives **manual-input
+      delivery**: the ``Microsoft Teams`` / ``Slack`` / ``Email`` channels here
+      are what a Manual Input step's ``inline_channel_list`` resolves to --
+      ``config`` carries the connector + operation the prompt is dispatched
+      through (live-verified 8.0.1).
+
+      Example::
+
+          for channel in client.rules.list_channels():
+              print(channel.name)  # e.g. Email, Slack, Microsoft Teams
+
+
+
+   .. py:method:: get_channel(name: str) -> pyfsr.models.RuleChannel
+
+      Resolve a rule channel by exact ``name`` (matched client-side).
+
+      :raises ValueError: if no channel carries that name.
+
+      Example::
+
+          slack = client.rules.get_channel("Slack")
+          print(slack.config)
+
+
+
+   .. py:method:: list_preprocessing_rules(params: dict[str, Any] | None = None) -> list[pyfsr.models.PreprocessingRule]
+
+      List preprocessing rules (``GET /api/3/preprocessing_rules``).
+
+      Doctest:
+
+          >>> from pyfsr._testing import demo_client
+          >>> client = demo_client()
+          >>> rules = client.rules.list_preprocessing_rules()
+          >>> len(rules)
+          1
+          >>> rules[0].name
+          'Enforcing File Attachments for File Indicators'
+
+
+
+   .. py:method:: get_preprocessing_rule(name: str) -> pyfsr.models.PreprocessingRule
+
+      Resolve a preprocessing rule by exact ``name``.
+
+      Unlike the rule-engine collections this one filters server-side.
+
+      :raises ValueError: if no preprocessing rule carries that name.
+
+      Example::
+
+          rule = client.rules.get_preprocessing_rule("Drop test alerts")
+          print(rule.name)
+
+
+
+   .. py:method:: resolve_action_type(name: str) -> str
+
+      The IRI of a preprocessing action type by name (``"Drop"`` or ``"Update"``).
+
+      Reads the ``Preprocessing Action Types`` picklist of this box, so no uuid is
+      hard-coded.
+
+      :raises ValueError: if the box has no such action type.
+
+      Example::
+
+          drop_iri = client.rules.resolve_action_type("Drop")
+
+
+
+   .. py:method:: create_preprocessing_rule(name: str, module: str, action_type: str, condition: pyfsr.preprocessing.RuleCondition | dict[str, Any], *, compare: str = 'existing', action: dict[str, Any] | None = None, priority: int = 3, skip_playbook: bool | None = None, end_date: Any = None, active: bool = True, description: str | None = None) -> pyfsr.models.PreprocessingRule
+
+      Create a preprocessing rule (``POST /api/3/preprocessing_rules``), as the UI saves it.
+
+      Prefer :meth:`create_drop_rule` / :meth:`create_update_rule`.
+
+      :param name: unique rule name (a duplicate is refused by the box).
+      :param module: the module the rule watches (``"alerts"``).
+      :param action_type: ``"Drop"``, ``"Update"`` or an action-type IRI.
+      :param condition: a :class:`~pyfsr.preprocessing.RuleCondition` or a ready ``criteria`` dict.
+      :param compare: ``"existing"`` ("Compare incoming record with an existing system record")
+                      or ``"incoming"`` ("Take decision based on known values in the incoming record").
+      :param action: the ``action`` dict (see :func:`~pyfsr.preprocessing.update_action`).
+      :param priority: 1 to 5; 1 wins and only the winning rule runs. Equal priorities: the
+                       rule created first wins.
+      :param skip_playbook: skip the record's on-create playbooks when the rule matches.
+      :param end_date: stop matching after this date (epoch seconds, ``datetime`` or ISO-8601).
+      :param active: rule enabled.
+
+      Example::
+
+          cond = RuleCondition().exists("computerName").exists("sourceIp")
+          rule = client.rules.create_preprocessing_rule(
+              "group-by-host", "alerts", "Update", cond, action=update_action({"description": "x"})
+          )
+
+
+
+   .. py:method:: create_drop_rule(name: str, module: str, condition: pyfsr.preprocessing.RuleCondition | dict[str, Any], *, compare: str = 'incoming', priority: int = 3, end_date: Any = None, active: bool = True, description: str | None = None) -> pyfsr.models.PreprocessingRule
+
+      Create a **Drop** rule: matching records are refused at create (``FSR_CH_0000018``).
+
+      ``compare="incoming"`` drops on known values (eq / like / in / isnull);
+      ``compare="existing"`` drops an incoming record that repeats an existing one
+      (:meth:`~pyfsr.preprocessing.RuleCondition.exists`). The playbook ``Create Record`` step
+      and the REST create are subject to it; ``client.feeds.insert`` (ingest-feeds) is not.
+      Each drop is audited as ``Pre-Processing(Drop)`` (see :meth:`preprocessing_hits`).
+
+      Example::
+
+          client.rules.create_drop_rule(
+              "drop-test-hosts", "alerts", RuleCondition().eq("computerName", "lab-host")
+          )
+
+
+
+   .. py:method:: create_update_rule(name: str, module: str, condition: pyfsr.preprocessing.RuleCondition | dict[str, Any], *, update: dict[str, Any] | None = None, link: bool = True, skip_playbook: bool = True, priority: int = 3, end_date: Any = None, active: bool = True, description: str | None = None) -> pyfsr.models.PreprocessingRule
+
+      Create an **Update** rule (always compares with existing records).
+
+      When an existing record matches, the incoming record is linked to it (``link``) and
+      gets the ``update`` fields. Friendly picklist values (``{"severity": "Critical"}``)
+      become IRIs, and ``priorityWeight`` is added when severity is set, as the UI does.
+      An alert matching several existing ones is linked to all of them.
+
+      Avoid updating a field the condition matches on (a 500 was seen once with a
+      ``sourceIp`` update).
+
+      Example::
+
+          cond = RuleCondition(days=2).exists("computerName").exists("processName")
+          client.rules.create_update_rule(
+              "group-same-process", "alerts", cond, update={"severity": "Critical", "description": "grouped"}
+          )
+
+
+
+   .. py:method:: update_preprocessing_rule(rule: str | pyfsr.models.PreprocessingRule, **fields: Any) -> pyfsr.models.PreprocessingRule
+
+      Change fields of a rule (``PUT``): ``priority``, ``isActive``, ``endDate``, ``criteria``, ...
+
+      ``rule`` is a uuid, IRI, record or exact name. ``endDate`` is normalised to epoch
+      seconds; a :class:`~pyfsr.preprocessing.RuleCondition` passed as ``criteria`` is
+      converted.
+
+      Example::
+
+          client.rules.update_preprocessing_rule("drop-test-hosts", priority=1, endDate="2027-06-01")
+
+
+
+   .. py:method:: set_preprocessing_rule_active(rule: str | pyfsr.models.PreprocessingRule, active: bool) -> pyfsr.models.PreprocessingRule
+
+      Enable or disable a rule.
+
+      Example::
+
+          client.rules.set_preprocessing_rule_active("drop-test-hosts", False)
+
+
+
+   .. py:method:: delete_preprocessing_rule(rule: str | pyfsr.models.PreprocessingRule) -> None
+
+      Delete a rule by uuid, IRI, record or exact name.
+
+      Example::
+
+          client.rules.delete_preprocessing_rule("drop-test-hosts")
+
+
+
+   .. py:method:: preprocessing_hits(*, outcome: str | None = None, start_date: Any = None, end_date: Any = None, rule: str | None = None, max_pages: int = 50) -> list[pyfsr.models.AuditActivity]
+
+      Audit rows preprocessing wrote: records dropped, updated, or a rule that failed.
+
+      The rows carry no record uuid or display name (search text finds nothing), so they
+      are found by operation: ``Pre-Processing(Drop)``, ``Pre-Processing(Update)`` and
+      ``Pre-Processing(Fail)``. ``row.data["rule"]`` is the full rule (``name``, ``uuid``,
+      ``priority``) and ``row.data["data"]`` holds the submitted record fields. The rule
+      record itself has no hit counter. Rule-engine rows of ``Fail`` mean a rule's criteria
+      are broken (for example a misspelt operator).
+
+      :param outcome: ``"Drop"``, ``"Update"`` or ``"Fail"``; default all three.
+      :param start_date: window (epoch s/ms, ``datetime`` or ISO-8601).
+      :param end_date: window (epoch s/ms, ``datetime`` or ISO-8601).
+      :param rule: keep only rows of the rule with this exact name.
+
+      Example::
+
+          for hit in client.rules.preprocessing_hits(outcome="Drop", start_date="2026-12-17"):
+              print(hit.data["rule"]["name"], hit.data["data"].get("computerName"))
+
+
+
+   .. py:method:: create_delivery_rule(name: str, entity_type: str, event_type: str, actions: list[dict[str, Any]], *, trigger_condition: dict[str, Any] | None = None, priority: int = 10, is_active: bool = True, **extra: Any) -> pyfsr.models.DeliveryRule
+
+      Create a delivery rule (``POST <rule-engine>/rules/``).
+
+      ``actions`` are the stored action dicts (``type`` ``email`` or ``system`` plus
+      ``enabled`` and ``channel_uuid``); build one per channel with :meth:`delivery_action`.
+
+      Example::
+
+          client.rules.create_delivery_rule("Notify high alerts", "alerts", "create",
+              [client.rules.delivery_action("in_app")])
+
+
+
+   .. py:method:: update_delivery_rule(rule: str | pyfsr.models.DeliveryRule, **fields: Any) -> pyfsr.models.DeliveryRule
+
+      Change fields of a delivery rule (``PUT <rule-engine>/rules/<uuid>/``) and read it back.
+
+      The rule's other fields are sent unchanged (read, change, write), so nothing else moves.
+
+      Example::
+
+          client.rules.update_delivery_rule("Alert - Notify Updates", priority=20)
+
+
+
+   .. py:method:: delete_delivery_rule(rule: str | pyfsr.models.DeliveryRule) -> None
+
+      Delete a delivery rule by name, uuid or model (``DELETE <rule-engine>/rules/<uuid>/``).
+
+      Example::
+
+          client.rules.delete_delivery_rule("Notify high alerts")
+
+
+
+   .. py:method:: delivery_action(channel: str, *, enabled: bool = True, **fields: Any) -> dict[str, Any]
+
+      Build an action dict for ``channel`` (``"email"`` or ``"in_app"``), its id read from the channel list.
+
+      Example::
+
+          email = client.rules.delivery_action("email", enabled=False)
+
+
+
+   .. py:method:: set_delivery_rule_channel(rule: str | pyfsr.models.DeliveryRule, channel: str, enabled: bool) -> pyfsr.models.DeliveryRule
+
+      Switch one channel of a delivery rule on or off, as the Delivery Rules page checkboxes do.
+
+      ``channel`` is ``"email"`` or ``"in_app"``. Turning in-app on for a rule that has no in-app
+      action yet adds one that notifies the assignee the email goes to. Nothing else in the rule changes.
+
+      Example::
+
+          client.rules.set_delivery_rule_channel("Alert - Notify Updates", "email", False)
+
+
+
+   .. py:method:: email_rules() -> list[pyfsr.models.EmailRule]
+
+      Which delivery rules email, and on which event: as :class:`~pyfsr.models.EmailRule` rows
+      (``email`` / ``in_app`` are the enabled flags, ``recipients`` the email's ``to_recipients``).
+
+      Example::
+
+          for r in client.rules.email_rules():
+              print(r.name, r.entity_type, r.event_type, r.email, r.in_app)
+
+
+
+   .. py:method:: mute_email(rules: collections.abc.Iterable[str] | None = None, *, module: str | None = None, in_app: bool = False, exclude_approvals: bool = True) -> dict[str, list[dict[str, Any]]]
+
+      Turn the email channel off on delivery rules and return a snapshot for :meth:`restore_delivery_rules`.
+
+      ``rules`` are names/uuids (default: every rule that emails, except approval and manual-input
+      rules); ``module`` limits by entity type (``"alerts"``); ``in_app=True`` also switches the
+      in-app bell on (this is :meth:`use_in_app_only`). Nothing is sent. Records the old ``actions``.
+
+      Example::
+
+          snap = client.rules.mute_email(module="alerts")
+          client.rules.restore_delivery_rules(snap)
+
+
+
+   .. py:method:: use_in_app_only(rules: collections.abc.Iterable[str] | None = None, *, module: str | None = None, exclude_approvals: bool = True) -> dict[str, list[dict[str, Any]]]
+
+      Email off and in-app bell on for the chosen rules (see :meth:`mute_email`); returns the snapshot.
+
+      Example::
+
+          snap = client.rules.use_in_app_only(["Alert - Notify Updates", "Case - Notify Updates"])
+
+
+
+   .. py:attribute:: email_to_in_app
+
+
+   .. py:method:: restore_delivery_rules(snapshot: dict[str, list[dict[str, Any]]]) -> None
+
+      Put back the ``actions`` a :meth:`mute_email` snapshot recorded.
+
+      Example::
+
+          snap = client.rules.mute_email(module="alerts")
+          client.rules.restore_delivery_rules(snap)
+
+
+
+   .. py:method:: quiet_notifications(rules: collections.abc.Iterable[str] | None = None, *, module: str | None = None, in_app: bool = True, exclude_approvals: bool = True) -> collections.abc.Iterator[dict[str, list[dict[str, Any]]]]
+
+      Run a block with delivery-rule emails off (in-app on), then restore them, even on error.
+
+      Wrap demo and test runs that assign many records so none of them sends mail. Approval and
+      manual-input rules stay on by default.
+
+      Example::
+
+          with client.rules.quiet_notifications():
+              reassign_everything()
+
+
+
+   .. py:method:: assert_no_email_on_assignment(*modules: str) -> None
+
+      Raise unless no active delivery rule emails on assignment of ``modules`` (default alerts, incidents, tasks).
+
+      Call before any run that assigns records. Reads settings only.
+
+      Example::
+
+          client.rules.assert_no_email_on_assignment("alerts", "incidents")
+
+
+

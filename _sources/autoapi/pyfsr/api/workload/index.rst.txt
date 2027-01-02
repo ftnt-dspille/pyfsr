@@ -1,0 +1,455 @@
+pyfsr.api.workload
+==================
+
+.. py:module:: pyfsr.api.workload
+
+.. autoapi-nested-parse::
+
+   Workload and shift management: queues, shifts, leave, approvals -- ``client.workload``.
+
+   FortiSOAR 8.0.1 builds these as ordinary modules (Security Operations > Workflow & Shift
+   Management): ``fsr_queues``, ``shifts``, ``leave_schedules`` and ``approvals``. This API
+   speaks the exact payloads the UI wizards save, resolving people, teams and picklist values
+   from friendly names.
+
+   * A **queue** holds record rules (``recordTypeRules``: record type, create/update event,
+     priority, condition), members, a leader and an assignment method (``round_robin``,
+     ``queue_lead`` or ``none``). Shift-based assignment sets ``requireShift`` and a fallback.
+   * A **shift** is one window (``startDate``/``endDate`` epoch seconds) with users and a leader.
+     The UI's recurring generator writes one record per occurrence; so does
+     :meth:`WorkloadAPI.create_shift_series`.
+   * A **leave schedule** removes an analyst from round robin for a window.
+
+   Note: a queue only auto-assigns when the queue engine runs for the module; check on the box
+   before relying on routing.
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.workload.QueueRule
+   pyfsr.api.workload.WorkloadAPI
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.api.workload.to_epoch_seconds
+
+
+Module Contents
+---------------
+
+.. py:function:: to_epoch_seconds(value: Any) -> float
+
+   A date as epoch seconds (what shifts, leave and rule end dates store).
+
+   Accepts epoch seconds, epoch milliseconds, a ``datetime`` (naive is UTC) or ISO-8601.
+
+   Example::
+
+       to_epoch_seconds("2026-12-18T08:00:00+00:00")  # 1797580800.0
+
+
+.. py:class:: QueueRule(record_type: str, *, name: str | None = None, priority: int | str = 50, event: str = 'create', logic: str = 'AND', **extra: Any)
+
+   One queue rule: which records of a module land in the queue.
+
+   :param record_type: module the rule watches (``"alerts"``, ``"incidents"``, ``"tasks"``).
+   :param name: rule name (default ``"<record_type> rule"``).
+   :param priority: when several queues match, the **lowest** number wins. The wizard's named
+                    priorities are in ``QUEUE_PRIORITIES`` (Very High 10 ... Very Low 50, the
+                    Default queue uses 50); any number 1 to 99 is stored.
+   :param event: ``"create"`` or ``"update"``.
+   :param condition: a :class:`~pyfsr.preprocessing.RuleCondition`-style group is not used here;
+                     build filters with :meth:`eq` / :meth:`add`. Picklist values may be friendly names
+                     (``"Critical"``) and are resolved to IRIs, with ``type: "object"``, on create.
+
+   Example::
+
+       rule = QueueRule("alerts", priority=70).eq("severity", "Critical").eq("source", "SIEM")
+       client.workload.create_queue("Critical", [rule], members=["analyst@example.com"])
+
+
+   .. py:attribute:: record_type
+
+
+   .. py:attribute:: name
+
+
+   .. py:attribute:: priority
+      :value: 50
+
+
+
+   .. py:attribute:: event
+      :value: 'create'
+
+
+
+   .. py:attribute:: logic
+      :value: ''
+
+
+
+   .. py:attribute:: filters
+      :type:  list[dict[str, Any]]
+      :value: []
+
+
+
+   .. py:attribute:: extra
+
+
+   .. py:method:: add(field: str, operator: str, value: Any) -> QueueRule
+
+      Add a filter on ``field``.
+
+
+
+   .. py:method:: eq(field: str, value: Any) -> QueueRule
+
+      Field equals ``value``.
+
+
+
+   .. py:method:: like(field: str, value: str) -> QueueRule
+
+      Field matches ``value``. SQL wildcards are required: ``like "abc"`` matches nothing, ``"abc%"`` does.
+
+
+
+   .. py:method:: to_dict(resolver: Any = None) -> dict[str, Any]
+
+      The ``recordTypeRules`` entry. ``resolver(module, field, value)`` maps picklists to IRIs.
+
+
+
+.. py:class:: WorkloadAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   Queues, shifts, leave and approvals (``fsr_queues``, ``shifts``, ``leave_schedules``, ``approvals``).
+
+   Accessed as ``client.workload``. Needs CRUD on those modules. Names this API creates are
+   yours to prefix; the box does not enforce unique queue names, so :meth:`get_queue` fails
+   on a duplicate rather than guess.
+
+   Example::
+
+       w = client.workload
+       q = w.create_queue("Phishing", [QueueRule("alerts").eq("type", "Phishing")],
+                          members=["a@example.com", "b@example.com"], leader="a@example.com")
+       w.create_leave("b@example.com", "2026-12-24", "2026-12-26", note="holiday")
+
+
+   .. py:method:: person_iri(person: Any) -> str
+
+      A People IRI from an IRI, uuid, email address or login ID.
+
+      :raises LookupError: nobody matches.
+
+      Example::
+
+          iri = client.workload.person_iri("analyst@example.com")
+
+
+
+   .. py:method:: team_iri(team: Any) -> str
+
+      A team IRI from an IRI, uuid or team name.
+
+      Example::
+
+          iri = client.workload.team_iri("SOC Team")
+
+
+
+   .. py:method:: create_queue(name: str, rules: list[QueueRule | dict[str, Any]], *, members: list[Any] | None = None, leader: Any = None, method: str = 'round_robin', fallback: str = 'none', shift_based: bool = False, owner_teams: list[Any] | None = None, update_record_ownership: bool = False, active: bool = True, description: str | None = None) -> pyfsr.models.BaseRecord
+
+      Create a queue, as the Create New Queue wizard saves it (``POST /api/3/fsr_queues``).
+
+      :param name: queue name.
+      :param rules: :class:`QueueRule` objects (or ready ``recordTypeRules`` dicts).
+      :param members: people (IRI, uuid, email or login ID).
+      :param leader: the queue lead, a person; also added to ``members`` when missing.
+      :param method: ``round_robin``, ``queue_lead`` or ``none`` (Assign to Nobody).
+      :param fallback: when nobody is eligible: ``none``, ``queue_lead`` or ``shift_lead``.
+      :param shift_based: only assign to analysts on a current shift (``requireShift``).
+      :param owner_teams: teams that own the queue (record ownership).
+      :param update_record_ownership: "Update Record Ownership To Match Queue".
+      :param active: enabled. The queue is saved as a non-draft.
+
+      Only ``none``, ``queue_lead`` and ``round_robin`` assign anything; the box stores any
+      other string without complaint and the queue then claims records but never assigns
+      them, which is why ``method`` is checked here. Round robin follows membership order and
+      ignores workload; a queue edited with a bad value never recovers, so create a new one.
+      The engine decides at record creation: existing records stay with their assignee.
+
+      :returns: The created queue record (dict).
+
+      Example::
+
+          client.workload.create_queue(
+              "Night", [QueueRule("alerts", priority=70).eq("severity", "Critical")],
+              members=["a@example.com"], shift_based=True, fallback="shift_lead",
+          )
+
+
+
+   .. py:method:: list_queues() -> list[pyfsr.models.BaseRecord]
+
+      Every queue (raw records; ``members`` and ``owners`` need :meth:`get_queue`).
+
+      Example::
+
+          for q in client.workload.list_queues():
+              print(q["name"], q["assignmentMethod"])
+
+
+
+   .. py:method:: get_queue(queue: Any) -> pyfsr.models.BaseRecord
+
+      One queue with ``members``, ``leader`` and ``owners``, by uuid, IRI or exact name.
+
+      Example::
+
+          q = client.workload.get_queue("Phishing")
+          print(q["assignmentMethod"], q["members"])
+
+
+
+   .. py:method:: update_queue(queue: Any, **fields: Any) -> pyfsr.models.BaseRecord
+
+      Change queue fields. ``members`` / ``leader`` accept friendly person references.
+
+      Example::
+
+          client.workload.update_queue("Phishing", members=["a@example.com"], active=True)
+
+
+
+   .. py:method:: set_queue_active(queue: Any, active: bool) -> pyfsr.models.BaseRecord
+
+      Enable or disable a queue (a disabled queue assigns nothing).
+
+      Example::
+
+          client.workload.set_queue_active("Phishing", False)
+
+
+
+   .. py:method:: delete_queue(queue: Any) -> None
+
+      Delete a queue by uuid, IRI or exact name.
+
+      Example::
+
+          client.workload.delete_queue("Phishing")
+
+
+
+   .. py:method:: create_shift(name: str, start: Any, end: Any, *, users: list[Any] | None = None, leader: Any = None) -> pyfsr.models.BaseRecord
+
+      Create one shift window (``POST /api/3/shifts``).
+
+      ``start``/``end`` take epoch seconds, a ``datetime`` or ISO-8601. The leader is also
+      added to ``users`` when missing.
+
+      Example::
+
+          client.workload.create_shift("Day", "2026-12-18T08:00:00+00:00", "2026-12-18T16:00:00+00:00",
+                                       users=["a@example.com"], leader="a@example.com")
+
+
+
+   .. py:method:: create_shift_series(name: str, *, start_time: str, hours: float, weekdays: list[str], weeks: int = 1, first_day: Any = None, tz: str = 'UTC', users: list[Any] | None = None, leader: Any = None) -> list[pyfsr.models.BaseRecord]
+
+      The shift generator: one shift per chosen weekday for ``weeks`` weeks.
+
+      Mirrors the wizard's start time, duration, weekdays, timezone and number of weeks;
+      each occurrence is a separate shift named ``"<name> <YYYY-MM-DD>"``. A shift that
+      crosses midnight is fine (``start_time="22:00"``, ``hours=8``).
+
+      :param start_time: local ``HH:MM`` in ``tz``.
+      :param weekdays: any of ``mon``..``sun``.
+      :param first_day: first date to consider (default today in ``tz``).
+      :param tz: IANA timezone name.
+
+      Example::
+
+          client.workload.create_shift_series("Night", start_time="22:00", hours=8,
+              weekdays=["mon", "tue"], weeks=2, tz="America/New_York", users=["a@example.com"])
+
+
+
+   .. py:method:: list_shifts() -> list[pyfsr.models.BaseRecord]
+
+      Every shift (raw records, without ``users``).
+
+      Example::
+
+          for s in client.workload.list_shifts():
+              print(s["name"], s["startDate"], s["endDate"])
+
+
+
+   .. py:method:: get_shift(shift: Any) -> pyfsr.models.BaseRecord
+
+      One shift with ``users`` and ``leader``, by uuid, IRI or exact name.
+
+      Example::
+
+          shift = client.workload.get_shift("Day 2026-12-18")
+          print(shift["users"], shift["leader"])
+
+
+
+   .. py:method:: delete_shift(shift: Any) -> None
+
+      Delete a shift by uuid, IRI or exact name.
+
+      Example::
+
+          client.workload.delete_shift("Day 2026-12-18")
+
+
+
+   .. py:method:: current_shifts(at: Any = None) -> list[pyfsr.models.BaseRecord]
+
+      Shifts running at ``at`` (default now), each with ``users`` and ``leader``.
+
+      Example::
+
+          for s in client.workload.current_shifts():
+              print(s["name"], s["users"])
+
+
+
+   .. py:method:: create_leave(analyst: Any, start: Any, end: Any, *, note: str | None = None) -> pyfsr.models.BaseRecord
+
+      Record leave for an analyst (``POST /api/3/leave_schedules``).
+
+      An analyst on leave is skipped by round robin for the window.
+
+      Example::
+
+          client.workload.create_leave("b@example.com", "2026-12-24", "2026-12-26", note="holiday")
+
+
+
+   .. py:method:: list_leave(analyst: Any = None) -> list[pyfsr.models.BaseRecord]
+
+      Leave records, optionally only one analyst's.
+
+      Example::
+
+          for leave in client.workload.list_leave("analyst@example.com"):
+              print(leave["fromDate"], leave["toDate"])
+
+
+
+   .. py:method:: delete_leave(leave: Any) -> None
+
+      Delete a leave record by uuid, IRI or record.
+
+      Example::
+
+          client.workload.delete_leave(leave_uuid)
+
+
+
+   .. py:method:: on_leave(analyst: Any, at: Any = None) -> bool
+
+      Is ``analyst`` on leave at ``at`` (default now)?
+
+      Example::
+
+          if client.workload.on_leave("analyst@example.com"):
+              print("skipped by round robin")
+
+
+
+   .. py:method:: available_analysts(at: Any = None) -> list[str]
+
+      People IRIs on a current shift and not on leave: who round robin can pick.
+
+      Example::
+
+          print(client.workload.available_analysts())
+
+
+
+   .. py:method:: eligible_members(queue: Any, at: Any = None) -> list[str]
+
+      People IRIs the queue could assign to now: members, minus anyone on leave, and
+      (for a shift-based queue) only those on a current shift.
+
+      Example::
+
+          print(client.workload.eligible_members("Phishing"))
+
+
+
+   .. py:method:: handover(from_shift: Any, to_shift: Any, *, module: str = 'alerts', assign: str = 'shift_lead', criteria: Any = None, created_since: Any = None, comment: str | None = None, assignee_field: str | None = None) -> pyfsr.models.HandoverResult
+
+      Initiate a shift handover: move the outgoing shift's records to the incoming shift.
+
+      The UI's Shift Management > Initiate Shift Handover has no server endpoint; it
+      queries the records assigned to the outgoing shift's users, bulk-updates only the
+      assignee, then saves one comment linked to every reassigned record. This does the
+      same. Linked tasks, pending approvals, comments, attachments and indicators are not
+      touched (see :meth:`reassign_approvals`).
+
+      :param from_shift: shifts (uuid, IRI or name).
+      :param to_shift: shifts (uuid, IRI or name).
+      :param module: ``alerts``, ``incidents`` or ``tasks``.
+      :param assign: ``shift_lead`` (the incoming shift's leader), ``round_robin`` (the incoming
+                     users not on leave, in order) or ``nobody``.
+      :param criteria: a :class:`~pyfsr.query.Query` that narrows the records, for example
+                       ``Query().nin("status.itemValue", ["Closed"])``.
+      :param created_since: only records created after this date.
+      :param comment: handover note written once, linked to all reassigned records.
+
+      :returns: A :class:`~pyfsr.models.HandoverResult` (``reassigned`` uuid to assignee IRI, ``comment`` uuid).
+
+      Example::
+
+          client.workload.handover("Day", "Night", assign="round_robin",
+                                   criteria=Query().nin("status.itemValue", ["Closed"]),
+                                   comment="Handover: 3 criticals open, see notes.")
+
+
+
+   .. py:method:: list_approvals(*, assigned_to: Any = None, status: str | None = 'Pending') -> list[pyfsr.models.BaseRecord]
+
+      Approval records (the ``approvals`` module), by default only ``Pending`` ones.
+
+      These rows mirror playbook Approval steps; answering one is
+      :meth:`~pyfsr.api.manual_input.ManualInputAPI.approve` / ``reject``.
+
+      Example::
+
+          pending = client.workload.list_approvals(assigned_to="a@example.com")
+
+
+
+   .. py:method:: reassign_approvals(from_user: Any, to_user: Any, *, status: str = 'Pending') -> list[pyfsr.models.BaseRecord]
+
+      Move one person's pending approvals to another (an approval follows the shift).
+
+      Only person-assigned approvals move; team-assigned ones stay with the team.
+      Returns the updated approval records.
+
+      Example::
+
+          client.workload.reassign_approvals("night@example.com", "day@example.com")
+
+
+

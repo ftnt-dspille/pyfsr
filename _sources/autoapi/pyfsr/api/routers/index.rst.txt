@@ -1,0 +1,110 @@
+pyfsr.api.routers
+=================
+
+.. py:module:: pyfsr.api.routers
+
+.. autoapi-nested-parse::
+
+   Agent router records (``/api/3/routers``).
+
+   A *router* is a secure-message-exchange endpoint an execution agent dials into; an agent
+   record references one at create time (see :meth:`~pyfsr.api.agents.AgentsAPI.create`). On a
+   single-master appliance there is typically exactly one, created by
+   ``sudo csadm secure-message-exchange enable``. Accessed as ``client.routers``.
+
+   Example::
+
+       router = client.routers.first()          # the one configured router, or None
+       client.agents.create("edge-1", router=router)
+
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.api.routers.RoutersAPI
+
+
+Module Contents
+---------------
+
+.. py:class:: RoutersAPI(client: pyfsr.client.FortiSOAR)
+
+   Bases: :py:obj:`pyfsr.api.base.BaseAPI`
+
+
+   List the agent secure-message routers.
+
+
+   .. py:method:: list(*, limit: int = 2147483647) -> list[pyfsr.models._agents.Router]
+
+      Return router records (the ``hydra:member`` array) as typed
+      :class:`~pyfsr.models.Router` rows. Each carries ``name``, ``address``,
+      ``sni``, the agent ports (``api_port``/``intra_tcp_port``/``tcp_port``),
+      the ``username``, and the broker ``certificate`` PEM; the record's IRI
+      rides in ``@id`` (live-verified shape).
+
+      Doctest:
+
+          >>> from pyfsr._testing import demo_client
+          >>> client = demo_client()
+          >>> routers = client.routers.list()
+          >>> len(routers)
+          0
+
+
+
+   .. py:method:: first() -> pyfsr.models._agents.Router | None
+
+      Return the first router by name (the usual single configured router), or None.
+
+      Raises nothing if none exist — callers that require one (e.g. creating an agent)
+      should check for ``None`` and prompt to enable the secure message exchange.
+
+      Example::
+
+          router = client.routers.first()
+          if router is None:
+              print("enable secure message exchange before creating agents")
+
+
+
+   .. py:method:: create(name: str, *, address: str, username: str, password: str, certificate: str, sni: str | None = None, api_port: int = 15671, tcp_port: int = 5671, client_cert: str | None = None, client_key: str | None = None, router_type: str = 'External') -> pyfsr.models._agents.Router
+
+      Add a secure message exchange (``POST /api/3/routers``), as the Settings >
+      Connectivity Management > Secure Message Exchange > *Add* form does.
+
+      ``address`` is the SME FQDN (it must match the SME certificate's CN/SAN); for an SME
+      cluster behind a load balancer pass the LB name as ``address`` (``sni`` defaults to it).
+      FortiSOAR keeps one router per ``address``: a second create for it answers 409.
+      ``username``/``password`` are the RabbitMQ admin the SME Configuration Wizard set.
+      ``certificate`` is the CA PEM that signed the SME certificate
+      (``/opt/cyops/configs/rabbitmq/ssl/cyopsca/cacert.pem`` on a FortiSOAR SME).
+      ``client_cert``/``client_key`` are the Exchange Event Listener pair, needed when the
+      SME enforces mTLS (the 8.0.1 UI form asks for them either way).
+      ``router_type`` is an item of the "Secure Message Exchange Type" picklist
+      (default ``"External"``) or its full IRI. FortiSOAR configures the exchange
+      asynchronously after the create; poll :meth:`list` until ``configstatus`` is
+      ``Configured``.
+
+      Example::
+
+          ca = open("cacert.pem").read()
+          client.routers.create("sme-cluster", address="sme.example.com",
+                                username="admin", password="<password>", certificate=ca)
+
+
+
+   .. py:method:: delete(router: str | dict[str, Any] | pyfsr.models._agents.Router) -> None
+
+      Delete a router by uuid, ``@id`` IRI or record. FortiSOAR refuses to delete an
+      exchange that Access Nodes still use; move them to another exchange first.
+
+      Example::
+
+          client.routers.delete(client.routers.first())
+
+
+

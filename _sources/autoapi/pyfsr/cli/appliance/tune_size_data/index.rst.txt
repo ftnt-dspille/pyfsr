@@ -1,0 +1,435 @@
+pyfsr.cli.appliance.tune_size_data
+==================================
+
+.. py:module:: pyfsr.cli.appliance.tune_size_data
+
+.. autoapi-nested-parse::
+
+   Coefficients for ``tune size`` presets and the advanced model, each with its source.
+
+   Pure data, no I/O. Every value names where it came from:
+
+   - ``bench:<label>``: a small-profile bench run on a 6 vCPU / 12 GB box (the run label is in the
+     bench record kept outside this repository).
+   - ``docs:<name>``: a FortiSOAR document in the documentation corpus (the HA setup and hostnames
+     reference, the OVA disk layout reference, or the sizing guide).
+   - ``model``: an assumption of this calculator, not measured. Treat it as a starting point.
+   - ``pending``: a placeholder that a bench run will replace. The ``tune_size`` basis reports it as
+     ``model`` until then.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_size_data.UI_P50_BASE_MS
+   pyfsr.cli.appliance.tune_size_data.UI_P50_PER_USER_MS
+   pyfsr.cli.appliance.tune_size_data.UI_VCPU_REF
+   pyfsr.cli.appliance.tune_size_data.UI_VCPU_EXPONENT
+   pyfsr.cli.appliance.tune_size_data.UI_P50_RMSE_MS
+   pyfsr.cli.appliance.tune_size_data.UI_P95_OVER_P50
+   pyfsr.cli.appliance.tune_size_data.UI_ERROR_LIMIT
+   pyfsr.cli.appliance.tune_size_data.UI_SUPPORTED_USERS_6VCPU
+   pyfsr.cli.appliance.tune_size_data.UI_STANDARD_LEVELS
+   pyfsr.cli.appliance.tune_size_data.UI_SUPPORTED_USERS_STANDARD
+   pyfsr.cli.appliance.tune_size_data.UI_STANDARD_PAGE_LEVELS
+   pyfsr.cli.appliance.tune_size_data.UI_15_BASELINE
+   pyfsr.cli.appliance.tune_size_data.USED_MB_AT_SMALL
+   pyfsr.cli.appliance.tune_size_data.CELERY_WORKER_MB
+   pyfsr.cli.appliance.tune_size_data.INTEGRATIONS_PROC_MB
+   pyfsr.cli.appliance.tune_size_data.USER_MB
+   pyfsr.cli.appliance.tune_size_data.VCPU_BASE
+   pyfsr.cli.appliance.tune_size_data.VCPU_PER_USER
+   pyfsr.cli.appliance.tune_size_data.VCPU_SECONDS_PER_STEP
+   pyfsr.cli.appliance.tune_size_data.VCPU_SECONDS_PER_RUN_STANDARD
+   pyfsr.cli.appliance.tune_size_data.VCPU_SECONDS_PER_STEP_TYPE
+   pyfsr.cli.appliance.tune_size_data.VCPU_SECONDS_PER_STEP_STANDARD
+   pyfsr.cli.appliance.tune_size_data.VCPU_SECONDS_PER_ALERT
+   pyfsr.cli.appliance.tune_size_data.PLAYBOOK_SIZE_STEPS
+   pyfsr.cli.appliance.tune_size_data.STANDARD_MIN_VCPU
+   pyfsr.cli.appliance.tune_size_data.VCPU_PER_BUSY_WORKER
+   pyfsr.cli.appliance.tune_size_data.VCPU_SECONDS_PER_AI_INVESTIGATION
+   pyfsr.cli.appliance.tune_size_data.VCPU_SECONDS_PER_POLL
+   pyfsr.cli.appliance.tune_size_data.CELERY_HEADROOM
+   pyfsr.cli.appliance.tune_size_data.MEMORY_HEADROOM
+   pyfsr.cli.appliance.tune_size_data.CPU_TARGET_UTILISATION
+   pyfsr.cli.appliance.tune_size_data.RAM_TARGET_UTILISATION
+   pyfsr.cli.appliance.tune_size_data.NEAR_SECONDS_PER_STEP
+   pyfsr.cli.appliance.tune_size_data.NEAR_SECONDS_PER_STEP_DOCS
+   pyfsr.cli.appliance.tune_size_data.ROUND_TRIPS_PER_STEP
+   pyfsr.cli.appliance.tune_size_data.ROUND_TRIPS_PER_SET_VARIABLE_STEP_DOCS
+   pyfsr.cli.appliance.tune_size_data.ROUND_TRIPS_CONNECTOR_LIST
+   pyfsr.cli.appliance.tune_size_data.FAR_NODE_SHARE_THREE_NODES
+   pyfsr.cli.appliance.tune_size_data.GUIDE_MIN_VCPU
+   pyfsr.cli.appliance.tune_size_data.GUIDE_MIN_RAM_GB
+   pyfsr.cli.appliance.tune_size_data.GUIDE_REC_VCPU
+   pyfsr.cli.appliance.tune_size_data.GUIDE_REC_RAM_GB
+   pyfsr.cli.appliance.tune_size_data.GUIDE_FIXED_PARTITIONS_GB
+   pyfsr.cli.appliance.tune_size_data.GUIDE_ES_PARTITION_GB
+   pyfsr.cli.appliance.tune_size_data.GUIDE_PGSQL_PARTITION_GB
+   pyfsr.cli.appliance.tune_size_data.GUIDE_TABLE_TOTAL_GB
+   pyfsr.cli.appliance.tune_size_data.GUIDE_MIN_DISK_GB
+   pyfsr.cli.appliance.tune_size_data.GUIDE_REC_DISK_GB
+   pyfsr.cli.appliance.tune_size_data.LAB_DISK_GB
+   pyfsr.cli.appliance.tune_size_data.LAB_CURRENT_USE_GB
+   pyfsr.cli.appliance.tune_size_data.LAB_VCPU
+   pyfsr.cli.appliance.tune_size_data.LAB_RAM_GB
+   pyfsr.cli.appliance.tune_size_data.LAB_TESTED_VCPU
+   pyfsr.cli.appliance.tune_size_data.LAB_MIN_FREE_MB
+   pyfsr.cli.appliance.tune_size_data.ROOT_GB
+   pyfsr.cli.appliance.tune_size_data.ES_TO_PGSQL_RATIO
+   pyfsr.cli.appliance.tune_size_data.OPT_GB_SMALL
+   pyfsr.cli.appliance.tune_size_data.OPT_GB_LARGE
+   pyfsr.cli.appliance.tune_size_data.MB_PER_ALERT
+   pyfsr.cli.appliance.tune_size_data.ES_MB_PROCESS
+   pyfsr.cli.appliance.tune_size_data.RUN_LOG_KB
+   pyfsr.cli.appliance.tune_size_data.AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY
+   pyfsr.cli.appliance.tune_size_data.OS_AND_APPS_GB
+   pyfsr.cli.appliance.tune_size_data.DISK_HEADROOM
+   pyfsr.cli.appliance.tune_size_data.WORKLOAD_TIERS
+   pyfsr.cli.appliance.tune_size_data.WORKLOAD_LAB
+   pyfsr.cli.appliance.tune_size_data.ENVELOPE_ANALYSTS
+   pyfsr.cli.appliance.tune_size_data.ENVELOPE_ALERTS_PER_HOUR
+   pyfsr.cli.appliance.tune_size_data.STANDARD_STOCK_SETTINGS
+   pyfsr.cli.appliance.tune_size_data.WORKER_RSS_MB
+   pyfsr.cli.appliance.tune_size_data.PG_SHARED_BUFFERS_MB_PER_GB
+   pyfsr.cli.appliance.tune_size_data.BOX_LADDER
+   pyfsr.cli.appliance.tune_size_data.MEASURED_ALERTS_PER_HOUR_STANDARD
+   pyfsr.cli.appliance.tune_size_data.VCPU_BASE_STANDARD
+   pyfsr.cli.appliance.tune_size_data.VCPU_ACTIVE_STANDARD
+   pyfsr.cli.appliance.tune_size_data.VCPU_PER_ANALYST_STANDARD
+   pyfsr.cli.appliance.tune_size_data.VCPU_SECONDS_PER_ALERT_STANDARD
+   pyfsr.cli.appliance.tune_size_data.STANDARD_RUN_CPU_SCALE
+   pyfsr.cli.appliance.tune_size_data.COMBINED_MEASURED_ANALYSTS
+   pyfsr.cli.appliance.tune_size_data.COMBINED_MEASURED_ALERTS_PER_HOUR
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_size_data.ui_standard_page_s
+   pyfsr.cli.appliance.tune_size_data.ui_supported_users
+
+
+Module Contents
+---------------
+
+.. py:data:: UI_P50_BASE_MS
+   :value: 1650
+
+
+.. py:data:: UI_P50_PER_USER_MS
+   :value: 185
+
+
+.. py:data:: UI_VCPU_REF
+   :value: 6
+
+
+.. py:data:: UI_VCPU_EXPONENT
+   :value: 0.55
+
+
+.. py:data:: UI_P50_RMSE_MS
+   :value: 680
+
+
+.. py:data:: UI_P95_OVER_P50
+   :value: 2.9
+
+
+.. py:data:: UI_ERROR_LIMIT
+   :value: 0.05
+
+
+.. py:data:: UI_SUPPORTED_USERS_6VCPU
+   :value: 15
+
+
+.. py:data:: UI_STANDARD_LEVELS
+   :type:  dict[int, dict[int, tuple[float, float, float, float]]]
+
+.. py:data:: UI_SUPPORTED_USERS_STANDARD
+   :value: 40
+
+
+.. py:data:: UI_STANDARD_PAGE_LEVELS
+   :value: (20, 40, 60)
+
+
+.. py:function:: ui_standard_page_s(users: float) -> tuple[float, float, str]
+
+   Measured page time (p50 s, p95 s, source) for a standard box at this many analysts.
+
+   Page time did not fall with more vCPU (8 to 32), so each analyst level is the median over every measured
+   size; between levels it is interpolated, below the lowest it holds the lowest, above the highest it holds
+   the highest (the analyst limit warning covers that range).
+
+
+.. py:function:: ui_supported_users(vcpu: float) -> int
+
+   Measured analyst planning limit: the small-profile figure below 8 vCPU, the standard install's above.
+
+
+.. py:data:: UI_15_BASELINE
+
+.. py:data:: USED_MB_AT_SMALL
+   :value: 9600
+
+
+.. py:data:: CELERY_WORKER_MB
+   :value: 250
+
+
+.. py:data:: INTEGRATIONS_PROC_MB
+   :value: 240
+
+
+.. py:data:: USER_MB
+   :value: 46
+
+
+.. py:data:: VCPU_BASE
+   :value: 1.5
+
+
+.. py:data:: VCPU_PER_USER
+   :value: 0.23
+
+
+.. py:data:: VCPU_SECONDS_PER_STEP
+   :value: 1.6
+
+
+.. py:data:: VCPU_SECONDS_PER_RUN_STANDARD
+   :value: 5.7
+
+
+.. py:data:: VCPU_SECONDS_PER_STEP_TYPE
+   :type:  dict[str, float]
+
+.. py:data:: VCPU_SECONDS_PER_STEP_STANDARD
+   :value: 1.5
+
+
+.. py:data:: VCPU_SECONDS_PER_ALERT
+   :value: 4.2
+
+
+.. py:data:: PLAYBOOK_SIZE_STEPS
+
+.. py:data:: STANDARD_MIN_VCPU
+   :value: 8
+
+
+.. py:data:: VCPU_PER_BUSY_WORKER
+   :value: 0.25
+
+
+.. py:data:: VCPU_SECONDS_PER_AI_INVESTIGATION
+   :value: 60.0
+
+
+.. py:data:: VCPU_SECONDS_PER_POLL
+   :value: 2.2
+
+
+.. py:data:: CELERY_HEADROOM
+   :value: 3.0
+
+
+.. py:data:: MEMORY_HEADROOM
+   :value: 1.2
+
+
+.. py:data:: CPU_TARGET_UTILISATION
+   :value: 0.8
+
+
+.. py:data:: RAM_TARGET_UTILISATION
+   :value: 0.85
+
+
+.. py:data:: NEAR_SECONDS_PER_STEP
+   :value: 0.14
+
+
+.. py:data:: NEAR_SECONDS_PER_STEP_DOCS
+   :value: 0.23
+
+
+.. py:data:: ROUND_TRIPS_PER_STEP
+   :value: 55
+
+
+.. py:data:: ROUND_TRIPS_PER_SET_VARIABLE_STEP_DOCS
+   :value: 24
+
+
+.. py:data:: ROUND_TRIPS_CONNECTOR_LIST
+   :value: 117
+
+
+.. py:data:: FAR_NODE_SHARE_THREE_NODES
+   :value: 0.3333333333333333
+
+
+.. py:data:: GUIDE_MIN_VCPU
+   :value: 8
+
+
+.. py:data:: GUIDE_MIN_RAM_GB
+   :value: 32
+
+
+.. py:data:: GUIDE_REC_VCPU
+   :value: 12
+
+
+.. py:data:: GUIDE_REC_RAM_GB
+   :value: 48
+
+
+.. py:data:: GUIDE_FIXED_PARTITIONS_GB
+
+.. py:data:: GUIDE_ES_PARTITION_GB
+   :value: 150
+
+
+.. py:data:: GUIDE_PGSQL_PARTITION_GB
+   :value: 1000
+
+
+.. py:data:: GUIDE_TABLE_TOTAL_GB
+
+.. py:data:: GUIDE_MIN_DISK_GB
+
+.. py:data:: GUIDE_REC_DISK_GB
+
+.. py:data:: LAB_DISK_GB
+   :value: 80
+
+
+.. py:data:: LAB_CURRENT_USE_GB
+   :value: 21
+
+
+.. py:data:: LAB_VCPU
+   :value: 4
+
+
+.. py:data:: LAB_RAM_GB
+   :value: 12
+
+
+.. py:data:: LAB_TESTED_VCPU
+   :value: 6
+
+
+.. py:data:: LAB_MIN_FREE_MB
+   :value: 2723
+
+
+.. py:data:: ROOT_GB
+   :value: 100
+
+
+.. py:data:: ES_TO_PGSQL_RATIO
+   :value: 1.0
+
+
+.. py:data:: OPT_GB_SMALL
+   :value: 30
+
+
+.. py:data:: OPT_GB_LARGE
+   :value: 150
+
+
+.. py:data:: MB_PER_ALERT
+   :value: 0.08
+
+
+.. py:data:: ES_MB_PROCESS
+   :value: 5000
+
+
+.. py:data:: RUN_LOG_KB
+   :value: 5
+
+
+.. py:data:: AUDIT_GB_PER_WEEK_AT_5040_ALERTS_DAY
+   :value: 7.0
+
+
+.. py:data:: OS_AND_APPS_GB
+   :value: 40
+
+
+.. py:data:: DISK_HEADROOM
+   :value: 2.0
+
+
+.. py:data:: WORKLOAD_TIERS
+   :type:  dict[str, Any]
+
+.. py:data:: WORKLOAD_LAB
+   :type:  dict[str, Any]
+
+.. py:data:: ENVELOPE_ANALYSTS
+   :value: 15
+
+
+.. py:data:: ENVELOPE_ALERTS_PER_HOUR
+   :value: 1200
+
+
+.. py:data:: STANDARD_STOCK_SETTINGS
+   :type:  dict[str, str]
+
+.. py:data:: WORKER_RSS_MB
+
+.. py:data:: PG_SHARED_BUFFERS_MB_PER_GB
+   :value: 240
+
+
+.. py:data:: BOX_LADDER
+   :value: ((4, 12), (8, 32), (12, 48), (16, 64), (24, 96), (32, 128), (48, 192), (64, 256))
+
+
+.. py:data:: MEASURED_ALERTS_PER_HOUR_STANDARD
+   :value: 3600
+
+
+.. py:data:: VCPU_BASE_STANDARD
+   :value: 0.16
+
+
+.. py:data:: VCPU_ACTIVE_STANDARD
+   :value: 1.3
+
+
+.. py:data:: VCPU_PER_ANALYST_STANDARD
+   :value: 0.079
+
+
+.. py:data:: VCPU_SECONDS_PER_ALERT_STANDARD
+   :value: 2.45
+
+
+.. py:data:: STANDARD_RUN_CPU_SCALE
+   :value: 0.433
+
+
+.. py:data:: COMBINED_MEASURED_ANALYSTS
+   :value: 20
+
+
+.. py:data:: COMBINED_MEASURED_ALERTS_PER_HOUR
+   :value: 1200
+
+

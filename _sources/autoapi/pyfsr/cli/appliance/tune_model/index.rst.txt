@@ -1,0 +1,321 @@
+pyfsr.cli.appliance.tune_model
+==============================
+
+.. py:module:: pyfsr.cli.appliance.tune_model
+
+.. autoapi-nested-parse::
+
+   Advanced sizing model and the presets for ``tune size``: workload in, box, latency, growth and limits out.
+
+   Pure, no I/O. Coefficients come from :mod:`pyfsr.cli.appliance.tune_size_data`, and each figure carries its basis:
+   ``measured`` (bench run), ``docs`` (a FortiSOAR document), or ``model`` (an assumption).
+
+   Steady-state rates use Little's law: busy playbook workers = runs per second x run seconds. A far
+   HA node adds ``steps x round trips x RTT`` to a run it executes (linear, no knee: the corpus has no
+   25-30 ms threshold). The UI page time comes from the bench fit at 6 vCPU.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_model.STOCK_REASON
+   pyfsr.cli.appliance.tune_model.PRESETS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_model.Advanced
+   pyfsr.cli.appliance.tune_model.Item
+   pyfsr.cli.appliance.tune_model.Result
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_model.advanced_from_scenario
+   pyfsr.cli.appliance.tune_model.standard_floor
+   pyfsr.cli.appliance.tune_model.lab_disk_need_gb
+   pyfsr.cli.appliance.tune_model.advanced
+   pyfsr.cli.appliance.tune_model.recommend
+   pyfsr.cli.appliance.tune_model.why_above
+   pyfsr.cli.appliance.tune_model.choose_box
+   pyfsr.cli.appliance.tune_model.page_floor
+   pyfsr.cli.appliance.tune_model.preset
+   pyfsr.cli.appliance.tune_model.render
+
+
+Module Contents
+---------------
+
+.. py:class:: Advanced
+
+   .. py:attribute:: alerts_per_day
+      :type:  float
+      :value: 2400
+
+
+
+   .. py:attribute:: incidents_per_day
+      :type:  float
+      :value: 0
+
+
+
+   .. py:attribute:: playbooks_per_day
+      :type:  float | None
+      :value: None
+
+
+
+   .. py:attribute:: playbooks_per_alert
+      :type:  float
+      :value: 4
+
+
+
+   .. py:attribute:: steps_per_playbook
+      :type:  float
+      :value: 12
+
+
+
+   .. py:attribute:: step_mix
+      :type:  tuple[tuple[str, float], ...] | None
+      :value: None
+
+
+
+   .. py:attribute:: users
+      :type:  int
+      :value: 3
+
+
+
+   .. py:attribute:: ai_per_day
+      :type:  float
+      :value: 0
+
+
+
+   .. py:attribute:: connectors
+      :type:  int
+      :value: 2
+
+
+
+   .. py:attribute:: polls_per_hour
+      :type:  float
+      :value: 12
+
+
+
+   .. py:attribute:: alert_days
+      :type:  int
+      :value: 90
+
+
+
+   .. py:attribute:: log_days
+      :type:  int
+      :value: 15
+
+
+
+   .. py:attribute:: audit_days
+      :type:  int
+      :value: 90
+
+
+
+   .. py:attribute:: mb_per_alert
+      :type:  float
+      :value: 0.08
+
+
+
+   .. py:attribute:: elasticsearch
+      :type:  bool
+      :value: False
+
+
+
+   .. py:attribute:: ha
+      :type:  str
+      :value: 'single'
+
+
+
+   .. py:attribute:: rtt_ms
+      :type:  float
+      :value: 0.0
+
+
+
+   .. py:attribute:: vcpu
+      :type:  int
+      :value: 6
+
+
+
+   .. py:attribute:: ram_gb
+      :type:  int
+      :value: 12
+
+
+
+   .. py:attribute:: sla_run_p95_s
+      :type:  float
+      :value: 60.0
+
+
+
+   .. py:attribute:: disk_floor_gb
+      :type:  int
+
+
+   .. py:attribute:: disk_mode
+      :type:  str
+      :value: 'guide'
+
+
+
+   .. py:method:: runs_per_day() -> float
+
+
+.. py:function:: advanced_from_scenario(path: str) -> Advanced
+
+   The workload in a scenario JSON exported by the sizing page (format pyfsr-tune-scenario, version 1).
+
+
+.. py:class:: Item
+
+   .. py:attribute:: value
+      :type:  str
+
+
+   .. py:attribute:: basis
+      :type:  str
+
+
+   .. py:attribute:: reason
+      :type:  str
+
+
+.. py:class:: Result
+
+   .. py:attribute:: inputs
+      :type:  Advanced
+
+
+   .. py:attribute:: cpu
+      :type:  Item
+
+
+   .. py:attribute:: ram
+      :type:  Item
+
+
+   .. py:attribute:: disk
+      :type:  Item
+
+
+   .. py:attribute:: growth
+      :type:  Item
+
+
+   .. py:attribute:: partitions
+      :type:  dict[str, Item]
+
+
+   .. py:attribute:: p50_ui
+      :type:  Item
+
+
+   .. py:attribute:: p95_ui
+      :type:  Item
+
+
+   .. py:attribute:: p50_run
+      :type:  Item
+
+
+   .. py:attribute:: p95_run
+      :type:  Item
+
+
+   .. py:attribute:: headroom
+      :type:  dict[str, Item]
+
+
+   .. py:attribute:: settings
+      :type:  dict[str, pyfsr.cli.appliance.tune_size.Item]
+
+
+   .. py:attribute:: binding
+      :type:  str
+
+
+   .. py:attribute:: warnings
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:attribute:: numbers
+      :type:  dict[str, Any]
+
+
+   .. py:method:: as_dict() -> dict[str, Any]
+
+
+.. py:data:: STOCK_REASON
+   :value: 'stock standard-install value (read on the 8 vCPU bench box); never lowered'
+
+
+.. py:function:: standard_floor(settings: dict[str, pyfsr.cli.appliance.tune_size.Item], ram_gb: float) -> dict[str, pyfsr.cli.appliance.tune_size.Item]
+
+   Settings for a standard box: never below the stock install; above it only with a measured basis.
+
+
+.. py:function:: lab_disk_need_gb(a: Advanced) -> float
+
+   Lab disk: the measured use of a lab box plus growth over retention (alerts, incidents, playbook logs).
+
+
+.. py:function:: advanced(a: Advanced) -> Result
+
+.. py:data:: PRESETS
+   :type:  dict[str, tuple[str, Advanced]]
+
+.. py:function:: recommend(a: Advanced) -> dict[str, Any] | None
+
+   Smallest box of BOX_LADDER that keeps every measured limit within target and fits the RAM need.
+
+
+.. py:function:: why_above(a: Advanced, floor: dict[str, Any]) -> list[str]
+
+   What a box at ``floor`` cannot hold, each with its number: the reason to go above it.
+
+
+.. py:function:: choose_box(a: Advanced, floor: dict[str, Any], fallback: dict[str, Any]) -> dict[str, Any]
+
+   The box the page's answer shows: recommend(), never below ``floor``; ``fallback`` flagged beyond.
+
+
+.. py:function:: page_floor(use: str) -> dict[str, Any]
+
+   The page's floorFor(): the Lab size for a lab, else the guide minimum with the guide disk model.
+
+
+.. py:function:: preset(name: str) -> Result
+
+.. py:function:: render(r: Result) -> str
+

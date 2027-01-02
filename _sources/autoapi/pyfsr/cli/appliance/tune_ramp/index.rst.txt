@@ -1,0 +1,221 @@
+pyfsr.cli.appliance.tune_ramp
+=============================
+
+.. py:module:: pyfsr.cli.appliance.tune_ramp
+
+.. autoapi-nested-parse::
+
+   Concurrent UI users for ``tune bench --ui-users``: a ramp of signed-in browser sessions.
+
+   Creates tagged bench accounts (``bench-001`` ...) with the SOC Analyst role, runs each ramp level as
+   independent browser contexts (several per browser process), times the pages each session loops over,
+   samples the box and the client, and deletes the accounts on every exit path (including Ctrl-C).
+
+   The ramp stops early when a level's p95 exceeds twice the first level's p95, or when more than
+   :data:`ERROR_LIMIT` of the requests fail or time out. The last level that held is the supported count.
+   Passwords are generated per run and kept in memory only; they are never printed or written.
+
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_ramp.BENCH_PREFIX
+   pyfsr.cli.appliance.tune_ramp.ROLE
+   pyfsr.cli.appliance.tune_ramp.DEFAULT_LEVELS
+   pyfsr.cli.appliance.tune_ramp.DEFAULT_HOLD_MINUTES
+   pyfsr.cli.appliance.tune_ramp.DEFAULT_BROWSERS_PER_PROCESS
+   pyfsr.cli.appliance.tune_ramp.P95_LIMIT
+   pyfsr.cli.appliance.tune_ramp.ERROR_LIMIT
+   pyfsr.cli.appliance.tune_ramp.SAMPLE_EVERY_S
+   pyfsr.cli.appliance.tune_ramp.MAC_SAMPLE_EVERY_S
+   pyfsr.cli.appliance.tune_ramp.PAGE_STEPS
+   pyfsr.cli.appliance.tune_ramp.NAV_TIMEOUT_MS
+   pyfsr.cli.appliance.tune_ramp.SIGN_IN_SPREAD_S
+   pyfsr.cli.appliance.tune_ramp.THINK_S
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_ramp.BenchUser
+   pyfsr.cli.appliance.tune_ramp.LevelTally
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   pyfsr.cli.appliance.tune_ramp.make_users
+   pyfsr.cli.appliance.tune_ramp.teardown
+   pyfsr.cli.appliance.tune_ramp.bench_logged_in
+   pyfsr.cli.appliance.tune_ramp.run_level
+   pyfsr.cli.appliance.tune_ramp.run_ramp
+
+
+Module Contents
+---------------
+
+.. py:data:: BENCH_PREFIX
+   :value: 'bench-'
+
+
+.. py:data:: ROLE
+   :value: 'SOC Analyst'
+
+
+.. py:data:: DEFAULT_LEVELS
+   :type:  tuple[int, ...]
+   :value: (10, 25, 50, 100)
+
+
+.. py:data:: DEFAULT_HOLD_MINUTES
+   :value: 5.0
+
+
+.. py:data:: DEFAULT_BROWSERS_PER_PROCESS
+   :value: 10
+
+
+.. py:data:: P95_LIMIT
+   :value: 2.0
+
+
+.. py:data:: ERROR_LIMIT
+   :value: 0.05
+
+
+.. py:data:: SAMPLE_EVERY_S
+   :value: 15.0
+
+
+.. py:data:: MAC_SAMPLE_EVERY_S
+   :value: 5.0
+
+
+.. py:data:: PAGE_STEPS
+   :value: ('incidents', 'alerts', 'alert_open', 'indicators')
+
+
+.. py:data:: NAV_TIMEOUT_MS
+   :value: 60000
+
+
+.. py:class:: BenchUser
+
+   .. py:attribute:: login
+      :type:  str
+
+
+   .. py:attribute:: password
+      :type:  str
+
+
+.. py:data:: SIGN_IN_SPREAD_S
+   :value: 3.0
+
+
+.. py:data:: THINK_S
+   :value: (0.5, 2.0)
+
+
+.. py:class:: LevelTally
+
+   Per-level measurements, filled by the session coroutines.
+
+
+   .. py:attribute:: timings
+      :type:  dict[str, list[float]]
+
+
+   .. py:attribute:: errors
+      :type:  dict[str, int]
+
+
+   .. py:attribute:: timeouts
+      :type:  dict[str, int]
+
+
+   .. py:attribute:: sign_in_ms
+      :type:  list[float]
+      :value: []
+
+
+
+   .. py:attribute:: failed_sign_ins
+      :type:  int
+      :value: 0
+
+
+
+   .. py:attribute:: sign_in_retries
+      :type:  int
+      :value: 0
+
+
+
+   .. py:attribute:: sign_in_errors
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:attribute:: sessions
+      :type:  int
+      :value: 0
+
+
+
+   .. py:attribute:: active_at_end
+      :type:  int
+      :value: 0
+
+
+
+   .. py:attribute:: session_errors
+      :type:  list[str]
+      :value: []
+
+
+
+   .. py:method:: ok(step: str, ms: float) -> None
+
+
+   .. py:method:: fail(step: str, *, timed_out: bool) -> None
+
+
+.. py:function:: make_users(client: Any, n: int, created: list[BenchUser]) -> None
+
+   Create ``n`` bench accounts; each success is appended to ``created`` so teardown can find it.
+
+
+.. py:function:: teardown(client: Any, transport: pyfsr.cli.appliance.transport.Transport, users: list[BenchUser]) -> dict[str, Any]
+
+   Remove the bench accounts and read the result back. Every step is tried; failures are reported.
+
+   Deleting the People record leaves the auth login behind (the API refuses to remove it), so the
+   logins are removed on the box with Fortinet's ``userDelete`` script. The login UUIDs are read
+   through the API before the People records go, and the removal is checked the same way, so the
+   box's database password is never needed.
+
+
+.. py:function:: bench_logged_in(transport: pyfsr.cli.appliance.transport.Transport) -> int
+
+   Bench sessions the box lists as logged in (``csadm``, capped at 30 names per call).
+
+
+.. py:function:: run_level(*, base: str, users: list[BenchUser], hold_minutes: float, per_process: int, verify_tls: bool, channel: str | None, sample_fn: collections.abc.Callable[[], dict[str, Any]], rng: random.Random) -> dict[str, Any]
+
+   Run one ramp level with the box and client sampled alongside it.
+
+
+.. py:function:: run_ramp(*, client: Any, transport: pyfsr.cli.appliance.transport.Transport, base_url: str, verify_tls: bool, levels: list[int], hold_minutes: float, per_process: int, channel: str | None, sample_fn: collections.abc.Callable[[], dict[str, Any]], seed: int | None = None) -> dict[str, Any]
+
+   Create the bench accounts, ramp through ``levels``, and always delete the accounts afterwards.
+
+
